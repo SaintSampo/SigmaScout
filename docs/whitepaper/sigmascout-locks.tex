@@ -131,6 +131,12 @@ r_i \leftarrow r_i + k_i \cdot \text{surprise},
 k_i = \frac{w_i\, \sigma_i^2}{v + 1} .
 \label{eq:gain}
 \end{equation}
+Here $w_i$ is the robot's weight from Equation~(1): 1.36 for the strongest
+robot on the alliance, 0.95 for the middle one and 0.68 for the weakest. And
+$v$ is the alliance's uncertainty from Equation~(2), the three robots'
+variances added up with those weights squared. The $1$ is the match to match
+noise again.
+
 The fraction $k_i$ is the key idea. It is the team's own uncertainty divided
 by the total uncertainty in the match. A team the model is unsure about gets a
 big share of the surprise and moves a lot. A team it knows well barely moves.
