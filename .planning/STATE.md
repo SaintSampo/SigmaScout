@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: Launch
 status: Awaiting next milestone
 stopped_at: Milestone v1.0 Launch archived; next is /gsd-new-milestone
-last_updated: "2026-10-26T02:16:26.977Z"
-last_activity: 2026-10-26
+last_updated: "2026-11-13T22:34:52.766Z"
+last_activity: 2026-11-13
 last_activity_desc: Milestone v1.0 completed and archived
 progress:
   total_phases: 13
@@ -790,6 +790,7 @@ Filed 2026-09-11 by quick task 260911-r7e (EPA/Statbotics reproduction):
 | 354 | Events page Matches column updates live: the Worker patches events list rows it folds or prices, and the page polls the list 60 s while any event is in its 7 day window | 2026-10-24 | 878e2e90 | [261024-jdz-fix-events-page-matches-column-not-updat](./quick/261024-jdz-fix-events-page-matches-column-not-updat/) |
 | 355 | Add 2027 as a roster-only season: events, rosters and the year dropdown (2026 stays default); one command publish:roster-seasons left for Jacob; game rules, simulations and Locks for 2027 wait for January | 2026-10-24 | 63f2d6bc | [261024-lfa-add-2027-season](./quick/261024-lfa-add-2027-season/) |
 | 356 | 2027 revealed as a roster-only season: roster publish VERIFIED (654 objects, 216 events, 190 rosters), CURRENT_SEASON moved to 2027 (fast task) | 2026-10-26 | 2c45e8df | — |
+| 357 | LaTeX white paper on the math behind Locks and the SPR match predictor (docs/whitepaper, not compiled) | 2026-11-13 | 2dce1f51 | [261113-odn-latex-white-paper-on-the-math-behind-the](./quick/261113-odn-latex-white-paper-on-the-math-behind-the/) |
 
 ### Roadmap Evolution
 
