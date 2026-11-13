@@ -3,6 +3,8 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{parskip}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
 \usepackage[hidelinks]{hyperref}
 
 \title{The Math Behind SigmaScout Locks}
@@ -74,6 +76,40 @@ Here $\Phi$ is the standard normal table from stats class. The $2$ under the
 square root is match to match noise, one unit for each alliance. Even a
 perfectly known robot has good and bad matches.
 
+Figure~\ref{fig:win} shows an example. Suppose the model expects red to win
+by 12 points, and the standard deviation of the score difference is 20
+points. Then $z = 12 / 20 = 0.6$, and the normal table gives
+$\Phi(0.6) = 0.73$. Red wins 73\% of the time. Blue still wins 27\% of the
+time, which is the unshaded area left of zero.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.8\textwidth, height=6cm,
+  domain=-60:84, samples=120,
+  axis lines=left, ymin=0, ymax=0.024,
+  xlabel={Red score minus blue score (points)},
+  ytick=\empty, xtick={-48,-28,-8,0,12,32,52,72},
+  enlarge x limits=false, clip=false,
+]
+\addplot[draw=none, fill=red!25, domain=0:84]
+  {exp(-(x-12)^2/800)/(20*sqrt(2*pi))} \closedcycle;
+\addplot[thick] {exp(-(x-12)^2/800)/(20*sqrt(2*pi))};
+\draw[dashed] (axis cs:0,0) -- (axis cs:0,0.0185);
+\draw[dotted] (axis cs:12,0) -- (axis cs:12,0.0199);
+\node[anchor=east] at (axis cs:-1,0.0175) {tie};
+\node at (axis cs:24,0.007) {red wins, 73\%};
+\node at (axis cs:-38,0.0105) {blue wins, 27\%};
+\node[anchor=south] at (axis cs:12,0.0199) {expected: red by 12};
+\end{axis}
+\end{tikzpicture}
+\caption{The win probability is the area of the normal curve to the right of
+zero. Here the curve is centered on red by 12 points with a standard
+deviation of 20 points.}
+\label{fig:win}
+\end{figure}
+
 The number $\tau$ is a correction factor. If the model's 70\% predictions come
 true 80\% of the time, it is too timid, and $\tau$ shrinks a little to make
 future predictions bolder. If they come true 60\% of the time, $\tau$ grows.
@@ -82,7 +118,9 @@ It is adjusted by a tiny step after every match.
 \subsection{Learning from a result}
 
 After a match, each alliance's real score is converted to rating units. Call
-it $u$. The \emph{surprise} is how far the result was from the prediction:
+it $u$. Recall that $\mu$ is the alliance's predicted strength from
+Equation~(1), the weighted sum of its three ratings. The \emph{surprise} is
+how far the result was from that prediction:
 \begin{equation}
 \text{surprise} = u - \mu .
 \end{equation}
