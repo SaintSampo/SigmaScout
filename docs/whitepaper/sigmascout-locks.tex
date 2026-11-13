@@ -90,6 +90,7 @@ time, which is the unshaded area left of zero.
   domain=-60:84, samples=120,
   axis lines=left, ymin=0, ymax=0.024,
   xlabel={Red score minus blue score (points)},
+  ylabel={How likely},
   ytick=\empty, xtick={-48,-28,-8,0,12,32,52,72},
   enlarge x limits=false, clip=false,
 ]
@@ -105,7 +106,8 @@ time, which is the unshaded area left of zero.
 \end{axis}
 \end{tikzpicture}
 \caption{The win probability is the area of the normal curve to the right of
-zero. Here the curve is centered on red by 12 points with a standard
+zero. The height shows how likely each score difference is, so the curve is
+tallest at the expected result. Here the curve is centered on red by 12 points with a standard
 deviation of 20 points.}
 \label{fig:win}
 \end{figure}
