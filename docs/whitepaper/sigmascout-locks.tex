@@ -185,8 +185,8 @@ Lower is better. Always saying 50\% scores 0.25. SPR scores about 0.16.
 \section{The Locks predictor}
 
 In a district, teams earn district points at each event. The teams with the
-most points advance to the District Championship. Locks answers two questions.
-How many points will each team finish with? And who is already guaranteed in?
+most points advance to the District Championship. Locks predicts how many
+points each team will finish with, and its chance of advancing.
 
 \subsection{How district points work}
 
@@ -410,19 +410,6 @@ $n = 1{,}000$ runs, the standard error of a chance $p$ is
 \end{equation}
 So a printed 64\% could be 62\% or 66\% from the runs alone.
 
-\subsection{Locked is a guarantee, not a probability}
-
-The simulation never decides who is Locked. A team is Locked only when
-arithmetic proves it. Give every rival the most points it could still
-possibly earn. If fewer rivals can pass the team than there are open slots,
-the team is in, no matter what happens. A second test uses the fact that
-points are shared inside an event: two rivals at the same event cannot both
-win it. Either test is enough.
-
-For the same reason no chance is ever printed as 100\%. A simulation that saw
-something happen in all 1{,}000 runs has not proven it. Chances stop at 99\%,
-and only a proof earns the word Locked.
-
 \subsection{How well it works}
 
 Each piece was tested on past seasons, always predicting from only what was
@@ -463,8 +450,7 @@ The match predictor keeps a rating and an uncertainty for every team, moves
 them after each match in proportion to the surprise, and reads a win
 probability off a normal curve. The Locks predictor feeds those probabilities
 into 1{,}000 simulated events, applies FIRST's point rules to each one, and
-reports medians, percentiles and shares. Guarantees come from arithmetic, not
-from the simulation. Every part is scored against what really happened, and
+reports medians, percentiles and shares. Every part is scored against what really happened, and
 the scores are published at \url{https://sigmascout.org/methodology}.
 
 \end{document}
