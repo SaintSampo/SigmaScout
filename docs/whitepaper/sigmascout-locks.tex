@@ -178,9 +178,18 @@ the game manual. One 2026 bonus, Energized, needed 100 fuel scored in the
 hub.
 
 The win and tie points follow from the win probability in
-Equation~\eqref{eq:win}. Each bonus needs its own prediction. For every
-target, the model tracks a mean and a variance of what each team adds to
-that count, the same way it tracks ratings. It adds the three robots' means
+Equation~\eqref{eq:win}. Each bonus needs its own prediction, and
+SPR cannot give it, because SPR only sees total scores.
+
+So the bonuses have a separate tracker. FIRST publishes a score breakdown
+for every match, with counts such as fuel in the hub for each alliance. The
+breakdown is per alliance, not per robot, so each robot is credited one
+third of its alliance's count. Over many matches with different partners, a
+team's average share settles toward what it really adds. For every count,
+the tracker keeps a mean and a variance of each team's share. Recent matches
+count more: a match six matches old counts half as much as the newest.
+
+To predict a match, the tracker adds the three robots' means
 to get the alliance's expected count $m$, and adds their variances to get
 $s^2$. The chance of earning the bonus is the chance the count reaches the
 target $t$:
