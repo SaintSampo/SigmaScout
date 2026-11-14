@@ -413,26 +413,32 @@ So a printed 64\% could be 62\% or 66\% from the runs alone.
 \subsection{How well it works}
 
 Each piece was tested on past seasons, always predicting from only what was
-known at the time.
+known at the time. Table~\ref{tab:results} puts each result next to a simple
+method it should beat.
 
-\begin{center}
-\begin{tabular}{p{0.52\textwidth}p{0.4\textwidth}}
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lrrl}
 \toprule
-What was tested & Result \\
+What was measured & SigmaScout & Simple method & The simple method \\
 \midrule
-Predicted cutoff, 205 points in 48 district seasons, 2023 to 2026 &
-Off by 1.2 points on average, against 2.2 for a simple midpoint rule \\
-Likely range for the cutoff &
-Held the real cutoff 90\% of the time. It should be 80\%, so it is a bit too wide. \\
-Captain rule, 3{,}880 captain slots &
-3{,}879 correct \\
-Alliance pick chances, Brier score &
-0.092, against 0.133 for always taking the best SPR left \\
-Playoff match odds, Brier score &
-0.147, against 0.249 for a coin flip \\
+Cutoff, average miss in points & 1.2 & 2.2 & Midpoint rule \\
+Captains named correctly & 99.97\% & 25.15\% & Top eight by rank \\
+Alliance picks, Brier score & 0.092 & 0.133 & Always the best SPR left \\
+Playoff matches, Brier score & 0.147 & 0.249 & Coin flip \\
 \bottomrule
 \end{tabular}
-\end{center}
+\caption{Results on past seasons. A lower miss and a lower Brier score are
+better.}
+\label{tab:results}
+\end{table}
+
+The cutoff was scored at 205 points in time across 48 district seasons, 2023
+to 2026. Its likely range held the real cutoff 90\% of the time. A range from
+the 10th to the 90th percentile should hold it 80\% of the time, so the range
+is a little too wide. The captain rule got 3{,}879 of 3{,}880 captain slots
+right.
 
 \subsection{What it leaves out}
 
