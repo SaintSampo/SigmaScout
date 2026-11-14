@@ -424,7 +424,6 @@ method it should beat.
 What was measured & SigmaScout & Simple method & The simple method \\
 \midrule
 Cutoff, average miss in points & 1.2 & 2.2 & Midpoint rule \\
-Captains named correctly & 99.97\% & 25.15\% & Top eight by rank \\
 Alliance picks, Brier score & 0.092 & 0.133 & Always the best SPR left \\
 Playoff matches, Brier score & 0.147 & 0.249 & Coin flip \\
 \bottomrule
@@ -437,8 +436,13 @@ better.}
 The cutoff was scored at 205 points in time across 48 district seasons, 2023
 to 2026. Its likely range held the real cutoff 90\% of the time. A range from
 the 10th to the 90th percentile should hold it 80\% of the time, so the range
-is a little too wide. The captain rule got 3{,}879 of 3{,}880 captain slots
-right.
+is a little too wide.
+
+The captain rule is not a prediction, so it is not in the table. It is how
+FRC seats captains: given the final ranking and the picks made so far, the
+next captain is the highest ranked team left. Checked against the real
+drafts, it matched 3{,}879 of 3{,}880 captain slots. That shows the rule is
+coded correctly, not that captains can be forecast before an event.
 
 \subsection{What it leaves out}
 
