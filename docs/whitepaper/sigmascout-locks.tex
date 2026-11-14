@@ -217,13 +217,42 @@ Q = \left\lceil
 \right\rceil .
 \label{eq:qual}
 \end{equation}
-This looks scary but the idea is from stats class. The function
-$\operatorname{erf}^{-1}$ is the normal table read backwards: give it a
+The function $\operatorname{erf}^{-1}$ is the normal table read backwards:
+give it a
 percentile and it returns a z score. So the formula turns a team's rank into
 a percentile, the percentile into a z score, and the z score into points
 centered on 12. The brackets mean round up. Ranks near the middle are worth
 almost the same. Ranks near the top are worth much more, just as z scores
 spread out in the tail of a normal curve.
+
+Figure~\ref{fig:qual} shows the formula at an event with 40 teams. Rank 1
+earns 22 points and rank 40 earns 4. Moving from rank 1 to rank 4 costs 3
+points. Moving from rank 21 to rank 24 costs none.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.8\textwidth, height=6cm,
+  axis lines=left, ymin=0, ymax=24, xmin=0, xmax=41,
+  xlabel={Qualification rank}, ylabel={District points},
+  xtick={1,5,10,15,20,25,30,35,40}, ytick={0,4,8,12,16,20,22},
+  ymajorgrids, grid style={gray!25},
+]
+\addplot[only marks, mark=*, mark size=1.6pt] coordinates {
+(1,22) (2,21) (3,20) (4,19) (5,19) (6,18) (7,18) (8,17) (9,17) (10,16)
+(11,16) (12,16) (13,15) (14,15) (15,14) (16,14) (17,14) (18,13) (19,13)
+(20,13) (21,12) (22,12) (23,12) (24,12) (25,11) (26,11) (27,11) (28,10)
+(29,10) (30,9) (31,9) (32,9) (33,8) (34,8) (35,7) (36,7) (37,6) (38,6)
+(39,5) (40,4)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Qualification points by rank at a 40 team event, from
+Formula~\eqref{eq:qual}. The points fall fastest at the two ends and slowest
+in the middle.}
+\label{fig:qual}
+\end{figure}
 
 \subsection{Playing the event 1{,}000 times}
 
