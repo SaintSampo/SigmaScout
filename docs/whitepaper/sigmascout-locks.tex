@@ -336,9 +336,41 @@ fraction, $\sum_j g_j$, is the weights of every team at the event that can
 win the award, added together, with team $i$ included. So the fraction is
 team $i$'s slice of the whole event.
 
-A weight of 1 is an average team. For Impact, a team with three or more past
-Impact awards has a weight of 7.53, and a team with no awards at all has
-0.01. Suppose that strong team is at an event where all the teams' Impact
+Table~\ref{tab:award} gives the weight for each award record. A weight of 1
+is an average team, and a weight of 2 wins twice as often. A team's record
+counts the team awards it won in earlier seasons.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llr}
+\toprule
+Award & Earlier awards & Weight $g$ \\
+\midrule
+Impact & No Impact win, no other award & 0.01 \\
+Impact & No Impact win, one or two other awards & 0.12 \\
+Impact & No Impact win, three or more other awards & 0.69 \\
+Impact & One or two Impact wins, three or more awards & 4.01 \\
+Impact & Three or more Impact wins & 7.53 \\
+\midrule
+Engineering Inspiration & None & 0.02 \\
+Engineering Inspiration & One or two & 0.29 \\
+Engineering Inspiration & Three or more & 1.76 \\
+\midrule
+Rookie All Star & Every rookie & 1.00 \\
+\midrule
+Other team awards & None, rookie & 0.31 \\
+Other team awards & None, veteran & 0.35 \\
+Other team awards & One or two & 0.59 \\
+Other team awards & Three or more & 1.54 \\
+\bottomrule
+\end{tabular}
+\caption{Award weights for 2026 district events, measured on the 2019 to
+2025 seasons.}
+\label{tab:award}
+\end{table}
+
+For Impact, a team with three or more past Impact wins has a weight of 7.53,
+and a team with no awards at all has 0.01. Suppose that strong team is at an event where all the teams' Impact
 weights add to 40. A district event gives 0.97 Impact awards on average, so
 its chance is about $0.97 \times 7.53 / 40 = 18\%$. The team with no awards
 gets $0.97 \times 0.01 / 40$, about 0.02\%.
