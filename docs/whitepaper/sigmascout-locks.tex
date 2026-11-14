@@ -278,6 +278,33 @@ P(\text{place } k) = \frac{c_k}{c_1 + c_2 + \dots + c_n},
 \end{equation}
 where $c_k$ counts how often real captains in past seasons took the team in
 place $k$. First picks and second picks have separate counts.
+Table~\ref{tab:pick} shows the chances with 30 teams left. The counts come
+from 7{,}896 first picks and 7{,}896 second picks at district events from
+2016 to 2026. The best team left is the most likely pick, but it is taken
+only about a third of the time on a first pick.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Place in line $k$ & First pick & Second pick \\
+\midrule
+1 (best SPR left) & 35.1\% & 25.1\% \\
+2 & 17.6\% & 16.6\% \\
+3 & 12.3\% & 12.5\% \\
+4 & 8.2\% & 9.0\% \\
+5 & 6.0\% & 7.6\% \\
+6 & 4.5\% & 5.9\% \\
+7 & 3.4\% & 4.9\% \\
+8 & 2.5\% & 3.8\% \\
+9 & 2.2\% & 2.9\% \\
+10 & 1.7\% & 2.4\% \\
+11 to 30 & 6.5\% & 9.2\% \\
+\bottomrule
+\end{tabular}
+\caption{$P(\text{place } k)$ with 30 teams left to pick from.}
+\label{tab:pick}
+\end{table}
 
 \textbf{3. Playoffs.} The eight alliances play a double elimination bracket.
 Each match is decided by a weighted coin. The probability is a simpler cousin
