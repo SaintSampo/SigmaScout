@@ -167,6 +167,37 @@ fast part resets to zero and the variance is widened. Good programs tend to
 stay good, and this was the single most useful piece of the model.
 \end{itemize}
 
+\subsection{Ranking points}
+\label{sec:rp}
+
+Teams at an event are not ranked by wins alone. They are ranked by their
+average \emph{ranking points} per match. A match pays ranking points in two
+ways. In 2026 a win paid 3 and a tie paid 1. An alliance could also earn up
+to three \emph{bonus} ranking points, win or lose, by hitting targets set in
+the game manual. One 2026 bonus, Energized, needed 100 fuel scored in the
+hub.
+
+The win and tie points follow from the win probability in
+Equation~\eqref{eq:win}. Each bonus needs its own prediction. For every
+target, the model tracks a mean and a variance of what each team adds to
+that count, the same way it tracks ratings. It adds the three robots' means
+to get the alliance's expected count $m$, and adds their variances to get
+$s^2$. The chance of earning the bonus is the chance the count reaches the
+target $t$:
+\begin{equation}
+P(\text{bonus}) = P(\text{count} \ge t) \approx
+\Phi\!\left(\frac{m - t}{s}\right).
+\end{equation}
+For example, an alliance expected to score 110 fuel with a standard
+deviation of 25 needs 100 for Energized. Then $z = (110 - 100)/25 = 0.4$ and
+the chance is $\Phi(0.4) = 66\%$. The site uses a version of the normal
+curve built for whole number counts, so its numbers differ a little from
+this formula.
+
+Putting the pieces together gives, for each alliance in each match, the
+chance of every ranking point total from 0 to 6. These chances feed the
+Locks simulation in Section~\ref{sec:sim}.
+
 \subsection{How well it works}
 
 Every prediction is made before the match is used for learning. On 125{,}422
@@ -255,6 +286,7 @@ in the middle.}
 \end{figure}
 
 \subsection{Playing the event 1{,}000 times}
+\label{sec:sim}
 
 No formula gives a team's final points directly. Too many things depend on
 each other. So SigmaScout uses a \emph{Monte Carlo simulation}: it plays the
@@ -263,9 +295,11 @@ rest of the event 1{,}000 times with random draws, and counts.
 One run goes through four steps in order.
 
 \textbf{1. Qualification.} For every match still to be played, draw a winner
-using the match predictor's probability, like flipping a weighted coin. Draw
-each alliance's bonus ranking points from their predicted odds too. Add the
-ranking points to what teams already have and sort. That gives a final
+using the match predictor's probability, like flipping a weighted coin. The
+winner is drawn once per match, so both alliances can never win it. Then draw
+each alliance's bonus ranking points from the odds in
+Section~\ref{sec:rp}. Add the win and bonus points to what teams already
+have, and sort by average ranking points per match. That gives a final
 ranking, and Formula~\eqref{eq:qual} gives the points.
 
 \textbf{2. Alliance selection.} The captain is always the highest ranked team
