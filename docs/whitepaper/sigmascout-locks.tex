@@ -194,8 +194,64 @@ the chance is $\Phi(0.4) = 66\%$. The site uses a version of the normal
 curve built for whole number counts, so its numbers differ a little from
 this formula.
 
+Every bonus has its own rule, so every bonus is tracked on its own count.
+Table~\ref{tab:bonus} lists each bonus since 2022. Many targets were raised
+at District Championships or at the Championship, and the model uses the
+target for the event being played.
+
+\begin{table}[ht]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{llp{5.6cm}p{4.3cm}}
+\toprule
+Season & Bonus & How it was earned & Higher at later events \\
+\midrule
+2022 & Cargo & 20 cargo scored, or 18 if 5 were scored in auto & No change \\
+2022 & Hangar & 16 climb points & No change \\
+\midrule
+2023 & Sustainability & 5 links, or 4 with coopertition &
+  Championship: 6, or 5 with coopertition \\
+2023 & Activation & 26 charge station points & No change \\
+\midrule
+2024 & Melody & 18 notes, or 15 with coopertition &
+  District Championship: 21, or 18. Championship: 25, or 21 \\
+2024 & Ensemble & 10 stage points and 2 robots on stage & No change \\
+\midrule
+2025 & Auto & All 3 robots leave the line and 1 coral scored in auto & No change \\
+2025 & Coral & 5 coral on each of the 4 reef levels, or on 3 levels with
+  coopertition & Championship: 7 per level \\
+2025 & Barge & 14 barge points & Championship: 16 \\
+\midrule
+2026 & Energized & 100 fuel in the hub &
+  District Championship: 240. Championship: 360 \\
+2026 & Supercharged & 360 fuel in the hub & Championship: 500 \\
+2026 & Traversal & 50 tower points & No change \\
+\bottomrule
+\end{tabular}
+\caption{Every bonus ranking point since 2022. A win paid 2 ranking points
+from 2022 to 2024 and 3 in 2025 and 2026. A tie paid 1.}
+\label{tab:bonus}
+\end{table}
+
+The rules come in different shapes, and each shape is handled its own way.
+\begin{itemize}
+\item \textbf{One target.} Hangar, Activation, Barge and Traversal each need
+one count to reach one number. The formula above covers them.
+\item \textbf{Two conditions.} Ensemble and Auto need two things at once, so
+the two chances are multiplied.
+\item \textbf{Several levels.} Coral needs every reef level to reach its
+target, so each level gets its own chance.
+\item \textbf{Stacked targets.} Energized and Supercharged use the same fuel
+count. An alliance that is Supercharged is always Energized too, so the two
+are read off the same curve and not treated as separate coin flips.
+\item \textbf{Coopertition.} Some targets drop when both alliances cooperate.
+The model does not predict cooperation, so it always uses the harder target.
+This makes those bonus chances a little too low.
+\end{itemize}
+
 Putting the pieces together gives, for each alliance in each match, the
-chance of every ranking point total from 0 to 6. These chances feed the
+chance of every ranking point total, from 0 to 6 in 2026. These chances feed the
 Locks simulation in Section~\ref{sec:sim}.
 
 \subsection{How well it works}
