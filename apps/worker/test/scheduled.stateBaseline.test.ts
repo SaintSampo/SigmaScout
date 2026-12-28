@@ -637,3 +637,49 @@ describe("runTick — the nothing-live tick and the probe-only tick issue the sa
     expect(r2.putCallCount).toBe(0);
   });
 });
+
+describe("runTick — an event of another season than the state in D1", () => {
+  const NEXT_SEASON_KEY = "2027casj";
+  const NEXT_SEASON_WINDOW: WindowFixture = { eventKey: NEXT_SEASON_KEY, season: 2027, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+
+  it("is refused and logged, with no state write and no put, while an event of the state's season still folds", async () => {
+    const manifests = makeManifests([WINDOW, NEXT_SEASON_WINDOW]);
+    const d1 = new FakeD1Database();
+    seedHealthyMarker(d1);
+    const r2 = new FakeR2Bucket();
+    vi.stubGlobal(
+      "fetch",
+      makeTbaFetchStub(
+        new Map([
+          [EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")],
+          [NEXT_SEASON_KEY, twoMatchEventRecord(NEXT_SEASON_KEY, "etag-2")],
+        ])
+      )
+    );
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
+
+    expect(result.eventsAdvanced).toBe(1);
+    expect(result.eventsFailed).toBe(1);
+    expect(d1.eventCursors.has(EVENT_KEY)).toBe(true);
+    expect(d1.eventCursors.has(NEXT_SEASON_KEY)).toBe(false);
+    expect(r2.puts.filter((p) => p.key.includes(NEXT_SEASON_KEY) || p.key.includes("2027"))).toEqual([]);
+    const refused = errorSpy.mock.calls.map((call) => JSON.parse(call[0] as string) as { msg: string }).filter((line) => line.msg === "state-season-mismatch");
+    expect(refused).toEqual([{ msg: "state-season-mismatch", eventKey: NEXT_SEASON_KEY, eventSeason: 2027, stateSeason: 2026 }]);
+  });
+
+  it("folds once the manifest says the state belongs to that season", async () => {
+    const manifests = makeManifests([NEXT_SEASON_WINDOW]);
+    manifests.set(ALGORITHMS_MANIFEST_KEY, JSON.stringify({ ...JSON.parse(algorithmsManifest()), stateSeason: 2027 }));
+    const d1 = new FakeD1Database();
+    seedHealthyMarker(d1);
+    const r2 = new FakeR2Bucket();
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[NEXT_SEASON_KEY, twoMatchEventRecord(NEXT_SEASON_KEY, "etag-1")]])));
+
+    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
+
+    expect(result.eventsAdvanced).toBe(1);
+    expect(result.eventsFailed).toBe(0);
+  });
+});

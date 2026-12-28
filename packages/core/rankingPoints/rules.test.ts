@@ -31,8 +31,8 @@ describe("rpRuleModuleForSeason", () => {
     expect(() => rpRuleModuleForSeason(2021)).toThrow(/2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026/);
   });
 
-  it("returns the registered module for every season 2016-2020, 2022-2026", () => {
-    for (const season of [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026] as const) {
+  it("returns the registered module for every registered season", () => {
+    for (const season of RP_REGISTERED_SEASONS) {
       expect(rpRuleModuleForSeason(season).season).toBe(season);
     }
   });

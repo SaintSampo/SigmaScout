@@ -3,7 +3,7 @@
  * through its Zod schema before returning, so a validation failure happens
  * before any upload. Fixtures are small, in-memory and hand-built; no network.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5552,7 +5552,12 @@ describe("RP_CALIBRATION_MEASUREMENT_PATH — the measurement the publisher atta
 
 describe("RP calibration wire-budget cost", () => {
   const measurement = existsSync(RP_CALIBRATION_MEASUREMENT_PATH) ? loadRpCalibrationMeasurement(RP_CALIBRATION_MEASUREMENT_PATH) : undefined;
-  const COMPARE_FIXTURE_YEARS = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026];
+  // Every committed fixture, read from the folder, so a new season's fixture is measured without an edit here.
+  const COMPARE_FIXTURE_DIR = join("apps", "web", "src", "routes", "__fixtures__");
+  const COMPARE_FIXTURE_YEARS = readdirSync(COMPARE_FIXTURE_DIR)
+    .map((name) => /^compare-(\d{4})\.json$/.exec(name)?.[1])
+    .filter((year): year is string => year !== undefined)
+    .map(Number);
 
   if (measurement === undefined) {
     it.skip(`skipped: ${RP_CALIBRATION_MEASUREMENT_PATH} does not exist yet`, () => {});
@@ -5565,10 +5570,11 @@ describe("RP calibration wire-budget cost", () => {
       const compareBudgetMaxBytes = budget.pages.compare?.budgetMaxBytes;
       expect(typeof compareBudgetMaxBytes).toBe("number");
 
+      expect(COMPARE_FIXTURE_YEARS.length).toBeGreaterThan(0);
       let largest = 0;
       let largestYear = 0;
       for (const year of COMPARE_FIXTURE_YEARS) {
-        const fixturePath = join("apps", "web", "src", "routes", "__fixtures__", `compare-${year}.json`);
+        const fixturePath = join(COMPARE_FIXTURE_DIR, `compare-${year}.json`);
         const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as CompareArtifact;
         const slicesWithRp = attachRpCalibration(fixture.slices as unknown as ScoreSlice[], measurement);
         const withRp = { ...fixture, slices: slicesWithRp };

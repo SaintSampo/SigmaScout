@@ -32,6 +32,7 @@ import {
   isLiveAt,
   probeWindowFor,
 } from "./manifests.js";
+import { stateSeasonOf } from "./manifestSchemas.js";
 
 let dir: string;
 let corpusPath: string;
@@ -649,6 +650,15 @@ describe("AlgorithmsManifestSchema — legacy keys", () => {
       algorithms: [],
     };
     expect(() => AlgorithmsManifestSchema.parse(malformed)).toThrow();
+  });
+});
+
+describe("buildAlgorithmsManifest — the state season", () => {
+  it("writes the season the seed ends in, and a manifest without one reads as 2026", () => {
+    const stamp = { generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" };
+    expect(stateSeasonOf(buildAlgorithmsManifest({ ...stamp, stateSeason: 2027 }))).toBe(2027);
+    expect(buildAlgorithmsManifest(stamp)).not.toHaveProperty("stateSeason");
+    expect(stateSeasonOf(buildAlgorithmsManifest(stamp))).toBe(2026);
   });
 });
 

@@ -88,7 +88,10 @@ describe.skipIf(!CORPUS_AVAILABLE)("corpus-backed: the 0-indexed week mapping, v
   it("the week-0 window closes before the week-1 window opens in EVERY corpus season", () => {
     const db = openCorpusReadOnly(CORPUS_PATH);
     try {
-      for (const year of [2016, 2017, 2018, 2019, 2022, 2023, 2024, 2025, 2026]) {
+      // Read from the corpus, so a season added later is checked without an edit here.
+      const years = (db.prepare(`SELECT DISTINCT year FROM events WHERE week = 1 ORDER BY year`).all() as { year: number }[]).map((row) => row.year);
+      expect(years.length).toBeGreaterThan(0);
+      for (const year of years) {
         const weekZero = db
           .prepare(`SELECT MAX(start_date) AS mx, COUNT(*) AS n FROM events WHERE year = @year AND week = 0`)
           .get({ year }) as { mx: string | null; n: number };

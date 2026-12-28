@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RpMomentsAccumulator, type RpPopulationState } from "./empiricalMoments.js";
-import { rpRuleModuleForSeason } from "./rules.js";
+import { RP_REGISTERED_SEASONS, rpRuleModuleForSeason } from "./rules.js";
 import { analyticRpPmf } from "./analyticPmf.js";
 
 const RULES_2026 = rpRuleModuleForSeason(2026)!;
@@ -143,7 +143,7 @@ describe("RpMomentsAccumulator feeding analyticRpPmf — the end-to-end path RP 
   });
 
   it("works for every registered season, not just 2026", () => {
-    for (const season of [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026]) {
+    for (const season of RP_REGISTERED_SEASONS) {
       const rules = rpRuleModuleForSeason(season)!;
       const acc = new RpMomentsAccumulator(rules);
       const observation = Object.fromEntries(rules.thresholdVariables.map((v) => [v.name, 30]));

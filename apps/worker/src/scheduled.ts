@@ -178,7 +178,7 @@ import {
 } from "../../../packages/harness/pageArtifacts.js";
 import { priceUpcomingRows, type PriceUpcomingResult, type ScheduledMatchInput, type UpcomingPricingModel } from "../../../packages/harness/upcomingPricing.js";
 import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/harness/rounding.js";
-import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, stateSeasonOf, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
 import { loadAlgorithmsManifest, loadTickWindowsAt } from "./liveWindows.js";
 // Phase B's merge path, in its own module (see `artifactMerge.ts`'s header for
 // why it was extracted and why it stays). The edge runs one way only: the tick
@@ -1391,6 +1391,8 @@ export interface TickAlgorithmContext {
   readonly baselineGenerationByAlgorithm: ReadonlyMap<string, string | undefined>;
   /** `undefined` on the healthy path; otherwise folding AND every live write is suspended until the offline seed lands. */
   readonly mismatch: StateGenerationMismatch | undefined;
+  /** The season D1's state belongs to. An event of any other season is refused, see `runTickCore`. */
+  readonly stateSeason: number;
 }
 
 /** The two roster-pass figures `TickResult` reports, as zeros — the early returns the pass is deliberately unreachable from. */
@@ -1481,7 +1483,7 @@ async function runRosterPass(
         return;
       }
 
-      const { modules, mismatch } = await algorithmContext();
+      const { modules, mismatch, stateSeason } = await algorithmContext();
       if (mismatch !== undefined) {
         // WRITE NOTHING AT ALL — not even the etag. A generation mismatch
         // suspends every live write, and consuming the etag while skipping the
@@ -1490,6 +1492,13 @@ async function runRosterPass(
         // only the first in-flight event to see the mismatch logs it.
         if (!suspended) console.warn(JSON.stringify({ msg: "roster-suspended", reason: "state-generation-mismatch", eventKey }));
         suspended = true;
+        return;
+      }
+      // A new team's row would carry ratings read from another season's state.
+      // Nothing is written, the etag included, so the roster lands on the first
+      // tick after the seed for this season does.
+      if (season !== stateSeason) {
+        console.error(JSON.stringify({ msg: "roster-suspended", reason: "state-season-mismatch", eventKey, eventSeason: season, stateSeason }));
         return;
       }
 
@@ -2720,7 +2729,7 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
     const { meta, baselineGenerationByAlgorithm } = await readTickState(env.DB, liveAlgorithmModuleIds);
 
     const mismatch = detectStateGenerationMismatch(manifest.generation, liveAlgorithmModuleIds, baselineGenerationByAlgorithm);
-    return { manifest, modules, meta, baselineGenerationByAlgorithm, mismatch };
+    return { manifest, modules, meta, baselineGenerationByAlgorithm, mismatch, stateSeason: stateSeasonOf(manifest) };
   };
   const algorithmContext = (): Promise<TickAlgorithmContext> => {
     if (tickAlgorithmContext !== undefined) return tickAlgorithmContext;
@@ -2852,7 +2861,7 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
   // the roster pass above did not already load it — `algorithmContext` is
   // memoized, so this is the same one read, one build and one tick-meta read the
   // tick has always paid for, in the same order.
-  const { manifest: algorithmsManifest, modules: algorithmModules, meta, mismatch } = await algorithmContext();
+  const { manifest: algorithmsManifest, modules: algorithmModules, meta, mismatch, stateSeason } = await algorithmContext();
 
   // A mismatch means D1 has not yet been seeded from the generation the R2
   // manifests now name — folding against it would either double-fold (a
@@ -2885,13 +2894,23 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
     };
   }
 
+  // AN EVENT OF ANOTHER SEASON THAN D1'S STATE IS REFUSED, LOUDLY. The offline
+  // run carries state across a season boundary (ratings pulled back toward the
+  // field, the Sigma carry, a fresh RP population); the Worker has no such
+  // step, so folding or pricing a new season's event against the old season's
+  // state would publish numbers no rebaseline reproduces. Each refused event
+  // counts as failed on every tick until a seed for its season lands.
   const promotedWindows = liveEvents.filter((w) => probeResult.promoted.has(w.eventKey));
-  const orderedEventKeys = rotate(sortEventKeys([...foldableWindows.map((w) => w.eventKey), ...promotedWindows.map((w) => w.eventKey)]), meta.rotationOffset);
-  const liveEventByKey = new Map([...foldableWindows, ...promotedWindows].map((w) => [w.eventKey, w]));
+  const candidateWindows = [...foldableWindows, ...promotedWindows];
+  const refusedWindows = candidateWindows.filter((w) => w.season !== stateSeason);
+  for (const w of refusedWindows) console.error(JSON.stringify({ msg: "state-season-mismatch", eventKey: w.eventKey, eventSeason: w.season, stateSeason }));
+  const inSeasonWindows = candidateWindows.filter((w) => w.season === stateSeason);
+  const orderedEventKeys = rotate(sortEventKeys(inSeasonWindows.map((w) => w.eventKey)), meta.rotationOffset);
+  const liveEventByKey = new Map(inSeasonWindows.map((w) => [w.eventKey, w]));
 
   let eventsConsidered = 0;
   let eventsAdvanced = 0;
-  let eventsFailed = probeResult.eventsFailed;
+  let eventsFailed = probeResult.eventsFailed + refusedWindows.length;
   let eventsPromoted = 0;
   let eventsPriced = 0;
   const touchedTeamsByAlgorithm = new Map<string, Map<string, TouchedTeamInfo>>();

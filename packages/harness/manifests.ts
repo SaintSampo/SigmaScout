@@ -314,6 +314,8 @@ export interface BuildAlgorithmsManifestOptions {
   readonly generation: string;
   /** ISO timestamp of when this manifest was computed. */
   readonly computedAt: string;
+  /** The season this run's D1 seed ends in. Omitted by a run that writes no seed season. */
+  readonly stateSeason?: number;
 }
 
 /**
@@ -322,7 +324,7 @@ export interface BuildAlgorithmsManifestOptions {
  * manifest id and the artifact-key id segment cannot disagree.
  */
 export function buildAlgorithmsManifest(options: BuildAlgorithmsManifestOptions): AlgorithmsManifest {
-  const { generation, computedAt } = options;
+  const { generation, computedAt, stateSeason } = options;
 
   // Every published algorithm carries its version on its own module.
   // Derived from PUBLISHED_ALGORITHM_IDS rather than written out, so adding an
@@ -348,5 +350,6 @@ export function buildAlgorithmsManifest(options: BuildAlgorithmsManifestOptions)
     generation,
     computedAt,
     algorithms,
+    ...(stateSeason !== undefined ? { stateSeason } : {}),
   });
 }

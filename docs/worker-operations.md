@@ -341,6 +341,20 @@ built after this quick task refuses to fold, on every tick, until the next seed 
 and it is worth naming here rather than discovering it as an unexplained `state-generation-mismatch`
 line the first time this Worker version runs.
 
+#### The state season refusal
+
+The algorithms manifest names the season the D1 state belongs to (`stateSeason`, the last game
+season of the publish run that wrote the seed; a manifest without the field reads as 2026). The
+Worker folds, prices and adds roster rows only for events of that season. An event of any other
+season is refused on every tick: it counts in `eventsFailed`, nothing is written for it, and one
+error line reads `state-season-mismatch` (or `roster-suspended` with that reason) with the event
+key, the event's season and the state's season. Other events on the same tick are not affected.
+
+The offline run carries state across a season boundary, and the Worker has no such step. So the
+fix is a rebaseline whose last game season is the event's season, never a manifest edit. After
+the January rebaseline this also applies to late events of the old season: they stay as published
+and no longer fold.
+
 **Outstanding shape obligation as of 2026-09-11.** Live D1 and the deployed Worker are at
 **shape 11**. Four bumps have landed in the repository since, none of them seeded or deployed:
 

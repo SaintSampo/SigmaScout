@@ -173,9 +173,24 @@ export const AlgorithmsManifestSchema = z.object({
   generation: z.string().min(1),
   computedAt: z.string().min(1),
   algorithms: z.array(AlgorithmManifestEntrySchema),
+  /** The season the D1 seed of this generation ends in. Absent on manifests written before the field existed: read it through `stateSeasonOf`. */
+  stateSeason: z.number().int().optional(),
 });
 
 export type AlgorithmsManifest = z.infer<typeof AlgorithmsManifestSchema>;
+
+/** Every manifest written without `stateSeason` was seeded from the end of 2026. */
+const STATE_SEASON_WHEN_UNSTATED = 2026;
+
+/**
+ * The season the live state in D1 belongs to. The Worker folds an event only
+ * when the event's season equals this: a new season's state exists only after
+ * the offline run has carried the old season's state across the boundary, and
+ * the Worker cannot do that carry itself.
+ */
+export function stateSeasonOf(manifest: Pick<AlgorithmsManifest, "stateSeason">): number {
+  return manifest.stateSeason ?? STATE_SEASON_WHEN_UNSTATED;
+}
 
 /** Thrown when an algorithm's `version` string does not carry the `{codeVersion}+{paramSetName}` shape — mirrors `pageArtifacts.ts`'s `MissingVersionSeparatorError` discipline. */
 export class MissingManifestVersionSeparatorError extends Error {

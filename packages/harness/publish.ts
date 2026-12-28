@@ -3007,7 +3007,7 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
   // --- Manifests and the D1 state seed ---
   if (!skipState) {
     const liveWindows = buildLiveWindowsManifest(db, { seasons: seasonsSorted, generation, computedAt });
-    const algorithmsManifest = buildAlgorithmsManifest({ generation, computedAt });
+    const algorithmsManifest = buildAlgorithmsManifest({ generation, computedAt, stateSeason: finalSeasonNumber });
     const liveWindowsKey = "v1/manifest/live-windows.json";
     const algorithmsManifestKey = "v1/manifest/algorithms.json";
     if (!dryRun) {
