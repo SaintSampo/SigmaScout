@@ -263,6 +263,92 @@ describe("publishSeasons roster-only season", () => {
   });
 });
 
+/**
+ * The January state: a season whose game rules are registered and whose events have rosters, before
+ * its first match. 2025 stands in for the played season and 2026 for the new one, because both have
+ * rules. The run must finish, and its seed must be the new season's starting state.
+ */
+describe("publishSeasons game season with no matches yet", () => {
+  const ROSTER = ["frc1", "frc2", "frc3", "frc10"];
+  let dir: string;
+  let db: Corpus;
+
+  beforeEach(() => {
+    vi.mocked(putObject).mockClear();
+    vi.mocked(emitSeedSql).mockClear();
+    vi.mocked(emitCursorSeedSql).mockClear();
+    capturedSeedRows.clear();
+    capturedCursorSeedCalls.length = 0;
+    dir = mkdtempSync(join(tmpdir(), "sigmascout-empty-season-"));
+    db = openCorpus(join(dir, "corpus.sqlite"));
+    upsertEvent(db, event("2025test", 2025, "2025-03-01"));
+    const start = Date.parse("2025-03-01T15:00:00Z");
+    for (let i = 0; i < 12; i++) {
+      const pick = (k: number): string => TEAMS_2026[(i * 4 + k * 2 + (i % 3)) % TEAMS_2026.length]!;
+      const red = [pick(0), pick(1), pick(2)];
+      const blue = TEAMS_2026.filter((t) => !red.includes(t)).slice(i % 4, (i % 4) + 3);
+      const strength = (team: string): number => Number(team.slice(3)) * 9 + ((i * 13) % 17);
+      upsertMatch(db, match("2025test", i, start + i * 1_000, red, blue, red.reduce((sum, t) => sum + strength(t), 0), blue.reduce((sum, t) => sum + strength(t), 0)));
+    }
+    upsertEvent(db, event("2026abca", 2026, "2026-03-05", { name: "Alberta Regional" }));
+    for (const teamKey of ROSTER) {
+      upsertTeam(db, { teamKey, teamNumber: Number(teamKey.slice(3)), nickname: teamKey, rookieYear: null });
+      upsertEventTeam(db, { eventKey: "2026abca", teamKey, fetchedAt: COMPUTED_AT });
+    }
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const JANUARY = "2026-01-10T00:00:00.000Z";
+  const januaryRun = (overrides: Partial<PublishSeasonsOptions> = {}): PublishSeasonsOptions =>
+    baseOptions({ seasons: [2025, 2026], preScheduleFromSeason: 2026, computedAt: JANUARY, dryRun: false, skipState: false, ...overrides });
+  const manifestBody = (key: string): Record<string, unknown> => JSON.parse(vi.mocked(putObject).mock.calls.findLast((call) => call[1] === key)![2] as string);
+
+  it("finishes, carries state in, and seeds the new season with every event waiting at no folded match", async () => {
+    const carrySpy = vi.fn(epa.carrySeason!);
+    await publishSeasons(db, januaryRun({ algorithms: [opr, { ...epa, carrySeason: carrySpy }, spr] }));
+
+    expect(carrySpy).toHaveBeenCalledTimes(1);
+    expect(manifestBody("v1/manifest/algorithms.json").stateSeason).toBe(2026);
+    expect(manifestBody("v1/manifest/live-windows.json").windows).toMatchObject([{ eventKey: "2026abca", season: 2026, inferred: true }]);
+    expect(capturedCursorSeedCalls).toMatchObject([{ cursors: [{ eventKey: "2026abca", lastFoldedMatchKey: null }] }]);
+    // The seed is the played season's teams, carried across the boundary.
+    const seedRows = capturedSeedRows.get(spr.id) as readonly StateRow[];
+    expect(seedRows.filter((r) => r.scopeKind === "team").map((r) => r.scopeKey).sort()).toEqual([...TEAMS_2026].sort());
+  });
+
+  it("publishes each event's page with its roster and an empty teams list, compare file and events list", async () => {
+    await publishSeasons(db, januaryRun());
+    const keys = putKeys();
+    expect(keys).toContain("v1/compare/2026.json");
+    for (const algorithm of ALGORITHMS) {
+      const stamp = `${algorithm.id}@${algorithm.version}`;
+      expect(keys).toContain(`v1/teams/2026/${stamp}.json`);
+      expect(keys).toContain(`v1/events/2026/${stamp}.json`);
+      const page = manifestBody(`v1/event/2026abca/${stamp}.json`) as { name: string; matches: unknown[]; upcoming: unknown[]; teams: { teamKey: string }[] };
+      expect(page.name).toBe("Alberta Regional");
+      expect(page.matches).toEqual([]);
+      expect(page.upcoming).toEqual([]);
+      expect(page.teams.map((t) => t.teamKey).sort()).toEqual([...ROSTER].sort());
+    }
+    expect(keys.filter((k) => /^v1\/team\/[^/]+\/2026\//.test(k))).toEqual([]);
+  });
+
+  it("still finishes when the season's only played matches are Week 0", async () => {
+    upsertEvent(db, event("2026week0", 2026, "2026-02-14", { eventType: 100, week: null }));
+    for (let i = 0; i < 4; i++) {
+      upsertMatch(db, match("2026week0", i, Date.parse("2026-02-14T15:00:00Z") + i * 1_000, ["frc1", "frc2", "frc3"], ["frc4", "frc5", "frc6"], 50 + i, 40));
+    }
+    await publishSeasons(db, januaryRun({ computedAt: "2026-02-15T00:00:00.000Z" }));
+    expect(putKeys()).toContain("v1/compare/2026.json");
+    expect(manifestBody("v1/manifest/algorithms.json").stateSeason).toBe(2026);
+  });
+
+});
+
 describe("isRosterOnlySeason", () => {
   it("is false for every registered game season and for 2021, true for the season after the newest", () => {
     for (const season of BREAKDOWN_REGISTERED_SEASONS) expect(isRosterOnlySeason(season), `season ${season}`).toBe(false);
