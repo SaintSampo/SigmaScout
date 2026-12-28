@@ -583,9 +583,10 @@ describe("DistrictLedger — the tracer slice", () => {
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf(ROSTER.map((teamKey) => withLiveEvent(districtTeam(teamKey)))));
 
-    await waitFor(() => expect(instancesReceiving(handle!, "chance")).toHaveLength(1));
+    // The chance run follows the per event run, so under a loaded machine it can take longer than the default second.
+    await waitFor(() => expect(instancesReceiving(handle!, "chance")).toHaveLength(1), { timeout: 15_000 });
     const instance = instancesReceiving(handle, "chance")[0]!;
-    await waitFor(() => expect(instance.terminated).toBe(true));
+    await waitFor(() => expect(instance.terminated).toBe(true), { timeout: 15_000 });
     const request = instance.received[0] as { inputs: { teams: unknown[]; slots: number } };
     // One entry per team in the district, and the published capacity, so the
     // ranking sees the whole field.

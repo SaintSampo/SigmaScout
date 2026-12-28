@@ -78,7 +78,7 @@
  * `project_cn_drops_text_role_classes`).
  */
 import { useIsMobile } from "@/lib/breakpoints";
-import { LedgerPhoneList, phoneCell, type PhoneCell, type PhoneTeam } from "./LedgerPhoneList.js";
+import { cutoffZoneOf, likelyTotalWords, listCell, listGroupOf, LocksListView, OpenChance, type ListCell, type ListTeam } from "./LedgerList.js";
 import { useEffect, useMemo, useState } from "react";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -206,11 +206,11 @@ const NO_ESTIMATES: ReadonlyMap<string, ChampDcmpEstimate> = new Map();
 const CATEGORY_LABELS = CHAMP_LEDGER_COLUMN_LABELS.slice(5);
 
 /** A champ cell for the phone list: the three kinds this tab adds print their words, the rest are the shared boxes. */
-function champPhoneCell(cell: ChampLedgerCell, options: Parameters<typeof phoneCell>[1]): PhoneCell {
+function champListCell(cell: ChampLedgerCell, options: Parameters<typeof listCell>[1]): ListCell {
   if (cell.kind === "notInField") return { kind: "words", text: CHAMP_LEDGER_NOT_IN_FIELD_CELL };
   if (cell.kind === "notYetPriced") return { kind: "words", text: CHAMP_LEDGER_NOT_YET_PRICED_CELL };
   if (cell.kind === "outOfRange") return { kind: "words", text: CHAMP_LEDGER_OUT_OF_RANGE_CELL };
-  return phoneCell(cell, options);
+  return listCell(cell, options);
 }
 
 export interface ChampLocksLedgerProps {
@@ -219,6 +219,12 @@ export interface ChampLocksLedgerProps {
   season: number;
   /** Reports the Locked count the status chips print, so the tab strip above the table prints the same number (`locksTabCounts.ts`). */
   onLockedCount?: (report: LocksTabLockedReport) => void;
+  /**
+   * What the tab shows when the URL does not say: the grouped list, or the
+   * full table. The Locks page asks for the list. The table is the default
+   * here so the table's own tests need no URL.
+   */
+  defaultView?: "list" | "table";
 }
 
 /**
@@ -412,13 +418,15 @@ export function ChampLocksLedger(props: ChampLocksLedgerProps) {
   );
 }
 
-function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }: ChampLocksLedgerProps) {
+function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount, defaultView = "table" }: ChampLocksLedgerProps) {
   // `strict: false` plus a narrow local cast — the documented escape hatch for
   // a control mounted inside a route whose search type it does not own.
-  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string };
+  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string; view?: "list" | "table" };
   const navigate = useNavigate() as unknown as DistrictLedgerNavigate;
 
   const isMobile = useIsMobile();
+  // A phone has no room for the table, whatever the URL asks for.
+  const showTable = !isMobile && (search.view ?? defaultView) === "table";
   const [query, setQuery] = useState("");
   const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<DistrictLedgerShownStatusKey>>(() => new Set());
 
@@ -1108,30 +1116,39 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]" data-testid="champ-ledger-tab">
-      <ControlsCard query={query} onQueryChange={setQuery} cutoff={cutoff} progress={runProgress}>
-        <LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />
-        <StatusChips counts={displayStatuses.counts} active={activeStatuses} onToggle={toggleStatus} withheld={displayStatuses.withheld !== undefined} definitions={CHAMP_LEDGER_STATUS_DEFINITIONS} />
-      </ControlsCard>
-      <p className="text-[var(--color-text-muted)]" data-testid="champ-ledger-caveat">
-        {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
-      </p>
-      {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
-      {isMobile && (
-        <LedgerPhoneList
+      {!showTable && (
+        <LocksListView
+          picker={<LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />}
+          rewound={rewinding}
+          progress={runProgress}
+          cutoff={cutoff}
+          capacity={artifact.cmpSlots}
+          query={query}
+          onQueryChange={setQuery}
+          noMatches={DISTRICT_LEDGER_NO_MATCHES}
+          onShowTable={isMobile ? undefined : () => void navigate({ search: (prev) => ({ ...prev, view: "table" }), replace: true, resetScroll: false })}
           season={season}
           algorithm={algorithm}
           onToggleCell={handleCellToggle}
-          teams={visibleTeams.map((team): PhoneTeam => {
+          zone={cutoffZoneOf(cutoff)}
+          teams={visibleTeams.map((team): ListTeam => {
             const status = displayStatuses.byTeam.get(team.teamKey);
             const isRookie = isRookieByTeam.get(team.teamKey) === true;
             const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
+            const grand = listCell(team.grandTotal, { least: statuses.floorByTeam?.get(team.teamKey), grand: true });
+            const group = listGroupOf(status?.status);
+            const chanceLine = chanceLineFor(team.teamKey);
             return {
               teamKey: team.teamKey,
               teamNumber: team.teamNumber,
               nickname: team.nickname,
               position: team.position,
+              group,
+              prequalified: status?.status === "prequalified",
+              median: team.projection,
+              chance: chances?.byTeam.get(team.teamKey),
               earned: team.earnedAtPosition,
-              status: (
+              status: group === "open" && chanceLine !== undefined ? <OpenChance line={chanceLine} /> : (
                 <StatusBadge
                   status={status}
                   chanceLine={chanceLineFor(team.teamKey)}
@@ -1139,16 +1156,17 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
                   placeholder={placeholderFor(team.teamKey)}
                 />
               ),
-              grand: phoneCell(team.grandTotal, { least: statuses.floorByTeam?.get(team.teamKey), grand: true }),
+              grand,
+              likely: likelyTotalWords(grand),
               grandNote: team.grandTotalIsDistrictOnly ? CHAMP_LEDGER_DISTRICT_ONLY_LINE : undefined,
               sections: team.rows.map((row) => ({
                 key: row.kind,
                 title: CHAMP_LEDGER_ROW_LABELS[row.kind],
                 note: sourceLine(row, team),
-                total: champPhoneCell(row.subtotal, { least: row.countedAtPosition }),
+                total: champListCell(row.subtotal, { least: row.countedAtPosition }),
                 cells: row.cells.map((cell, cellIndex) => ({
                   label: CATEGORY_LABELS[cellIndex] ?? "",
-                  cell: champPhoneCell(cell, row.kind === "dcmp" ? { pricing: { season, tier: "dcmp", isRookie } } : {}),
+                  cell: champListCell(cell, row.kind === "dcmp" ? { pricing: { season, tier: "dcmp", isRookie } } : {}),
                 })),
               })),
               openCellId: drawer?.cell.id,
@@ -1160,8 +1178,19 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
           })}
         />
       )}
-      {/* A phone gets the list above; the table has too many columns for one. */}
-      {!isMobile && (
+      {showTable && (
+        <>
+          <button type="button" data-testid="locks-show-list" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: undefined }), replace: true, resetScroll: false })} className="self-start font-semibold text-[var(--color-accent)] hover:underline">
+            Back to the summary list
+          </button>
+      <ControlsCard query={query} onQueryChange={setQuery} cutoff={cutoff} progress={runProgress}>
+        <LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />
+        <StatusChips counts={displayStatuses.counts} active={activeStatuses} onToggle={toggleStatus} withheld={displayStatuses.withheld !== undefined} definitions={CHAMP_LEDGER_STATUS_DEFINITIONS} />
+      </ControlsCard>
+      <p className="text-[var(--color-text-muted)]" data-testid="champ-ledger-caveat">
+        {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
+      </p>
+      {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
       <div className="data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <Table className="district-ledger-table">
           <TableHeader>
@@ -1266,6 +1295,7 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
           </TableBody>
         </Table>
       </div>
+        </>
       )}
     </div>
   );

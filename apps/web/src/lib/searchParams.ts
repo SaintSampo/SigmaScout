@@ -382,6 +382,8 @@ export const DistrictsSearchSchema = RootSearchSchema.extend({
    */
   district: z.string().regex(DISTRICT_KEY_PATTERN).optional().catch(undefined),
   tab: z.enum(DISTRICT_TABS).catch(DEFAULT_DISTRICT_TAB),
+  /** The Locks tabs' full table, in place of the grouped list a reader meets first. Absent means the list. */
+  view: z.enum(["list", "table"]).optional().catch(undefined),
   /**
    * The District Locks tab's Rewind position — a timeline STEP ID.
    *

@@ -51,7 +51,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useIsMobile } from "@/lib/breakpoints";
-import { LedgerPhoneList, phoneCell, type PhoneTeam } from "./LedgerPhoneList.js";
+import { cutoffZoneOf, likelyTotalWords, listCell, listGroupOf, LocksListView, OpenChance, type ListTeam } from "./LedgerList.js";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EmptyState } from "@/components/StateViews";
@@ -145,6 +145,12 @@ export interface DistrictLedgerProps {
   season: number;
   /** Reports the Locked count the status chips print, so the tab strip above the table prints the same number (`locksTabCounts.ts`). */
   onLockedCount?: (report: LocksTabLockedReport) => void;
+  /**
+   * What the tab shows when the URL does not say: the grouped list, or the
+   * full table. The Locks page asks for the list. The table is the default
+   * here so the table's own tests need no URL.
+   */
+  defaultView?: "list" | "table";
 }
 
 function EventCell({ row }: { row: DistrictLedgerEventRow }) {
@@ -253,13 +259,15 @@ export function DistrictLedger(props: DistrictLedgerProps) {
   );
 }
 
-function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: DistrictLedgerProps) {
+function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, defaultView = "table" }: DistrictLedgerProps) {
   // `strict: false` plus a narrow local cast — the documented escape hatch for
   // a control mounted inside a route whose search type it does not own.
-  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string };
+  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string; view?: "list" | "table" };
   const navigate = useNavigate() as unknown as DistrictLedgerNavigate;
 
   const isMobile = useIsMobile();
+  // A phone has no room for the table, whatever the URL asks for.
+  const showTable = !isMobile && (search.view ?? defaultView) === "table";
   const [query, setQuery] = useState("");
   const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<DistrictLedgerShownStatusKey>>(() => new Set());
 
@@ -674,6 +682,64 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]" data-testid="district-ledger-tab">
+      {!showTable && (
+        <LocksListView
+          picker={<LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />}
+          rewound={rewinding}
+          progress={runProgress}
+          cutoff={cutoff}
+          capacity={artifact.dcmpSlots}
+          query={query}
+          onQueryChange={setQuery}
+          noMatches={DISTRICT_LEDGER_NO_MATCHES}
+          onShowTable={isMobile ? undefined : () => void navigate({ search: (prev) => ({ ...prev, view: "table" }), replace: true, resetScroll: false })}
+          season={season}
+          algorithm={algorithm}
+          onToggleCell={handleCellToggle}
+          zone={cutoffZoneOf(cutoff)}
+          teams={visibleTeams.map((team): ListTeam => {
+            const status = displayStatuses.byTeam.get(team.teamKey);
+            const isRookie = isRookieByTeam.get(team.teamKey) === true;
+            const counted = team.rows.map((row) => rowCountedPoints(row));
+            const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
+            const grand = listCell(team.grandTotal, { least: counted.reduce((sum, points) => sum + points, 0), grand: true });
+            const group = listGroupOf(status?.status);
+            const chanceLine = chanceLineFor(team.teamKey);
+            return {
+              teamKey: team.teamKey,
+              teamNumber: team.teamNumber,
+              nickname: team.nickname,
+              position: team.position,
+              group,
+              prequalified: status?.status === "prequalified",
+              median: team.projection,
+              chance: chances?.byTeam.get(team.teamKey),
+              earned: team.earnedAtPosition,
+              status: group === "open" && chanceLine !== undefined ? <OpenChance line={chanceLine} /> : <StatusBadge status={status} chanceLine={chanceLineFor(team.teamKey)} placeholder={ledgerRangeCallChip(status?.rangeCall, displayStatuses.noCallReason)} />,
+              grand,
+              likely: likelyTotalWords(grand),
+              grandNote: team.rookieBonus > 0 ? districtLedgerRookieBonusLine(Math.round(team.rookieBonus)) : undefined,
+              sections: team.rows.map((row, rowIndex) => ({
+                key: row.eventKey,
+                title: `${districtLedgerShortEventName(row.eventName)}${row.week !== null ? ` · Wk ${String(row.week + 1)}` : ""}`,
+                note: stageWord(row.stage),
+                total: listCell(row.eventTotal, { least: counted[rowIndex] }),
+                cells: row.cells.map((cell, cellIndex) => ({ label: CATEGORY_LABELS[cellIndex] ?? "", cell: listCell(cell, { pricing: { season, tier: "district", isRookie } }) })),
+              })),
+              openCellId: drawer?.cell.id,
+              detail:
+                drawer === undefined ? undefined : (
+                  <Verdict team={team} row={drawer.row} cell={drawer.cell} cutoff={cutoff} chance={chances?.byTeam.get(team.teamKey)} status={status} season={season} isRookie={isRookie} />
+                ),
+            };
+          })}
+        />
+      )}
+      {showTable && (
+        <>
+          <button type="button" data-testid="locks-show-list" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: undefined }), replace: true, resetScroll: false })} className="self-start font-semibold text-[var(--color-accent)] hover:underline">
+            Back to the summary list
+          </button>
       <ControlsCard query={query} onQueryChange={setQuery} cutoff={cutoff} progress={runProgress}>
         <LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />
         <StatusChips
@@ -699,43 +765,6 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
         {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
       </p>
       {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
-      {isMobile && (
-        <LedgerPhoneList
-          season={season}
-          algorithm={algorithm}
-          onToggleCell={handleCellToggle}
-          teams={visibleTeams.map((team): PhoneTeam => {
-            const status = displayStatuses.byTeam.get(team.teamKey);
-            const isRookie = isRookieByTeam.get(team.teamKey) === true;
-            const counted = team.rows.map((row) => rowCountedPoints(row));
-            const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
-            return {
-              teamKey: team.teamKey,
-              teamNumber: team.teamNumber,
-              nickname: team.nickname,
-              position: team.position,
-              earned: team.earnedAtPosition,
-              status: <StatusBadge status={status} chanceLine={chanceLineFor(team.teamKey)} placeholder={ledgerRangeCallChip(status?.rangeCall, displayStatuses.noCallReason)} />,
-              grand: phoneCell(team.grandTotal, { least: counted.reduce((sum, points) => sum + points, 0), grand: true }),
-              grandNote: team.rookieBonus > 0 ? districtLedgerRookieBonusLine(Math.round(team.rookieBonus)) : undefined,
-              sections: team.rows.map((row, rowIndex) => ({
-                key: row.eventKey,
-                title: `${districtLedgerShortEventName(row.eventName)}${row.week !== null ? ` · Wk ${String(row.week + 1)}` : ""}`,
-                note: stageWord(row.stage),
-                total: phoneCell(row.eventTotal, { least: counted[rowIndex] }),
-                cells: row.cells.map((cell, cellIndex) => ({ label: CATEGORY_LABELS[cellIndex] ?? "", cell: phoneCell(cell, { pricing: { season, tier: "district", isRookie } }) })),
-              })),
-              openCellId: drawer?.cell.id,
-              detail:
-                drawer === undefined ? undefined : (
-                  <Verdict team={team} row={drawer.row} cell={drawer.cell} cutoff={cutoff} chance={chances?.byTeam.get(team.teamKey)} status={status} season={season} isRookie={isRookie} />
-                ),
-            };
-          })}
-        />
-      )}
-      {/* A phone gets the list above; the table has too many columns for one. */}
-      {!isMobile && (
       <div className="data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <Table className="district-ledger-table">
           <TableHeader>
@@ -833,6 +862,7 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
           </TableBody>
         </Table>
       </div>
+        </>
       )}
     </div>
   );

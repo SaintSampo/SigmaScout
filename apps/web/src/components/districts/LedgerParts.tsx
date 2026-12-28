@@ -833,6 +833,35 @@ export function LedgerRunProgressBar({ progress }: { progress: LedgerRunProgress
   );
 }
 
+/** The cutoff as one line of words: its label, then the likely range or the one figure, the reason where there is none, and the warning beside any prediction. */
+export function CutoffStatLine({ cutoff }: { cutoff: LedgerCutoffView }) {
+  const display = ledgerCutoffDisplay(cutoff);
+  const predicted = cutoff.cutoff.kind === "predicted";
+  const range = predicted && display.likelyText !== undefined && cutoff.likely !== undefined ? districtLedgerCutoffRange(cutoff.likely.p10, cutoff.likely.p90) : undefined;
+  return (
+    <div data-testid="district-ledger-stat-line" className="district-ledger-note flex flex-wrap gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)]">
+      <span>
+        {display.label}{" "}
+        {/* A predicted line prints as its likely range where there is one, never as one number that could read as a safe total. */}
+        {range !== undefined ? (
+          <b className="font-semibold text-[var(--color-text-primary)]" data-testid="district-ledger-cutoff-likely">
+            {range}
+          </b>
+        ) : (
+          <b className="font-semibold text-[var(--color-text-primary)]">{display.figure}</b>
+        )}
+        {display.reason !== undefined && (
+          <span className="district-ledger-team-meta" data-testid="district-ledger-cutoff-reason">
+            {" "}
+            · {display.reason}
+          </span>
+        )}
+      </span>
+      {predicted && <span data-testid="district-ledger-cutoff-warning">{DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
+    </div>
+  );
+}
+
 /**
  * The ONE controls card: the team-number search, the stat line and the legend.
  * The Locks milestone picker joins this same card, as its first child, rather
@@ -854,9 +883,6 @@ export function ControlsCard({
   progress?: LedgerRunProgress;
   children?: ReactNode;
 }) {
-  const display = ledgerCutoffDisplay(cutoff);
-  const predicted = cutoff.cutoff.kind === "predicted";
-  const range = predicted && display.likelyText !== undefined && cutoff.likely !== undefined ? districtLedgerCutoffRange(cutoff.likely.p10, cutoff.likely.p90) : undefined;
   return (
     <div className="data-card flex flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]" data-testid="district-ledger-controls">
       {children}
@@ -874,26 +900,7 @@ export function ControlsCard({
             className="min-h-[32px] w-[150px] rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
           />
         </label>
-        <div data-testid="district-ledger-stat-line" className="district-ledger-note flex flex-wrap gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)]">
-          <span>
-            {display.label}{" "}
-            {/* A predicted line prints as its likely range where there is one, never as one number that could read as a safe total. */}
-            {range !== undefined ? (
-              <b className="font-semibold text-[var(--color-text-primary)]" data-testid="district-ledger-cutoff-likely">
-                {range}
-              </b>
-            ) : (
-              <b className="font-semibold text-[var(--color-text-primary)]">{display.figure}</b>
-            )}
-            {display.reason !== undefined && (
-              <span className="district-ledger-team-meta" data-testid="district-ledger-cutoff-reason">
-                {" "}
-                · {display.reason}
-              </span>
-            )}
-          </span>
-          {predicted && <span data-testid="district-ledger-cutoff-warning">{DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
-        </div>
+        <CutoffStatLine cutoff={cutoff} />
       </div>
       {progress !== undefined && <LedgerRunProgressBar progress={progress} />}
     </div>

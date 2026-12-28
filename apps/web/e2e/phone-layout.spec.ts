@@ -78,11 +78,11 @@ test.describe("lists in place of tables", () => {
     test(`Locks, ${tab}: a list of teams, and a tap opens a team's points`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, `/districts?district=2026pnw&tab=${tab}`);
-      const list = page.getByTestId("ledger-phone-list");
+      const list = page.getByTestId("ledger-list");
       await expect(list).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("table")).toHaveCount(0);
 
-      const firstRow = list.locator("li > button").first();
+      const firstRow = page.getByTestId("ledger-list-row").first().locator("> button");
       await expect(firstRow).toHaveAttribute("aria-expanded", "false");
       await firstRow.click();
       await expect(firstRow).toHaveAttribute("aria-expanded", "true");

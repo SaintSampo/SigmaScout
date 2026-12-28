@@ -180,8 +180,9 @@ const REWIND_PARAM = "at";
 /** The plus minus sign, which must never render on this tab (10-CONTEXT.md, locked). */
 const PLUS_MINUS = "±";
 
+/** The page opens on the grouped list. This file is about the full table, so its URLs ask for it. */
 function districtUrl(tab?: string, districtKey: string = DISTRICT_KEY): string {
-  const base = `/districts?year=${SEASON}&district=${districtKey}`;
+  const base = `/districts?year=${SEASON}&district=${districtKey}&view=table`;
   return tab === undefined ? base : `${base}&tab=${tab}`;
 }
 
@@ -456,6 +457,32 @@ test.describe("District Locks, 1440x900", () => {
   });
 });
 
+test.describe("District Locks, the grouped list a reader meets first", () => {
+  test("the page opens on the summary and the list, and Full table switches to the ledger and back", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/districts?year=${SEASON}&district=${DISTRICT_KEY}`);
+    await expect(page.getByTestId("ledger-list")).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.row)).toHaveCount(0);
+
+    // The summary's big number is the Locked count, and its words call it a guarantee.
+    const summary = page.getByTestId("locks-summary");
+    await expect(summary).toContainText(String(LOCKED_COUNT));
+    await expect(summary).toContainText("That is a guarantee.");
+    // A finished district has a final cutoff: a fact, so no zone and no warning.
+    await expect(page.getByTestId("ledger-list-zone")).toHaveCount(0);
+    await expect(page.getByTestId("district-ledger-cutoff-warning")).toHaveCount(0);
+
+    await page.getByTestId("locks-show-table").click();
+    await expect(page).toHaveURL(/view=table/);
+    await expect(page.getByTestId(TEST_IDS.row).first()).toBeVisible();
+    await page.getByTestId("locks-show-list").click();
+    await expect(page).not.toHaveURL(/view=table/);
+    await expect(page.getByTestId("ledger-list")).toBeVisible();
+    await assertNoPagePan(page);
+  });
+});
+
 test.describe("District Locks, 390px", () => {
   test("a phone gets the list in place of the table, and the page never pans", async ({ page }, testInfo) => {
     test.setTimeout(120_000);
@@ -466,16 +493,19 @@ test.describe("District Locks, 390px", () => {
     await expect(page.getByTestId(TEST_IDS.ledgerPanel)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.ledgerTab)).toBeVisible();
 
-    const list = page.getByTestId("ledger-phone-list");
+    // `view=table` is in the URL and a phone still gets the list: it has no room for the table.
+    const list = page.getByTestId("ledger-list");
     await expect(list).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.row)).toHaveCount(0);
-    // One page of teams, with the rest behind "Show more".
-    await expect(list.locator("li")).toHaveCount(50);
+    // A finished district: the first ten locked teams, the rest behind "Show more", and the out teams folded away.
+    const rows = page.getByTestId("ledger-list-row");
+    await expect(rows).toHaveCount(10);
     await expect(list.getByRole("button", { name: /Show \d+ more/ })).toBeVisible();
+    await expect(list.getByRole("button", { name: /teams that cannot get in/ })).toBeVisible();
     await assertNoPagePan(page);
 
     // A tap opens the team's points; the status chip is on the closed row already.
-    const firstRow = list.locator("li > button").first();
+    const firstRow = rows.first().locator("> button");
     await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
     await firstRow.click();
     await expect(firstRow).toHaveAttribute("aria-expanded", "true");
