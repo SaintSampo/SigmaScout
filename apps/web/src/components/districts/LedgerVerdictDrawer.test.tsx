@@ -131,7 +131,7 @@ describe("DistrictPointHistogram as an SVG", () => {
 
     const legend = within(plot).getByTestId("district-hist-legend");
     expect(legend.children).toHaveLength(5);
-    expect(legend.textContent).toBe("how often each total came uplikely rangemediancutoffwhere the cutoff lands in 8 of 10 runs");
+    expect(legend.textContent).toBe("how often each total came up8 of 10 runs land heremiddlethe linewhere the line lands in 8 of 10 runs");
   });
 
   it("anchors the cutoff label at its end, 5 left of the line, within 80 of the right edge", () => {
@@ -297,7 +297,7 @@ describe("VerdictDrawer", () => {
     expect(tiles[1]!.className).toBe("district-ledger-verdict__tile");
     expect(tiles[2]!.querySelector(".district-ledger-verdict__tile-label")!.textContent).toBe("cutoff");
     expect(tiles[2]!.querySelector("b.district-ledger-verdict__tile-value")!.textContent).toBe("~213");
-    expect(within(drawer).getByTestId("district-ledger-verdict-note").textContent).toBe("likely = 8 of 10 runs");
+    expect(within(drawer).getByTestId("district-ledger-verdict-note").textContent).toBe("A range is where 8 of 10 runs land.");
     expect(within(drawer).getByTestId("district-ledger-drawer-grand-plot")).toBeDefined();
     expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe("cutoff ~213");
     // No chips, no source line.
@@ -383,7 +383,7 @@ describe("the verdict drawer's CSS contract (sketch 025 variant A)", () => {
     expect(block).toMatch(/tr\.district-ledger-row--drawer > td \{[^}]*padding: 14px 16px 16px;/);
     expect(block).toMatch(/\.district-ledger-verdict__headline \{[^}]*margin: 2px 0 10px;[^}]*font-size: 18px;[^}]*line-height: 1\.25;/);
     expect(block).toMatch(/\.district-ledger-verdict__tile \{[^}]*border-radius: 8px;[^}]*padding: 6px 10px;[^}]*min-width: 78px;/);
-    expect(block).toMatch(/\.district-ledger-verdict-hist__svg \{[^}]*width: 100%;[^}]*max-width: 560px;[^}]*height: auto;/);
+    expect(block).toMatch(/\.district-ledger-verdict-hist__svg \{[^}]*width: 100%;[^}]*max-width: 760px;[^}]*height: auto;/);
     expect(block).toMatch(/\.district-ledger-verdict-legend \{[^}]*gap: 4px 14px;/);
     expect(block).toMatch(/\.district-ledger-verdict-outcomes \{[^}]*grid-template-columns: max-content 1fr max-content max-content;[^}]*gap: 6px 12px;[^}]*max-width: 560px;/);
     expect(block).toMatch(/\.district-ledger-verdict-outcomes__row \{[^}]*grid-template-columns: subgrid;/);

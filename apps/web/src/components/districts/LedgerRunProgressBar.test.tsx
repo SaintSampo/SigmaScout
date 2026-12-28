@@ -1,5 +1,5 @@
 /**
- * The controls card's run progress bar (quick task 261007-481): every progress
+ * The Locks run progress bar: every progress
  * value it can draw, the exact plain class strings (the project rule that no
  * class here passes through `cn()` or sits beside a Tailwind colour utility,
  * made executable), and the CSS contract the `.locks-progress*` classes bind to.
@@ -9,21 +9,17 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { ControlsCard } from "./LedgerParts.js";
+import { LedgerRunProgressBar } from "./LedgerParts.js";
 import type { LedgerRunProgress } from "./ledgerRunProgress.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
 function renderCard(progress: LedgerRunProgress | undefined) {
-  render(
-    <ControlsCard query="" onQueryChange={() => undefined} cutoff={{ cutoff: { kind: "pending" }, likely: undefined, districtOnly: false }} progress={progress}>
-      <span>picker</span>
-    </ControlsCard>
-  );
+  render(<>{progress !== undefined && <LedgerRunProgressBar progress={progress} />}</>);
 }
 
-describe("ControlsCard — the run progress bar", () => {
+describe("LedgerRunProgressBar", () => {
   afterEach(() => {
     cleanup();
   });
@@ -34,7 +30,7 @@ describe("ControlsCard — the run progress bar", () => {
     expect(screen.queryByTestId("district-ledger-run-progress")).toBeNull();
   });
 
-  it("draws a determinate bar with its range, spoken value and fill width, as the card's last row", () => {
+  it("draws a determinate bar with its range, spoken value and fill width", () => {
     renderCard({ kind: "determinate", completed: 1, total: 4 });
     const bar = screen.getByRole("progressbar", { name: "Simulation progress" });
     expect(screen.getByTestId("district-ledger-run-progress")).toBe(bar);
@@ -48,7 +44,6 @@ describe("ControlsCard — the run progress bar", () => {
     const fill = bar.firstElementChild as HTMLElement;
     expect(fill.className).toBe("locks-progress-fill");
     expect(fill.style.width).toBe("25%");
-    expect(screen.getByTestId("district-ledger-controls").lastElementChild).toBe(bar);
   });
 
   it("draws an empty determinate bar with the singular spoken value for one event", () => {
@@ -71,7 +66,6 @@ describe("ControlsCard — the run progress bar", () => {
     const fill = bar.firstElementChild as HTMLElement;
     expect(fill.className).toBe("locks-progress-fill");
     expect(fill.hasAttribute("style")).toBe(false);
-    expect(screen.getByTestId("district-ledger-controls").lastElementChild).toBe(bar);
   });
 });
 

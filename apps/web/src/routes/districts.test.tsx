@@ -196,8 +196,8 @@ describe("/districts route", () => {
     // The District Locks ledger is mounted, and its own model locks BOTH
     // fixture teams (nothing left to play, 54 slots), where the published
     // verdicts lock one. The tab follows the chip, not the verdicts.
-    // The page opens on the grouped list, whose Locked filter chip carries the count.
-    const chip = await screen.findByRole("radio", { name: /^Locked ?\d+$/ });
+    // The Locked in count above the table is the number the tab prints.
+    const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);
     expect(chipLocked).toBe(2);
     await waitFor(() => expect(screen.getByTestId("district-locks-tab-count").textContent).toBe(`${chipLocked} of 54 slots called`));
@@ -228,11 +228,11 @@ describe("/districts route", () => {
     // Landing on the Champ Locks tab leaves the District Locks ledger
     // unmounted, so the district count is the fallback: `locked` plus
     // `lockedAward`. The champ count is the mounted champ ledger's own chip.
-    // The full table, whose Locked chip leaves a prequalified team out as the tab count does. The list's own Locked group holds it.
-    renderDistrictsRoute("/districts?algorithm=spr&district=2026fnc&tab=champ-locks&view=table");
+    renderDistrictsRoute("/districts?algorithm=spr&district=2026fnc&tab=champ-locks");
 
     expect((await screen.findByTestId("district-locks-tab-count")).textContent).toBe("2 of 54 slots called");
-    const chip = await screen.findByText(/^Locked \d+$/);
+    // The Locked in count above the table is the number the tab prints.
+    const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);
     await waitFor(() => expect(screen.getByTestId("champ-locks-tab-count").textContent).toBe(`${chipLocked} locked`));
   });
@@ -250,10 +250,10 @@ describe("/districts route", () => {
     expect(screen.getByTestId("champ-locks-panel").hasAttribute("hidden")).toBe(false);
     expect(screen.getByTestId("road-to-district-champs-panel").hasAttribute("hidden")).toBe(true);
     // Positively asserted, so the deep link is provably reaching the SKETCH 022
-    // ledger and not merely an empty panel: its root and at least one team
-    // row of its list are on the page.
+    // ledger and not merely an empty panel: its root and at least one of its
+    // two rows per team are on the page.
     await waitFor(() => expect(screen.getByTestId("champ-ledger-tab")).toBeDefined());
-    await waitFor(() => expect(screen.getAllByTestId("ledger-list-row").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByTestId("champ-ledger-row").length).toBeGreaterThan(0));
   });
 
   it("with no ?tab= the page lands on District Locks — Insights is gone, not merely hidden", async () => {

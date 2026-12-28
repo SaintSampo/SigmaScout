@@ -878,6 +878,13 @@ body {
 .lock-status-chip--locked {
   background-color: var(--lock-status-locked-bg);
   color: var(--lock-status-locked-fg);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+}
+/* A check before the word: Locked is the one status that is proven. */
+.lock-status-chip--locked::before {
+  content: "\2713\00a0";
 }
 .lock-status-chip--locked-award {
   background-color: var(--lock-status-locked-award-bg);
@@ -908,9 +915,13 @@ body {
  * ever does introduce a literal colour VALUE here, that validator must run
  * first.
  */
+/* Out is the quiet end of the list, so it is muted, not red. */
 .lock-status-chip--locked-out {
-  background-color: var(--lock-status-eliminated-bg);
-  color: var(--lock-status-eliminated-fg);
+  background-color: var(--color-bg-inset);
+  color: var(--color-text-muted);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
 }
 .lock-status-chip--in-range {
   background-color: transparent;
@@ -968,63 +979,66 @@ body {
   --district-ledger-faint: color-mix(in srgb, var(--color-text-muted) 82%, transparent);
 }
 
-/* The boxed cell. Grey and blue share the box so the two differ in fill and in
- * content, never in shape. */
+/* A number in the ledger. An earned one is plain ink with no box; a guess is
+ * the one boxed thing on the page, so it stands out and reads as clickable.
+ * Both sit on the right edge of their column. */
 .district-ledger-cell {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   gap: 1px;
-  width: 100%;
-  min-height: 32px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 13px;
+  margin-left: auto;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
-  text-align: center;
+  text-align: right;
 }
 .district-ledger-cell--final {
-  background-color: var(--color-bg-inset);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 .district-ledger-cell--open {
   border: 0;
   cursor: pointer;
-  background-color: var(--tier-rare-bg);
+  background-color: color-mix(in srgb, var(--tier-rare-bg) 55%, var(--color-bg-surface));
   color: var(--tier-rare-fg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier-rare-mark) 40%, transparent);
 }
 .district-ledger-cell--open:hover {
-  background-color: color-mix(in srgb, var(--tier-rare-mark) 12%, var(--tier-rare-bg));
+  background-color: var(--tier-rare-bg);
 }
-/* The open drawer's own cell keeps a stronger ring, so a reader can see which
- * cell the histogram below belongs to. */
+/* The open drawer's own cell keeps a ring, so a reader can see which
+ * number the histogram below belongs to. */
 .district-ledger-cell--open[aria-expanded="true"] {
+  background-color: var(--tier-rare-bg);
   box-shadow: inset 0 0 0 2px var(--tier-rare-mark);
 }
-.district-ledger-cell--total {
-  font-size: 14px;
-}
-/* The grand total spans the team's rows, so it is taller and one step larger. */
+/* The season total is the number a reader came for, so it is one step larger. */
 .district-ledger-cell--grand {
-  min-height: 70px;
-  font-size: 15px;
+  font-size: 17px;
 }
-.district-ledger-cell--grand.district-ledger-cell--open .district-ledger-cell__figure {
-  font-size: 14px;
+.district-ledger-cell__figure {
+  white-space: nowrap;
 }
+/* The small line wraps inside its column: "picked in 53 of 100 runs" on one line would push the last columns off the screen. */
 .district-ledger-cell__small {
+  max-width: 104px;
   font-size: 11px;
   font-weight: 400;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.25;
+  white-space: normal;
+  color: var(--color-text-muted);
 }
 /* The honest absence: no fill at all, so it never reads as an earned value. */
 .district-ledger-cell--unavailable {
   display: block;
-  text-align: center;
+  padding-right: 8px;
+  text-align: right;
+  font-size: 12px;
   color: var(--color-text-muted);
 }
 
@@ -1044,6 +1058,33 @@ body {
 .district-ledger-table td.numeric-cell,
 .district-ledger-table th.text-center {
   padding-inline: 4px;
+  text-align: right;
+}
+.district-ledger-table th.text-center {
+  padding-right: 12px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.district-ledger-table thead th {
+  background: var(--color-bg-inset);
+}
+/* A green edge down a locked team's block; a muted ground under a team that is out. */
+.district-ledger-table tbody tr.district-ledger-row--team-start[data-group="locked"] > td:first-child {
+  box-shadow: inset 4px 0 0 var(--lock-status-locked-fg);
+}
+.district-ledger-table tbody tr[data-group="out"] > td {
+  background: var(--color-bg-page);
+}
+/* The cutoff zone: a dashed band across the table, among the teams it falls between. */
+.district-ledger-table tbody tr.district-ledger-row--zone > td {
+  border-block: 2px dashed var(--color-text-muted);
+  background: var(--color-bg-inset);
+  padding-block: var(--spacing-sm);
+  white-space: normal;
+}
+.district-ledger-table tbody tr.district-ledger-row--more > td {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--spacing-sm);
 }
 .district-ledger-table td.numeric-cell:last-child,
 .district-ledger-table th.text-center:last-child {
@@ -1062,7 +1103,9 @@ body {
   font-size: 15px;
   font-weight: 600;
 }
-.district-ledger-team-name,
+.district-ledger-team-name {
+  color: var(--color-text-muted);
+}
 .district-ledger-team-meta {
   font-size: 12px;
   line-height: 1.3;
@@ -1072,16 +1115,18 @@ body {
 /* The event cell: the name in muted ink, the week as a faint suffix, the stage
  * word as a faint second line. */
 .district-ledger-event-name {
-  color: var(--color-text-muted);
+  font-weight: 600;
 }
 .district-ledger-event-week,
 .district-ledger-event-stage {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.3;
-  color: var(--district-ledger-faint);
+  color: var(--color-text-muted);
 }
 .district-ledger-event-stage {
   display: block;
+  max-width: 170px;
+  white-space: normal;
 }
 
 /* The status chip filters in the controls card. */
@@ -1233,7 +1278,7 @@ body {
 .district-ledger-verdict-hist__svg {
   display: block;
   width: 100%;
-  max-width: 560px;
+  max-width: 760px;
   height: auto;
 }
 .district-ledger-verdict-hist__bar {
@@ -1413,8 +1458,11 @@ body {
  * The max-width is the sketch's own content width: its 880px main, less the
  * 32px main gutter, less the 32px card padding, is 814px, so the stops sit at
  * the sketch's pitch on a wide page. Below that the picker stays fluid. */
+/* The whole card's width: the timeline is the page's main control, so its thirteen stops get all the room there is. */
 .locks-picker {
-  max-width: 814px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-primary);
@@ -1433,7 +1481,9 @@ body {
 }
 /* ports the inline style="margin-top:6px" on Q's arrow row */
 .locks-picker-row--nav {
-  margin-top: 6px;
+  margin-top: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
 }
 /* ports .lbl */
 .locks-picker-lbl {
@@ -1537,8 +1587,10 @@ body {
 /* ports .nav */
 .locks-picker-nav {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   align-items: center;
+  width: 100%;
   min-width: 0;
 }
 /* ports .nav .nx */
@@ -1563,7 +1615,7 @@ body {
 }
 /* ports .stp */
 .locks-picker-stepper {
-  margin-top: 6px;
+  margin-top: 0;
 }
 /* ports .stp-g, .stp-t: one column per stop. The count comes from the TSX
    (LocksMilestonePicker.tsx sets --locks-picker-stops from DISTRICT_MILESTONE_KEYS). */

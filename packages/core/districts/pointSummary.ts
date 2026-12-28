@@ -135,6 +135,32 @@ export function pointPercentiles(histogram: ArrayLike<number>, denominator: numb
 }
 
 /**
+ * The same three percentiles for a LUMPY category (alliance selection,
+ * playoffs, awards), read off the payouts themselves: each is the lowest point
+ * value at or below which that share of the runs landed. Every value returned
+ * is one some run really paid. The continuous estimator is not that: over
+ * awards paying 0, 5 or 10 it returns a 6 no team can earn.
+ */
+export function payoutPercentiles(histogram: ArrayLike<number>, denominator: number): PointPercentiles {
+  assertDenominator("payoutPercentiles", denominator);
+  assertHasMass("payoutPercentiles", histogram, denominator);
+  const at = (share: number): number => {
+    let seen = 0;
+    let last = 0;
+    for (let points = 0; points < histogram.length; points++) {
+      const count = histogram[points]!;
+      if (!(count > 0)) continue;
+      last = points;
+      seen += count;
+      // The tolerance keeps a share that lands exactly on a payout's edge from slipping to the next one on float error.
+      if (seen >= share * denominator - 1e-9) return points;
+    }
+    return last;
+  };
+  return { p10: at(0.1), p50: at(0.5), p90: at(0.9) };
+}
+
+/**
  * The chance of any points at all: one minus the mass at the zero index.
  *
  * Derived from the histogram rather than carried beside it, for the same

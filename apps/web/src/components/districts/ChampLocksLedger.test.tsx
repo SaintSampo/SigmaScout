@@ -63,35 +63,35 @@ import {
 const PLUS_MINUS = String.fromCharCode(0x00b1);
 
 /**
- * Parses an open Playoffs cell's text content (the bold line then the small line,
- * concatenated) as the best guess grammar (quick task 261014-i1c; the chance
- * moved onto the bold line 2026-10-15): a tilde, a finish, a space and a
- * percent, then an optional `at least <n> · ` prefix, `pays ` and the pay text. Checks that the pay text is the named finish's pay at the tab's
- * tier, built from `playoffPoints`, and returns the parts.
- *
- * THE NOT PICKED FORM (quick task 261014-jfx): `~not picked` over `<n>% on an
- * alliance`, with no secured prefix and no pays line. It returns the finish
- * `not picked` and `chance` is the printed share on an alliance.
+ * An open cell's printed lines, joined by " | " so a number on the top line
+ * cannot run into the one under it. A grey cell is its own text.
  */
-function parseBestGuess(text: string, tier: "district" | "dcmp"): { finish: string; secured: number | undefined; chance: number } {
-  const notPicked = /^~not picked(\d+)% on an alliance$/.exec(text);
-  if (notPicked !== null) {
-    expect(text).not.toContain("100%");
-    return { finish: "not picked", secured: undefined, chance: Number(notPicked[1]) };
+function cellLines(cell: Element | null | undefined): string {
+  if (cell === null || cell === undefined) return "";
+  const spans = [...cell.querySelectorAll("button > span")];
+  return spans.length === 0 ? (cell.textContent ?? "") : spans.map((span) => span.textContent ?? "").join(" | ");
+}
+
+/** Opens every folded group, so a test can read every team's rows. */
+function showEveryTeam(): void {
+  for (let pass = 0; pass < 20; pass++) {
+    const more = document.querySelector<HTMLElement>('[data-testid^="ledger-more-"]');
+    if (more === null) return;
+    fireEvent.click(more);
   }
-  const match = /^~(1st|2nd|3rd or 4th|5th to 8th) (\d+)%(?:at least (\d+) \u00b7 )?pays (.+)$/.exec(text);
-  expect(match, text).not.toBeNull();
-  const [, finish, chance, secured, pays] = match!;
-  const at = (placement: number): number => playoffPoints(2026, tier, placement);
-  const expected: Readonly<Record<string, string>> = {
-    "1st": String(at(1)),
-    "2nd": String(at(2)),
-    "3rd or 4th": `${String(at(4))} or ${String(at(3))}`,
-    "5th to 8th": String(at(5)),
-  };
-  expect(pays, text).toBe(expected[finish!]);
-  expect(text).not.toContain("100%");
-  return { finish: finish!, secured: secured === undefined ? undefined : Number(secured), chance: Number(chance) };
+}
+
+/**
+ * An open Playoffs cell, read from `cellLines`: a point range over ONE small
+ * line. That line is the most likely finish, or what playoff wins have already
+ * secured, or how many runs put the team on an alliance at all.
+ */
+function parseBestGuess(lines: string): { finish: string | undefined; secured: number | undefined } {
+  expect(lines).not.toMatch(/[%~]/);
+  const match = /^\d+(?: to \d+)? \| (?:most likely (1st|2nd|3rd or 4th|5th to 8th)|(\d+) already won|on an alliance in (under 1|\d+) of 100 runs)$/.exec(lines);
+  expect(match, lines).not.toBeNull();
+  const [, finish, secured, onAlliance] = match!;
+  return { finish: onAlliance !== undefined ? "not picked" : finish, secured: secured === undefined ? undefined : Number(secured) };
 }
 const EM_DASH = String.fromCharCode(0x2014);
 const SEASON = 2026;
@@ -437,11 +437,11 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     renderLedger(finishedArtifact());
   }
 
-  it("renders the Locks milestone picker with a DCMP group in its event menu, and no range input", async () => {
+  it("renders the Locks milestone picker with the championship among its weeks, and no range input", async () => {
     renderFinished();
     await waitFor(() => expect(screen.getByTestId("district-ledger-rewind")).toBeDefined());
-    const groups = [...screen.getByTestId("locks-picker-event").querySelectorAll("optgroup")].map((group) => group.getAttribute("label") ?? "");
-    expect(groups.some((label) => label.startsWith("DCMP ·"))).toBe(true);
+    const weeks = [...screen.getByTestId("locks-picker-weeks").querySelectorAll("[data-week]")].map((button) => button.getAttribute("data-week"));
+    expect(weeks).toContain("dcmp");
     expect(screen.getByTestId("champ-ledger-tab").querySelector('input[type="range"]')).toBeNull();
     // Thirteen stops per event, Round 1 to Round 5 and the Finals included (261007-3g2).
     const stops = [...screen.getByTestId("district-ledger-rewind").querySelectorAll("[data-milestone]")];
@@ -453,15 +453,6 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     renderFinished();
     await waitFor(() => expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0));
     expect(screen.getAllByRole("columnheader").map((el) => el.textContent)).toEqual([...CHAMP_LEDGER_COLUMN_LABELS]);
-  });
-
-  it("defines In range and Out of range against the predicted cutoff, never the every team earns its median rule (260927-syh)", async () => {
-    renderFinished();
-    await waitFor(() => expect(screen.getByTestId("district-ledger-status-definitions")).toBeTruthy());
-    const definitions = screen.getByTestId("district-ledger-status-definitions").textContent ?? "";
-    expect(definitions).toContain("this team's median predicted points sit at or above the predicted cutoff, which already counts the slots DCMP award winners take");
-    expect(definitions).toContain("this team's median predicted points sit below the predicted cutoff");
-    expect(definitions).not.toContain("if every team earned its median predicted points");
   });
 
   it("gives every team exactly two rows, labelled District points and DCMP points in that order", async () => {
@@ -482,7 +473,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     // The TBA template is shortened, the week is printed one based (the event
     // carries week 0), and the stage word is the shipped one.
     expect(source.textContent).toContain("Bonney Lake Wk 1");
-    expect(source.textContent).toContain("final");
+    expect(source.textContent).toContain("finished");
     expect(source.textContent).not.toContain("Wk 0");
   });
 
@@ -510,12 +501,12 @@ describe("ChampLocksLedger — the finished district and championship", () => {
 
   /**
    * THE HIDE RULE (quick task 261007-mxf). Once the championship has started
-   * a team with no dcmp-tier row leaves the table, and only the table: the
-   * status chips still count it. The em dash reading itself is pinned by the
+   * a team with no dcmp-tier row leaves the table and the counts above it,
+   * which describe the rows a reader can see. The em dash reading itself is pinned by the
    * pure row tests (a simulated Locked out team, and the started DCMP's out
    * team in `champLedgerRows.test.ts`).
    */
-  it("omits a team outside the field once the DCMP has started, and still counts it", async () => {
+  it("omits a team outside the field once the DCMP has started, from the table and from its counts", async () => {
     renderFinished();
     await waitFor(() => expect(screen.getAllByTestId("champ-ledger-row").length).toBeGreaterThan(0));
     // The thirteenth team never went to the championship.
@@ -526,10 +517,9 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     expect(rowsFor(ROSTER[0]!)[1]!.querySelectorAll('[data-cell="not-in-field"]')).toHaveLength(0);
     // No em dash survives in the table: the only team that would read one is gone.
     for (const row of screen.getAllByTestId("champ-ledger-row")) expect(row.querySelector('[data-cell="not-in-field"]')?.textContent).not.toBe(EM_DASH);
-    const counted = screen
-      .getAllByTestId("district-ledger-status-chip")
-      .map((chip) => Number(/(\d+)\s*$/.exec(chip.textContent ?? "")?.[1] ?? Number.NaN));
-    expect(counted.reduce((sum, count) => sum + count, 0)).toBe(ROSTER.length);
+    // The filter counts the teams the table can show, so its numbers always match its rows.
+    const all = within(screen.getByTestId("locks-toolbar")).getAllByRole("radio")[0]!;
+    expect(all.textContent).toBe(`All ${String(DCMP_FIELD.size)}`);
   });
 
   it("hides nobody at a district event position, before the DCMP is the selected event", async () => {
@@ -561,20 +551,13 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     const dcmpRow = rowsFor(ROSTER[0]!)[1]!;
     expect(dcmpRow.querySelectorAll('[data-cell="out-of-range"]')).toHaveLength(0);
     expect(dcmpRow.querySelectorAll('[data-cell="not-yet-priced"]')).toHaveLength(0);
-    // THE DCMP ROW IS PRICED AT ITS OWN TIER (261008-3il): an open Playoffs cell
-    // prints a best guess whose pays line is only DCMP placement values (0 for 5th to 8th).
+    // THE DCMP ROW IS PRICED AT ITS OWN TIER: both ends of an open Playoffs
+    // cell's range are DCMP placement values (0 for 5th to 8th).
     const elim = dcmpRow.querySelector('[data-cell-id="dcmp-row:elim"]')!;
     expect(elim.getAttribute("data-cell")).toBe("open");
-    const small = elim.querySelector(".district-ledger-cell__small")?.textContent ?? "";
-    // Either the paying form, or a not picked best guess's share on an alliance (quick task 261014-jfx).
-    if (/^\d+% on an alliance$/.test(small)) {
-      expect(elim.textContent ?? "").toMatch(/^~not picked/);
-    } else {
-      expect(small).toMatch(/^(?:at least \d+ \u00b7 )?pays /);
-      const dcmpValues = [0, 1, 2, 3, 4].map((placement) => (placement === 0 ? 0 : playoffPoints(2026, "dcmp", placement)));
-      for (const value of small.replace(/^(?:at least \d+ \u00b7 )?pays /, "").match(/\d+/g)!.map(Number)) expect(dcmpValues).toContain(value);
-    }
-    parseBestGuess(elim.textContent ?? "", "dcmp");
+    parseBestGuess(cellLines(elim));
+    const dcmpValues = [0, 1, 2, 3, 4].map((placement) => (placement === 0 ? 0 : playoffPoints(2026, "dcmp", placement)));
+    for (const end of cellLines(elim).split(" | ")[0]!.split(" to ").map(Number)) expect(dcmpValues).toContain(end);
   }, 30000);
 
   it("prints a grand total that is TBA's own, with no district-only label, once both tiers are final", async () => {
@@ -673,6 +656,7 @@ describe("ChampLocksLedger — the district season, before registrations open", 
   it("computes a status for EVERY team, never Capacity not published", async () => {
     renderDistrictSeason();
     await waitForSimulatedLine();
+    showEveryTeam();
     const cells = screen.getAllByTestId("district-ledger-status-cell");
     expect(cells).toHaveLength(ROSTER.length);
     for (const cell of cells) {
@@ -703,24 +687,20 @@ describe("ChampLocksLedger — the district season, before registrations open", 
     }
   }, 30000);
 
-  it("cuts In range and Out of range at the printed line: the BETWEEN property", async () => {
+  it("cuts In range and Out of range at one line: no In range team is listed below an Out of range team", async () => {
     renderDistrictSeason();
-    const statLine = await waitForSimulatedLine();
-    // The chips cut at the middle of the printed range, so an In range team sits at or above its low end and an Out of range team at or below its high end.
-    const ends = /(\d+) to (\d+) points/.exec(statLine.textContent ?? "")!;
-    const low = Number(ends[1]);
-    const high = Number(ends[2]);
-    let called = 0;
-    for (const teamKey of ROSTER) {
-      const first = rowsFor(teamKey)[0]!;
-      const status = within(first).getByTestId("district-ledger-status-cell").getAttribute("data-status");
-      if (status !== "inRange" && status !== "outOfRange") continue;
-      const median = Number(/median (\d+)/.exec(within(first).getByTestId("district-ledger-team-cell").textContent ?? "")![1]);
-      called += 1;
-      if (status === "inRange") expect(median).toBeGreaterThanOrEqual(low);
-      else expect(median).toBeLessThanOrEqual(high);
-    }
-    expect(called).toBeGreaterThan(0);
+    await waitForSimulatedLine();
+    showEveryTeam();
+    // The open teams are listed from the highest likely total down, and the chips cut that list at the line.
+    const called = screen
+      .getAllByTestId("district-ledger-status-cell")
+      .map((cell) => cell.getAttribute("data-status"))
+      .filter((status) => status === "inRange" || status === "outOfRange");
+    expect(called.length).toBeGreaterThan(0);
+    const firstOut = called.indexOf("outOfRange");
+    if (firstOut !== -1) expect(called.slice(firstOut)).not.toContain("inRange");
+    // The line is marked among them, once.
+    expect(screen.getAllByTestId("ledger-zone")).toHaveLength(1);
   }, 30000);
 
   it("renders no plus-minus codepoint anywhere in the tree", async () => {
@@ -809,10 +789,6 @@ describe("ChampLocksLedger — the simulated cutoff's chip timing", () => {
     expect(statuses).toContain("prequalified");
     const statLine = screen.getByTestId("district-ledger-stat-line");
     expect(statLine.textContent).toBe("Predicted cutoff pending");
-    for (const chip of screen.getAllByTestId("district-ledger-status-chip")) {
-      const status = chip.getAttribute("data-status");
-      if (status === "inRange" || status === "outOfRange") expect(chip.textContent).toContain(String.fromCharCode(0x2014));
-    }
     expect(screen.queryAllByTestId("district-ledger-chance")).toHaveLength(0);
 
     // Release the LATEST held run (an earlier one may be stale by now).
@@ -960,9 +936,9 @@ describe("ChampLocksLedger — the drawer", () => {
     const drawer = screen.getByTestId("champ-ledger-drawer");
     expect(within(drawer).getAllByTestId("district-ledger-drawer-grand-plot")).toHaveLength(1);
     expect(within(drawer).queryByTestId("district-ledger-drawer-cell-plot")).toBeNull();
-    expect(within(drawer).getByTestId("district-ledger-verdict-eyebrow").textContent ?? "").toMatch(/^Grand total · \d+ /);
+    expect(within(drawer).getByTestId("district-ledger-verdict-eyebrow").textContent ?? "").toMatch(/^Season total · \d+ /);
     expect(within(drawer).getByTestId("district-ledger-verdict-headline").textContent ?? "").toMatch(
-      /^(Qualifies in (\d+|fewer than 5) of 100 runs\.|Already qualified\.|Cannot qualify on points\.|Chance still being simulated\.|No call at this position\.|Likely \d+–\d+ grand total points\.)$/
+      /^(Qualifies in (\d+|fewer than 5) of 100 runs\.|Already qualified\.|Cannot qualify on points\.|Chance still being simulated\.|No call at this position\.|Likely \d+( to \d+)? grand total points\.)$/
     );
     const source = within(drawer).getByTestId("district-ledger-verdict-source").textContent ?? "";
     expect(source).toContain("district events");
@@ -1012,7 +988,7 @@ describe("ChampLocksLedger — the drawer", () => {
     const drawer = screen.getByTestId("champ-ledger-drawer");
     expect(within(drawer).getByTestId("district-ledger-verdict-eyebrow").textContent ?? "").toMatch(/^DCMP subtotal · /);
     expect(within(drawer).getByTestId("district-ledger-verdict-headline").textContent ?? "").toMatch(
-      /^In the field in (\d+|fewer than 5) of 100 runs, and ~\d+ points if there\.$/
+      /^In the field in (\d+|fewer than 5) of 100 runs, and about \d+ points if there\.$/
     );
   }, 30000);
 
@@ -1030,6 +1006,7 @@ describe("ChampLocksLedger — the drawer", () => {
     renderUnderWay("/districts?algorithm=spr&tab=champ-locks&at=season-start");
     const statLine = await waitForSimulatedLine();
     expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).not.toBeNull();
+    showEveryTeam();
     expect(document.querySelectorAll('[data-cell="not-yet-priced"]')).toHaveLength(0);
 
     const dcmpRows = screen.getAllByTestId("champ-ledger-row").filter((row) => row.getAttribute("data-row") === "dcmp");
@@ -1231,7 +1208,7 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
     return null;
   }
   const kindOf = (teamKey: string, category: Category): string | null => dcmpCell(teamKey, category)?.getAttribute("data-cell") ?? null;
-  const textOf = (teamKey: string, category: Category): string => dcmpCell(teamKey, category)?.textContent ?? "";
+  const textOf = (teamKey: string, category: Category): string => cellLines(dcmpCell(teamKey, category));
 
   interface RunInput {
     readonly tier: string;
@@ -1273,19 +1250,16 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
       expect(kindOf(teamKey, "award"), teamKey).toBe("open");
     }
     // The settled route, from a run that knows the real alliances.
-    expect(textOf(allianceRoster(1)[0]!, "alliance")).toMatch(/^~\d+captain, alliance 1$/);
-    expect(textOf(allianceRoster(3)[1]!, "alliance")).toMatch(/^~\d+first pick, alliance 3$/);
+    expect(textOf(allianceRoster(1)[0]!, "alliance")).toMatch(/^\d+ \| captain, alliance 1$/);
+    expect(textOf(allianceRoster(3)[1]!, "alliance")).toMatch(/^\d+ \| first pick, alliance 3$/);
     // The milestone at the 3x weight for an alliance in the upper final, and
     // a decided alliance settled grey. The alliance has won sf1, which pays
     // nothing, and sf7, which pays 13, with all three robots on the field for
     // both: 13 x 3 = 39 secured each (quick task 261012-mw2), read off the
-    // played rows with no point on any row. The pays line after it is unchanged.
+    // played rows with no point on any row.
     for (const teamKey of allianceRoster(1)) {
-      const guess = parseBestGuess(textOf(teamKey, "elim"), "dcmp");
-      expect(guess.secured, teamKey).toBe(39);
-      // A secured top four never reads 5th to 8th, and never not picked.
-      expect(["1st", "2nd", "3rd or 4th"], teamKey).toContain(guess.finish);
-      expect(guess.finish, teamKey).not.toBe("not picked");
+      // A secured top four pays 39, 60 or 90 here, so the range never starts under 39.
+      expect(textOf(teamKey, "elim"), teamKey).toMatch(/^(39|60|90)( to (60|90))? \| 39 already won$/);
     }
     for (const teamKey of [...allianceRoster(5), ...allianceRoster(6)]) {
       expect(kindOf(teamKey, "elim"), teamKey).toBe("final");
@@ -1346,11 +1320,8 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
       expect(textOf(teamKey, "alliance"), teamKey).toBe(String(alliancePointsOf(teamKey)));
     }
     for (const teamKey of allianceRoster(1)) {
-      const guess = parseBestGuess(textOf(teamKey, "elim"), "dcmp");
-      expect(guess.secured, teamKey).toBe(39);
-      // A secured top four never reads 5th to 8th, and never not picked.
-      expect(["1st", "2nd", "3rd or 4th"], teamKey).toContain(guess.finish);
-      expect(guess.finish, teamKey).not.toBe("not picked");
+      // A secured top four pays 39, 60 or 90 here, so the range never starts under 39.
+      expect(textOf(teamKey, "elim"), teamKey).toMatch(/^(39|60|90)( to (60|90))? \| 39 already won$/);
     }
     const input = lastRunInput();
     expect(input.knownAlliances).toHaveLength(8);
@@ -1366,7 +1337,7 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
    * the field itself and the row's number is TBA's. Its championship row
    * counts 66 and 36, and its floor is that and the 24 of its district event.
    */
-  it("a Subtotal is held at its row's counted points, and the grand total and the Team cell's median at the status model's floor for the team", async () => {
+  it("a Subtotal is held at its row's counted points, and the season total at the status model's floor for the team", async () => {
     const HELD = allianceRoster(5)[0]!;
     const FREE = allianceRoster(1)[0]!;
     const base = championshipMidPlayoffs(true);
@@ -1377,7 +1348,14 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
           : { ...team, pointTotal: team.pointTotal + 36, eventPoints: team.eventPoints.map((row) => (row.eventKey === DCMP_EVENT ? { ...row, qual: 66, total: row.total + 36 } : row)) }
       )
     );
-    const teamCellText = (teamKey: string): string => within(rowsFor(teamKey)[0]!).getByTestId("district-ledger-team-cell").textContent ?? "";
+    /** The earned figure the Team cell prints. */
+    const earnedOf = (teamKey: string): number => Number(/^(\d+) points earned$/.exec(rowsFor(teamKey)[0]!.querySelector(".district-ledger-team-meta")?.textContent ?? "")?.[1]);
+    /** The two ends of a printed range; one number is both. */
+    const ends = (text: string): { low: number; high: number } => {
+      const match = /^(\d+)(?: to (\d+))?$/.exec(text);
+      expect(match, text).not.toBeNull();
+      return { low: Number(match![1]), high: Number(match![2] ?? match![1]) };
+    };
     const grandTotalText = (teamKey: string): string => within(rowsFor(teamKey)[0]!).getByTestId("champ-ledger-grand-total").textContent ?? "";
     const subtotalText = (teamKey: string): string =>
       rowsFor(teamKey)
@@ -1391,9 +1369,9 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
         screen.queryAllByTestId("champ-ledger-row").length > 0 &&
         kindOf(HELD, "qual") === "final" &&
         kindOf(FREE, "elim") === "open" &&
-        /^~\d+/.test(grandTotalText(HELD)) &&
-        /^~\d+/.test(subtotalText(HELD)) &&
-        /median \d+/.test(teamCellText(FREE))
+        /^\d+( to \d+)?$/.test(grandTotalText(HELD)) &&
+        /^\d+( to \d+)?$/.test(subtotalText(HELD)) &&
+        / already won$/.test(textOf(FREE, "elim"))
     );
 
     // What the tab hands in is the status code's own floor and the rows' own counted points.
@@ -1407,38 +1385,25 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
     expect(kindOf(HELD, "elim")).toBe("final");
     expect(textOf(HELD, "elim")).toBe("0");
 
-    // THE TEAM CELL and THE GRAND TOTAL: at the floor, 126.
-    expect(teamCellText(HELD)).toMatch(/· 126 earned · median 126$/);
-    const grand = /^~(\d+)likely (\d+)(?: to (\d+))?$/.exec(grandTotalText(HELD));
-    expect(grand, grandTotalText(HELD)).not.toBeNull();
-    expect(Number(grand![1])).toBe(126);
-    expect(Number(grand![2])).toBe(126);
-    expect(Number(grand![3] ?? grand![2])).toBeGreaterThanOrEqual(126);
-    // THE DISTRICT CHAMPIONSHIP ROW'S SUBTOTAL: at that row's counted points, 102.
-    const subtotal = /^~(\d+)likely (\d+)(?: to (\d+))?$/.exec(subtotalText(HELD));
-    expect(subtotal, subtotalText(HELD)).not.toBeNull();
-    expect(Number(subtotal![1])).toBe(102);
-    expect(Number(subtotal![2])).toBe(102);
-    expect(Number(subtotal![3] ?? subtotal![2])).toBeGreaterThanOrEqual(102);
+    // THE TEAM CELL and THE SEASON TOTAL: the earned figure is the floor, 126, and the total's low end is held at it.
+    expect(earnedOf(HELD)).toBe(126);
+    expect(ends(grandTotalText(HELD)).low).toBe(126);
+    // THE DISTRICT CHAMPIONSHIP ROW'S SUBTOTAL: held at that row's counted points, 102.
+    expect(ends(subtotalText(HELD)).low).toBe(102);
 
-    // THE RULE HOLDS A FIGURE, IT DOES NOT COPY ONE: a finalist prints its run's own median, above what it has
-    // earned. Its earned figure is 24 + 30 + 48 and the 39 its sf7 win has secured at the championship, which the
+    // THE RULE HOLDS A FIGURE, IT DOES NOT COPY ONE: a finalist prints its run's own range, which reaches above what it
+    // has earned. Its earned figure is 24 + 30 + 48 and the 39 its sf7 win has secured at the championship, which the
     // tab's hook hands the rows at the live position: the page says what the lock math counts.
-    const free = /· (\d+) earned · median (\d+)$/.exec(teamCellText(FREE));
-    expect(free, teamCellText(FREE)).not.toBeNull();
-    expect(Number(free![1])).toBe(24 + 30 + alliancePointsOf(FREE) + 39);
-    expect(parseBestGuess(textOf(FREE, "elim"), "dcmp")).toMatchObject({ secured: 39 });
-    expect(parseBestGuess(textOf(FREE, "elim"), "dcmp").finish).not.toBe("not picked");
-    expect(Number(free![2])).toBeGreaterThan(Number(free![1]));
-    expect(Number(/^~(\d+)/.exec(grandTotalText(FREE))![1])).toBe(Number(free![2]));
+    expect(earnedOf(FREE)).toBe(24 + 30 + alliancePointsOf(FREE) + 39);
+    expect(parseBestGuess(textOf(FREE, "elim"))).toMatchObject({ secured: 39 });
+    expect(ends(grandTotalText(FREE)).low).toBeGreaterThanOrEqual(earnedOf(FREE));
+    expect(ends(grandTotalText(FREE)).high).toBeGreaterThan(earnedOf(FREE));
 
-    // On every row of the table: no median and no grand total under the earned figure beside it.
+    // On every row of the table: no season total under the earned figure beside it.
     for (const teamKey of ROSTER) {
-      const meta = /· (\d+) earned(?: · median (\d+))?$/.exec(teamCellText(teamKey));
-      expect(meta, teamKey).not.toBeNull();
-      if (meta![2] !== undefined) expect(Number(meta![2]), teamKey).toBeGreaterThanOrEqual(Number(meta![1]));
-      const total = /^~(\d+)/.exec(grandTotalText(teamKey));
-      if (total !== null) expect(Number(total[1]), teamKey).toBeGreaterThanOrEqual(Number(meta![1]));
+      if (rowsFor(teamKey).length === 0) continue;
+      const total = /^(\d+)/.exec(grandTotalText(teamKey));
+      if (total !== null) expect(Number(total[1]), teamKey).toBeGreaterThanOrEqual(earnedOf(teamKey));
     }
     expect(document.body.textContent ?? "").not.toMatch(/~\d+%/);
     expect(document.body.textContent ?? "").not.toContain("100%");
@@ -1594,6 +1559,7 @@ describe("ChampLocksLedger — the Now position before the District Championship
     await waitForSimulatedLine();
     await waitFor(
       () => {
+        showEveryTeam();
         const dcmpRows = screen.getAllByTestId("champ-ledger-row").filter((row) => row.getAttribute("data-row") === "dcmp");
         const baked = dcmpRows.filter(
           (row) => row.getAttribute("data-team") !== ROSTER[0] && CATEGORY_CELL_IDS.every((id) => dcmpCellKind(row, id) === "open") && dcmpCellKind(row, "dcmp-row:eventTotal") === "open"

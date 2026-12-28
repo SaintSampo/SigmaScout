@@ -51,7 +51,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useIsMobile } from "@/lib/breakpoints";
-import { cutoffZoneOf, likelyTotalWords, listCell, listGroupOf, LocksListView, OpenChance, type ListTeam } from "./LedgerList.js";
+import { LedgerList, likelyTotalWords, listCell, type ListTeam } from "./LedgerList.js";
+import { countTeams, cutoffZoneOf, LocksKey, LocksStats, LocksToolbar, moreWords, teamGroupOf, useTeamLayout, ZoneWords, type TeamFilter } from "./LocksChrome.js";
+import { Surface } from "@/components/kit/Surface";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EmptyState } from "@/components/StateViews";
@@ -63,12 +65,11 @@ import type { PublishedAlgorithmId } from "../../../../../packages/harness/publi
 // Locks tab renders the same cells, chips and drawer panes rather than
 // a second copy of them (quick task 260925-xab).
 import {
-  ControlsCard,
+  LedgerRunProgressBar,
   GrandTotalContent,
   LedgerCell,
   StatusBadge,
   StatusCell,
-  StatusChips,
   TeamCell,
   ledgerRangeCallChip,
   stageWord,
@@ -78,18 +79,14 @@ import {
 import {
   DISTRICT_LEDGER_CAVEAT,
   DISTRICT_LEDGER_COLUMN_LABELS,
-  DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS,
   DISTRICT_LEDGER_NO_MATCHES,
   DISTRICT_LEDGER_PROVENANCE,
-  DISTRICT_LEDGER_SIMULATED_STATUS_DEFINITIONS,
-  DISTRICT_LEDGER_STATUS_DEFINITIONS,
   DISTRICT_LEDGER_TAB_LABEL,
   DISTRICT_LEDGER_UNAVAILABLE_CELL,
   DISTRICT_LEDGER_VERDICT_CELL_TITLES,
   districtLedgerChanceLine,
   districtLedgerShortEventName,
   districtLedgerVerdictEventCellTitle,
-  districtLedgerRookieBonusLine,
 } from "./districtLedgerCopy.js";
 import { buildVerdictModel, districtGrandSourceChips, ledgerGrandVerdict, verdictCategoryChips } from "./ledgerVerdict.js";
 import { VerdictDrawer } from "./LedgerVerdictDrawer.js";
@@ -97,10 +94,8 @@ import { buildAdvancementChanceRun, reconcileAdvancementChances } from "./distri
 import { useDistrictAdvancementChance } from "./useDistrictAdvancementChance.js";
 import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
 import {
-  DISTRICT_LEDGER_SHOWN_STATUS_KEYS,
   applyChampionshipFieldOverlay,
   type DistrictLedgerShownState,
-  type DistrictLedgerShownStatusKey,
 } from "./districtFieldOverlay.js";
 import {
   DISTRICT_TIMELINE_NOW_ID,
@@ -136,29 +131,22 @@ import { predictedCutoff, type LedgerCutoffView } from "./predictedCutoff.js";
 /** The three text columns (Team, Status, Event); every other header centres over its boxed cells. Jacob's order, 2026-09-25: Team, Status, Grand total, Event, Event total, then the four categories. */
 const TEXT_COLUMN_INDEXES: ReadonlySet<number> = new Set([0, 1, 3]);
 
-/** The four category columns, in the order every row carries its cells. */
-const CATEGORY_LABELS = DISTRICT_LEDGER_COLUMN_LABELS.slice(5);
-
 export interface DistrictLedgerProps {
   artifact: DistrictArtifact;
   algorithm: PublishedAlgorithmId;
   season: number;
   /** Reports the Locked count the status chips print, so the tab strip above the table prints the same number (`locksTabCounts.ts`). */
   onLockedCount?: (report: LocksTabLockedReport) => void;
-  /**
-   * What the tab shows when the URL does not say: the grouped list, or the
-   * full table. The Locks page asks for the list. The table is the default
-   * here so the table's own tests need no URL.
-   */
-  defaultView?: "list" | "table";
 }
 
 function EventCell({ row }: { row: DistrictLedgerEventRow }) {
   return (
     <TableCell data-testid="district-ledger-event-cell" className="whitespace-nowrap align-middle">
       <span className="district-ledger-event-name">{districtLedgerShortEventName(row.eventName)}</span>
-      {row.week !== null && <span className="district-ledger-event-week"> Wk {String(row.week + 1)}</span>}
-      <span className="district-ledger-event-stage">{stageWord(row.stage)}</span>
+      <span className="district-ledger-event-stage">
+        {row.week !== null && `Week ${String(row.week + 1)} · `}
+        {stageWord(row.stage)}
+      </span>
     </TableCell>
   );
 }
@@ -259,17 +247,15 @@ export function DistrictLedger(props: DistrictLedgerProps) {
   );
 }
 
-function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, defaultView = "table" }: DistrictLedgerProps) {
+function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: DistrictLedgerProps) {
   // `strict: false` plus a narrow local cast — the documented escape hatch for
   // a control mounted inside a route whose search type it does not own.
-  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string; view?: "list" | "table" };
+  const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string };
   const navigate = useNavigate() as unknown as DistrictLedgerNavigate;
 
   const isMobile = useIsMobile();
-  // A phone has no room for the table, whatever the URL asks for.
-  const showTable = !isMobile && (search.view ?? defaultView) === "table";
   const [query, setQuery] = useState("");
-  const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<DistrictLedgerShownStatusKey>>(() => new Set());
+  const [filter, setFilter] = useState<TeamFilter>("all");
 
   /** The district's own district-tier events, deduplicated, in the order they were first seen. */
   const districtEvents = useMemo(() => {
@@ -628,19 +614,24 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
       }),
     [rangeState, rows.teams, displayStatuses, boundaryCutoff]
   );
-  const activeStatuses = useMemo(
-    () => new Set(DISTRICT_LEDGER_SHOWN_STATUS_KEYS.filter((status) => !hiddenStatuses.has(status))),
-    [hiddenStatuses]
+  const visibleTeams = useMemo(() => filterDistrictLedgerTeams(rows.teams, query), [rows.teams, query]);
+  // The counts describe the whole district, so finding one team does not change them.
+  const counts = useMemo(() => countTeams(rows.teams.map((team) => ({ group: teamGroupOf(displayStatuses.byTeam.get(team.teamKey)?.status) }))), [rows.teams, displayStatuses]);
+
+  // Every visible team placed in one of the three groups, for the order and the folding both widths share.
+  const placed = useMemo(
+    () =>
+      visibleTeams.map((team) => ({
+        team,
+        teamKey: team.teamKey,
+        group: teamGroupOf(displayStatuses.byTeam.get(team.teamKey)?.status),
+        median: team.projection,
+        position: team.position,
+      })),
+    [visibleTeams, displayStatuses]
   );
-  const visibleTeams = useMemo(() => {
-    const searched = filterDistrictLedgerTeams(rows.teams, query);
-    if (hiddenStatuses.size === 0) return searched;
-    return searched.filter((team) => {
-      const status = displayStatuses.byTeam.get(team.teamKey)?.status;
-      if (status === undefined || status === "capacityUnknown") return true;
-      return !hiddenStatuses.has(status);
-    });
-  }, [rows.teams, query, hiddenStatuses, displayStatuses]);
+  const zone = useMemo(() => cutoffZoneOf(cutoff), [cutoff]);
+  const layout = useTeamLayout(placed, zone, filter);
 
   /**
    * At most ONE drawer is open across the whole table. An unknown team number
@@ -662,14 +653,6 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
     return { team, cell: found.cell, row: found.row };
   }, [rows.teams, search.drawerTeam, search.drawerCell]);
 
-  function toggleStatus(status: DistrictLedgerShownStatusKey): void {
-    setHiddenStatuses((previous) => {
-      const next = new Set(previous);
-      if (next.has(status)) next.delete(status);
-      else next.add(status);
-      return next;
-    });
-  }
 
   if (artifact.teams.length === 0) {
     return (
@@ -682,29 +665,22 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]" data-testid="district-ledger-tab">
-      {!showTable && (
-        <LocksListView
-          picker={<LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />}
-          rewound={rewinding}
-          progress={runProgress}
-          cutoff={cutoff}
-          capacity={artifact.dcmpSlots}
-          query={query}
-          onQueryChange={setQuery}
-          noMatches={DISTRICT_LEDGER_NO_MATCHES}
-          onShowTable={isMobile ? undefined : () => void navigate({ search: (prev) => ({ ...prev, view: "table" }), replace: true, resetScroll: false })}
-          season={season}
-          algorithm={algorithm}
-          onToggleCell={handleCellToggle}
-          zone={cutoffZoneOf(cutoff)}
-          teams={visibleTeams.map((team): ListTeam => {
+      <Surface className="flex flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]" data-testid="district-ledger-controls">
+        <LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />
+        {runProgress !== undefined && <LedgerRunProgressBar progress={runProgress} />}
+      </Surface>
+      <LocksToolbar query={query} onQueryChange={setQuery} filter={filter} onFilterChange={setFilter} counts={counts} />
+      <LocksStats counts={counts} lockedOnPoints={displayStatuses.counts.locked} prequalified={displayStatuses.counts.prequalified} capacity={artifact.dcmpSlots} cutoff={cutoff} />
+      {!isMobile && <LocksKey />}
+      {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
+      {/* A phone gets the same table in a narrow shape: one block per team, five number columns. */}
+      {isMobile ? (
+        <LedgerList season={season} algorithm={algorithm} onToggleCell={handleCellToggle} zone={zone} filter={filter} teams={placed.map(({ team, group }): ListTeam => {
             const status = displayStatuses.byTeam.get(team.teamKey);
             const isRookie = isRookieByTeam.get(team.teamKey) === true;
             const counted = team.rows.map((row) => rowCountedPoints(row));
             const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
             const grand = listCell(team.grandTotal, { least: counted.reduce((sum, points) => sum + points, 0), grand: true });
-            const group = listGroupOf(status?.status);
-            const chanceLine = chanceLineFor(team.teamKey);
             return {
               teamKey: team.teamKey,
               teamNumber: team.teamNumber,
@@ -713,18 +689,16 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
               group,
               prequalified: status?.status === "prequalified",
               median: team.projection,
-              chance: chances?.byTeam.get(team.teamKey),
               earned: team.earnedAtPosition,
-              status: group === "open" && chanceLine !== undefined ? <OpenChance line={chanceLine} /> : <StatusBadge status={status} chanceLine={chanceLineFor(team.teamKey)} placeholder={ledgerRangeCallChip(status?.rangeCall, displayStatuses.noCallReason)} />,
+              status: <StatusBadge status={status} chanceLine={chanceLineFor(team.teamKey)} placeholder={ledgerRangeCallChip(status?.rangeCall, displayStatuses.noCallReason)} />,
               grand,
               likely: likelyTotalWords(grand),
-              grandNote: team.rookieBonus > 0 ? districtLedgerRookieBonusLine(Math.round(team.rookieBonus)) : undefined,
               sections: team.rows.map((row, rowIndex) => ({
                 key: row.eventKey,
-                title: `${districtLedgerShortEventName(row.eventName)}${row.week !== null ? ` · Wk ${String(row.week + 1)}` : ""}`,
-                note: stageWord(row.stage),
+                title: districtLedgerShortEventName(row.eventName),
+                note: `${row.week !== null ? `Wk ${String(row.week + 1)} · ` : ""}${stageWord(row.stage)}`,
                 total: listCell(row.eventTotal, { least: counted[rowIndex] }),
-                cells: row.cells.map((cell, cellIndex) => ({ label: CATEGORY_LABELS[cellIndex] ?? "", cell: listCell(cell, { pricing: { season, tier: "district", isRookie } }) })),
+                cells: row.cells.map((cell) => listCell(cell, { pricing: { season, tier: "district", isRookie } })),
               })),
               openCellId: drawer?.cell.id,
               detail:
@@ -732,39 +706,8 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
                   <Verdict team={team} row={drawer.row} cell={drawer.cell} cutoff={cutoff} chance={chances?.byTeam.get(team.teamKey)} status={status} season={season} isRookie={isRookie} />
                 ),
             };
-          })}
-        />
-      )}
-      {showTable && (
-        <>
-          <button type="button" data-testid="locks-show-list" onClick={() => void navigate({ search: (prev) => ({ ...prev, view: undefined }), replace: true, resetScroll: false })} className="self-start font-semibold text-[var(--color-accent)] hover:underline">
-            Back to the summary list
-          </button>
-      <ControlsCard query={query} onQueryChange={setQuery} cutoff={cutoff} progress={runProgress}>
-        <LocksMilestonePicker timeline={timeline} events={milestoneEvents} at={search.at} positionIndex={positionIndex} onAtChange={handleAtChange} />
-        <StatusChips
-          counts={displayStatuses.counts}
-          active={activeStatuses}
-          onToggle={toggleStatus}
-          withheld={displayStatuses.withheld !== undefined}
-          fieldOverlay={displayStatuses.fieldOverlay}
-          // The definitions follow the rule the chips are cut by: the field
-          // overlay prints the field's own sentences; otherwise `settled` (a
-          // finished position, and the excluded team fallback) keeps the
-          // median rule's own sentences, and every other arm reads the cutoff's.
-          definitions={
-            displayStatuses.fieldOverlay
-              ? DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS
-              : rangeState.kind === "settled"
-                ? DISTRICT_LEDGER_STATUS_DEFINITIONS
-                : DISTRICT_LEDGER_SIMULATED_STATUS_DEFINITIONS
-          }
-        />
-      </ControlsCard>
-      <p className="text-[var(--color-text-muted)]" data-testid="district-ledger-caveat">
-        {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
-      </p>
-      {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
+          })} />
+      ) : (
       <div className="data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <Table className="district-ledger-table">
           <TableHeader>
@@ -777,7 +720,26 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
             </TableRow>
           </TableHeader>
           <TableBody>
-            {visibleTeams.flatMap((team) => {
+            {layout.items.flatMap((item) => {
+              if (item.kind === "zone") {
+                return [
+                  <TableRow key="zone" data-testid="ledger-zone" className="district-ledger-row--zone">
+                    <TableCell colSpan={DISTRICT_LEDGER_COLUMN_LABELS.length}>{zone !== undefined && <ZoneWords zone={zone} />}</TableCell>
+                  </TableRow>,
+                ];
+              }
+              if (item.kind === "more") {
+                return [
+                  <TableRow key={`more-${item.group}`} className="district-ledger-row--more">
+                    <TableCell colSpan={DISTRICT_LEDGER_COLUMN_LABELS.length}>
+                      <button type="button" data-testid={`ledger-more-${item.group}`} onClick={() => layout.showMore(item.group)} className="font-semibold text-[var(--color-accent)] hover:underline">
+                        {moreWords(item.group, item.left, item.next)}
+                      </button>
+                    </TableCell>
+                  </TableRow>,
+                ];
+              }
+              const { team, group } = item.team;
               const interaction: CellInteraction = {
                 openCellId: openDrawer?.team.teamKey === team.teamKey ? openDrawer.cell.id : undefined,
                 onToggle: (cellId) => handleCellToggle(team.teamNumber, cellId),
@@ -799,9 +761,10 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
                         key={team.teamKey}
                         data-testid="district-ledger-row"
                         data-team={team.teamKey}
+                        data-group={group}
                         className="district-ledger-row--team-start"
                       >
-                        <TeamCell team={team} season={season} algorithm={algorithm} least={countedForTeam} />
+                        <TeamCell team={team} season={season} algorithm={algorithm} />
                         <StatusCell status={status} rowSpan={1} chanceLine={chanceLineFor(team.teamKey)} placeholder={withheldChip} />
                         <LedgerCell cell={team.grandTotal} interaction={interaction} least={countedForTeam} />
                         <TableCell colSpan={DISTRICT_LEDGER_COLUMN_LABELS.length - 3} className="text-[var(--color-text-muted)]">
@@ -814,9 +777,10 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
                         key={`${team.teamKey}-${row.eventKey}`}
                         data-testid="district-ledger-row"
                         data-team={team.teamKey}
+                        data-group={group}
                         className={rowIndex === 0 ? "district-ledger-row--team-start" : "district-ledger-row--team-inner"}
                       >
-                        {rowIndex === 0 && <TeamCell team={team} season={season} algorithm={algorithm} least={countedForTeam} />}
+                        {rowIndex === 0 && <TeamCell team={team} season={season} algorithm={algorithm} />}
                         {rowIndex === 0 && (
                           <StatusCell
                             status={status}
@@ -862,8 +826,10 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount, def
           </TableBody>
         </Table>
       </div>
-        </>
       )}
+      <p className="text-[var(--color-text-muted)]" data-testid="district-ledger-caveat">
+        {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
+      </p>
     </div>
   );
 }

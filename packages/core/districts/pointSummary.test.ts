@@ -19,6 +19,7 @@ import {
   InvalidThresholdError,
   POINT_CELL_CHANCE_FORM_THRESHOLD,
   pointCellSummary,
+  payoutPercentiles,
   pointPercentiles,
   pointQuantile,
   pointThresholdSummary,
@@ -282,5 +283,30 @@ describe("the threshold-conditioned pair", () => {
       expect(chance, `threshold ${String(threshold)}`).toBeLessThanOrEqual(previous);
       previous = chance;
     }
+  });
+});
+
+describe("payoutPercentiles", () => {
+  it("returns only point values some run paid, where the continuous estimator returns one between two", () => {
+    // 44 runs win no award, 46 a judged award (5) and 10 Impact (10).
+    const award = [44, 0, 0, 0, 0, 46, 0, 0, 0, 0, 10];
+    expect(payoutPercentiles(award, 100)).toEqual({ p10: 0, p50: 5, p90: 5 });
+    const smooth = pointPercentiles(award, 100);
+    expect(award[Math.round(smooth.p90)]).toBe(0);
+  });
+
+  it("reads a share that lands exactly on a payout's edge as that payout", () => {
+    const playoffs = new Array<number>(31).fill(0);
+    playoffs[7] = 10;
+    playoffs[13] = 15;
+    playoffs[20] = 45;
+    playoffs[30] = 30;
+    expect(payoutPercentiles(playoffs, 100)).toEqual({ p10: 7, p50: 20, p90: 30 });
+    expect(payoutPercentiles([0, 0, 0, 1], 1)).toEqual({ p10: 3, p50: 3, p90: 3 });
+  });
+
+  it("refuses a bad denominator and an empty histogram", () => {
+    expect(() => payoutPercentiles([1, 2], 0)).toThrow(InvalidDenominatorError);
+    expect(() => payoutPercentiles([0, 0], 3)).toThrow(EmptyDistributionError);
   });
 });

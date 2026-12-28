@@ -110,12 +110,12 @@ function DistrictsPage() {
       <>
         <TabsContent value="road-to-district-champs" data-testid="road-to-district-champs-panel" className="min-w-0">
           {panel((artifact) => (
-            <DistrictLedger artifact={artifact} algorithm={algorithm} season={year} onLockedCount={reportDistrictLocked} defaultView="list" />
+            <DistrictLedger artifact={artifact} algorithm={algorithm} season={year} onLockedCount={reportDistrictLocked} />
           ))}
         </TabsContent>
         <TabsContent value="champ-locks" data-testid="champ-locks-panel" className="min-w-0">
           {panel((artifact) => (
-            <ChampLocksLedger artifact={artifact} algorithm={algorithm} season={year} onLockedCount={reportChampLocked} defaultView="list" />
+            <ChampLocksLedger artifact={artifact} algorithm={algorithm} season={year} onLockedCount={reportChampLocked} />
           ))}
         </TabsContent>
       </>

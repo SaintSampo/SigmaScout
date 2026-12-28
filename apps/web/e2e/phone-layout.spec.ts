@@ -75,18 +75,18 @@ test.describe("lists in place of tables", () => {
   });
 
   for (const tab of ["road-to-district-champs", "champ-locks"] as const) {
-    test(`Locks, ${tab}: a list of teams, and a tap opens a team's points`, async ({ page }) => {
+    test(`Locks, ${tab}: a list of teams, each with its own small table of points`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, `/districts?district=2026pnw&tab=${tab}`);
       const list = page.getByTestId("ledger-list");
       await expect(list).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("table")).toHaveCount(0);
 
-      const firstRow = page.getByTestId("ledger-list-row").first().locator("> button");
-      await expect(firstRow).toHaveAttribute("aria-expanded", "false");
-      await firstRow.click();
-      await expect(firstRow).toHaveAttribute("aria-expanded", "true");
-      await expect(list.getByText("Grand total")).toBeVisible();
+      // Each team is a small table of its own, with its status beside its name.
+      const firstRow = page.getByTestId("ledger-list-row").first();
+      await expect(firstRow).toBeVisible();
+      await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
+      await expect(list.getByText("Qual", { exact: true })).toBeVisible();
       await assertNoPagePan(page);
     });
   }

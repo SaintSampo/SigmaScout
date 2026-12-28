@@ -12,7 +12,7 @@
  * line's own and a chip prints exactly what the table cell prints. That import is
  * one way: `LedgerParts.tsx` never imports this module.
  */
-import { pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
+import { payoutPercentiles, pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
 import {
   CHAMP_LEDGER_VERDICT_SOURCE_WORDS,
@@ -46,6 +46,7 @@ import {
   districtLedgerVerdictOutcomeHeadline,
   districtLedgerVerdictPredictedAt,
   type LedgerGrandVerdict,
+  districtLedgerRangeWords,
 } from "./districtLedgerCopy.js";
 import {
   districtAwardOutcomes,
@@ -293,7 +294,9 @@ export function buildVerdictModel(input: BuildVerdictModelInput): VerdictModel {
   }
 
   const { counts, denominator } = cell.distribution;
-  const { p10, p50, p90 } = pointPercentiles(counts, denominator);
+  // The same rule the table cell prints by, so the panel's range is the cell's range.
+  const lumpy = cell.cell === "elim" || cell.cell === "alliance" || cell.cell === "award";
+  const { p10, p50, p90 } = lumpy ? payoutPercentiles(counts, denominator) : pointPercentiles(counts, denominator);
   const medianTile = tile("median", districtLedgerVerdictMedian(p50));
   const likelyTile = tile("likely", districtLedgerVerdictLikelyRange(p10, p90));
   const histogram = {
@@ -311,8 +314,9 @@ export function buildVerdictModel(input: BuildVerdictModelInput): VerdictModel {
     const view = input.grand.cutoff;
     const display = ledgerCutoffDisplay(view);
     const kind = view.cutoff.kind;
-    const cutoffValue =
-      kind === "capacityUnknown" || kind === "absent" ? DISTRICT_LEDGER_VERDICT_CUTOFF_TILE_WORDS[kind] : display.figure;
+    // A predicted line prints as its likely range wherever it has one, never as one number that could read as a safe total.
+    const lineFigure = display.likelyText !== undefined && view.likely !== undefined ? districtLedgerRangeWords(view.likely.p10, view.likely.p90) : display.figure;
+    const cutoffValue = kind === "capacityUnknown" || kind === "absent" ? DISTRICT_LEDGER_VERDICT_CUTOFF_TILE_WORDS[kind] : lineFigure;
     return {
       eyebrow,
       headline: districtLedgerVerdictGrandHeadline(input.grand.verdict, p10, p90),
@@ -326,7 +330,7 @@ export function buildVerdictModel(input: BuildVerdictModelInput): VerdictModel {
             ? undefined
             : {
                 position: display.markedPosition,
-                label: districtLedgerVerdictCutoffLabel(display.figure),
+                label: districtLedgerVerdictCutoffLabel(lineFigure),
                 zone: display.likelyText === undefined ? undefined : view.likely,
               },
         capLabel: undefined,

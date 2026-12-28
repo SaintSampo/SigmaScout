@@ -31,13 +31,10 @@
  * counts and the two non figure arms below are shared parts as well.
  *
  * THE LEAST A TOTAL MAY PRINT (quick task 261012-mw2, the orchestrator's
- * decision of 2026-10-12). No event total, Subtotal, grand total or Team cell
- * median is PRINTED below what the lock math already counts for that row or
- * team. The rule is in one place, `openCellLines`' median form, and beside it
- * `heldTeamMedian` for the Team cell's own line. Each takes an optional least
- * and prints the larger of its figure and that least: the low end the larger
- * of the 10th percentile and the least, the median the larger of the 50th and
- * the least, and the high end never below the printed median.
+ * decision of 2026-10-12). No event total, Subtotal or grand total is PRINTED
+ * below what the lock math already counts for that row or team. The rule is
+ * in one place, `openCellLines`, which takes an optional least and prints a
+ * low end no lower than it and a high end never below the low end.
  *   WHAT THE LEAST IS, handed in by the two tab components. For an event
  *   total, its row's `rowCountedPoints` (`districtLedgerRows.ts`): the earned
  *   points of every category final in the row's stage, and its Playoffs
@@ -75,29 +72,19 @@
  * class when such a list goes through `cn()` and only a screenshot catches it
  * (project memory `project_cn_drops_text_role_classes`).
  */
-import { useIsMobile } from "@/lib/breakpoints";
-import type { ReactNode } from "react";
+import { payoutPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import { Link } from "@tanstack/react-router";
 import { TableCell } from "@/components/ui/table";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import {
   districtLedgerRookieBonusLine,
   DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED,
-  DISTRICT_LEDGER_CHANCE_WORDS,
   DISTRICT_LEDGER_CUTOFF_LABELS,
-  DISTRICT_LEDGER_LEGEND_EARNED,
-  DISTRICT_LEDGER_LEGEND_EXPLAINER,
-  DISTRICT_LEDGER_LEGEND_OPEN,
   DISTRICT_LEDGER_RUN_PROGRESS_LABEL,
-  DISTRICT_LEDGER_SEARCH_LABEL,
-  DISTRICT_LEDGER_SEARCH_PLACEHOLDER,
   DISTRICT_LEDGER_DECLINED_LABEL,
-  DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS,
   DISTRICT_LEDGER_LOCKED_AWARD_LABEL,
   DISTRICT_LEDGER_STAGE_WORDS,
-  DISTRICT_LEDGER_STATUS_DEFINITIONS,
   DISTRICT_LEDGER_STATUS_LABELS,
-  DISTRICT_LEDGER_NOT_PICKED_WORDS,
   DISTRICT_LEDGER_SELECTION_ROUTE_WORDS,
   DISTRICT_LEDGER_PENDING_CELL,
   DISTRICT_LEDGER_UNAVAILABLE_CELL,
@@ -106,36 +93,31 @@ import {
   CHAMP_LEDGER_RANGE_CALL_LABELS,
   CHAMP_LEDGER_RANGE_PENDING_DESCRIPTION,
   champLedgerNoCallDescription,
-  districtLedgerCellChance,
   districtLedgerFinalFigure,
-  districtLedgerCellLikelyText,
   districtLedgerCutoffFigure,
   districtLedgerCutoffLikelyText,
   districtLedgerCutoffRange,
   DISTRICT_LEDGER_CUTOFF_WARNING,
-  districtLedgerPaysLine,
-  districtLedgerPlayoffBestGuessLines,
   districtLedgerRunProgressText,
-  districtLedgerSecuredLine,
   districtLedgerSelectionSettledLine,
+  DISTRICT_LEDGER_NOT_PICKED_ALLIANCE_LINE,
+  DISTRICT_LEDGER_NOT_PICKED_LINE,
+  DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS,
+  districtLedgerOutcomeRunCount,
+  districtLedgerRangeWords,
 } from "./districtLedgerCopy.js";
-import { pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import type { LedgerRunProgress } from "./ledgerRunProgress.js";
 import {
-  districtCellPay,
   districtPlayoffBestGuess,
   districtSelectionHeadline,
   districtSelectionSettledRoute,
   type DistrictCellPricing,
 } from "./districtLedgerOutcomes.js";
-import type { DistrictLedgerStatusKey } from "./districtLedgerStatus.js";
 import {
-  DISTRICT_LEDGER_SHOWN_STATUS_KEYS,
-  type DistrictLedgerShownCounts,
   type DistrictLedgerShownResult,
   type DistrictLedgerShownStatusKey,
 } from "./districtFieldOverlay.js";
-import type { DistrictCellKind, DistrictEventStage, DistrictLedgerCell } from "./districtLedgerRows.js";
+import type { DistrictEventStage, DistrictLedgerCell } from "./districtLedgerRows.js";
 import type { LedgerCutoffView } from "./predictedCutoff.js";
 
 /**
@@ -225,11 +207,6 @@ export function ledgerRangeCallChip(
   return undefined;
 }
 
-/** The two chips whose counts a withheld call replaces with an em dash. */
-const WITHHELD_STATUS_KEYS: ReadonlySet<DistrictLedgerShownStatusKey> = new Set(["inRange", "outOfRange"]);
-
-/** The em dash, built from its codepoint so this file never types the glyph. */
-const EM_DASH = String.fromCharCode(0x2014);
 
 /**
  * The Status cell: a chip for the five statuses, plain text with NO chip for
@@ -265,6 +242,21 @@ export function StatusBadge({ status, chanceLine, awardLabel, placeholder }: Omi
   if (status === undefined || status.status === "capacityUnknown") {
     return <span className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED}</span>;
   }
+  // A team still open with a chance shows the chance alone: which side of the line it sits on is drawn by the list, and "In range" beside "under 5%" read as a contradiction.
+  if (chanceLine !== undefined && (status.status === "inRange" || status.status === "outOfRange")) {
+    const percent = /^(\d+)%/.exec(chanceLine);
+    return (
+      <div className="flex w-[112px] flex-col gap-1">
+        <span className="font-semibold whitespace-nowrap" data-testid="district-ledger-chance">
+          {chanceLine}
+        </span>
+        {/* Never drawn full: a chance is never a promise. A chance under the floor has no number to draw. */}
+        <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
+          <span className="block h-1.5 rounded-full bg-[var(--color-text-muted)]" style={{ width: `${percent === null ? 2 : Math.min(99, Number(percent[1]))}%` }} />
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
       <span className={statusChipClass(status.status)}>{status.byAward ? (awardLabel ?? DISTRICT_LEDGER_LOCKED_AWARD_LABEL) : shownStatusLabel(status.status)}</span>
@@ -296,125 +288,6 @@ export function StatusCell(props: {
     <TableCell rowSpan={rowSpan} data-testid="district-ledger-status-cell" data-status={dataStatus} className={`whitespace-nowrap align-middle${dataStatus === undefined ? " text-[var(--color-text-muted)]" : ""}`}>
       <StatusBadge {...props} />
     </TableCell>
-  );
-}
-
-/**
- * The five chips above the table, doubling as filters, and a sixth, Declined,
- * between Locked and In range ONLY where some team reads Declined (quick task
- * 261005-04t, D-06), so no season shows Declined 0. Its definition line follows
- * the same rule. While the Live view shows the District Championship field
- * (`fieldOverlay`), the In range and Out of range chips are dropped too: the
- * overlay reads every team as Locked, Declined or Locked out, so both would
- * print 0 on every finished season. Their definition lines go with them.
- *
- * A CHIP'S COUNT DESCRIBES THE DISTRICT, NOT THE FILTERED VIEW. Recomputing a
- * count over the visible rows is the obvious-looking bug, and it would make
- * every count read 0 the moment its own chip was switched off.
- */
-export function StatusChips({
-  counts,
-  active,
-  onToggle,
-  withheld = false,
-  fieldOverlay = false,
-  definitions = DISTRICT_LEDGER_STATUS_DEFINITIONS,
-}: {
-  counts: DistrictLedgerShownCounts;
-  active: ReadonlySet<DistrictLedgerShownStatusKey>;
-  onToggle: (status: DistrictLedgerShownStatusKey) => void;
-  /**
-   * THE WITHHELD COUNTS (quick tasks 260927-6bf and 261004-uw4): while the In
-   * range and Out of range calls are withheld, their two chips print an em
-   * dash for the count, never a number the tab's verdict level rule produced.
-   * Both tabs pass it.
-   */
-  withheld?: boolean;
-  /** True while the Live view shows the District Championship field: the In range and Out of range chips are not drawn. Only the district tab passes it. */
-  fieldOverlay?: boolean;
-  /**
-   * The line under each chip. The champ tab passes
-   * `CHAMP_LEDGER_STATUS_DEFINITIONS`, whose In range cuts at the predicted
-   * cutoff; the district tab passes its simulated set wherever its chips cut
-   * at the predicted cutoff too, and this default where they cut at the
-   * median projections, and its field set while the Live view shows the
-   * District Championship field. Only that set carries a `declined` line.
-   */
-  definitions?: Readonly<Record<DistrictLedgerStatusKey, string>> & { readonly declined?: string };
-}) {
-  const shownKeys = DISTRICT_LEDGER_SHOWN_STATUS_KEYS.filter(
-    (status) => (status !== "declined" || (counts.declined ?? 0) > 0) && !(fieldOverlay && WITHHELD_STATUS_KEYS.has(status))
-  );
-  const definitionOf = (status: DistrictLedgerShownStatusKey): string =>
-    status === "declined" ? (definitions.declined ?? DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS.declined) : definitions[status];
-  const countOf = (status: DistrictLedgerShownStatusKey): number => (status === "declined" ? (counts.declined ?? 0) : counts[status]);
-  const isMobile = useIsMobile();
-  const definitionsBlock = (
-    <div className="district-ledger-defs flex flex-wrap gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)]" data-testid="district-ledger-status-definitions">
-      {shownKeys.map((status) => (
-        <span key={status} id={`district-ledger-status-definition-${status}`}>
-          <b>{shownStatusLabel(status)}</b> {definitionOf(status)}
-        </span>
-      ))}
-    </div>
-  );
-  return (
-    <div className="flex flex-col gap-[var(--spacing-sm)]" data-testid="district-ledger-status-chips">
-      {/* The chips and the cell key share ONE wrapping row, the sketch's
-          own legend line. */}
-      <div className="flex flex-wrap items-center gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)]">
-        {shownKeys.map((status) => (
-          <button
-            key={status}
-            type="button"
-            data-testid="district-ledger-status-chip"
-            data-status={status}
-            aria-pressed={active.has(status)}
-            aria-describedby={`district-ledger-status-definition-${status}`}
-            onClick={() => onToggle(status)}
-            className="district-ledger-chip-button"
-          >
-            <span className={statusChipClass(status)}>
-              {shownStatusLabel(status)} {withheld && WITHHELD_STATUS_KEYS.has(status) ? EM_DASH : countOf(status)}
-            </span>
-          </button>
-        ))}
-        {!isMobile && <CellKey />}
-      </div>
-      {/* On a phone the key and the definitions fold away: they are five lines a returning reader does not need above the list. */}
-      {isMobile ? (
-        <details className="text-[13px]">
-          <summary className="tap-target flex cursor-pointer items-center font-semibold text-[var(--color-accent)]">What the colours and words mean</summary>
-          <div className="flex flex-col gap-[var(--spacing-sm)] pb-[var(--spacing-sm)]">
-            <CellKey />
-            {definitionsBlock}
-          </div>
-        </details>
-      ) : (
-        definitionsBlock
-      )}
-    </div>
-  );
-}
-
-/**
- * The cell key: the two fills as swatches beside their words, plus the
- * likely/tilde explainer. The swatches are drawn from the same two classes the
- * cells wear, so the key cannot drift away from the table.
- */
-export function CellKey() {
-  return (
-    <span className="district-ledger-defs flex flex-wrap items-center gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)]" data-testid="district-ledger-legend">
-      <span className="whitespace-nowrap">
-        <span className="district-ledger-swatch district-ledger-swatch--final" aria-hidden="true" />
-        {DISTRICT_LEDGER_LEGEND_EARNED}
-      </span>
-      <span className="whitespace-nowrap">
-        <span className="district-ledger-swatch district-ledger-swatch--open" aria-hidden="true" />
-        {DISTRICT_LEDGER_LEGEND_OPEN}
-      </span>
-      <span>{DISTRICT_LEDGER_LEGEND_EXPLAINER}</span>
-    </span>
   );
 }
 
@@ -517,127 +390,69 @@ export function ledgerCutoffDisplay(view: LedgerCutoffView): LedgerCutoffDisplay
 }
 
 /**
- * The outcome word a chance form cell prints after its chance. The Playoffs
- * cell never reaches the chance form: it names a best guess finish or prints the
- * median form (see `openCellLines`).
- */
-export function chanceWordsFor(cell: DistrictCellKind): string {
-  if (cell === "alliance") return DISTRICT_LEDGER_CHANCE_WORDS.alliance.bold;
-  return DISTRICT_LEDGER_CHANCE_WORDS.award.bold;
-}
-
-/**
- * The two lines a blue cell prints, chosen by 10-04's form selector — this
- * component renders the words, that module decides the form and the numbers.
+ * The two lines a blue cell prints. ONE RULE for every cell:
  *
- * ONE GRAMMAR (quick task 261008-3il): the chance first, then the outcome in
- * one or two words, and on the small line the points that outcome pays, from
- * `districtCellPay`, which reads the drawer's own outcome rows. The Playoffs
- * best guess is the one exception since 2026-10-15: the finish first, then its
- * chance, both in bold, so the small line is the pays line alone. `pricing` is
- * the row's season, tier and rookie flag; absent, the pays line is the cell's
- * own support.
+ * - The top line is always POINTS: the range 8 of 10 runs land in, or one
+ *   number where the runs agree.
+ * - The small line appears only where one event decides the points, and says
+ *   that event in words: being picked, winning an award, the likeliest playoff
+ *   finish. A cell with no such event (qualification, any total) has none.
  *
- * THE ORDER: a team on no alliance once selection is final reads not picked;
- * then the Playoffs best guess finish (`districtPlayoffBestGuess`), which is
- * `~not picked` over `N% on an alliance` where the runs left the team off every
- * alliance in more than half of them (quick task 261014-jfx), or, where
- * no single finish describes the cell, its median form; then the median form
- * of every other cell; then the Alliance selection route, where the run
- * reported routes; then the chance form every other open cell prints.
+ * No tilde, no "likely", no "pays", no bare percent: the key above the table
+ * says once what a blue range is.
  *
- * THE SECURED LINE (quick task 261012-mw2, D4). A Playoffs cell of a team
- * whose alliance is still in the bracket carries `securedAtLeast`, the playoff
- * points its wins have already secured. Where that is above zero the small
- * line reads `at least N`, a middle dot, and then the small line the cell's
- * form prints anyway, unchanged (`districtLedgerSecuredLine`); where the form
- * has no small line it reads `at least N` alone. It is a proven least and not
- * a prediction, so it has no tilde. The bold line is never touched.
- *   WHERE IT PRINTS: the best guess form and the median fallback of a
- *   Playoffs cell, on a District Locks event row and on the Champ Locks
- *   District Championship row, whose cells are the championship pass's own.
- *   The verdict drawer's chips print through this function, so they read the
- *   same line.
- *   WHERE IT DOES NOT: a not picked cell (only a backup call can pay it, and
- *   no alliance list names it), nor a not picked best guess (a secured figure
- *   above zero proves the team is on an alliance, so the best guess never
- *   names not picked there); a cell of any other category, whatever it is
- *   handed; an event total or a grand total; a figure that is zero, below
- *   zero or rounds to zero. The Champ Locks District points row is a sum over
- *   several events and its Playoffs cell is the plain sum, built without the
- *   field (`champLedgerRows.ts`). A grey cell is not an open cell and never
- *   reaches this function: a knocked out team's value prints as it did.
+ * A team on no alliance once selection is final reads 0 and says why: only a
+ * backup call can pay it. A playoff cell whose alliance has already won some
+ * points says how many, since that part is proven.
  *
- * THE LEAST (quick task 261012-mw2, this module's header): `least` is what
- * the lock math already counts for the row or team this total belongs to. It
- * is a proven least and not a prediction, and ONLY PRINT reads it: the cell,
- * its summary and its distribution are untouched. It is read in the median
- * form alone, and not on the Alliance selection settled route, whose figure
- * is a point mass the announced alliances have decided. The two tab components hand
- * it in for totals only; a category cell is handed none.
+ * `least` is what the lock math already counts for the total this cell
+ * belongs to. Only the print reads it: the range never starts below it.
+ * Totals pass it; a category cell passes none.
  */
 export function openCellLines(
   cell: Extract<DistrictLedgerCell, { kind: "open" }>,
   pricing?: DistrictCellPricing,
   least?: number
 ): { bold: string; small: string | undefined } {
-  const paysLine = (): string | undefined => {
-    const pay = districtCellPay(cell, pricing);
-    return pay === undefined ? undefined : districtLedgerPaysLine(pay);
+  if (cell.cell === "elim" && cell.notPicked === true) return { bold: "0", small: DISTRICT_LEDGER_NOT_PICKED_LINE };
+
+  // A lumpy category prints payouts a run really paid; a smooth one prints its published percentiles.
+  const lumpy = cell.cell === "elim" || cell.cell === "alliance" || cell.cell === "award";
+  const raw = lumpy || cell.summary.form !== "median" ? payoutPercentiles(cell.distribution.counts, cell.distribution.denominator) : cell.summary.percentiles;
+  const held = least === undefined || !Number.isFinite(least) ? raw : heldPercentiles(raw, least);
+  const bold = districtLedgerRangeWords(held.p10, held.p90);
+  // A count the cell prints as a chance never reads 0 or 100: a run that never happened in the sample can still happen.
+  const inRuns = (chance: number): string => {
+    const count = districtLedgerOutcomeRunCount(chance);
+    return count < 1 ? "in under 1 of 100 runs" : `in ${String(Math.min(count, 99))} of 100 runs`;
   };
-  // THE SECURED LINE: `at least N` before the form's own small line, for a
-  // Playoffs cell that carries a secured minimum above zero and for no other.
-  // The not picked return below is ahead of every use of it.
-  const securedPoints = cell.cell === "elim" && cell.securedAtLeast !== undefined && Math.round(cell.securedAtLeast) > 0 ? cell.securedAtLeast : undefined;
-  const withSecured = (small: string | undefined): string | undefined => (securedPoints === undefined ? small : districtLedgerSecuredLine(securedPoints, small));
-  // ON NO ALLIANCE once selection is final: no chance to print, because the
-  // only open question is a backup call, and the cell stays open for it.
-  if (cell.cell === "elim" && cell.notPicked === true) {
-    return { bold: DISTRICT_LEDGER_NOT_PICKED_WORDS.bold, small: DISTRICT_LEDGER_NOT_PICKED_WORDS.small };
-  }
-  // THE PLAYOFFS CELL never falls through to the median, selection or chance
-  // branches below, and it ignores `least`. It names a best guess finish, or
-  // where no single finish describes it (a sum of events, a finals shift, no
-  // bracket for the season) it prints the median form. The percentiles come from
-  // the distribution, never from `cell.summary`, which is the chance form here.
+
   if (cell.cell === "elim") {
+    if (cell.securedAtLeast !== undefined && Math.round(cell.securedAtLeast) > 0) return { bold, small: `${String(Math.round(cell.securedAtLeast))} already won` };
     const guess = districtPlayoffBestGuess(cell, pricing);
-    if (guess !== undefined) {
-      const lines = districtLedgerPlayoffBestGuessLines(guess);
-      return { bold: lines.bold, small: withSecured(lines.small) };
+    if (guess === undefined) return { bold, small: undefined };
+    if (guess.id === "notPicked") {
+      // Counted as 100 less the not picked runs, so this line and the panel's "Not picked in N of 100 runs" always add to 100.
+      const onAlliance = 100 - districtLedgerOutcomeRunCount(guess.chance);
+      return { bold, small: onAlliance < 1 ? "on an alliance in under 1 of 100 runs" : `on an alliance in ${String(onAlliance)} of 100 runs` };
     }
-    const { p10, p50, p90 } = pointPercentiles(cell.distribution.counts, cell.distribution.denominator);
-    return { bold: `~${String(Math.max(0, Math.round(p50)))}`, small: withSecured(districtLedgerCellLikelyText(p10, p90)) };
+    return { bold, small: `most likely ${DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS[guess.id]}` };
   }
-  // THE ALLIANCE SELECTION CELL'S ROUTES, where the run reported them. A baked
-  // event reports none and falls through to the shipped chance form below.
-  const selection = cell.cell === "alliance" ? cell.selection : undefined;
-  if (cell.summary.form === "median") {
-    const { p10, p50, p90 } = cell.summary.percentiles;
-    const bold = `~${String(Math.max(0, Math.round(p50)))}`;
-    // ONCE THE ALLIANCES ARE ANNOUNCED the draft is a fact (quick task
-    // 261014-ol6; a fixed ranking alone is not, because the picks are drawn),
-    // so a cell whose points are a point mass can say WHICH route earned them
-    // instead of printing a percentile range whose two ends are the same number.
-    const settled = selection === undefined ? undefined : districtSelectionSettledRoute(selection);
-    if (settled !== undefined) {
-      return { bold, small: districtLedgerSelectionSettledLine(settled.id, settled.allianceNumber) };
+  if (cell.cell === "alliance") {
+    const selection = cell.selection;
+    if (selection !== undefined) {
+      // Once the alliances are announced the draft is a fact, so the line names the route that earned the points.
+      const settled = districtSelectionSettledRoute(selection);
+      if (settled !== undefined) return { bold, small: districtLedgerSelectionSettledLine(settled.id, settled.allianceNumber) };
+      // The alliances are announced and this team is on none of them: a fact, so no run count.
+      if (selection.draftFixed && selection.routes.notSelectedDraws >= selection.denominator) return { bold, small: DISTRICT_LEDGER_NOT_PICKED_ALLIANCE_LINE };
+      const headline = districtSelectionHeadline(selection);
+      return { bold, small: `${DISTRICT_LEDGER_SELECTION_ROUTE_WORDS[headline.id].bold} ${inRuns(headline.chance)}` };
     }
-    if (least === undefined || !Number.isFinite(least)) return { bold, small: withSecured(districtLedgerCellLikelyText(p10, p90)) };
-    // THE LEAST A TOTAL MAY PRINT: each figure is the larger of the run's own
-    // and the least, and the high end is never under the printed median.
-    const held = heldPercentiles({ p10, p50, p90 }, least);
-    return { bold: `~${String(Math.max(0, Math.round(held.p50)))}`, small: withSecured(districtLedgerCellLikelyText(held.p10, held.p90)) };
+    return cell.summary.form === "chance" ? { bold, small: `picked ${inRuns(cell.summary.chance)}` } : { bold, small: undefined };
   }
-  if (selection !== undefined) {
-    // THE LIKELIER ROUTE, named after its chance, over what that route pays.
-    const headline = districtSelectionHeadline(selection);
-    return { bold: `${districtLedgerCellChance(headline.chance)} ${DISTRICT_LEDGER_SELECTION_ROUTE_WORDS[headline.id].bold}`, small: paysLine() };
-  }
-  // The chance form: the chance, then the outcome, then what it pays. A
-  // percentage never carries a tilde; the tilde marks this site's predictions,
-  // a predicted point figure or a Playoffs best guess finish.
-  return { bold: `${districtLedgerCellChance(cell.summary.chance)} ${chanceWordsFor(cell.cell)}`, small: withSecured(paysLine()) };
+  if (cell.cell === "award" && cell.summary.form === "chance") return { bold, small: `award ${inRuns(cell.summary.chance)}` };
+  return { bold, small: undefined };
 }
 
 /**
@@ -654,16 +469,6 @@ function heldPercentiles(percentiles: { readonly p10: number; readonly p50: numb
     p50,
     p90: p50 > percentiles.p50 ? Math.max(percentiles.p90, p50) : percentiles.p90,
   };
-}
-
-/**
- * THE TEAM CELL'S MEDIAN, as printed: the rounded larger of the projection
- * and the least it is handed, and the rounded projection where it is handed
- * none (or one that is not a finite number). Print only: the sort, the range
- * state and the predicted cutoff read `projection` itself.
- */
-export function heldTeamMedian(projection: number, least: number | undefined): number {
-  return Math.round(least === undefined || !Number.isFinite(least) ? projection : Math.max(projection, least));
 }
 
 export interface CellInteraction {
@@ -753,34 +558,34 @@ export function TeamCell({
   team,
   season,
   algorithm,
-  least,
 }: {
   team: LedgerTeamCellTeam;
   season: number;
   algorithm: PublishedAlgorithmId;
-  /** THE LEAST THE MEDIAN MAY PRINT (this module's header): what the lock math counts for the team. Print only. */
-  least?: number | undefined;
 }) {
   return (
     <TableCell rowSpan={Math.max(team.rowCount, 1)} data-testid="district-ledger-team-cell" className={TEAM_CELL_CLASS}>
-      {/* Capped so the Team column stays narrow and the nine columns keep
-          their room. The nickname truncates. */}
-      <div className="flex min-w-0 max-w-[min(56vw,176px)] flex-col">
-        <span className="district-ledger-team-number whitespace-nowrap">
-          <Link to="/team/$teamNumber" params={{ teamNumber: String(team.teamNumber) }} search={{ year: season, algorithm, tab: "overview" }}>
-            {team.teamNumber}
-          </Link>
+      {/* The rank sits in its own slot, so numbers and names line up down the column. The nickname truncates. */}
+      <div className="flex min-w-0 max-w-[212px] items-center gap-[var(--spacing-sm)]">
+        <span className="w-7 shrink-0 text-[13px] text-[var(--color-text-muted)] tabular-nums" data-testid="district-ledger-team-rank">
+          {String(team.position)}
         </span>
-        <span className="district-ledger-team-name truncate">{team.nickname}</span>
-        <span className="district-ledger-team-meta whitespace-nowrap">
-          #{String(team.position)} · {String(Math.round(team.earnedAtPosition))} earned
-          {team.hasOpenCategory ? ` · median ${String(heldTeamMedian(team.projection, least))}` : ""}
-        </span>
-        {team.rookieBonus > 0 && (
-          <span className="district-ledger-team-meta whitespace-nowrap" data-testid="district-ledger-rookie-bonus">
-            {districtLedgerRookieBonusLine(Math.round(team.rookieBonus))}
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate">
+            <span className="district-ledger-team-number">
+              <Link to="/team/$teamNumber" params={{ teamNumber: String(team.teamNumber) }} search={{ year: season, algorithm, tab: "overview" }}>
+                {team.teamNumber}
+              </Link>
+            </span>{" "}
+            <span className="district-ledger-team-name">{team.nickname}</span>
           </span>
-        )}
+          <span className="district-ledger-team-meta whitespace-nowrap">{String(Math.round(team.earnedAtPosition))} points earned</span>
+          {team.rookieBonus > 0 && (
+            <span className="district-ledger-team-meta whitespace-nowrap" data-testid="district-ledger-rookie-bonus">
+              {districtLedgerRookieBonusLine(Math.round(team.rookieBonus))}
+            </span>
+          )}
+        </div>
       </div>
     </TableCell>
   );
@@ -858,51 +663,6 @@ export function CutoffStatLine({ cutoff }: { cutoff: LedgerCutoffView }) {
         )}
       </span>
       {predicted && <span data-testid="district-ledger-cutoff-warning">{DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
-    </div>
-  );
-}
-
-/**
- * The ONE controls card: the team-number search, the stat line and the legend.
- * The Locks milestone picker joins this same card, as its first child, rather
- * than getting a second layout of its own. While the tab waits on its per
- * event simulation, the run progress bar is the card's last row (quick task
- * 261007-481).
- */
-export function ControlsCard({
-  query,
-  onQueryChange,
-  cutoff,
-  progress,
-  children,
-}: {
-  query: string;
-  onQueryChange: (value: string) => void;
-  cutoff: LedgerCutoffView;
-  /** The run progress to draw as the card's last row; undefined renders nothing and reserves no space. */
-  progress?: LedgerRunProgress;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="data-card flex flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]" data-testid="district-ledger-controls">
-      {children}
-      {/* The search box and the stat line share ONE row, the sketch's last
-          control line. */}
-      <div className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-sm)]">
-        <label className="flex items-center gap-[var(--spacing-sm)]">
-          <span className="th-cell-label">{DISTRICT_LEDGER_SEARCH_LABEL}</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={query}
-            placeholder={DISTRICT_LEDGER_SEARCH_PLACEHOLDER}
-            onChange={(event) => onQueryChange(event.target.value)}
-            className="min-h-[32px] w-[150px] rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
-          />
-        </label>
-        <CutoffStatLine cutoff={cutoff} />
-      </div>
-      {progress !== undefined && <LedgerRunProgressBar progress={progress} />}
     </div>
   );
 }

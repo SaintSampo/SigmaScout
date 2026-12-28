@@ -31,7 +31,6 @@ import type { LedgerCutoffView, PredictedCutoff } from "./predictedCutoff.js";
 
 const SEASON = 2026;
 const CEILINGS = maxEventPoints(SEASON, "district");
-const EN_DASH = String.fromCharCode(0x2013);
 
 /** An open cell over `counts` (index = points), summed for its denominator. */
 function openCell(cell: DistrictCellKind, counts: readonly number[], ceiling: number, extra: Partial<VerdictOpenCell> = {}): VerdictOpenCell {
@@ -118,16 +117,17 @@ describe("buildVerdictModel on the grand total", () => {
     expect(model.eyebrow).toBe("Grand total · 4915 Spartronics");
     expect(model.headline).toBe("Qualifies in 57 of 100 runs.");
     expect(model.tiles.map((t) => [t.key, t.label, t.value])).toEqual([
-      ["median", "median", `~${String(Math.round(p50))}`],
-      ["likely", "likely", `${String(Math.round(p10))}${EN_DASH}${String(Math.round(p90))}`],
-      ["cutoff", "cutoff", "~213"],
+      ["median", "middle", String(Math.round(p50))],
+      ["likely", "8 of 10 runs", `${String(Math.round(p10))} to ${String(Math.round(p90))}`],
+      // The line prints as its likely range, never as the one figure in the middle of it.
+      ["cutoff", "the line", "199 to 228"],
     ]);
     expect(model.chart.kind).toBe("histogram");
     if (model.chart.kind !== "histogram") return;
     expect(model.chart.testId).toBe("district-ledger-drawer-grand-plot");
     expect(model.chart.label).toBe("Grand total district points");
     expect(model.chart.maxPoints).toBe(425);
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff ~213", zone: { p10: 199, p90: 228 } });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 199 to 228", zone: { p10: 199, p90: 228 } });
     expect(model.chart.capLabel).toBeUndefined();
     expect(model.sourceChips).toEqual([]);
   });
@@ -139,7 +139,7 @@ describe("buildVerdictModel on the grand total", () => {
     expect(model.headline).toBe("Already qualified.");
     expect(model.tiles.find((t) => t.key === "cutoff")?.value).toBe("213");
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff 213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 213", zone: undefined });
   });
 
   it("draws a midpoint cutoff with no zone where no likely range is printed", () => {
@@ -147,7 +147,7 @@ describe("buildVerdictModel on the grand total", () => {
       baseInput(cell, { grand: { verdict: { kind: "chance", chance: 0.3 }, cutoff: view({ kind: "predicted", points: 213, boundary: BOUNDARY, source: "boundary" }) } })
     );
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff ~213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, ~213", zone: undefined });
   });
 
   it("prints a state word on the cutoff tile and draws no cutoff for the four non figure arms", () => {
@@ -162,7 +162,7 @@ describe("buildVerdictModel on the grand total", () => {
       expect(model.tiles.find((t) => t.key === "cutoff")?.value, cutoff.kind).toBe(word);
       if (model.chart.kind !== "histogram") throw new Error("histogram expected");
       expect(model.chart.cutoff, cutoff.kind).toBeUndefined();
-      expect(model.headline).toBe(`Likely ${String(Math.round(p10))}${EN_DASH}${String(Math.round(p90))} grand total points.`);
+      expect(model.headline).toBe(`Likely ${String(Math.round(p10))} to ${String(Math.round(p90))} grand total points.`);
     }
   });
 
@@ -206,7 +206,7 @@ describe("buildVerdictModel on the qualification cell", () => {
     const cell = openCell("qual", counts, CEILINGS.qual);
     const { p10, p90 } = pointPercentiles(cell.distribution.counts, cell.distribution.denominator);
     const model = buildVerdictModel(baseInput(cell, { cellTitle: "Qualification" }));
-    expect(model.headline).toBe(`Likely ${String(Math.round(p10))}${EN_DASH}${String(Math.round(p90))} qualification points.`);
+    expect(model.headline).toBe(`Likely ${String(Math.round(p10))} to ${String(Math.round(p90))} qualification points.`);
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
     expect(model.chart.capLabel).toBe("22 cap");
   });
@@ -220,7 +220,7 @@ describe("buildVerdictModel on a total", () => {
   ]);
   const cell = openCell("eventTotal", counts, 120);
   const { p10, p50, p90 } = pointPercentiles(cell.distribution.counts, cell.distribution.denominator);
-  const range = `${String(Math.round(p10))}${EN_DASH}${String(Math.round(p90))}`;
+  const range = `${String(Math.round(p10))} to ${String(Math.round(p90))}`;
 
   it("names the event by its short name on a District tab event total", () => {
     const model = buildVerdictModel(baseInput(cell, { total: { kind: "event", eventName: "PNW District Sammamish Event" } }));
@@ -236,7 +236,7 @@ describe("buildVerdictModel on a total", () => {
 
   it("answers the field question on an open DCMP subtotal, and the likely range once the field is settled", () => {
     expect(buildVerdictModel(baseInput(cell, { total: { kind: "dcmp", fieldChance: 0.71 } })).headline).toBe(
-      `In the field in 71 of 100 runs, and ~${String(Math.round(p50))} points if there.`
+      `In the field in 71 of 100 runs, and about ${String(Math.round(p50))} points if there.`
     );
     expect(buildVerdictModel(baseInput(cell, { total: { kind: "dcmp", fieldChance: 0.02 } })).headline).toMatch(/^In the field in fewer than 5 of 100 runs/);
     expect(buildVerdictModel(baseInput(cell, { total: { kind: "dcmp", fieldChance: 1 } })).headline).toBe(`Likely ${range} DCMP points.`);
@@ -302,7 +302,7 @@ describe("buildVerdictModel on an outcome cell", () => {
     ]);
     const summed = buildVerdictModel(baseInput(openCell("elim", elimCounts, CEILINGS.elim * 2), { namedOutcomes: false }));
     expect(summed.chart.kind).toBe("histogram");
-    expect(summed.headline).toMatch(/^Likely \d+–\d+ playoff points\.$/);
+    expect(summed.headline).toMatch(/^Likely \d+ to \d+ playoff points\.$/);
     expect(summed.tiles.map((t) => t.key)).toEqual(["median", "likely"]);
   });
 
@@ -341,7 +341,7 @@ describe("buildVerdictModel on an outcome cell", () => {
 
     const baked = openCell("alliance", counts, CEILINGS.alliance);
     expect(verdictOutcomeRows(baked, SEASON, "district", false, true)).toBeUndefined();
-    expect(buildVerdictModel(baseInput(baked)).headline).toMatch(/^Likely \d+–\d+ alliance selection points\.$/);
+    expect(buildVerdictModel(baseInput(baked)).headline).toMatch(/^Likely \d+ to \d+ alliance selection points\.$/);
   });
 });
 
@@ -357,7 +357,7 @@ describe("the source chips", () => {
     );
     expect(chips).toEqual([
       { kind: "earned", figure: "76", text: "earned at Glacier Peak, Done Event" },
-      { kind: "predicted", figure: "~42", text: "predicted at Live Event" },
+      { kind: "predicted", figure: "42", text: "predicted at Live Event" },
       { kind: "note", text: "+10 rookie bonus" },
     ]);
     expect(districtGrandSourceChips([], 0)).toEqual([]);
@@ -374,7 +374,7 @@ describe("the source chips", () => {
   it("carries the field suffix on the Champ DCMP chip only while the field chance is under one", () => {
     expect(champGrandSourceChips(contributions({}), team)).toEqual([
       { kind: "earned", figure: "112", text: "earned at district events" },
-      { kind: "predicted", figure: "~130", text: "predicted at the DCMP, in the field 71% of runs" },
+      { kind: "predicted", figure: "130", text: "predicted at the DCMP, in the field 71% of runs" },
     ]);
     expect(champGrandSourceChips(contributions({ fieldChance: 0.02 }), team)[1]).toMatchObject({ text: "predicted at the DCMP, in the field <5% of runs" });
     expect(champGrandSourceChips(contributions({ fieldChance: 1 }), team)[1]).toMatchObject({ text: "predicted at the DCMP" });
@@ -396,7 +396,7 @@ describe("the source chips", () => {
       [{ row: "district", earned: undefined, open: { p10: 40, p50: 60.2, p90: 80 }, fieldChance: undefined, notYetPriced: false }, ...contributions({}).slice(1)],
       { ...team, rookieBonus: 5 }
     );
-    expect(withBonus[0]).toEqual({ kind: "predicted", figure: "~60", text: "predicted at district events" });
+    expect(withBonus[0]).toEqual({ kind: "predicted", figure: "60", text: "predicted at district events" });
     expect(withBonus[withBonus.length - 1]).toEqual({ kind: "note", text: "+5 rookie bonus" });
   });
 
@@ -418,7 +418,7 @@ describe("the source chips", () => {
     const qualLines = openCellLines(qual, pricing);
     const elimLines = openCellLines(elim, pricing);
     const awardLines = openCellLines(award, pricing);
-    expect(elimLines).toEqual({ bold: "~3rd or 4th 36%", small: "pays 7 or 13" });
+    expect(elimLines.small).toBe("most likely 3rd or 4th");
     expect(verdictCategoryChips(cells, pricing)).toEqual([
       { kind: "category", label: "Quals", figure: qualLines.bold, small: qualLines.small, open: true },
       { kind: "category", label: "Alliance", figure: "16", small: undefined, open: false },
@@ -458,13 +458,13 @@ describe("buildVerdictModel on a Playoffs cell names the cell's best guess finis
     ]);
     expect(model.chart.kind === "outcomes" ? model.chart.rows.map((row) => row.key) : []).toEqual(["winner", "finalist", "third", "fourth"]);
     // The cell reads the same finish.
-    expect(openCellLines(cell, pricing).bold).toBe("~3rd or 4th 36%");
+    expect(openCellLines(cell, pricing).small).toBe("most likely 3rd or 4th");
   });
 
   it("names the better finish on a tie, as the cell does", () => {
     const tie = openCell("elim", sparse(CEILINGS.elim, [[0, 30], [7, 10], [13, 10], [20, 30], [30, 20]]), CEILINGS.elim);
     expect(buildVerdictModel(baseInput(tie)).headline).toBe("Finalist in 30 of 100 runs.");
-    expect(openCellLines(tie, pricing).bold).toBe("~2nd 30%");
+    expect(openCellLines(tie, pricing).small).toBe("most likely 2nd");
   });
 
   it("never names a finish the milestone rules out", () => {
@@ -487,90 +487,15 @@ describe("buildVerdictModel on a Playoffs cell names the cell's best guess finis
     const lines = openCellLines(unnamed, pricing);
     const histogramModel = buildVerdictModel(baseInput(unnamed, { namedOutcomes: false }));
     expect(histogramModel.chart.kind).toBe("histogram");
-    const digits = (text: string): string[] => text.match(/\d+/g) ?? [];
-    const [median, likely] = histogramModel.tiles;
-    expect(digits(lines.bold)).toEqual(digits(median!.value));
-    expect(digits(lines.small ?? "")).toEqual(digits(likely!.value));
+    // The cell's top line is the panel's "8 of 10 runs" tile, word for word, and it has no small line.
+    const [, likely] = histogramModel.tiles;
+    expect(lines.bold).toBe(likely!.value);
+    expect(lines.small).toBeUndefined();
     // A cell shifted by finals prints the median form, never throws, and its drawer still builds.
     const shifted = openCell("elim", sparse(CEILINGS.elim * 3, [[21, 50], [60, 50]]), CEILINGS.elim * 3, { shiftedByFinals: true });
     const dcmp: DistrictCellPricing = { season: SEASON, tier: "dcmp", isRookie: false };
-    expect(openCellLines(shifted, dcmp).bold).toMatch(/^~\d+$/);
+    expect(openCellLines(shifted, dcmp)).toEqual({ bold: "21 to 60", small: undefined });
     expect(() => buildVerdictModel(baseInput(shifted, { tier: "dcmp" }))).not.toThrow();
-  });
-});
-
-/** Every number a pays line prints, in order. A Playoffs best guess small line leads with its chance, `36% · `, which is not a pay. */
-function paysNumbers(small: string | undefined): number[] {
-  expect(small).toMatch(/^(\d+% · )?pays /);
-  return (small ?? "").replace(/^\d+% · /, "").match(/\d+/g)!.map(Number);
-}
-
-describe("the cell's pays line agrees with the drawer's outcome rows (261008-3il)", () => {
-  // The Playoffs counts sit on EACH TIER'S OWN placement values: a cell priced at
-  // a tier whose values its mass does not sit on takes the median form, by design.
-  const elimFixtures = (tier: "district" | "dcmp") => {
-    const [first, second, third, fourth] = [1, 2, 3, 4].map((placement) => playoffPoints(SEASON, tier, placement)) as [number, number, number, number];
-    const ceiling = maxEventPoints(SEASON, tier).elim;
-    const counts = sparse(ceiling, [[0, 34], [fourth, 16], [third, 20], [second, 15], [first, 15]]);
-    return {
-      topFour: openCell("elim", counts, ceiling),
-      finalist: openCell("elim", counts, ceiling, { playoffMilestone: { kind: "finalist" } }),
-      winner: openCell("elim", counts, ceiling, { playoffMilestone: { kind: "winner" } }),
-      fourth,
-      third,
-    };
-  };
-
-  for (const tier of ["district", "dcmp"] as const) {
-    it(`prints only drawer row points on every Playoffs fixture at the ${tier} tier`, () => {
-      const pricing: DistrictCellPricing = { season: SEASON, tier, isRookie: false };
-      const { topFour, finalist, winner, fourth, third } = elimFixtures(tier);
-      for (const cell of [topFour, finalist, winner]) {
-        const drawer = verdictOutcomeRows(cell, SEASON, tier, false, true)!.rows.map((row) => row.points);
-        for (const value of paysNumbers(openCellLines(cell, pricing).small)) expect(drawer).toContain(value);
-      }
-      // The best guess is 3rd or 4th here, and its pay is the fourth place value then the third's.
-      expect(paysNumbers(openCellLines(topFour, pricing).small)).toEqual([fourth, third]);
-    });
-  }
-
-  const award = openCell("award", sparse(CEILINGS.award, [[0, 44], [5, 46], [10, 10]]), CEILINGS.award);
-  for (const [tier, isRookie] of [["district", false], ["district", true], ["dcmp", false], ["dcmp", true]] as const) {
-    it(`prints only drawer row points on the Awards cell at the ${tier} tier, ${isRookie ? "rookie" : "veteran"}`, () => {
-      const drawer = verdictOutcomeRows(award, SEASON, tier, isRookie, true)!.rows.map((row) => row.points);
-      const printed = paysNumbers(openCellLines(award, { season: SEASON, tier, isRookie }).small);
-      for (const value of printed) expect(drawer).toContain(value);
-      // The span reaches from the smallest award to the largest.
-      expect(printed[0]).toBe(Math.min(...drawer.filter((points) => points > 0)));
-      expect(printed[printed.length - 1]).toBe(Math.max(...drawer));
-    });
-  }
-
-  it("prints a selection route's span as the min and max of the drawer's own route rows", () => {
-    const obs = (draws: number, min: number | undefined, max: number | undefined, possible: readonly [number, number]): DistrictSelectionRouteObservation => ({
-      draws,
-      minPoints: min,
-      maxPoints: max,
-      allianceNumber: undefined,
-      possibleMinPoints: possible[0],
-      possibleMaxPoints: possible[1],
-    });
-    const fixtures: readonly DistrictSelectionRouteView[] = [
-      // Captain likelier.
-      { routes: { bySlot: [obs(60, 9, 16, [9, 16]), obs(10, 9, 14, [9, 16]), obs(25, 3, 8, [1, 8]), obs(0, undefined, undefined, [0, 0])], notSelectedDraws: 5 }, denominator: 100, draftFixed: false },
-      // Only ever second picked, first pick untaken.
-      { routes: { bySlot: [obs(30, 9, 11, [9, 16]), obs(0, undefined, undefined, [9, 16]), obs(60, 1, 8, [1, 8]), obs(0, undefined, undefined, [0, 0])], notSelectedDraws: 10 }, denominator: 100, draftFixed: false },
-      // Both pick routes taken.
-      { routes: { bySlot: [obs(12, 9, 16, [9, 16]), obs(14, 11, 16, [9, 16]), obs(18, 2, 7, [1, 8]), obs(0, undefined, undefined, [0, 0])], notSelectedDraws: 56 }, denominator: 100, draftFixed: false },
-    ];
-    const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
-    for (const selection of fixtures) {
-      const cell = openCell("alliance", sparse(CEILINGS.alliance, [[0, 50], [8, 50]]), CEILINGS.alliance, { selection });
-      const rows = verdictOutcomeRows(cell, SEASON, "district", false, true)!.rows;
-      const [low, high = low] = paysNumbers(openCellLines(cell, pricing).small);
-      expect(rows.map((row) => row.points)).toContain(low);
-      expect(rows.map((row) => row.pointsHigh)).toContain(high);
-    }
   });
 });
 
@@ -599,22 +524,22 @@ describe("buildVerdictModel on a Playoffs cell that carries the route view (2610
     expect(all.find((row) => row.key === "notPicked")!.chance).toBeCloseTo(0.97, 12);
     expect(all.reduce((sum, row) => sum + row.chance, 0)).toBeCloseTo(1, 12);
     // The cell reads the same finish.
-    expect(openCellLines(cell, pricing)).toEqual({ bold: "~not picked", small: "3% on an alliance" });
+    expect(openCellLines(cell, pricing).small).toBe("on an alliance in 3 of 100 runs");
   });
 
   it("makes the cell's picked percent and the headline's run count add to 100 where the share rounds the awkward way", () => {
     const cell = withView([[0, 990], [7, 10]], 975);
     const model = buildVerdictModel(baseInput(cell));
     expect(model.headline).toBe("Not picked in 98 of 100 runs.");
-    expect(openCellLines(cell, pricing).small).toBe("2% on an alliance");
+    expect(openCellLines(cell, pricing).small).toBe("on an alliance in 2 of 100 runs");
   });
 
-  it("heads Not picked in 100 of 100 runs for the flagged cell, which prints backup call only", () => {
+  it("heads Not picked in 100 of 100 runs for the flagged cell, which prints 0 and says why", () => {
     const cell = withView([[0, 100]], 100, { notPicked: true });
     const model = buildVerdictModel(baseInput(cell));
     expect(model.headline).toBe("Not picked in 100 of 100 runs.");
     expect(model.tiles[0]).toEqual({ key: "mostLikely", label: "best guess", value: "Not picked" });
-    expect(openCellLines(cell, pricing)).toEqual({ bold: "not picked", small: "backup call only" });
+    expect(openCellLines(cell, pricing)).toEqual({ bold: "0", small: "not picked, backup only" });
   });
 
   it("names the picked finish where not picked is the single largest outcome but not past half, as the cell does", () => {
@@ -623,7 +548,7 @@ describe("buildVerdictModel on a Playoffs cell that carries the route view (2610
     const model = buildVerdictModel(baseInput(cell));
     expect(model.headline).toBe("Out before the top four in 30 of 100 runs.");
     expect(model.tiles[0]).toEqual({ key: "mostLikely", label: "best guess", value: "Out before the top four" });
-    expect(openCellLines(cell, pricing).bold).toBe("~5th to 8th 30%");
+    expect(openCellLines(cell, pricing).small).toBe("most likely 5th to 8th");
   });
 
   it("is today's reading with no view, apart from the tile label", () => {

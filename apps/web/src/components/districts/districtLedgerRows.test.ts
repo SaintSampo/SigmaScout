@@ -2362,10 +2362,10 @@ describe("the Playoffs cell tells not picked from fifth to eighth with the run's
       if (cell.kind !== "open") continue;
       const lines = openCellLines(cell, PRICING);
       const notSelected = cell.selection!.routes.notSelectedDraws;
-      if (lines.bold === "~not picked") {
+      if (lines.small?.startsWith("on an alliance in ") === true) {
         printed.add(entry.teamKey);
         expect(notSelected / DRAWS, entry.teamKey).toBeGreaterThan(0.5);
-        expect(lines.small, entry.teamKey).toMatch(/^\d+% on an alliance$/);
+        expect(lines.small, entry.teamKey).toMatch(/^on an alliance in (under 1|\d+) of 100 runs$/);
       } else {
         expect(notSelected / DRAWS, entry.teamKey).toBeLessThanOrEqual(0.5);
       }
@@ -2374,7 +2374,7 @@ describe("the Playoffs cell tells not picked from fifth to eighth with the run's
     const cell = rows.teams.find((entry) => entry.teamKey === leastPicked!.teamKey)!.rows[0]!.cells.find((candidate) => candidate.cell === "elim")!;
     if (cell.kind !== "open") throw new Error("unreachable");
     const runs = Math.round((100 * leastPicked!.notSelected) / DRAWS);
-    expect(openCellLines(cell, PRICING).small).toBe(`${String(100 - runs)}% on an alliance`);
+    expect(openCellLines(cell, PRICING).small).toBe(`on an alliance in ${String(100 - runs)} of 100 runs`);
   });
 });
 

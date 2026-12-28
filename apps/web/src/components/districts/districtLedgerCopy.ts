@@ -12,7 +12,7 @@
  * from `10-UI-SPEC.md`'s `## Copy` section. They are a contract and a test pins
  * them.
  */
-import type { DistrictCellPay, DistrictPlayoffBestGuess, DistrictPlayoffFinishId } from "./districtLedgerOutcomes.js";
+import type { DistrictPlayoffFinishId } from "./districtLedgerOutcomes.js";
 
 /** The tab's own label and its URL id — the id is `searchParams.ts`'s `DISTRICT_TABS` member, restated here only as the panel's test id root. */
 export const DISTRICT_LEDGER_TAB_LABEL = "District Locks";
@@ -24,11 +24,11 @@ export const DISTRICT_LEDGER_TAB_LABEL = "District Locks";
 export const DISTRICT_LEDGER_COLUMN_LABELS = [
   "Team",
   "Status",
-  "Grand total",
+  "Season total",
   "Event",
   "Event total",
   "Qualification",
-  "Alliance selection",
+  "Alliance pick",
   "Playoffs",
   "Awards",
 ] as const;
@@ -76,11 +76,11 @@ export function locksPickerEventName(eventName: string, isDcmp: boolean): string
 /** The per-event stage word the Event cell prints beside the name and week. */
 export const DISTRICT_LEDGER_STAGE_WORDS = {
   unstarted: "not started",
-  quals: "quals",
-  selection: "alliance selection",
-  playoffs: "playoffs",
-  awards: "awards",
-  done: "final",
+  quals: "qualification matches on now",
+  selection: "alliances being picked",
+  playoffs: "playoffs on now",
+  awards: "awards to come",
+  done: "finished",
 } as const;
 
 /** What a cell prints when the tab holds no distribution for it — an honest absence, never a fabricated zero. */
@@ -99,21 +99,6 @@ export const DISTRICT_LEDGER_PENDING_CELL = "pending";
 export const DISTRICT_LEDGER_LIKELY_PREFIX = "likely";
 
 /**
- * The lumpy-category words: the outcome the bold line's chance measures.
- *
- * ONE GRAMMAR FOR EVERY OPEN CELL (quick task 261008-3il): the chance first,
- * then the outcome in one or two words, and on the small line the points that
- * outcome pays, read from the pay tables. The chance form is now the Awards
- * cell and an Alliance selection cell with no routes, for example `56% award`
- * over `pays 5 or 10`. The Playoffs cell names a best guess finish instead (see
- * `DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS`).
- */
-export const DISTRICT_LEDGER_CHANCE_WORDS = {
-  alliance: { bold: "picked" },
-  award: { bold: "award" },
-} as const;
-
-/**
  * The Playoffs cell of a team on NO ALLIANCE once alliance selection is final
  * (quick task 261008-3il). No percentage, because the open question is only
  * whether an alliance calls it up as a backup robot, which 2 to 5 percent of
@@ -122,17 +107,6 @@ export const DISTRICT_LEDGER_CHANCE_WORDS = {
  */
 export const DISTRICT_LEDGER_NOT_PICKED_WORDS = { bold: "not picked", small: "backup call only" } as const;
 
-/** The two legend keys, verbatim from the UI-SPEC. */
-export const DISTRICT_LEDGER_LEGEND_EARNED = "earned, final";
-export const DISTRICT_LEDGER_LEGEND_OPEN = "still open · click to see";
-
-/**
- * The likely, tilde and percent explainer (quick task 261008-3il, reworded in
- * 261014-jfx): the tilde marks this site's predictions, a predicted point figure
- * and a Playoffs best guess finish alike, and a percentage, which never carries a
- * tilde, is a share of the 1,000 runs.
- */
-export const DISTRICT_LEDGER_LEGEND_EXPLAINER = "likely = 8 of 10 runs land here · ~ = this site's prediction · % = share of 1,000 runs";
 
 // ---------------------------------------------------------------------------
 // The Locks milestone picker (sketch 024 variant Q)
@@ -166,19 +140,19 @@ export const DISTRICT_LEDGER_MILESTONE_GROUPS: readonly { readonly label: string
 
 /** The short word under each stop, keyed by milestone, in stop order. `playoffs` is the Finals stop. */
 export const DISTRICT_LEDGER_MILESTONE_SUB_WORDS = {
-  schedule: "Out",
-  q1: "¼",
-  q2: "½",
-  q3: "¾",
-  qualsDone: "Done",
-  alliance: "Done",
-  round1: "R1",
-  round2: "R2",
-  round3: "R3",
-  round4: "R4",
-  round5: "R5",
+  schedule: "Released",
+  q1: "¼ played",
+  q2: "½ played",
+  q3: "¾ played",
+  qualsDone: "All played",
+  alliance: "Picked",
+  round1: "Round 1",
+  round2: "Round 2",
+  round3: "Round 3",
+  round4: "Round 4",
+  round5: "Round 5",
   playoffs: "Finals",
-  awards: "Done",
+  awards: "Given",
 } as const;
 
 /**
@@ -192,9 +166,19 @@ export const DISTRICT_LEDGER_MILESTONE_SUB_WORDS = {
  * R1 to R5 and F; the Awards "Done" sits beside F and fits.
  */
 export const DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS: Partial<Record<keyof typeof DISTRICT_LEDGER_MILESTONE_SUB_WORDS, string>> = {
+  schedule: "Out",
+  q1: "¼",
+  q2: "½",
+  q3: "¾",
   qualsDone: "Q",
   alliance: "A",
+  round1: "R1",
+  round2: "R2",
+  round3: "R3",
+  round4: "R4",
+  round5: "R5",
   playoffs: "F",
+  awards: "Done",
 };
 
 /** The long form of each stop, used in its title and its accessible name, in stop order. */
@@ -244,6 +228,35 @@ export function locksPickerGroupLabel(group: { readonly week: number | null; rea
   return `${head} · ${LOCKS_PICKER_GROUP_STATUS_WORDS[status]}`;
 }
 
+/** The timeline card's title and its one line of help. */
+export const LOCKS_PICKER_TITLE = "Timeline";
+export const LOCKS_PICKER_HINT = "Pick any moment in the season. Every number below is what the page would have said then.";
+export const LOCKS_PICKER_WEEK_LABEL = "Week";
+/** An event whose awards are done, in the Event row. */
+export const LOCKS_PICKER_FINISHED = "finished";
+
+/** A week button's name. */
+export function locksPickerWeekName(group: { readonly week: number | null; readonly isDcmp: boolean }): string {
+  return group.isDcmp ? "State champs" : group.week === null ? "Week not published" : `Week ${String(group.week + 1)}`;
+}
+
+/** Under a week's name: how many events it holds and whether they are done, on now or still to come. */
+export function locksPickerWeekSub(eventCount: number, status: keyof typeof LOCKS_PICKER_GROUP_STATUS_WORDS): string {
+  return `${String(eventCount)} ${eventCount === 1 ? "event" : "events"} · ${status === "live" ? "on now" : LOCKS_PICKER_GROUP_STATUS_WORDS[status]}`;
+}
+
+/** The sentence that says in words which moment the page is showing. */
+export const LOCKS_PICKER_READOUT_START = "Showing the start of the season, before any event.";
+export const LOCKS_PICKER_READOUT_LIVE = "Showing the season as it is now.";
+export function locksPickerReadout(title: string | undefined): string {
+  return title === undefined ? "Showing an earlier moment in the season." : `Showing the season as it stood at: ${title}.`;
+}
+
+/** The other events that were part way through at the chosen moment. */
+export function locksPickerAlsoThen(entries: readonly { readonly name: string; readonly reached: string }[]): string {
+  return `Also at that moment: ${entries.map((entry) => `${entry.name} (${entry.reached})`).join(", ")}.`;
+}
+
 /** One event menu option: the event's name, marked when it is live. */
 export function locksPickerOptionLabel(eventName: string, live: boolean): string {
   return live ? `${eventName} (live)` : eventName;
@@ -259,9 +272,6 @@ export function locksPickerLiveCaption(eventName: string): string {
   return `${eventName} is live. Milestones past the red line have not happened yet; use Live for the current state.`;
 }
 
-/** The team-number search box's label and placeholder. */
-export const DISTRICT_LEDGER_SEARCH_LABEL = "Team number";
-export const DISTRICT_LEDGER_SEARCH_PLACEHOLDER = "Search a team number";
 
 /** The Locks run progress bar's accessible name (quick task 261007-481). */
 export const DISTRICT_LEDGER_RUN_PROGRESS_LABEL = "Simulation progress";
@@ -333,6 +343,19 @@ export function districtLedgerCutoffRange(p10: number, p90: number): string {
  */
 export const DISTRICT_LEDGER_CUTOFF_WARNING = "This line can move. Only Locked is a guarantee.";
 
+/** A blue cell's top line: where 8 of 10 runs land, as whole points, or one number where both ends round to it. Never below zero. */
+export function districtLedgerRangeWords(p10: number, p90: number): string {
+  const low = Math.round(Math.max(0, p10));
+  const high = Math.round(Math.max(0, p90));
+  return low === high ? String(low) : `${String(low)} to ${String(high)}`;
+}
+
+/** Under the 0 of a team that is on no alliance once selection is final. */
+export const DISTRICT_LEDGER_NOT_PICKED_LINE = "not picked, backup only";
+
+/** Under the 0 of an Alliance pick cell once the alliances are announced and the team is on none. */
+export const DISTRICT_LEDGER_NOT_PICKED_ALLIANCE_LINE = "not picked";
+
 /** The empty state when the team search matches nothing. */
 export const DISTRICT_LEDGER_NO_MATCHES = "No team matches that number.";
 
@@ -348,7 +371,7 @@ export const DISTRICT_LEDGER_STATUS_LABELS = {
   locked: "Locked",
   inRange: "In range",
   outOfRange: "Out of range",
-  lockedOut: "Locked out",
+  lockedOut: "Out",
 } as const;
 
 /** The variant a team locked BY AN AWARD renders — a note on one status, never a second status. */
@@ -400,80 +423,6 @@ export function districtLedgerChanceLine(chance: number): string {
 
 /** What a team renders when TBA published no capacity for this district-year — plain text, no chip, exactly as the shipped champ tab does for `unknown`. */
 export const DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED = "Capacity not published";
-
-/**
- * The five definitions, VERBATIM from `10-UI-SPEC.md`'s `## Copy` section. A
- * test pins them character for character.
- *
- * WHERE THE DISTRICT TAB PRINTS THEM since quick task 261004-uw4: wherever In
- * range and Out of range are still cut at the median projections, which is a
- * position where every team still racing for points is settled, and the
- * excluded team fallback (a run that landed but left a team out). Both
- * sentences are exactly that rule. Everywhere else the tab prints
- * `DISTRICT_LEDGER_SIMULATED_STATUS_DEFINITIONS` below.
- */
-export const DISTRICT_LEDGER_STATUS_DEFINITIONS = {
-  prequalified: "prequalified by FIRST",
-  locked: "mathematically qualified, no matter what, on district points or an award",
-  inRange: "if every team earned its median predicted points, this team would qualify",
-  outOfRange: "if every team earned its median predicted points, this team would not qualify",
-  lockedOut: "cannot earn enough district points to qualify",
-} as const;
-
-/**
- * THE DISTRICT TAB'S DEFINITIONS WHILE THE SIMULATED LINE IS IN PLAY (quick
- * task 261004-uw4): printed while the predicted cutoff is the median of the
- * simulated line, and while that line is pending or cannot be drawn. In range
- * and Out of range cut at the predicted cutoff there, so the two "if every
- * team earned its median" sentences above would be false for every team
- * between the old line and the new one.
- *
- * TWO SETS RATHER THAN ONE SENTENCE FOR BOTH, deliberately. Under the midpoint
- * rule an Out of range team can sit exactly AT the printed cutoff (a first
- * team out at 59 and a last team in at 59.4 print a cutoff of 59), so "sit
- * below the predicted cutoff" is not true of that rule, and "would not
- * qualify at the medians" is not true of this one. The other three read as
- * the set above.
- */
-export const DISTRICT_LEDGER_SIMULATED_STATUS_DEFINITIONS: Readonly<Record<keyof typeof DISTRICT_LEDGER_STATUS_DEFINITIONS, string>> = {
-  ...DISTRICT_LEDGER_STATUS_DEFINITIONS,
-  inRange: "this team's median predicted points sit at or above the predicted cutoff",
-  outOfRange: "this team's median predicted points sit below the predicted cutoff",
-};
-
-/**
- * THE DISTRICT TAB'S DEFINITIONS WHILE IT SHOWS THE CHAMPIONSHIP FIELD (quick
- * task 261005-04t, D-06): printed on the Live view once the District
- * Championship has started and capacity is published, where who is in its
- * field decides what the tab shows. Locked, Declined and Locked out describe
- * the field there, not the points guarantee, so the base set's two sentences
- * would be false for a late entry and for a team that gave its place up.
- *
- * Declined MAKES NO CLAIM ABOUT WHY a team is absent: earned a place and is
- * not in the field is all the artifact can show. Its line prints only where
- * some team reads Declined. The other three read as the base set's.
- */
-export const DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS: Readonly<Record<keyof typeof DISTRICT_LEDGER_STATUS_DEFINITIONS, string>> & { readonly declined: string } = {
-  ...DISTRICT_LEDGER_STATUS_DEFINITIONS,
-  locked: "in the District Championship field",
-  declined: "earned a place at the District Championship and is not in its field",
-  lockedOut: "did not earn a place at the District Championship",
-};
-
-/**
- * THE CHAMP TAB'S DEFINITIONS (quick task 260927-syh). Its In range and Out of
- * range no longer cut at "every team earns its median": since 260927-6bf they
- * cut at the predicted cutoff, which is the simulated line while DCMP awards
- * are still to come, so the Championship slots award winners take are already
- * in it. The between property makes both sentences true of the boundary
- * cutoff after the awards post as well. The other three read as the district
- * tab's do.
- */
-export const CHAMP_LEDGER_STATUS_DEFINITIONS: Readonly<Record<keyof typeof DISTRICT_LEDGER_STATUS_DEFINITIONS, string>> = {
-  ...DISTRICT_LEDGER_STATUS_DEFINITIONS,
-  inRange: "this team's median predicted points sit at or above the predicted cutoff, which already counts the slots DCMP award winners take",
-  outOfRange: "this team's median predicted points sit below the predicted cutoff",
-};
 
 /** The drawer's two plot labels, used as their accessible names. */
 export const DISTRICT_LEDGER_DRAWER_CELL_PLOT_LABEL = "Points for this category";
@@ -581,10 +530,6 @@ export const DISTRICT_LEDGER_PROVENANCE =
  * every open cell shares (quick task 261008-3il): `60% captain` over
  * `pays 9 to 16`, or `60% picked` over `pays 1 to 8`. The small line is what
  * that route pays, from the route rows the drawer lists.
- *
- * `DISTRICT_LEDGER_CHANCE_WORDS.alliance` still ships: it is what a cell with
- * NO route counts prints, which is every baked event, and its chance is the
- * chance of any selection points rather than of one route.
  */
 export const DISTRICT_LEDGER_SELECTION_ROUTE_WORDS = {
   captain: { bold: "captain" },
@@ -643,45 +588,8 @@ export function districtLedgerOutcomePointsRange(minPoints: number, maxPoints: n
   return low === high ? String(low) : `${String(low)} to ${String(high)}`;
 }
 
-/**
- * A median form cell's small line: the likely prefix, then the 10th to the
- * 90th percentile as whole numbers joined by "to" (quick task 261008-3il).
- * Each end is rounded exactly as `districtLedgerVerdictLikelyRange` rounds it,
- * so the cell and the drawer's likely tile print one pair of numbers; where
- * the two ends meet it prints one.
- */
-export function districtLedgerCellLikelyText(p10: number, p90: number): string {
-  return `${DISTRICT_LEDGER_LIKELY_PREFIX} ${districtLedgerOutcomePointsRange(Math.round(Math.max(0, p10)), Math.round(Math.max(0, p90)))}`;
-}
-
 /** The word an open cell's small line starts with: what its headline outcome pays. */
 export const DISTRICT_LEDGER_PAYS_PREFIX = "pays";
-
-/**
- * AN OPEN CELL'S SMALL LINE: the points its headline outcome pays, read from the
- * pay tables (quick task 261008-3il). No tilde, because a pay table value is not
- * a prediction.
- *
- * One value prints alone, two print with "or", and three or more, like every
- * range, print low "to" high through `districtLedgerOutcomePointsRange`, the
- * drawer's own range rule, so the line never carries a dash.
- */
-export function districtLedgerPaysLine(pay: DistrictCellPay): string {
-  if (pay.kind === "range") return `${DISTRICT_LEDGER_PAYS_PREFIX} ${districtLedgerOutcomePointsRange(pay.low, pay.high)}`;
-  const { values } = pay;
-  const low = values[0] ?? 0;
-  const high = values[values.length - 1] ?? low;
-  if (values.length === 2) return `${DISTRICT_LEDGER_PAYS_PREFIX} ${String(Math.round(low))} or ${String(Math.round(high))}`;
-  return `${DISTRICT_LEDGER_PAYS_PREFIX} ${districtLedgerOutcomePointsRange(low, high)}`;
-}
-
-/**
- * The mark a Playoffs cell's bold line starts with: the finish it names is its
- * best guess. A tilde, the site's own mark for a prediction, written with no
- * space, so the cell reads `~3rd or 4th` (Jacob, 2026-10-14: "best guess" was
- * too wordy on the site).
- */
-export const DISTRICT_LEDGER_PLAYOFF_BEST_GUESS_PREFIX = "~";
 
 /** The finish each best guess names, in the cell's lower case words. */
 export const DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS: Readonly<Record<DistrictPlayoffFinishId, string>> = {
@@ -693,90 +601,12 @@ export const DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS: Readonly<Record<DistrictPlayo
 };
 
 /**
- * The small line word of a not picked best guess (Jacob, 2026-10-14): the chance
- * is the share of runs on ANY alliance, captains included, so it reads
- * `3% on an alliance`. Unlike the Alliance selection cell's `picked`, which
- * excludes captains.
- */
-export const DISTRICT_LEDGER_PLAYOFF_ON_ALLIANCE_WORDS = "on an alliance";
-
-/** What that chance prints where it rounds to zero: a real draft can still surprise, so the line never says a flat 0%. */
-export const DISTRICT_LEDGER_PLAYOFF_ON_ALLIANCE_FLOOR = "<1%";
-
-/**
  * A chance as the whole number of runs out of 100 that the drawer headline
  * prints. One expression, so the cell's small line and the headline can never
  * add to anything but 100.
  */
 export function districtLedgerOutcomeRunCount(chance: number): number {
   return Math.round(100 * chance);
-}
-
-/**
- * THE PLAYOFFS CELL'S TWO LINES (quick task 261014-i1c): the best guess finish
- * and its chance in bold, then what it pays on the small line, for example
- * `~3rd or 4th 36%` over `pays 7 or 13`. The chance goes through
- * `districtLedgerCellChance`, so it never reads 100% and never carries a
- * tilde. Until 2026-10-15 the chance sat on the small line (`36% · pays 7 or
- * 13`); Jacob moved it up because that line made the Playoffs column too wide.
- *
- * A NOT PICKED BEST GUESS (quick task 261014-jfx) prints `~not picked` over
- * `3% on an alliance`, with no pays line. The small chance is the share of runs
- * on any alliance, printed as 100 minus the headline's not picked run count
- * (through `districtLedgerCellChance`), so `97 of 100` never sits beside a
- * mismatched percent and the figure never reads 100%.
- *
- * IT NEVER READS 0% EITHER: a figure that rounds to zero prints `<1%`. Once
- * qualification is over the simulated draft is the same in every run, so a team
- * it leaves out would read 0%, yet real captains do not pick by rating alone
- * (2026 UNC Asheville: 6932 read 0% at Quals done and was picked). Jacob,
- * 2026-10-14: floor it, the same idea as never printing 100%.
- */
-export function districtLedgerPlayoffBestGuessLines(guess: DistrictPlayoffBestGuess): { bold: string; small: string } {
-  if (guess.id === "notPicked") {
-    const onAlliance = 100 - districtLedgerOutcomeRunCount(guess.chance);
-    const figure = onAlliance < 1 ? DISTRICT_LEDGER_PLAYOFF_ON_ALLIANCE_FLOOR : districtLedgerCellChance(onAlliance / 100);
-    return {
-      bold: `${DISTRICT_LEDGER_PLAYOFF_BEST_GUESS_PREFIX}${DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS.notPicked}`,
-      small: `${figure} ${DISTRICT_LEDGER_PLAYOFF_ON_ALLIANCE_WORDS}`,
-    };
-  }
-  return {
-    bold: `${DISTRICT_LEDGER_PLAYOFF_BEST_GUESS_PREFIX}${DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS[guess.id]} ${districtLedgerCellChance(guess.chance)}`,
-    small: districtLedgerPaysLine(guess.pay),
-  };
-}
-
-/** The two words an open Playoffs cell's small line starts with where the team has secured playoff points. */
-export const DISTRICT_LEDGER_SECURED_PREFIX = "at least";
-
-/**
- * THE SECURED LINE of an open Playoffs cell (quick task 261012-mw2, D4): the
- * two words, the points rounded to a whole number and, where the cell has a
- * small line of its own, a middle dot between two spaces and then that line,
- * UNCHANGED. `at least 60 · pays 60`; with no line of its own,
- * `at least 60`.
- *
- * WHAT THE FIGURE IS: the playoff points the wins of the team's alliance have
- * already secured for it, the least The Blue Alliance's pay rule can still
- * pay it however the rest of the bracket goes
- * (`packages/core/districts/securedPlayoffPoints.ts`). It is a proven least
- * and not a prediction, so it carries no tilde, and it is a count of points,
- * so it carries no percent sign. Lower case, and no hyphen or dash of any
- * kind, on the pays line's own precedent.
- *
- * WHAT COMES AFTER IT is the cell's own text (what the best guess finish
- * pays, or a median fallback's likely range). This function does
- * not read it, and the points in it are not netted of the figure: `pays 60` is
- * still what the placement pays in all.
- *
- * The caller decides WHERE the line prints (`openCellLines` in
- * `LedgerParts.tsx`: a Playoffs cell that is not a not picked cell, and only
- * for a figure above zero). This function only spells it.
- */
-export function districtLedgerSecuredLine(secured: number, rest?: string): string {
-  const line = `${DISTRICT_LEDGER_SECURED_PREFIX} ${String(Math.round(secured))}`;
-  return rest === undefined ? line : `${line} · ${rest}`;
 }
 
 /**
@@ -840,11 +670,11 @@ export function locksTabSlotsText(locked: number, slots: number | null): string 
 export const CHAMP_LEDGER_COLUMN_LABELS = [
   "Team",
   "Status",
-  "Grand total",
+  "Season total",
   "Source",
   "Subtotal",
   "Qualification",
-  "Alliance selection",
+  "Alliance pick",
   "Playoffs",
   "Awards",
 ] as const;
@@ -1056,13 +886,13 @@ export const CHAMP_LEDGER_ESTIMATED_DCMP_LINE = "estimated from past District Ch
 // ---------------------------------------------------------------------------
 
 /** The note under the tiles: what "likely" means, in the sketch's own words. */
-export const DISTRICT_LEDGER_VERDICT_NOTE = "likely = 8 of 10 runs";
+export const DISTRICT_LEDGER_VERDICT_NOTE = "A range is where 8 of 10 runs land.";
 
 /** The figure tiles' labels. */
 export const DISTRICT_LEDGER_VERDICT_TILE_LABELS = {
-  median: "median",
-  likely: "likely",
-  cutoff: "cutoff",
+  median: "middle",
+  likely: "8 of 10 runs",
+  cutoff: "the line",
   mostLikely: "most likely",
   chanceOfPoints: "chance of points",
 } as const;
@@ -1078,10 +908,10 @@ export const DISTRICT_LEDGER_VERDICT_PLAYOFF_TILE_LABEL = "best guess";
 /** The histogram legend's five keys. The cutoff and zone keys print only where their mark is drawn. */
 export const DISTRICT_LEDGER_VERDICT_LEGEND = {
   bars: "how often each total came up",
-  band: "likely range",
-  tick: "median",
-  cutoff: "cutoff",
-  zone: "where the cutoff lands in 8 of 10 runs",
+  band: "8 of 10 runs land here",
+  tick: "middle",
+  cutoff: "the line",
+  zone: "where the line lands in 8 of 10 runs",
 } as const;
 
 /**
@@ -1096,10 +926,10 @@ export const DISTRICT_LEDGER_VERDICT_CUTOFF_TILE_WORDS = {
 
 /** The eyebrow's cell titles, each equal to its column label. */
 export const DISTRICT_LEDGER_VERDICT_CELL_TITLES = {
-  grandTotal: "Grand total",
+  grandTotal: "Season total",
   eventTotal: "Event total",
   qual: "Qualification",
-  alliance: "Alliance selection",
+  alliance: "Alliance pick",
   elim: "Playoffs",
   award: "Awards",
 } as const;
@@ -1158,14 +988,14 @@ export function districtLedgerVerdictRuns(chance: number): string {
   return String(Math.min(Math.round(chance * 100), DISTRICT_LEDGER_CHANCE_CEILING_PERCENT));
 }
 
-/** The median tile: a tilde and a whole number, never below zero. */
+/** The middle tile: a whole number, never below zero. */
 export function districtLedgerVerdictMedian(p50: number): string {
-  return `~${String(Math.round(Math.max(0, p50)))}`;
+  return String(Math.round(Math.max(0, p50)));
 }
 
 /** The likely tile: whole numbers with an en dash, never below zero. */
 export function districtLedgerVerdictLikelyRange(p10: number, p90: number): string {
-  return `${String(Math.round(Math.max(0, p10)))}–${String(Math.round(Math.max(0, p90)))}`;
+  return districtLedgerRangeWords(p10, p90);
 }
 
 /** A likely headline over one noun's points. */
@@ -1205,7 +1035,7 @@ export function districtLedgerVerdictEventTotalHeadline(p10: number, p90: number
 
 /** The DCMP subtotal's headline while a team's place in the field is still open. */
 export function districtLedgerVerdictFieldHeadline(fieldChance: number, p50: number): string {
-  return `In the field in ${districtLedgerVerdictRuns(fieldChance)} of 100 runs, and ~${String(Math.round(Math.max(0, p50)))} points if there.`;
+  return `In the field in ${districtLedgerVerdictRuns(fieldChance)} of 100 runs, and about ${String(Math.round(Math.max(0, p50)))} points if there.`;
 }
 
 /** The Qualification headline where the median sits at the cap. */
@@ -1235,7 +1065,7 @@ export function districtLedgerVerdictEventCellTitle(title: string, eventName: st
 
 /** The label beside the chart's dashed cutoff line. */
 export function districtLedgerVerdictCutoffLabel(figure: string): string {
-  return `cutoff ${figure}`;
+  return `the line, ${figure}`;
 }
 
 /** The label at the top right of a Qualification chart. */

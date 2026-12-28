@@ -75,12 +75,6 @@ const DECLINED_DISTRICT_DECLINED = 8;
 const DECLINED_DISTRICT_LOCKED_OUT = 92;
 
 /**
- * The Declined definition line, transcribed from `districtLedgerCopy.ts`'s
- * `DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS.declined` as of 2026-10-05.
- */
-const DECLINED_DEFINITION = "earned a place at the District Championship and is not in its field";
-
-/**
  * Test ids, transcribed by hand from shipped source (an e2e spec does not
  * import app source). Each comment names the file and the line the literal
  * was grepped out of, as of 2026-09-25.
@@ -96,7 +90,7 @@ const TEST_IDS = {
   controls: "district-ledger-controls",
   /** `LocksMilestonePicker.tsx:156` — the milestone picker's root, which keeps the old rewind control's id. */
   rewind: "district-ledger-rewind",
-  /** `LocksMilestonePicker.tsx:164` — the event menu, a native select whose value is an event key. */
+  /** The picker's Event row: one button per event of the chosen week, the chosen one pressed, each carrying `data-event`. */
   pickerEvent: "locks-picker-event",
   /** `LocksMilestonePicker.tsx:182` — the Season start pill; carries `aria-pressed`. */
   pickerSeasonStart: "locks-picker-season-start",
@@ -108,10 +102,12 @@ const TEST_IDS = {
   pickerNext: "locks-picker-next",
   /** `LocksMilestonePicker.tsx:269` — the text beside the arrows naming the next stop. */
   pickerNextText: "locks-picker-next-text",
-  /** `DistrictLedger.tsx:182` — the five status chips. */
-  statusChips: "district-ledger-status-chips",
-  /** `DistrictLedger.tsx:188` — one chip; carries `data-status`. */
-  statusChip: "district-ledger-status-chip",
+  /** `LocksChrome.tsx` — the find box and the All, Locked, Still open, Out filter, shared by BOTH tabs. */
+  toolbar: "locks-toolbar",
+  /** `LocksChrome.tsx` — the three counts and the line, above the table. */
+  stats: "locks-stats",
+  /** `LocksChrome.tsx` — teams locked into one of the district's own places. */
+  countLocked: "locks-count-locked",
   /** `DistrictLedger.tsx:715` — one table row; carries `data-team`. */
   row: "district-ledger-row",
   /** `LedgerParts.tsx`'s `TeamCell` — the Team cell, NOT pinned since sketch 025: it scrolls with the table. */
@@ -124,8 +120,6 @@ const TEST_IDS = {
   champLedgerTab: "champ-ledger-tab",
   /** `ChampLocksLedger.tsx`'s one controls card. */
   champControls: "district-ledger-controls",
-  /** `ChampLocksLedger.tsx`'s five status chips. */
-  champStatusChips: "district-ledger-status-chips",
   /** `ChampLocksLedger.tsx`'s table row; carries `data-team` and `data-row`, two per team. */
   champRow: "champ-ledger-row",
   /** `LedgerParts.tsx`'s `ControlsCard` stat line, shared by BOTH tabs. */
@@ -156,19 +150,7 @@ const CUTOFF_LABELS = {
  */
 const RETIRED_CUTOFF_WORDING = ["Today", String.fromCharCode(0x27), "s line"].join("");
 
-/**
- * The five `data-status` values the chips carry, in render order.
- * `districtLedgerStatus.ts:47`'s `DISTRICT_LEDGER_STATUS_KEYS`.
- */
-/** The chips the Live FIELD view shows; In range and Out of range are withheld there (`LedgerParts.tsx` `WITHHELD_STATUS_KEYS`). */
-const FIELD_CHIP_KEYS = ["prequalified", "locked", "lockedOut"] as const;
-const WITHHELD_CHIP_KEYS = ["inRange", "outOfRange"] as const;
-
-/**
- * The sixth chip's `data-status` (quick task 261005-04t). It renders only on
- * the Live view of a district whose championship has started, and only where
- * at least one team reads Declined, between Locked and In range.
- */
+/** The `data-status` of a team that earned a place and is not in the field. It counts with the teams that are out. */
 const DECLINED_STATUS = "declined";
 
 /** The PRE RENAME first tab id, retired in phase 10. `searchParams.ts:315`'s own rename note names it. */
@@ -180,9 +162,8 @@ const REWIND_PARAM = "at";
 /** The plus minus sign, which must never render on this tab (10-CONTEXT.md, locked). */
 const PLUS_MINUS = "±";
 
-/** The page opens on the grouped list. This file is about the full table, so its URLs ask for it. */
 function districtUrl(tab?: string, districtKey: string = DISTRICT_KEY): string {
-  const base = `/districts?year=${SEASON}&district=${districtKey}&view=table`;
+  const base = `/districts?year=${SEASON}&district=${districtKey}`;
   return tab === undefined ? base : `${base}&tab=${tab}`;
 }
 
@@ -193,18 +174,34 @@ function districtUrl(tab?: string, districtKey: string = DISTRICT_KEY): string {
 // 340px wrapper at 390px, the card itself never overflowing).
 const LEDGER_SCROLL_REGION = `[data-testid="${TEST_IDS.ledgerTab}"] div.overflow-x-auto:has(> table)`;
 
-/** Reads a chip's count out of its rendered text, which is `"{label} {count}"` (`DistrictLedger.tsx:188`). */
-async function chipCount(page: import("@playwright/test").Page, status: string): Promise<number> {
-  const chip = page.locator(`[data-testid="${TEST_IDS.statusChip}"][data-status="${status}"]`);
-  await expect(chip, `the ${status} chip must render`).toHaveCount(1);
-  const text = (await chip.innerText()).trim();
-  const match = /(\d+)\s*$/.exec(text);
-  if (match === null) throw new Error(`the ${status} chip's text "${text}" carries no trailing count`);
-  return Number(match[1]);
+type GroupLabel = "All" | "Locked" | "Still open" | "Out";
+
+/** One of the toolbar's four choices. */
+function groupChoice(page: import("@playwright/test").Page, label: GroupLabel) {
+  return page.getByTestId(TEST_IDS.toolbar).getByRole("radio", { name: new RegExp(`^${label} `) });
+}
+
+/** Reads a group's count out of its choice, whose text is `"{label} {count}"`. */
+async function groupCount(page: import("@playwright/test").Page, label: GroupLabel): Promise<number> {
+  const text = (await groupChoice(page, label).innerText()).trim();
+  const match = /([\d,]+)\s*$/.exec(text);
+  if (match === null) throw new Error(`the ${label} choice's text "${text}" carries no trailing count`);
+  return Number(match[1]!.replace(/,/g, ""));
+}
+
+/** Opens every folded group, so every team's row is on the page. */
+async function showEveryTeam(page: import("@playwright/test").Page): Promise<void> {
+  const more = page.locator('[data-testid^="ledger-more-"]');
+  for (let pass = 0; pass < 20 && (await more.count()) > 0; pass++) await more.first().click();
+}
+
+/** The event the picker is on. */
+async function pickedEvent(page: import("@playwright/test").Page): Promise<string | null> {
+  return page.getByTestId(TEST_IDS.pickerEvent).locator('[aria-pressed="true"]').getAttribute("data-event", { timeout: 1_000 }).catch(() => null);
 }
 
 test.describe("District Locks, 1440x900", () => {
-  test("the default panel renders the ledger, and the five status chips account for the whole roster", async ({ page }, testInfo) => {
+  test("the default panel renders the ledger, and the three groups account for the whole roster", async ({ page }, testInfo) => {
     // A 126 team roster, two rows a team, nine columns, and the page polls.
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -217,49 +214,42 @@ test.describe("District Locks, 1440x900", () => {
 
     const rows = page.getByTestId(TEST_IDS.row);
     await expect(rows.first()).toBeVisible();
-    const rowCount = await rows.count();
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
-    console.log(`[districts-ledger] ${DISTRICT_KEY} rendered ${rowCount} ledger rows at 1440x900`);
-    expect(rowCount, "the ledger must render at least one row per team").toBeGreaterThanOrEqual(ROSTER_SIZE);
+    await expect(page.getByTestId(TEST_IDS.stats)).toBeVisible();
 
-    // One Team cell, one Status cell and one Grand total cell per team.
+    // LOCKED TEAMS LEAD THE TABLE: the first rows on screen are locked, and a long group folds behind "Show more".
+    await expect(rows.first()).toHaveAttribute("data-group", "locked");
+    await expect(page.getByTestId("ledger-more-locked")).toBeVisible();
+    await expect(page.getByTestId("ledger-more-out")).toBeVisible();
+
+    // On the Live view of a finished district the page shows the District
+    // Championship FIELD: every team is locked or out, and none is still open.
+    const counts = { all: await groupCount(page, "All"), locked: await groupCount(page, "Locked"), open: await groupCount(page, "Still open"), out: await groupCount(page, "Out") };
+    // eslint-disable-next-line no-console -- printed so a failed pin names what the page read.
+    console.log(`[districts-ledger] group counts: ${JSON.stringify(counts)}`);
+
+    // A FAILURE ON ANY PIN BELOW MEANS THE PUBLISHED VERDICTS MOVED. That is a
+    // finding to triage against the artifact, never a number to soften here.
+    expect(counts.all, "the three groups must account for the whole district roster").toBe(ROSTER_SIZE);
+    expect(counts.locked + counts.open + counts.out).toBe(ROSTER_SIZE);
+    expect(counts.locked, "locked, which includes prequalified teams and the lockedAward variant").toBe(PREQUALIFIED_COUNT + LOCKED_COUNT);
+    expect(counts.open, "nobody is still open on the Live view of a finished district").toBe(0);
+    expect(counts.out, "out on the Live view, which shows the District Championship field").toBe(LOCKED_OUT_COUNT);
+    // The big number counts the district's own places: on a finished district every one is taken.
+    await expect(page.getByTestId(TEST_IDS.countLocked)).toHaveText(String(LOCKED_COUNT));
+    expect(PREQUALIFIED_COUNT + LOCKED_COUNT, "prequalified plus locked must equal the district championship slot count").toBe(DCMP_SLOTS);
+
+    // Unfolded, the table holds one Team cell, one Status cell and one Season total cell per team.
+    await showEveryTeam(page);
     await expect(page.getByTestId(TEST_IDS.teamCell)).toHaveCount(ROSTER_SIZE);
     await expect(page.getByTestId(TEST_IDS.statusCell)).toHaveCount(ROSTER_SIZE);
     await expect(page.getByTestId(TEST_IDS.grandTotal)).toHaveCount(ROSTER_SIZE);
 
-    // On the Live view of a finished district the page shows the District
-    // Championship FIELD, so the two range chips are withheld (the field
-    // overlay, 2026-10-06): three chips, each with a count, and a fourth,
-    // Declined, only where some team reads Declined (quick task 261005-04t).
-    await expect(page.getByTestId(TEST_IDS.statusChips)).toBeVisible();
-    const chipTotal = await page.getByTestId(TEST_IDS.statusChip).count();
-    expect([FIELD_CHIP_KEYS.length, FIELD_CHIP_KEYS.length + 1], "the chip row holds three chips on the field view, or four with Declined").toContain(chipTotal);
-    for (const status of WITHHELD_CHIP_KEYS) {
-      await expect(page.locator(`[data-testid="${TEST_IDS.statusChip}"][data-status="${status}"]`), `${status} chip is withheld on the field view`).toHaveCount(0);
-    }
-    const counts: Record<string, number> = {};
-    for (const status of FIELD_CHIP_KEYS) counts[status] = await chipCount(page, status);
-    const declinedChip = page.locator(`[data-testid="${TEST_IDS.statusChip}"][data-status="${DECLINED_STATUS}"]`);
-    const declinedPresent = (await declinedChip.count()) > 0;
-    if (declinedPresent) counts[DECLINED_STATUS] = await chipCount(page, DECLINED_STATUS);
-    expect(declinedPresent, "a fourth chip must be the Declined chip").toBe(chipTotal === FIELD_CHIP_KEYS.length + 1);
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
-    console.log(`[districts-ledger] chip counts: ${JSON.stringify(counts)}`);
-
-    // A FAILURE ON ANY PIN BELOW MEANS THE PUBLISHED VERDICTS MOVED. That is a
-    // finding to triage against the artifact, never a number to soften here.
-    const total = [...FIELD_CHIP_KEYS, DECLINED_STATUS].reduce((sum, status) => sum + (counts[status] ?? 0), 0);
-    expect(total, "the chip counts must account for the whole district roster").toBe(ROSTER_SIZE);
-    if (declinedPresent) expect(counts[DECLINED_STATUS], "a Declined chip renders only where some team reads Declined").toBeGreaterThanOrEqual(1);
-    expect(counts["prequalified"], "prequalified count").toBe(PREQUALIFIED_COUNT);
-    expect(counts["locked"], "locked count, which includes the lockedAward variant").toBe(LOCKED_COUNT);
-    expect(counts["lockedOut"], "locked out count on the Live view, which shows the District Championship field").toBe(LOCKED_OUT_COUNT);
-    // The two pins check each other: on a finished district every slot that can
-    // be locked is locked.
-    expect(
-      (counts["prequalified"] ?? 0) + (counts["locked"] ?? 0),
-      "prequalified plus locked must equal the district championship slot count",
-    ).toBe(DCMP_SLOTS);
+    // The filter shows one group at a time.
+    await groupChoice(page, "Out").click();
+    await expect(rows.first()).toHaveAttribute("data-group", "out");
+    await expect(page.locator(`[data-testid="${TEST_IDS.row}"][data-group="locked"]`)).toHaveCount(0);
+    await groupChoice(page, "All").click();
+    await expect(rows.first()).toHaveAttribute("data-group", "locked");
 
     /**
      * THE PREDICTED CUTOFF, on the stat line (quick task 260926-37q).
@@ -325,7 +315,7 @@ test.describe("District Locks, 1440x900", () => {
     await expect(pressedStops).toHaveCount(1);
     const sharedUrl = page.url();
     const pressedKey = await pressedStops.getAttribute("data-milestone");
-    const eventKey = await page.getByTestId(TEST_IDS.pickerEvent).inputValue();
+    const eventKey = String(await pickedEvent(page));
     // eslint-disable-next-line no-console -- printed so a failed reload names what it expected.
     console.log(`[districts-ledger] shared milestone: ${String(pressedKey)} of ${eventKey} (${sharedUrl})`);
 
@@ -336,7 +326,7 @@ test.describe("District Locks, 1440x900", () => {
       .poll(
         async () => {
           const key = await page.getByTestId(TEST_IDS.rewind).locator('[data-milestone][aria-pressed="true"]').getAttribute("data-milestone", { timeout: 1_000 }).catch(() => null);
-          const value = await page.getByTestId(TEST_IDS.pickerEvent).inputValue({ timeout: 1_000 }).catch(() => null);
+          const value = await pickedEvent(page);
           return `${String(key)} of ${String(value)}`;
         },
         { message: "a shared milestone link must reopen on the same event and the same stop", timeout: 30_000 },
@@ -344,11 +334,8 @@ test.describe("District Locks, 1440x900", () => {
       .toBe(`${String(pressedKey)} of ${eventKey}`);
     await expect(page.getByTestId(TEST_IDS.pickerLive)).toHaveAttribute("aria-pressed", "false");
 
-    // THE HEADLINE NEVER SITS OUTSIDE ITS OWN RANGE (quick task 261004-uw4).
-    // At this rewound position a race is open again, so the cutoff is the
-    // median of the simulated line and its likely range comes from the same
-    // call. Measured live on 2026-10-04, before the fix, the figure sat BELOW
-    // its printed range at 8 of 22 rewound positions ("~56 · likely 59–64").
+    // At this rewound position a race is open again, so the line is a
+    // prediction: a range and a warning, never one total that reads as safe.
     // The runs land a moment after the rows do, so this waits out "pending".
     const rewoundStatLine = page.getByTestId(TEST_IDS.statLine);
     await expect
@@ -360,15 +347,14 @@ test.describe("District Locks, 1440x900", () => {
     const rewoundStat = (await rewoundStatLine.innerText()).trim();
     // eslint-disable-next-line no-console -- printed so a failure names the stat line it read.
     console.log(`[districts-ledger] rewound stat line: ${rewoundStat}`);
-    // An en dash separates the two ends of the likely range.
-    const figureWithRange = /~(\d+)\s*·\s*likely\s+(\d+)–(\d+)/.exec(rewoundStat);
-    if (figureWithRange !== null) {
-      const [figure, low, high] = [Number(figureWithRange[1]), Number(figureWithRange[2]), Number(figureWithRange[3])];
-      expect(low, `the predicted cutoff sits below its own likely range: "${rewoundStat}"`).toBeLessThanOrEqual(figure);
-      expect(figure, `the predicted cutoff sits above its own likely range: "${rewoundStat}"`).toBeLessThanOrEqual(high);
+    const range = /(\d+) to (\d+) points/.exec(rewoundStat);
+    if (range !== null) {
+      expect(Number(range[1]), `the line's range is upside down: "${rewoundStat}"`).toBeLessThanOrEqual(Number(range[2]));
+      expect(rewoundStat, "a predicted line always carries its warning").toContain("This line can move. Only Locked is a guarantee.");
+      expect(rewoundStat, "a range prints with no single figure beside it").not.toContain("~");
     }
     // A refused run prints no figure at all, never a figure beside its refusal.
-    expect(/~\d/.test(rewoundStat) && rewoundStat.includes("not available"), `a figure printed beside a refusal: "${rewoundStat}"`).toBe(false);
+    expect(/~\d|\d+ to \d+ points/.test(rewoundStat) && rewoundStat.includes("not available"), `a figure printed beside a refusal: "${rewoundStat}"`).toBe(false);
   });
 
   test("Season start reads nobody Locked and nobody Locked out", async ({ page }) => {
@@ -384,15 +370,15 @@ test.describe("District Locks, 1440x900", () => {
       .not.toBeNull();
     await expect(page.getByTestId(TEST_IDS.pickerSeasonStart)).toHaveAttribute("aria-pressed", "true");
 
-    // ONLY these two chips are read here: In range and Out of range can read
-    // Pending with no count while the runs are in flight.
     const message =
       "the shipped floor read 2 Locked here on the committed fixture because it counted District Championship points (quick task 261005-04t); a failure is a finding to triage against the artifact, never a number to soften";
-    await expect.poll(() => chipCount(page, "locked"), { message: `Locked at Season start: ${message}`, timeout: 30_000 }).toBe(0);
-    await expect.poll(() => chipCount(page, "lockedOut"), { message: `Locked out at Season start: ${message}`, timeout: 30_000 }).toBe(0);
+    await expect.poll(() => groupCount(page, "Locked"), { message: `Locked at Season start: ${message}`, timeout: 30_000 }).toBe(0);
+    await expect.poll(() => groupCount(page, "Out"), { message: `Out at Season start: ${message}`, timeout: 30_000 }).toBe(0);
+    await expect(page.getByTestId(TEST_IDS.countLocked)).toHaveText("0");
+    await showEveryTeam(page);
     await expect(
-      page.locator(`[data-testid="${TEST_IDS.statusChip}"][data-status="${DECLINED_STATUS}"]`),
-      "a rewound view never shows the District Championship field, so no Declined chip"
+      page.locator(`[data-testid="${TEST_IDS.statusCell}"][data-status="${DECLINED_STATUS}"]`),
+      "a rewound view never shows the District Championship field, so no team reads Declined"
     ).toHaveCount(0);
   });
 
@@ -405,14 +391,15 @@ test.describe("District Locks, 1440x900", () => {
 
     const message = "Locked equal to the slot count is the check that the overlay finds the real field";
     await expect
-      .poll(() => chipCount(page, "locked"), { message: `${DECLINED_DISTRICT_KEY} Locked at Live: ${message}`, timeout: 30_000 })
+      .poll(() => groupCount(page, "Locked"), { message: `${DECLINED_DISTRICT_KEY} Locked at Live: ${message}`, timeout: 30_000 })
       .toBe(DECLINED_DISTRICT_LOCKED);
-    expect(await chipCount(page, DECLINED_STATUS), `${DECLINED_DISTRICT_KEY} Declined at Live: ${message}`).toBe(DECLINED_DISTRICT_DECLINED);
-    expect(await chipCount(page, "lockedOut"), `${DECLINED_DISTRICT_KEY} Locked out at Live: ${message}`).toBe(DECLINED_DISTRICT_LOCKED_OUT);
-
-    const definition = page.locator(`[id="district-ledger-status-definition-${DECLINED_STATUS}"]`);
-    await expect(definition, "the Declined chip carries its own definition line").toBeVisible();
-    await expect(definition).toContainText(DECLINED_DEFINITION);
+    // A team that declined is out, so it is counted and listed with the teams that are out.
+    expect(await groupCount(page, "Out"), `${DECLINED_DISTRICT_KEY} Out at Live: ${message}`).toBe(DECLINED_DISTRICT_LOCKED_OUT + DECLINED_DISTRICT_DECLINED);
+    await groupChoice(page, "Out").click();
+    await showEveryTeam(page);
+    const declined = page.locator(`[data-testid="${TEST_IDS.statusCell}"][data-status="${DECLINED_STATUS}"]`);
+    await expect(declined, `${DECLINED_DISTRICT_KEY} Declined at Live: ${message}`).toHaveCount(DECLINED_DISTRICT_DECLINED);
+    await expect(declined.first()).toHaveText("Declined");
   });
 
   test("a pre rename tab id still lands on the District Locks panel", async ({ page }) => {
@@ -437,7 +424,8 @@ test.describe("District Locks, 1440x900", () => {
     await expect(page.getByTestId(TEST_IDS.champPanel)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.champLedgerTab)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.champControls)).toBeVisible();
-    await expect(page.getByTestId(TEST_IDS.champStatusChips)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.toolbar)).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.stats)).toBeVisible();
     // TWO rows per team, so a count of one would mean the fold collapsed.
     const rows = page.getByTestId(TEST_IDS.champRow);
     await expect(rows.first()).toBeVisible();
@@ -457,32 +445,6 @@ test.describe("District Locks, 1440x900", () => {
   });
 });
 
-test.describe("District Locks, the grouped list a reader meets first", () => {
-  test("the page opens on the summary and the list, and Full table switches to the ledger and back", async ({ page }) => {
-    test.setTimeout(120_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/districts?year=${SEASON}&district=${DISTRICT_KEY}`);
-    await expect(page.getByTestId("ledger-list")).toBeVisible();
-    await expect(page.getByTestId(TEST_IDS.row)).toHaveCount(0);
-
-    // The summary's big number is the Locked count, and its words call it a guarantee.
-    const summary = page.getByTestId("locks-summary");
-    await expect(summary).toContainText(String(LOCKED_COUNT));
-    await expect(summary).toContainText("That is a guarantee.");
-    // A finished district has a final cutoff: a fact, so no zone and no warning.
-    await expect(page.getByTestId("ledger-list-zone")).toHaveCount(0);
-    await expect(page.getByTestId("district-ledger-cutoff-warning")).toHaveCount(0);
-
-    await page.getByTestId("locks-show-table").click();
-    await expect(page).toHaveURL(/view=table/);
-    await expect(page.getByTestId(TEST_IDS.row).first()).toBeVisible();
-    await page.getByTestId("locks-show-list").click();
-    await expect(page).not.toHaveURL(/view=table/);
-    await expect(page.getByTestId("ledger-list")).toBeVisible();
-    await assertNoPagePan(page);
-  });
-});
-
 test.describe("District Locks, 390px", () => {
   test("a phone gets the list in place of the table, and the page never pans", async ({ page }, testInfo) => {
     test.setTimeout(120_000);
@@ -493,23 +455,23 @@ test.describe("District Locks, 390px", () => {
     await expect(page.getByTestId(TEST_IDS.ledgerPanel)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.ledgerTab)).toBeVisible();
 
-    // `view=table` is in the URL and a phone still gets the list: it has no room for the table.
+    // A phone gets the list whatever the URL says: it has no room for the table.
     const list = page.getByTestId("ledger-list");
     await expect(list).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.row)).toHaveCount(0);
     // A finished district: the first ten locked teams, the rest behind "Show more", and the out teams folded away.
     const rows = page.getByTestId("ledger-list-row");
     await expect(rows).toHaveCount(10);
-    await expect(list.getByRole("button", { name: /Show \d+ more/ })).toBeVisible();
-    await expect(list.getByRole("button", { name: /teams that cannot get in/ })).toBeVisible();
+    await expect(list.getByRole("button", { name: /locked teams/ })).toBeVisible();
+    await expect(list.getByRole("button", { name: /teams that are out/ })).toBeVisible();
     await assertNoPagePan(page);
 
-    // A tap opens the team's points; the status chip is on the closed row already.
-    const firstRow = rows.first().locator("> button");
+    // Each team is a small table of its own: its status, and a row of points for each event.
+    const firstRow = rows.first();
+    await expect(firstRow).toHaveAttribute("data-group", "locked");
     await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
-    await firstRow.click();
-    await expect(firstRow).toHaveAttribute("aria-expanded", "true");
-    await expect(list.getByText("Grand total")).toBeVisible();
+    await expect(list.getByText("Qual", { exact: true })).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.stats)).toBeVisible();
     await assertNoPagePan(page);
 
     const shotPath = testInfo.outputPath("districts-ledger-390.png");

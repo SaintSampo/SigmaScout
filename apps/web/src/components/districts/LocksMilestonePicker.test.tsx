@@ -18,6 +18,10 @@ import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, buildDistr
 import type { DistrictMilestoneEventInput } from "./districtMilestones.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
 
+// The picker asks for a phone's layout through this hook: a phone gets one event menu, a wider screen the week and event buttons.
+const screenSize = vi.hoisted(() => ({ phone: false }));
+vi.mock("@/lib/breakpoints", () => ({ useIsMobile: () => screenSize.phone, useIsCompactChrome: () => screenSize.phone }));
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
@@ -88,9 +92,19 @@ function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]
 
 const stops = () => [...screen.getByTestId("district-ledger-rewind").querySelectorAll<HTMLButtonElement>("[data-milestone]")];
 const stop = (key: string) => screen.getByTestId("district-ledger-rewind").querySelector<HTMLButtonElement>(`[data-milestone="${key}"]`)!;
+/** The phone's event menu. */
 const select = () => screen.getByTestId("locks-picker-event") as HTMLSelectElement;
+const weekButtons = () => [...screen.getByTestId("locks-picker-weeks").querySelectorAll<HTMLButtonElement>("[data-week]")];
+const eventButtons = () => [...screen.getByTestId("locks-picker-event").querySelectorAll<HTMLButtonElement>("[data-event]")];
+/** The event the picker is on: the menu's value on a phone, else the pressed event button. */
+function focusedEvent(): string | undefined {
+  const control = screen.getByTestId("locks-picker-event");
+  if (control instanceof HTMLSelectElement) return control.value;
+  return control.querySelector('[data-event][aria-pressed="true"]')?.getAttribute("data-event") ?? undefined;
+}
 
 afterEach(() => {
+  screenSize.phone = false;
   cleanup();
   vi.restoreAllMocks();
 });
@@ -98,7 +112,7 @@ afterEach(() => {
 describe("LocksMilestonePicker — the focused event's state", () => {
   it("marks a live event's position with the red now line and the live caption, and disables its unhappened stops", () => {
     renderPicker();
-    expect(select().value).toBe("b");
+    expect(focusedEvent()).toBe("b");
     const now = screen.getByTestId("locks-picker-now");
     expect(now.hidden).toBe(false);
     // Written as `calc(3 * 100% / 13)`; jsdom may fold the constant arithmetic into one percentage.
@@ -113,8 +127,9 @@ describe("LocksMilestonePicker — the focused event's state", () => {
   });
 
   it("shows the not started caption, dashes every stop and disables the unstarted options when nothing has begun", () => {
+    screenSize.phone = true;
     renderPicker({ events: [input("x", "Xray", 0, UNSTARTED), input("y", "Yankee", 1, undefined)] });
-    expect(select().value).toBe("x");
+    expect(focusedEvent()).toBe("x");
     expect(screen.getByTestId("locks-picker-caption").textContent).toBe("Xray has not started. Its milestones open as they happen.");
     expect(stops()).toHaveLength(13);
     for (const button of stops()) expect(button.disabled).toBe(true);
@@ -123,8 +138,9 @@ describe("LocksMilestonePicker — the focused event's state", () => {
   });
 
   it("prints no caption for a finished event, and groups the menu by week with the DCMP last", () => {
+    screenSize.phone = true;
     renderPicker({ at: "a:awards" });
-    expect(select().value).toBe("a");
+    expect(focusedEvent()).toBe("a");
     expect(screen.getByTestId("locks-picker-caption").textContent).toBe("");
     const groups = [...select().querySelectorAll("optgroup")].map((group) => group.getAttribute("label"));
     expect(groups).toEqual(["Week 1 · done", "Week 2 · live", "Week 3 · not played yet", "DCMP · not played yet"]);
@@ -162,7 +178,7 @@ describe("LocksMilestonePicker — the arrows, the pills and the keys", () => {
     expect((screen.getByTestId("locks-picker-prev") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("locks-picker-next-text").textContent).toBe("Next: Alpha · Schedule released");
     // Alpha, week 0, is the first event in the walk, so the menu names it too.
-    expect(select().value).toBe("a");
+    expect(focusedEvent()).toBe("a");
   });
 
   it("the pills ask for season start and now", () => {
@@ -174,6 +190,7 @@ describe("LocksMilestonePicker — the arrows, the pills and the keys", () => {
   });
 
   it("walks with ArrowLeft, ArrowRight, Home and End on a stop, and ignores the same keys on the menu", () => {
+    screenSize.phone = true;
     const { onAtChange } = renderPicker({ at: "a:m:a_qm6" });
     fireEvent.keyDown(stop("q2"), { key: "ArrowRight" });
     expect(onAtChange).toHaveBeenLastCalledWith("a:m:a_qm9");
@@ -198,6 +215,7 @@ describe("LocksMilestonePicker — the arrows, the pills and the keys", () => {
 
 describe("LocksMilestonePicker — the event menu", () => {
   it("keeps the same stop when it has happened in the chosen event, else jumps to the chosen event's latest", () => {
+    screenSize.phone = true;
     const { onAtChange } = renderPicker({ at: "a:m:a_qm9" });
     fireEvent.change(select(), { target: { value: "c" } });
     expect(onAtChange).toHaveBeenLastCalledWith("c:m:c_qm9");
@@ -208,20 +226,20 @@ describe("LocksMilestonePicker — the event menu", () => {
 
   it("follows the selection on one mounted picker: a stop, Season start, Live, then the stop again (261007-3ik)", () => {
     const { rerenderAt } = renderPicker({ at: "c:awards" });
-    expect(select().value).toBe("c");
+    expect(focusedEvent()).toBe("c");
     rerenderAt(DISTRICT_TIMELINE_SEASON_START_ID);
-    expect(select().value).toBe("a");
+    expect(focusedEvent()).toBe("a");
     expect(screen.getByTestId("locks-picker-season-start").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("locks-picker-next-text").textContent).toBe("Next: Alpha · Schedule released");
     rerenderAt(undefined);
-    expect(select().value).toBe("b");
+    expect(focusedEvent()).toBe("b");
     rerenderAt("c:awards");
-    expect(select().value).toBe("c");
+    expect(focusedEvent()).toBe("c");
   });
 
   it("keeps a position's event in the menu with no stop pressed", () => {
     renderPicker({ at: "a:m:a_qm7", artifacts: [["a", eventArtifact("a", 12)]] });
-    expect(select().value).toBe("a");
+    expect(focusedEvent()).toBe("a");
     expect(stops().some((button) => button.getAttribute("aria-pressed") === "true")).toBe(false);
     expect(stops().map((button) => button.classList.contains("locks-picker-stop--done"))).toEqual([
       true,
@@ -238,6 +256,40 @@ describe("LocksMilestonePicker — the event menu", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("LocksMilestonePicker — the week and event buttons", () => {
+  it("lists every week with its event count and state, and presses the week of the chosen event", () => {
+    renderPicker({ at: "a:awards" });
+    expect(weekButtons().map((button) => [button.textContent, button.getAttribute("aria-pressed"), button.disabled])).toEqual([
+      ["Week 11 event · done", "true", false],
+      ["Week 22 events · on now", "false", false],
+      ["Week 31 event · not played yet", "false", true],
+      ["State champs1 event · not played yet", "false", true],
+    ]);
+    // Only the chosen week's events are listed, each with how far it had got at the chosen moment.
+    expect(eventButtons().map((button) => button.textContent)).toEqual(["Alphafinished"]);
+  });
+
+  it("a week button goes to its first started event, and an event button to that event", () => {
+    const { onAtChange, rerenderAt } = renderPicker({ at: "a:m:a_qm6" });
+    fireEvent.click(weekButtons()[1]!);
+    expect(onAtChange).toHaveBeenLastCalledWith("b:m:b_qm6");
+    rerenderAt("b:m:b_qm6");
+    expect(eventButtons().map((button) => button.getAttribute("data-event"))).toEqual(["b", "c"]);
+    fireEvent.click(eventButtons()[1]!);
+    expect(onAtChange).toHaveBeenLastCalledWith("c:m:c_qm6");
+  });
+
+  it("says in words which moment is showing, and which other events were part way through", () => {
+    const { rerenderAt } = renderPicker({ at: "a:awards" });
+    const readout = () => screen.getByTestId("locks-picker-readout").textContent;
+    expect(readout()).toMatch(/^Showing the season as it stood at: Alpha/);
+    rerenderAt(DISTRICT_TIMELINE_SEASON_START_ID);
+    expect(readout()).toBe("Showing the start of the season, before any event.");
+    rerenderAt(undefined);
+    expect(readout()).toBe("Showing the season as it is now.");
   });
 });
 
@@ -268,11 +320,24 @@ describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", ()
       "playoffs",
       "awards",
     ]);
-    expect(stops().map((button) => button.textContent)).toEqual(["Out", "¼", "½", "¾", "Done", "Done", "R1", "R2", "R3", "R4", "R5", "Finals", "Done"]);
-    // Quals done, Alliances done and Finals carry a narrow word for phone width
-    // (measured at 375px); the accessible name keeps the long one.
+    expect(stops().map((button) => button.textContent)).toEqual([
+      "Released",
+      "¼ played",
+      "½ played",
+      "¾ played",
+      "All played",
+      "Picked",
+      "Round 1",
+      "Round 2",
+      "Round 3",
+      "Round 4",
+      "Round 5",
+      "Finals",
+      "Given",
+    ]);
+    // Every stop carries a narrow word for phone width; the accessible name keeps the long one.
     const shorts = stops().map((button) => button.querySelector(".locks-picker-stop-label")!.getAttribute("data-short"));
-    expect(shorts).toEqual([null, null, null, null, "Q", "A", null, null, null, null, null, "F", null]);
+    expect(shorts).toEqual(["Out", "¼", "½", "¾", "Q", "A", "R1", "R2", "R3", "R4", "R5", "F", "Done"]);
     expect(stop("playoffs").getAttribute("aria-label")).toBe("Bravo finals done, not played yet");
   });
 
@@ -289,7 +354,7 @@ describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", ()
 
   it("presses Round 2 at ?at=a:round:2 and reads ?at=a:round:6 as Live", () => {
     const { rerenderAt } = renderPicker({ at: "a:round:2" });
-    expect(select().value).toBe("a");
+    expect(focusedEvent()).toBe("a");
     expect(stop("round2").getAttribute("aria-pressed")).toBe("true");
     expect(stop("round2").getAttribute("aria-label")).toBe("Alpha round 2 done");
     expect(screen.getByTestId("locks-picker-next-text").textContent).toBe("Next: Alpha · Round 3 done");
