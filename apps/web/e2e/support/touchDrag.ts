@@ -1,10 +1,8 @@
 import type { Page } from "@playwright/test";
 
 /**
- * The shared CDP touch-drag helper (07-20-PLAN.md Task 1, Decision 2) —
- * extracted from `e2e/touch-scroll.spec.ts` (05-08-PLAN.md Task 3's original
- * home) so the team page's and the event page's touch evidence cannot
- * diverge in what a "drag" means. This module carries no `.spec.` segment in
+ * The shared CDP touch-drag helper, so no two specs can diverge in what a
+ * "drag" means. This module carries no `.spec.` segment in
  * its filename, so it matches no project's `testMatch` and is never
  * collected as a test itself (`playwright.config.ts`'s `testMatch` regexes
  * only match `*.spec.ts` files).
@@ -16,8 +14,7 @@ import type { Page } from "@playwright/test";
  * exercise the same gesture arbitration a real vertical-virtualized +
  * horizontal-overflow touch drag competes over.
  *
- * THE BOUNDARY THIS HELPER DOES NOT CROSS (07-20-PLAN.md's T-07-20-01,
- * carried forward from `touch-scroll.spec.ts`'s own header): a synthesized
+ * THE BOUNDARY THIS HELPER DOES NOT CROSS: a synthesized
  * `Input.dispatchTouchEvent` sequence dispatched into a desktop Chromium
  * engine wearing a phone viewport is NOT iOS Safari arbitrating a
  * directional `touch-action: pan-x` inside a different-axis outer scroller —
@@ -55,8 +52,7 @@ export async function touchDrag(page: Page, from: { x: number; y: number }, to: 
 /**
  * Reads one scroll container's `{ scrollTop, scrollLeft }` by CSS selector.
  * Generalized to take a `selector` parameter (rather than closing over a
- * single module-level constant, as the original `touch-scroll.spec.ts`
- * private copy did) because this module is now shared by specs that each
+ * single module-level constant) because this module is shared by specs that each
  * read a DIFFERENT scroll region — the Teams table's single scroller, five
  * different per-tab table scrollers, and the tab strip itself.
  */

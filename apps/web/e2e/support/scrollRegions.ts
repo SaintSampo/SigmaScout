@@ -2,14 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 /**
- * The four sibling-scroll-region assertions, extracted verbatim from
- * `event-scroll-regions.spec.ts` (08-15-PLAN.md Task 1, PD-03) so the
- * Compare page and the Simulation tab are held to the same definition of
- * "sibling region" the five Phase 7 tabs already are, rather than to a
- * second hand-maintained copy. `event-scroll-regions.spec.ts` imports these
- * back and no longer declares its own copies — this is a pure move, not a
- * rewrite; both hard-won findings recorded in the doc comments below moved
- * with their functions unchanged.
+ * The shared scroll-region assertions, so every spec holds a page to the
+ * same definition of "this region scrolls and the page does not".
  *
  * This module carries no `.spec.` segment in its filename (mirroring
  * `touchDrag.ts`'s own header note), so it matches no project's `testMatch`
@@ -100,9 +94,7 @@ export async function assertNoPagePan(page: Page): Promise<void> {
  * Scrolls `locator` into view, then returns its bounding box and a y
  * coordinate guaranteed to sit inside the currently-VISIBLE band of that
  * box — never the box's own vertical midpoint, which for a 75-125-row table
- * can sit thousands of pixels below the viewport. Mirrors
- * `touch-scroll.spec.ts`'s team-page section fix for the identical class of
- * bug ("This masked itself for as long as the deployed origin was stale").
+ * can sit thousands of pixels below the viewport.
  */
 export async function visibleMidpoint(page: Page, locator: Locator): Promise<{ box: { x: number; y: number; width: number; height: number }; midY: number }> {
   await locator.scrollIntoViewIfNeeded();

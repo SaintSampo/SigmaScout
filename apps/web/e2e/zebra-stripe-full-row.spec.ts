@@ -42,7 +42,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 
-/** 2024's widest component season — same event key `event-scroll-regions.spec.ts`/`touch-action-vertical-scroll.spec.ts` already use for Quals/Elims coverage. */
+/** 2024's widest component season. */
 const EVENT_KEY = "2024new";
 
 /** Same team/season the diagnosis in 07-UAT.md's own live measurement used. */

@@ -5,9 +5,8 @@ import { expect } from "@playwright/test";
  * The one driver that takes a Playwright page from an event URL to a
  * completed simulation (08-15-PLAN.md Task 1) — open the Simulation tab,
  * select a start match, press Run, wait for completion, return the measured
- * elapsed. Used by both `simulation-tab.spec.ts` and
- * `event-scroll-regions.spec.ts` so the two specs cannot diverge in what "a
- * completed run" means.
+ * elapsed. Shared so no two specs can diverge in what "a completed run"
+ * means.
  *
  * Every literal here is read out of shipped source and paired with a grep
  * proving it appears verbatim in the component that renders it — see this
@@ -57,8 +56,11 @@ export async function openSimulationTab(page: Page, eventKey: string): Promise<v
  */
 export async function selectStartMatch(page: Page, index: number): Promise<void> {
   const input = page.getByTestId("start-match-number");
-  await input.fill(String(index + 1));
-  await expect(input).toHaveValue(String(index + 1));
+  // Retried as a pair: a fill that lands before the tab has its schedule is reset to 0 when the schedule arrives.
+  await expect(async () => {
+    await input.fill(String(index + 1));
+    await expect(input).toHaveValue(String(index + 1), { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 /**

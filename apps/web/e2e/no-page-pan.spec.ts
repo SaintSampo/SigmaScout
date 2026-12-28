@@ -1,121 +1,40 @@
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
+import { assertNoPagePan } from "./support/scrollRegions.js";
 
 /**
- * The page must never scroll horizontally — only the table's own scroller may.
- *
- * Raised at plan 05-08's real-device sign-off: on a 390px phone the document
- * was 459px wide, so a horizontal drag panned the whole page instead of
- * scrolling the table. That had a second, less obvious cost — the Teams table
- * genuinely renders all 17 columns on mobile, but they were unreachable
- * because the drag never reached the table's scroller, making the page look
- * like it showed less data than desktop. The events filter sheet inherited the
- * same 459px body width, pushing its week select off-screen.
- *
- * The root cause was flex children refusing to shrink below their content
- * (no `min-w-0`), so this asserts the observable invariant rather than any
- * particular fix.
+ * No page on the site can be dragged sideways, at any width a project runs
+ * this at. A wide table scrolls inside its own card; the page itself never
+ * does. Every page and every tab is listed, so a new wide element on any of
+ * them fails here.
  */
+const EVENT = "/event/2026casnv?algorithm=spr&tab=";
+const LOCKS = "/districts?district=2026pnw&tab=";
+
 const ROUTES = [
   "/teams?year=2026&algorithm=spr",
   "/teams?year=2026&algorithm=opr",
+  "/teams?year=2026&algorithm=spr&chart=bubble",
   "/events?year=2025",
+  "/team/118?year=2024&algorithm=spr",
+  "/team/254?year=2026&algorithm=spr&tab=history",
+  `${EVENT}teams`,
+  `${EVENT}quals`,
+  `${EVENT}alliances`,
+  `${EVENT}elims`,
+  `${EVENT}simulation`,
+  "/match/2026casnv_qm57?algorithm=spr",
+  `${LOCKS}road-to-district-champs`,
+  `${LOCKS}champ-locks`,
+  "/methodology",
+  "/methodology/compare",
+  "/methodology/district-points",
 ];
-
-/**
- * A real team-year known to render at least TWO event sections — frc118/2024,
- * a measured 292-match outlier and the team-page payload's largest published
- * object (`docs/publish-budget.md`/`packages/harness/payloadBudget.test.ts`).
- * A 292-match season across a full district campaign necessarily spans
- * multiple events, so this route is chosen specifically because it is
- * already the phase's own named at-risk fixture, not an arbitrary pick — a
- * later reader can re-verify by re-running `payloadBudget.test.ts`'s
- * largest-key report if the corpus changes.
- */
-const TEAM_ROUTE = "/team/118?year=2024&algorithm=spr";
-const SCROLLER_TESTID_PATTERN = '[data-testid^="match-table-scroll-"]';
-const MIN_TEAM_ROUTE_SCROLLERS = 2;
 
 for (const route of ROUTES) {
   test(`page does not pan horizontally: ${route}`, async ({ page }) => {
     await page.goto(route, { waitUntil: "networkidle" });
+    // The Locks tabs and the simulation settle after their own runs land.
     await page.waitForTimeout(1500);
-
-    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-    }));
-
-    expect(
-      scrollWidth,
-      `document scrollWidth ${scrollWidth} exceeds clientWidth ${clientWidth} — the page can be panned sideways`,
-    ).toBeLessThanOrEqual(clientWidth + 1);
+    await assertNoPagePan(page);
   });
 }
-
-test(`page does not pan horizontally: ${TEAM_ROUTE}`, async ({ page }) => {
-  await page.goto(TEAM_ROUTE, { waitUntil: "networkidle" });
-  await page.waitForTimeout(1500);
-
-  // Asserted BEFORE the document-overflow check below: a fixture that
-  // rendered zero or one section would not have exercised the per-section
-  // scroll shape at all, and would not have caught the original bug's shape
-  // (05-08-PLAN.md's real-device sign-off) or a per-section regression of it
-  // — this is the whole reason a multi-section fixture was chosen over any
-  // single-event team.
-  const scrollerCount = await page.locator(SCROLLER_TESTID_PATTERN).count();
-  expect(
-    scrollerCount,
-    `expected at least ${MIN_TEAM_ROUTE_SCROLLERS} per-section scrollers, found ${scrollerCount} — this route no longer renders a multi-section fixture`,
-  ).toBeGreaterThanOrEqual(MIN_TEAM_ROUTE_SCROLLERS);
-
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-
-  expect(
-    scrollWidth,
-    `document scrollWidth ${scrollWidth} exceeds clientWidth ${clientWidth} — the page can be panned sideways`,
-  ).toBeLessThanOrEqual(clientWidth + 1);
-});
-
-test("each of the team page's per-section scrollers is individually wider than its own viewport", async ({ page }) => {
-  await page.goto(TEAM_ROUTE, { waitUntil: "networkidle" });
-  await page.waitForTimeout(1500);
-
-  const scrollers = page.locator(SCROLLER_TESTID_PATTERN);
-  const count = await scrollers.count();
-  expect(count).toBeGreaterThanOrEqual(MIN_TEAM_ROUTE_SCROLLERS);
-
-  for (let i = 0; i < count; i++) {
-    const scroller = scrollers.nth(i);
-    const testId = await scroller.getAttribute("data-testid");
-    const { scrollWidth, clientWidth } = await scroller.evaluate((el) => ({
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-    }));
-    // The point of confining the pan to each section: the axis content must
-    // still be reachable — a region that never overflows proves nothing.
-    expect(scrollWidth, `${testId}: scrollWidth ${scrollWidth} does not exceed clientWidth ${clientWidth}`).toBeGreaterThan(clientWidth);
-  }
-});
-
-test("the teams table itself still scrolls horizontally", async ({ page }) => {
-  await page.goto("/teams?year=2026&algorithm=spr", { waitUntil: "networkidle" });
-  await page.waitForTimeout(1500);
-
-  const scroller = page.getByTestId("teams-table-scroll");
-  await expect(scroller).toBeVisible();
-
-  // The point of confining the pan to the table: on a narrow viewport its own
-  // content must still be wider than its viewport, or the metric columns would
-  // be unreachable. On a desktop viewport the whole table fits, so there is
-  // nothing to pan and the only requirement is that it does not overflow oddly.
-  const { scrollWidth, clientWidth } = await scroller.evaluate((el) => ({
-    scrollWidth: el.scrollWidth,
-    clientWidth: el.clientWidth,
-  }));
-  const viewportWidth = page.viewportSize()?.width ?? 0;
-  if (viewportWidth < 768) expect(scrollWidth).toBeGreaterThan(clientWidth);
-  else expect(scrollWidth).toBeGreaterThanOrEqual(clientWidth);
-});

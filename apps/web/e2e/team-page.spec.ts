@@ -3,8 +3,8 @@
  * `v1/team/frc1114/2024/spr@{version}.json` artifact is fetched, parsed and
  * rendered on `/team/1114`.
  *
- * Runs against the DEPLOYED origin (`playwright.config.ts`'s `baseURL`),
- * following `touch-scroll.spec.ts`'s own header rule: `https://data.sigmascout.org`'s
+ * Runs against the DEPLOYED origin (`playwright.config.ts`'s `baseURL`):
+ * `https://data.sigmascout.org`'s
  * R2 CORS policy does not allow-list `localhost`/`*.pages.dev`, so a local
  * dev/preview server's artifact fetch fails CORS entirely — there is nothing
  * to render without the real, deployed artifact.
@@ -25,7 +25,8 @@ test.describe("Team page tracer", () => {
     const record = page.getByTestId("team-record");
     await expect(record).toBeVisible();
     const recordText = await record.innerText();
-    expect(recordText).toMatch(/^\d+-\d+-\d+$/);
+    // The record reads in words: "35 wins, 28 losses · 56%".
+    expect(recordText).toMatch(/^\d+ wins?, \d+ loss(es)?(, \d+ ties?)?( · \d+%)?$/);
   });
 
   test("a non-numeric team number renders a message and fires no artifact fetch", async ({ page }) => {

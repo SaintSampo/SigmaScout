@@ -467,7 +467,7 @@ describe("/event/$eventKey route — the header", () => {
     renderEventRoute("/event/2024casf?algorithm=spr");
 
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("San Francisco Regional"));
-    expect(screen.getByRole("banner").contains(screen.getByTestId("event-tab-strip-scroll"))).toBe(true);
+    expect(screen.getByTestId("page-header").contains(screen.getByTestId("event-tab-strip-scroll"))).toBe(true);
   });
 
   it("Test 14: while loading, the event key stands in for the name and the tabs are already there", async () => {

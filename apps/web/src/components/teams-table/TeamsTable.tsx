@@ -3,7 +3,7 @@
  * Table's column pinning composed with TanStack Virtual's row virtualizer
  * over exactly ONE native scrolling element, which is also the virtualizer's
  * scroll element. A second scrolling region anywhere in this file breaks
- * that composition — do not introduce one (see `apps/web/e2e/touch-scroll.spec.ts`).
+ * that composition: do not introduce one.
  *
  * This component is CONTROLLED for sort: it renders rows in whatever order
  * the caller passes (`routes/teams.tsx` resolves the sort key and calls

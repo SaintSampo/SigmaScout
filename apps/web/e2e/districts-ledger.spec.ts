@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { assertNoPagePan, assertOverflows } from "./support/scrollRegions.js";
+import { assertNoPagePan } from "./support/scrollRegions.js";
 
 /**
  * The District Locks tab (phase 10), at 1440x900 and at 390px.
@@ -457,47 +457,30 @@ test.describe("District Locks, 1440x900", () => {
 });
 
 test.describe("District Locks, 390px", () => {
-  test("the table's own region is the only horizontal scroller and the Team column scrolls with it", async ({ page }, testInfo) => {
+  test("a phone gets the list in place of the table, and the page never pans", async ({ page }, testInfo) => {
     test.setTimeout(120_000);
-    // Set explicitly rather than inherited from the project. Both deployed
-    // projects collect this whole file, so a test that relied on the project's
-    // own viewport would run at 1440x900 under `desktop` and its overflow
-    // PREMISE could be false there, which is the one thing this test must not
-    // be allowed to do quietly. `phone-390` still adds the real device
-    // descriptor (touch, mobile user agent, device pixel ratio) on top.
+    // Set here, not inherited: both deployed projects collect this file, and
+    // under `desktop` the project's own viewport would show the table.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(districtUrl());
     await expect(page.getByTestId(TEST_IDS.ledgerPanel)).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.ledgerTab)).toBeVisible();
-    await expect(page.getByTestId(TEST_IDS.row).first()).toBeVisible();
 
-    const region = page.locator(LEDGER_SCROLL_REGION);
-    await expect(region, "the ledger's own scroll region must exist").toHaveCount(1);
-
-    // PREMISE BEFORE CONCLUSION, unconditionally: a region that does not
-    // overflow proves nothing about scroll arbitration, so the overflow is
-    // asserted before the arbitration is (`no-page-pan.spec.ts`'s own rule).
-    await assertOverflows(region);
+    const list = page.getByTestId("ledger-phone-list");
+    await expect(list).toBeVisible();
+    await expect(page.getByTestId(TEST_IDS.row)).toHaveCount(0);
+    // One page of teams, with the rest behind "Show more".
+    await expect(list.locator("li")).toHaveCount(50);
+    await expect(list.getByRole("button", { name: /Show \d+ more/ })).toBeVisible();
     await assertNoPagePan(page);
 
-    const measured = await region.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
-    console.log(`[districts-ledger] 390px region scrollWidth ${measured.scrollWidth} vs clientWidth ${measured.clientWidth}`);
-
-    // The first column MOVES with the region: it is not pinned since sketch 025
-    // (Jacob, 2026-10-06), so it scrolls left like every other cell.
-    const teamCell = page.getByTestId(TEST_IDS.teamCell).first();
-    const before = await teamCell.boundingBox();
-    if (before === null) throw new Error("the first Team cell has no bounding box");
-    await region.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth - el.clientWidth;
-    });
-    await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-    const after = await teamCell.boundingBox();
-    if (after === null) throw new Error("the first Team cell has no bounding box after the scroll");
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
-    console.log(`[districts-ledger] Team cell x before ${before.x}, after ${after.x} (not pinned, so it moves)`);
-    expect(after.x, "the Team column is not pinned since sketch 025, so it must scroll left with the region").toBeLessThan(before.x - 1);
+    // A tap opens the team's points; the status chip is on the closed row already.
+    const firstRow = list.locator("li > button").first();
+    await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
+    await firstRow.click();
+    await expect(firstRow).toHaveAttribute("aria-expanded", "true");
+    await expect(list.getByText("Grand total")).toBeVisible();
+    await assertNoPagePan(page);
 
     const shotPath = testInfo.outputPath("districts-ledger-390.png");
     await page.screenshot({ path: shotPath, fullPage: true });
