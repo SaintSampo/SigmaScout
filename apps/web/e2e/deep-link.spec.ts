@@ -98,16 +98,15 @@ test.describe("Events deep link (year, algorithm, filter)", () => {
       await expect(page.getByRole("combobox", { name: "District" })).toContainText("New England");
 
       // The visible rows themselves reflect the filter, not just the
-      // controls. Every rendered row's Week cell (2nd `<td>`, `COLUMNS[1]`
-      // in `EventsList.tsx`, the Type chip) reads "Week 4", and its District
-      // cell (5th `<td>`, `COLUMNS[4]`) reads "New England".
-      const rows = page.locator('[data-slot="table-body"] [data-slot="table-row"]');
+      // controls. With a filter on the list is flat, so every row carries its
+      // own "Week 4" chip beside the name and reads "New England" for its district.
+      const rows = page.getByTestId("events-row");
       await expect(rows.first()).toBeVisible();
       const rowCount = await rows.count();
       expect(rowCount).toBeGreaterThan(0);
       for (let i = 0; i < rowCount; i++) {
-        await expect(rows.nth(i).locator("td").nth(1)).toHaveText("Week 4");
-        await expect(rows.nth(i).locator("td").nth(4)).toHaveText("New England");
+        await expect(rows.nth(i).locator(".event-chip")).toHaveText("Week 4");
+        await expect(rows.nth(i).getByTestId("events-row-district")).toHaveText("New England");
       }
     } finally {
       await context.close();

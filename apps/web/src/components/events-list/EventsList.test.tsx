@@ -20,7 +20,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { DEFAULT_EVENT_TAB, EventSearchSchema, EventsSearchSchema, RootSearchSchema } from "@/lib/searchParams";
-import { EventsList } from "./EventsList";
+import { eventProgress, EventsList, groupEvents, isHappeningNow } from "./EventsList";
 import type { EventRow } from "./filterModel";
 
 const ChildrenContext = createContext<ReactNode>(null);
@@ -83,7 +83,8 @@ const BASE_PROPS = {
   hasActiveFilter: false,
   onClearFilters: noop,
   onRetry: noop,
-  sortKey: "startDate" as const,
+  // Sorted by name the table is flat, one row per event with its type chip. The grouped view has its own tests below.
+  sortKey: "name" as const,
   sortDir: "asc" as const,
   onSortChange: noop,
 };
@@ -115,9 +116,8 @@ describe("EventsList", () => {
     // cells still EXIST and are blank, rather than merely proving a glyph is
     // missing from the page.
     await waitFor(() => expect(screen.getAllByRole("row").length).toBeGreaterThan(1));
-    const cells = within(screen.getAllByRole("row")[1]!).getAllByRole("cell");
-    expect(cells[3]!.textContent).toBe("");
-    expect(cells[4]!.textContent).toBe("");
+    expect(screen.getByTestId("events-row-location").textContent).toBe("");
+    expect(screen.getByTestId("events-row-district").textContent).toBe("");
     expect(container.textContent).not.toContain("—");
     expect(container.textContent).not.toMatch(/\bnull\b/i);
   });
@@ -202,9 +202,7 @@ describe("EventsList", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Event")).toBeDefined());
-    // The column's label names the axis it sorts (week), not the Type
-    // chip cell it heads.
-    expect(screen.getByText("Week")).toBeDefined();
+    expect(screen.getByText("Starts")).toBeDefined();
     expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
@@ -244,10 +242,10 @@ describe("EventsList", () => {
       </TestHarness>,
     );
 
-    // The header's label is "Week"; the sort key it reports is "week".
-    const weekHeader = await screen.findByRole("button", { name: /Week/ });
-    fireEvent.click(weekHeader);
-    expect(onSortChange).toHaveBeenCalledWith("week");
+    // The header's label is "Starts"; the sort key it reports is "startDate".
+    const startsHeader = await screen.findByRole("button", { name: /Starts/ });
+    fireEvent.click(startsHeader);
+    expect(onSortChange).toHaveBeenCalledWith("startDate");
   });
 
   // ---------------------------------------------------------------------
@@ -267,15 +265,14 @@ describe("EventsList", () => {
       </TestHarness>,
     );
 
-    // This header's accessible name is "Week".
-    const typeHeader = (await screen.findByRole("columnheader", { name: /Week/ })) as HTMLElement;
+    const typeHeader = (await screen.findByRole("columnheader", { name: /Starts/ })) as HTMLElement;
     const buttonsInCell = within(typeHeader).getAllByRole("button", { hidden: true });
     // Exactly two <button> elements exist in the DOM (visible + overlay)...
     expect(buttonsInCell).toHaveLength(2);
     // ...but only ONE is exposed to the accessibility tree/tab order.
     const accessibleButtons = within(typeHeader).getAllByRole("button");
     expect(accessibleButtons).toHaveLength(1);
-    expect(accessibleButtons[0]!.textContent).toBe("Week");
+    expect(accessibleButtons[0]!.textContent).toBe("Starts");
 
     const overlay = buttonsInCell.find((button) => button !== accessibleButtons[0]);
     expect(overlay).toBeDefined();
@@ -285,17 +282,17 @@ describe("EventsList", () => {
     // The hidden overlay is a real, functioning click target for the same
     // column — not decoration.
     fireEvent.click(overlay!);
-    expect(onSortChange).toHaveBeenCalledWith("week");
+    expect(onSortChange).toHaveBeenCalledWith("startDate");
   });
 
-  it("a non-sortable header (Location) is unchanged — no button, hidden or otherwise", async () => {
+  it("a non-sortable header (District) is unchanged — no button, hidden or otherwise", async () => {
     const events = makeRows([makeRow()]);
     render(
       <TestHarness>
         <EventsList status="success" events={events} {...BASE_PROPS} />
       </TestHarness>,
     );
-    const locationHeader = await screen.findByText("Location");
+    const locationHeader = await screen.findByText("District");
     expect(within(locationHeader.closest("th")!).queryAllByRole("button", { hidden: true })).toHaveLength(0);
   });
 
@@ -337,7 +334,7 @@ describe("EventsList", () => {
         <EventsList status="success" events={both} {...BASE_PROPS} />
       </TestHarness>,
     );
-    await waitFor(() => expect(screen.getByTitle("CA, USA")).toBeDefined());
+    await waitFor(() => expect(screen.getByTestId("events-row-location").textContent).toBe("CA, USA"));
     unmountBoth();
 
     const nullState = makeRows([makeRow({ eventKey: "2025b", stateProv: null, country: "USA" })]);
@@ -346,7 +343,7 @@ describe("EventsList", () => {
         <EventsList status="success" events={nullState} {...BASE_PROPS} />
       </TestHarness>,
     );
-    await waitFor(() => expect(screen.getByTitle("USA")).toBeDefined());
+    await waitFor(() => expect(screen.getByTestId("events-row-location").textContent).toBe("USA"));
     unmountNullState();
 
     const nullCountry = makeRows([makeRow({ eventKey: "2025c", stateProv: "CA", country: null })]);
@@ -355,21 +352,94 @@ describe("EventsList", () => {
         <EventsList status="success" events={nullCountry} {...BASE_PROPS} />
       </TestHarness>,
     );
-    await waitFor(() => expect(screen.getByTitle("CA")).toBeDefined());
+    await waitFor(() => expect(screen.getByTestId("events-row-location").textContent).toBe("CA"));
     unmountNullCountry();
 
-    // Fourth case: both null, so `composeEventLocation` returns null and the
-    // cell renders BLANK — no em-dash placeholders anywhere. Asserted on
-    // the Location cell itself (COLUMNS index 3), which proves
-    // the cell survives while its text is empty.
+    // Fourth case: both null, so the line under the name is there and empty. No dash stands in.
     const bothNull = makeRows([makeRow({ eventKey: "2025d", stateProv: null, country: null })]);
     render(
       <TestHarness>
         <EventsList status="success" events={bothNull} {...BASE_PROPS} />
       </TestHarness>,
     );
-    await waitFor(() => expect(screen.getAllByRole("row").length).toBeGreaterThan(1));
-    const locationCell = within(screen.getAllByRole("row")[1]!).getAllByRole("cell")[3]!;
-    expect(locationCell.textContent).toBe("");
+    await waitFor(() => expect(screen.getByTestId("events-row-location").textContent).toBe(""));
+  });
+
+  // -------------------------------------------------------------------------
+  // The grouped view: sorted by date with no filter on.
+  // -------------------------------------------------------------------------
+  const GROUPED = { ...BASE_PROPS, sortKey: "startDate" as const };
+
+  it("sorted by date, groups events under week headings and folds the unofficial ones away at the bottom", async () => {
+    const events = makeRows([
+      makeRow({ eventKey: "2025w0", name: "Week Zero", eventType: 100, week: null }),
+      makeRow({ eventKey: "2025a", name: "Alpha Regional", week: 0 }),
+      makeRow({ eventKey: "2025b", name: "Bravo Regional", week: 0 }),
+      makeRow({ eventKey: "2025c", name: "Charlie Regional", week: 1 }),
+      makeRow({ eventKey: "2025cmp", name: "Championship Division", eventType: 3, week: null }),
+    ]);
+    render(
+      <TestHarness>
+        <EventsList status="success" events={events} {...GROUPED} />
+      </TestHarness>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("events-group-week-0").textContent).toBe("Week 12 events"));
+    expect(screen.getByTestId("events-group-week-1").textContent).toBe("Week 21 event");
+    expect(screen.getByTestId("events-group-champs").textContent).toContain("Championship");
+    // The unofficial event is behind its own button until asked for.
+    expect(screen.queryByRole("link", { name: "Week Zero" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show these 1 events" }));
+    expect(screen.getByRole("link", { name: "Week Zero" })).toBeDefined();
+  });
+
+  it("a long week shows its first six events and the rest on request", async () => {
+    const events = makeRows(Array.from({ length: 12 }, (_, index) => makeRow({ eventKey: `2025e${String(index)}`, name: `Event ${String(index)}`, week: 0 })));
+    render(
+      <TestHarness>
+        <EventsList status="success" events={events} {...GROUPED} />
+      </TestHarness>,
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId("events-row")).toHaveLength(6));
+    fireEvent.click(screen.getByRole("button", { name: "Show 6 more in week 1" }));
+    expect(screen.getAllByTestId("events-row")).toHaveLength(12);
+  });
+
+  it("with a filter on, the list is flat and whole even when sorted by date", async () => {
+    const events = makeRows(Array.from({ length: 12 }, (_, index) => makeRow({ eventKey: `2025e${String(index)}`, name: `Event ${String(index)}`, week: 0 })));
+    render(
+      <TestHarness>
+        <EventsList status="success" events={events} {...GROUPED} hasActiveFilter />
+      </TestHarness>,
+    );
+
+    await waitFor(() => expect(screen.getAllByTestId("events-row")).toHaveLength(12));
+    expect(screen.queryByTestId("events-group-week-0")).toBeNull();
+  });
+});
+
+describe("how far through an event is", () => {
+  const row = (overrides: Partial<EventRow>) => makeRows([makeRow(overrides)])[0]!;
+
+  it("reads finished, underway or not started from the match counts", () => {
+    expect(eventProgress(row({ playedMatchCount: 96, matchCount: 96 }))).toBe("finished");
+    expect(eventProgress(row({ playedMatchCount: 40, matchCount: 96 }))).toBe("underway");
+    expect(eventProgress(row({ playedMatchCount: 0, matchCount: 96 }))).toBe("not-started");
+    expect(eventProgress(row({ playedMatchCount: 0, matchCount: 0 }))).toBe("not-started");
+  });
+
+  it("calls an event live only while it is underway and started within the last week", () => {
+    const underway = row({ startDate: "2025-03-12", playedMatchCount: 40, matchCount: 96 });
+    expect(isHappeningNow(underway, "2025-03-13")).toBe(true);
+    expect(isHappeningNow(underway, "2025-03-11")).toBe(false);
+    // An old event with matches that were never played is not live for ever.
+    expect(isHappeningNow(underway, "2025-06-01")).toBe(false);
+    expect(isHappeningNow(row({ startDate: "2025-03-12" }), "2025-03-13")).toBe(false);
+  });
+
+  it("puts events on now first, whatever their week", () => {
+    const events = makeRows([makeRow({ eventKey: "2025a", week: 0 }), makeRow({ eventKey: "2025live", week: 1, startDate: "2025-03-19", playedMatchCount: 10 })]);
+    expect(groupEvents(events, "2025-03-20").map((group) => group.id)).toEqual(["now", "week-0"]);
   });
 });

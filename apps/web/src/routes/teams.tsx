@@ -5,7 +5,8 @@ import { TeamsSearchSchema } from "../lib/searchParams.js";
 import { teamsQueryOptions } from "../lib/api/teams.js";
 import { markFirstRowsRendered, measureParseToPaint } from "../lib/perfMarks.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
-import { hasGroupedTeamsView } from "../lib/metricKeys.js";
+import { GROUP_METRIC_KEYS, hasGroupedTeamsView, TOTAL_KEY } from "../lib/metricKeys.js";
+import { SIGMA_METRIC_KEY } from "../../../../packages/harness/sigmaScore.js";
 import { resolveSortKey } from "../lib/resolveSortKey.js";
 import { buildTeamRows, sortTeamRows, WIN_RATE_SORT_KEY } from "../components/teams-table/rowModel.js";
 import { displayedMetricKeys, type TeamsTableView } from "../components/teams-table/columns.js";
@@ -45,14 +46,6 @@ function TeamsPage() {
   const filters: TeamFiltersModel = { country, state, district };
   const hasActiveFilter = country !== undefined || state !== undefined || district !== undefined;
 
-  // Grouped Auto/Teleop/Endgame/Total by default, the full component set
-  // behind the URL-backed `cols` toggle. Algorithms whose teams artifact
-  // carries no phase metrics (EPA today) resolve to the components view
-  // regardless — `displayedMetricKeys` handles that — so the toggle is only
-  // rendered where it does anything.
-  const view: TeamsTableView = cols === "components" ? "components" : "grouped";
-  const canToggleView = hasGroupedTeamsView(algorithm);
-
   // Until the algorithms manifest resolves a real version, the artifact
   // query below stays DISABLED rather than firing with a placeholder
   // version.
@@ -76,6 +69,17 @@ function TeamsPage() {
     enabled: version !== undefined && !rosterOnly,
     placeholderData: keepPreviousData,
   });
+
+  // Whether this file carries single scoring parts at all. SPR publishes only
+  // the rating and its three phases, so "every scoring part" would be a row
+  // of empty columns there: the switch is offered only where it shows numbers.
+  const hasComponents = useMemo(
+    () => data?.teams.slice(0, 50).some((team) => Object.keys(team.metrics).some((key) => key !== TOTAL_KEY && key !== SIGMA_METRIC_KEY && !GROUP_METRIC_KEYS.includes(key))) ?? false,
+    [data],
+  );
+  const canToggleView = hasGroupedTeamsView(algorithm) && hasComponents;
+  // An algorithm with no phase metrics (OPR) resolves to the components view by itself; `displayedMetricKeys` handles that.
+  const view: TeamsTableView = cols === "components" && (hasComponents || data === undefined) ? "components" : "grouped";
 
   // The DISPLAYED metric key set PLUS the reserved win-rate sentinel — the
   // valid sort keys for the current view. A sort naming a column the other
@@ -197,7 +201,6 @@ function TeamsPage() {
     });
   }
 
-  const toggleClass = "text-role-nav min-h-11 rounded-lg border px-[var(--spacing-md)] text-[var(--color-accent)] md:min-h-9";
   // Teams the list can show: a second robot's key at an offseason event is not a team.
   const total = data?.teams.filter((team) => isRealTeamKey(team.teamKey)).length;
 
@@ -208,27 +211,29 @@ function TeamsPage() {
         meta={
           !rosterOnly &&
           total !== undefined &&
-          (hasActiveFilter ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} teams` : `${total.toLocaleString()} teams`)
+          (hasActiveFilter ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} teams` : `${total.toLocaleString()} teams, ranked by rating`)
         }
         aside={
           !rosterOnly && (
             <>
-              {/* Always shown, whatever the algorithm. The label stays the same in both states; `aria-pressed` and the pressed style carry the state. */}
-              <button
-                type="button"
-                data-testid="teams-chart-toggle"
-                onClick={handleChartToggle}
-                aria-pressed={isChart}
-                className={`${toggleClass} ${isChart ? "border-[var(--color-accent)] bg-[var(--color-bg-inset)]" : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]"}`}
-              >
-                Bubble chart
-              </button>
-              {/* It changes table columns only, so it hides where there is no table: the chart and the phone list. */}
-              {canToggleView && !isChart && !isMobile && (
-                <button type="button" data-testid="teams-view-toggle" onClick={handleViewToggle} className={`${toggleClass} border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]`}>
-                  {view === "components" ? "◂ Grouped view" : "All components ▸"}
-                </button>
-              )}
+              {/* Table or chart, as one switch. Always shown, whatever the algorithm. */}
+              <div role="group" aria-label="View" className="flex rounded-lg bg-[var(--color-bg-inset)] p-[3px]">
+                {(["table", "chart"] as const).map((mode) => {
+                  const on = (mode === "chart") === isChart;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-testid={mode === "chart" ? "teams-chart-toggle" : "teams-table-toggle"}
+                      aria-pressed={on}
+                      onClick={() => !on && handleChartToggle()}
+                      className={`text-role-nav min-h-10 rounded-md px-[var(--spacing-md)] md:min-h-8 ${on ? "bg-[var(--color-bg-surface)] shadow-sm" : "font-normal text-[var(--color-text-muted)]"}`}
+                    >
+                      {mode === "chart" ? "Chart" : "Table"}
+                    </button>
+                  );
+                })}
+              </div>
             </>
           )
         }
@@ -242,7 +247,17 @@ function TeamsPage() {
             {/* Shown whenever the file loaded, even when a filter leaves no rows, so the reader can undo the filter. Options come from the unfiltered list. */}
             {data && <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
             {/* The bubble chart carries its own tier legend. */}
-            {data && !isChart && <TierKeyRow />}
+            {data && !isChart && (
+              <div className="flex flex-wrap items-center justify-between gap-[var(--spacing-sm)]">
+                <TierKeyRow />
+                {/* It changes table columns only, so a phone, which has no table, does not get it. */}
+                {canToggleView && !isMobile && (
+                  <button type="button" data-testid="teams-view-toggle" onClick={handleViewToggle} className="font-semibold text-[var(--color-accent)] hover:underline">
+                    {view === "components" ? "Show the three parts only" : "Show every scoring part"}
+                  </button>
+                )}
+              </div>
+            )}
             {/* Loading, error and empty all fall through to `TeamsTable`, which owns those three states. */}
             {isChart && status === "success" ? (
               <TeamsBubbleChart rows={rows} onSelectTeam={handleSelectTeam} colorBy={colorBy} onColorByChange={handleColorByChange} />

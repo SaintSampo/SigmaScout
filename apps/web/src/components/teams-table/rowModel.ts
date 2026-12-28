@@ -47,6 +47,8 @@ export interface TeamRow {
   teamKey: string;
   teamNumber: number;
   nickname: string;
+  /** Where the team is from, as short as it reads well: a two letter state or province, else the country. Absent when the file carries neither. */
+  region?: string;
   record: TeamRecord;
   /** Zero-to-one fraction, or `null` when the record's three counts sum to zero — a rate over zero matches is undefined, never a coerced zero. */
   winRate: number | null;
@@ -137,6 +139,8 @@ export function buildTeamRows(artifact: TeamsArtifact, algorithmId: string): Tea
     teamKey: team.teamKey,
     teamNumber: team.teamNumber,
     nickname: team.nickname,
+    // TBA's state field mixes real two letter codes with numbers and long names; only a code is short enough to sit beside a name.
+    region: team.stateProv !== undefined && /^[A-Za-z]{2}$/.test(team.stateProv) ? team.stateProv : team.country,
     record: team.record,
     winRate: winRate(team.record),
     // The tier is deliberately kept apart from the value.

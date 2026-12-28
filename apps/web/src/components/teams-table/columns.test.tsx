@@ -85,7 +85,7 @@ describe("teams-table columns — team-number/nickname links (E11)", () => {
     expect(nicknameLink?.getAttribute("href")).toContain("254");
   });
 
-  it("the nickname cell's anchor still carries the full nickname in a title attribute and the max-w-full truncation class", async () => {
+  it("the nickname cell's anchor still carries the full nickname in a title attribute and truncates by layout", async () => {
     const longNickname = "A Very Long Sponsor-Heavy Team Nickname That Should Truncate Visually";
     renderWithRouter(
       <TeamsTable
@@ -104,7 +104,7 @@ describe("teams-table columns — team-number/nickname links (E11)", () => {
     await waitFor(() => expect(screen.getByText(longNickname)).toBeDefined());
     const nicknameLink = screen.getByText(longNickname);
     expect(nicknameLink.getAttribute("title")).toBe(longNickname);
-    expect(nicknameLink.className).toContain("max-w-full");
+    expect(nicknameLink.className).toContain("truncate");
   });
 
   it("carries the current year and algorithm as search params on both links", async () => {
@@ -301,8 +301,10 @@ describe("buildColumns — Sigma column removed, Total renders the split pill", 
 
     await waitFor(() => expect(screen.getByTestId("total-sigma-pill")).toBeDefined());
     const pill = screen.getByTestId("total-sigma-pill");
-    expect(pill.textContent).toContain("425.67");
-    expect(pill.textContent).toContain("±92.00");
+    // A rating and its ± print as whole numbers.
+    expect(pill.textContent).toContain("426");
+    expect(pill.textContent).toContain("±92");
+    expect(pill.textContent).not.toContain(".");
     expect(pill.querySelector(".metric-tier--epic")).not.toBeNull();
   });
 
@@ -321,7 +323,7 @@ describe("buildColumns — Sigma column removed, Total renders the split pill", 
       />,
     );
 
-    await waitFor(() => expect(screen.getByText("40.00")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("40")).toBeDefined());
     expect(screen.queryByTestId("total-sigma-pill")).toBeNull();
   });
 });

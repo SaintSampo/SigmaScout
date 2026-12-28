@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { districtDisplayName } from "@/lib/districtNames";
 import { formatEventDate } from "@/lib/eventDates";
 import { SkeletonRows } from "@/components/Skeletons";
 import { EmptyState, ErrorState } from "@/components/StateViews";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,19 +41,11 @@ interface ColumnDef {
 
 const COLUMNS: ColumnDef[] = [
   { key: "name", label: "Event" },
-  // Labelled "Week", not "Type": the `TypeChip` cell this heads encodes
-  // OFFICIALNESS (offseason/champs/week-0/week-N), while the sort key orders
-  // by raw week with nulls last — related but distinct axes. The chip cell
-  // itself does NOT participate in the sort.
-  { key: "week", label: "Week", numeric: true },
-  { key: "startDate", label: "Date" },
-  { key: null, label: "Location" },
+  { key: "startDate", label: "Starts" },
   { key: null, label: "District" },
   { key: "teamCount", label: "Teams", numeric: true },
-  // Sorts by `playedMatchCount`, not the total `matchCount`, because the
-  // cell renders `playedMatchCount/matchCount` and the sort should follow
-  // the number the cell leads with.
-  { key: "playedMatchCount", label: "Matches", numeric: true },
+  // Sorts by matches played, the number the cell's bar and words lead with.
+  { key: "playedMatchCount", label: "Matches played" },
 ];
 
 /** `null` renders as a blank cell (2026-09-01 user request: no em-dash placeholders anywhere), never the literal text of a null value. */
@@ -190,50 +183,143 @@ function displayLocation(event: EventRow): string {
   return composeEventLocation(region, event.country) ?? "";
 }
 
-function EventRowView({ event, year, algorithm }: { event: EventRow; year: number; algorithm: PublishedAlgorithmId }) {
+/** How far through its matches an event is, as the words on its chip. */
+export type EventProgress = "finished" | "underway" | "not-started";
+
+export function eventProgress(event: EventRow): EventProgress {
+  if (event.playedMatchCount === 0) return "not-started";
+  return event.playedMatchCount >= event.matchCount ? "finished" : "underway";
+}
+
+/**
+ * An event that is being played now: some matches played, some left, and it
+ * started within the last week. The date test keeps an old event with a few
+ * matches that were never played from reading as live for ever. `todayIso`
+ * is the reader's own date.
+ */
+export function isHappeningNow(event: EventRow, todayIso: string): boolean {
+  if (eventProgress(event) !== "underway") return false;
+  const ageDays = (Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${event.startDate}T00:00:00Z`)) / 86_400_000;
+  return ageDays >= 0 && ageDays <= 7;
+}
+
+function MatchesCell({ event, live }: { event: EventRow; live: boolean }) {
+  const progress = eventProgress(event);
+  const percent = event.matchCount === 0 ? 0 : Math.min(100, (event.playedMatchCount / event.matchCount) * 100);
+  const words = progress === "finished" ? "Finished" : progress === "underway" ? `${event.playedMatchCount} of ${event.matchCount}` : "Not started";
+  return (
+    <span className="flex items-center gap-[var(--spacing-sm)]">
+      <span aria-hidden="true" className="h-1.5 min-w-10 flex-1 overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
+        <span className="block h-1.5 rounded-full" style={{ width: `${percent}%`, background: live ? "var(--color-accent)" : "var(--loser-ink)" }} />
+      </span>
+      {live ? (
+        <StatusChip tone="positive" className="min-w-[88px] justify-center tabular-nums">
+          {words}
+        </StatusChip>
+      ) : (
+        <span className="min-w-[88px] text-center text-[13px] whitespace-nowrap text-[var(--color-text-muted)] tabular-nums">{words}</span>
+      )}
+    </span>
+  );
+}
+
+function EventRowView({ event, year, algorithm, live, showType }: { event: EventRow; year: number; algorithm: PublishedAlgorithmId; live: boolean; showType: boolean }) {
   const location = displayLocation(event);
   return (
-    <TableRow className={isUnofficial(event) ? "event-row-unofficial" : undefined}>
-      <TableCell className="max-w-[22rem] p-0">
-        {/*
-          Only the name cell links — the header row already carries per-cell
-          sort buttons a row-level anchor would swallow, and one linked cell
-          keeps the row's other text selectable. `tab` comes from the
-          imported `DEFAULT_EVENT_TAB` constant, never a hardcoded id. The
-          accent ink marks it as the row's one link; `.event-row-unofficial a`
-          (theme.css) overrides it to muted on unofficial rows.
-        */}
-        <Link
-          to="/event/$eventKey"
-          params={{ eventKey: event.eventKey }}
-          search={{ year, algorithm, tab: DEFAULT_EVENT_TAB }}
-          title={event.name}
-          className="block max-w-[22rem] truncate p-2 font-medium text-[var(--color-accent)]"
-        >
-          {event.name}
-        </Link>
+    <TableRow data-testid="events-row" className={isUnofficial(event) ? "event-row-unofficial" : undefined}>
+      <TableCell className="max-w-[26rem] py-[var(--spacing-sm)]">
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
+            {/* Only the name links: the header carries sort buttons a row link would swallow. Unofficial rows mute it (theme.css). */}
+            <Link
+              to="/event/$eventKey"
+              params={{ eventKey: event.eventKey }}
+              search={{ year, algorithm, tab: DEFAULT_EVENT_TAB }}
+              title={event.name}
+              className="truncate font-semibold text-[var(--color-accent)] hover:underline"
+            >
+              {event.name}
+            </Link>
+            {/* Under a week heading the chip would repeat it. */}
+            {showType && <TypeChip event={event} />}
+          </span>
+          <span data-testid="events-row-location" className="truncate text-[13px] text-[var(--color-text-muted)]">
+            {location}
+          </span>
+        </span>
       </TableCell>
-      <TableCell className="numeric-cell">
-        <TypeChip event={event} />
-      </TableCell>
-      <TableCell className="numeric-cell">{formatEventDate(event.startDate)}</TableCell>
-      <TableCell className="max-w-[10rem] truncate" title={location}>
-        {location}
-      </TableCell>
-      <TableCell className="max-w-[11rem] truncate" title={event.districtKey === null ? undefined : districtDisplayName(event.districtKey)}>
+      <TableCell className="numeric-cell whitespace-nowrap">{formatEventDate(event.startDate)}</TableCell>
+      <TableCell data-testid="events-row-district" className="max-w-[11rem] truncate">
         {event.districtKey === null ? cellText(null) : districtDisplayName(event.districtKey)}
       </TableCell>
       <TableCell className="numeric-cell">{event.teamCount}</TableCell>
-      <TableCell className="numeric-cell">{`${event.playedMatchCount}/${event.matchCount}`}</TableCell>
+      <TableCell className="min-w-[220px]">
+        <MatchesCell event={event} live={live} />
+      </TableCell>
     </TableRow>
   );
 }
+
+/** One block of the grouped list: events on now, one season week, the Championship, or the events outside the official season. */
+export interface EventGroup {
+  id: string;
+  heading: string;
+  events: EventRow[];
+  /** Folded away until asked for: the events that are not part of the official season. */
+  folded: boolean;
+}
+
+/**
+ * The events as a reader scans a season: what is on now first, then week by
+ * week in the order the rows arrived, then the unofficial events folded at
+ * the bottom. Rows keep their incoming order inside each group, so the
+ * caller's sort direction still shows.
+ */
+export function groupEvents(events: readonly EventRow[], todayIso: string): EventGroup[] {
+  const now: EventRow[] = [];
+  const unofficial: EventRow[] = [];
+  const byId = new Map<string, EventGroup>();
+  for (const event of events) {
+    if (isHappeningNow(event, todayIso)) {
+      now.push(event);
+      continue;
+    }
+    if (isUnofficial(event)) {
+      unofficial.push(event);
+      continue;
+    }
+    const champs = event.eventType === 3 || event.eventType === 4;
+    const inSeasonWeek = event.week !== null && !hasOutOfBandWeek(event);
+    const id = champs ? "champs" : inSeasonWeek ? `week-${String(event.week)}` : "other";
+    const heading = champs ? "Championship" : inSeasonWeek ? `Week ${String((event.week ?? 0) + 1)}` : "Other official events";
+    let group = byId.get(id);
+    if (group === undefined) {
+      group = { id, heading, events: [], folded: false };
+      byId.set(id, group);
+    }
+    group.events.push(event);
+  }
+  const groups = [...byId.values()];
+  if (now.length > 0) groups.unshift({ id: "now", heading: "Happening now", events: now, folded: false });
+  // Folded only when there is something else to show: a list of nothing but offseason events shows them.
+  if (unofficial.length > 0) groups.push({ id: "unofficial", heading: "Not part of the official season · Week 0 and offseason", events: unofficial, folded: groups.length > 0 });
+  return groups;
+}
+
+/** How many events of one group show before "Show more". */
+const GROUP_PREVIEW = 6;
 
 /** How many events a phone shows before "Show more". A season holds about 300. */
 const PHONE_PAGE_SIZE = 50;
 
 /** The columns a list can be sorted by, for the phone's dropdown. */
-const SORT_OPTIONS = COLUMNS.filter((column): column is ColumnDef & { key: EventSortKey } => column.key !== null);
+const SORT_OPTIONS: readonly { key: EventSortKey; label: string }[] = [
+  { key: "name", label: "Event" },
+  { key: "week", label: "Week" },
+  { key: "startDate", label: "Date" },
+  { key: "teamCount", label: "Teams" },
+  { key: "playedMatchCount", label: "Matches" },
+];
 
 /**
  * The events on a phone: one row per event with its whole name, so nothing is
@@ -349,14 +435,58 @@ export function EventsList({ status, events, year, algorithm, hasActiveFilter, o
 
   if (isMobile) return <EventsPhoneList events={events} year={year} algorithm={algorithm} sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} />;
 
+  return <EventsTable events={events} year={year} algorithm={algorithm} sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} grouped={(sortKey === "startDate" || sortKey === "week") && !hasActiveFilter} />;
+}
+
+/**
+ * The desktop table. Sorted by date with no filter on, it is grouped by week,
+ * each group showing its first few events. Any other sort, or any filter, is a
+ * question about the whole list, so it shows flat and whole.
+ */
+function EventsTable({ events, year, algorithm, sortKey, sortDir, onSortChange, grouped }: Pick<EventsListProps, "events" | "year" | "algorithm" | "sortKey" | "sortDir" | "onSortChange"> & { grouped: boolean }) {
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  // The reader's own date, as `YYYY-MM-DD`: an event's start date is its own local date.
+  const todayIso = new Date().toLocaleDateString("en-CA");
+  const groups = grouped ? groupEvents(events, todayIso) : [];
+  const open = (id: string) => setOpened(new Set([...opened, id]));
+
   return (
-    <div className="data-card">
-      <Table>
+    <div className="data-card overflow-hidden">
+      <Table className="[&_tr]:border-[var(--color-border)]">
         <ColumnHeaderRow sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} />
         <TableBody>
-          {events.map((event) => (
-            <EventRowView key={event.eventKey} event={event} year={year} algorithm={algorithm} />
-          ))}
+          {!grouped && events.map((event) => <EventRowView key={event.eventKey} event={event} year={year} algorithm={algorithm} live={isHappeningNow(event, todayIso)} showType />)}
+          {groups.map((group) => {
+            const isOpen = opened.has(group.id);
+            const shown = group.folded && !isOpen ? [] : isOpen || group.events.length <= GROUP_PREVIEW + 2 ? group.events : group.events.slice(0, GROUP_PREVIEW);
+            const left = group.events.length - shown.length;
+            return (
+              <Fragment key={group.id}>
+                <TableRow data-testid={`events-group-${group.id}`} className="bg-[var(--color-bg-inset)] hover:bg-[var(--color-bg-inset)]">
+                  <TableCell colSpan={COLUMNS.length} className="py-[var(--spacing-xs)]">
+                    <span className="flex justify-between text-role-label text-[var(--color-text-muted)]">
+                      <span>{group.heading}</span>
+                      <span>
+                        {group.events.length} {group.events.length === 1 ? "event" : "events"}
+                      </span>
+                    </span>
+                  </TableCell>
+                </TableRow>
+                {shown.map((event) => (
+                  <EventRowView key={event.eventKey} event={event} year={year} algorithm={algorithm} live={group.id === "now"} showType={group.id === "unofficial" || group.id === "now"} />
+                ))}
+                {left > 0 && (
+                  <TableRow>
+                    <TableCell colSpan={COLUMNS.length} className="p-0">
+                      <button type="button" onClick={() => open(group.id)} className="w-full px-2 py-[var(--spacing-sm)] text-left font-semibold text-[var(--color-accent)] hover:underline">
+                        {group.folded ? `Show these ${left} events` : `Show ${left} more in ${group.heading.toLowerCase()}`}
+                      </button>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
         </TableBody>
       </Table>
     </div>

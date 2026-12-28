@@ -288,6 +288,11 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
                   key={row.id}
                   data-testid="teams-row"
                   data-team-number={row.original.teamNumber}
+                  // The whole row opens the team: a click anywhere but on a link follows the row's own first link.
+                  className="cursor-pointer hover:bg-[var(--color-bg-inset)]"
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest("a") === null) event.currentTarget.querySelector("a")?.click();
+                  }}
                   // Fixed row height keeps every row exactly the size the
                   // virtualizer estimated, so the spacers above and below
                   // line up with `virtualRow.start`/`end`.

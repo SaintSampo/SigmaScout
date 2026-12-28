@@ -243,6 +243,8 @@ export function buildColumns(
 
   const metricColumns = metricKeys.map((key) => {
     const isTotal = key === TOTAL_KEY;
+    // The rating and its three parts read as whole numbers, as the team page prints them. A single scoring part can be well under one point, so it keeps its decimals.
+    const whole = isTotal || GROUP_METRIC_KEYS.includes(key);
     return columnHelper.accessor((row) => row.metrics[key], {
       id: key,
       // Friendly labels ONLY: "Hub Shift 2", "Auto", "Fouls Committed" —
@@ -284,6 +286,7 @@ export function buildColumns(
           <TotalSigmaValue
             total={info.getValue()}
             totalTier={info.getValue()?.tier ?? "common"}
+            whole
             sigma={
               info.row.original.sigmaScore !== undefined
                 ? { value: info.row.original.sigmaScore, tier: info.row.original.sigmaTier }
@@ -291,7 +294,7 @@ export function buildColumns(
             }
           />
         ) : (
-          <MetricValue metric={info.getValue()} tier={info.getValue()?.tier ?? "common"} />
+          <MetricValue metric={info.getValue()} tier={info.getValue()?.tier ?? "common"} whole={whole} />
         ),
     });
   });
@@ -329,8 +332,19 @@ export function buildColumns(
   const winRateColumn = columnHelper.accessor("winRate", {
     id: WIN_RATE_SORT_KEY,
     header: "Win %",
-    size: 84,
-    cell: (info) => formatWinRate(info.getValue()),
+    size: isNarrow ? 84 : 150,
+    cell: (info) => {
+      const value = info.getValue();
+      if (isNarrow || value === null) return formatWinRate(value);
+      return (
+        <span className="flex items-center gap-[var(--spacing-sm)]">
+          <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
+            <span className="block h-1.5 rounded-full bg-[var(--loser-ink)]" style={{ width: `${value * 100}%` }} />
+          </span>
+          <span className="w-12 text-right">{formatWinRate(value)}</span>
+        </span>
+      );
+    },
   });
 
   return columnHelper.columns([
@@ -379,26 +393,25 @@ export function buildColumns(
       // Visible label only — the column id stays "nickname" everywhere
       // (pinning, sticky offsets, data-testid, e2e selectors all key off it).
       header: "Team Name",
-      // 220 at/above the breakpoint (unchanged), `NICKNAME_COLUMN_WIDTH_NARROW_PX`
-      // below it — see that constant's own doc comment for the real-geometry
-      // derivation.
-      size: isNarrow ? NICKNAME_COLUMN_WIDTH_NARROW_PX : 220,
+      size: isNarrow ? NICKNAME_COLUMN_WIDTH_NARROW_PX : 300,
       cell: (info) => (
-        <Link
-          to="/team/$teamNumber"
-          params={{ teamNumber: String(info.row.original.teamNumber) }}
-          search={{ year: season, algorithm, tab: "overview" }}
-          title={info.getValue()}
-          // `truncate`, not just `block max-w-full` — see
-          // `TeamsTab.tsx`'s identical anchor for the full mechanism:
-          // the cell's own ellipsis only fires on ITS OWN overflowing
-          // content, and this anchor's box already fills the cell exactly,
-          // so the cell never sees an overflow. The anchor's own text was
-          // the thing overflowing and getting hard-clipped mid-character.
-          className="block max-w-full truncate"
-        >
-          {info.getValue()}
-        </Link>
+        <span className="flex min-w-0 items-baseline gap-[var(--spacing-sm)]">
+          <Link
+            to="/team/$teamNumber"
+            params={{ teamNumber: String(info.row.original.teamNumber) }}
+            search={{ year: season, algorithm, tab: "overview" }}
+            title={info.getValue()}
+            // The link truncates its own text: a cell's ellipsis only fires on the cell's own overflow, and this link fills the cell.
+            className="block min-w-0 truncate"
+          >
+            {info.getValue()}
+          </Link>
+          {!isNarrow && info.row.original.region !== undefined && (
+            <span data-testid="teams-cell-region" className="shrink-0 text-[13px] text-[var(--color-text-muted)]">
+              {info.row.original.region}
+            </span>
+          )}
+        </span>
       ),
     }),
     // Below MOBILE_BREAKPOINT_PX the FIRST metric column leads (rank + team

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { formatRatingNumber } from "@/lib/formatRating";
 import type { Tier } from "@/lib/tiers";
 
 /**
@@ -58,10 +59,13 @@ export function MetricValue({
   metric,
   tier,
   className,
+  whole = false,
 }: {
   metric?: DisplayMetric;
   tier?: Tier;
   className?: string;
+  /** Print a whole number. For a rating and its three parts, whose second decimal says nothing next to a ± in the tens. */
+  whole?: boolean;
 }) {
   if (metric === undefined) {
     // Blank, not an em-dash — no visible em-dashes anywhere on the site.
@@ -70,7 +74,7 @@ export function MetricValue({
     return <span className={cn("numeric-cell whitespace-nowrap", className)} />;
   }
 
-  const valueText = metric.value.toFixed(2);
+  const valueText = whole ? formatRatingNumber(metric.value) : metric.value.toFixed(2);
   const boxed = tier !== undefined;
 
   return (

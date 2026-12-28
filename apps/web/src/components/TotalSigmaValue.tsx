@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { formatRatingNumber } from "@/lib/formatRating";
 import type { Tier } from "@/lib/tiers";
 import { MetricValue, type DisplayMetric } from "./MetricValue";
 import { usesSigmaScore } from "../../../../packages/harness/sigmaScore.js";
@@ -36,11 +37,14 @@ export function TotalSigmaValue({
   totalTier,
   sigma,
   className,
+  whole = false,
 }: {
   total?: DisplayMetric;
   totalTier?: Tier;
   sigma?: TotalSigmaValueSigma;
   className?: string;
+  /** Print whole numbers, as `MetricValue`'s own `whole` does. */
+  whole?: boolean;
 }) {
   if (total === undefined) {
     // A Sigma value never renders without its Total — the blank cell wins.
@@ -51,7 +55,7 @@ export function TotalSigmaValue({
     // Byte-identical to today: every no-Sigma surface (OPR, EPA, a team with
     // no sigma entry, a pre-republish artifact) is unaffected by this
     // component's existence.
-    return <MetricValue metric={total} tier={totalTier} className={className} />;
+    return <MetricValue metric={total} tier={totalTier} className={className} whole={whole} />;
   }
 
   const sigmaModifier = sigma.neutral === true ? "metric-pill__sigma--neutral" : sigma.tier !== undefined ? `metric-tier--${sigma.tier}` : undefined;
@@ -59,12 +63,12 @@ export function TotalSigmaValue({
   return (
     <span className={cn("numeric-cell whitespace-nowrap metric-pill", className)} data-testid="total-sigma-pill">
       <span className={cn("metric-pill__total", totalTier !== undefined && `metric-tier--${totalTier}`)}>
-        <span className="text-role-body">{total.value.toFixed(2)}</span>
+        <span className="text-role-body">{whole ? formatRatingNumber(total.value) : total.value.toFixed(2)}</span>
       </span>
       <span className={cn("metric-pill__sigma", sigmaModifier)}>
         <span className="text-role-body">
           <span className="metric-pill__pm">±</span>
-          {sigma.value.toFixed(2)}
+          {whole ? formatRatingNumber(sigma.value) : sigma.value.toFixed(2)}
         </span>
       </span>
     </span>

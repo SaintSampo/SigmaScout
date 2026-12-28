@@ -119,6 +119,25 @@ describe("buildTeamRows", () => {
   });
 });
 
+describe("buildTeamRows — where a team is from", () => {
+  it("uses a two letter state or province, falls back to the country for anything longer, and is absent when the file has neither", () => {
+    const rows = buildTeamRows(
+      artifact([
+        team({ teamKey: "frc1", teamNumber: 1, country: "USA", stateProv: "CA" }),
+        team({ teamKey: "frc2", teamNumber: 2, country: "Türkiye", stateProv: "34" }),
+        team({ teamKey: "frc3", teamNumber: 3, country: "Israel", stateProv: "HaMerkaz" }),
+        team({ teamKey: "frc4", teamNumber: 4 }),
+      ]),
+      "spr",
+    );
+    const regionOf = (teamNumber: number) => rows.find((row) => row.teamNumber === teamNumber)?.region;
+    expect(regionOf(1)).toBe("CA");
+    expect(regionOf(2)).toBe("Türkiye");
+    expect(regionOf(3)).toBe("Israel");
+    expect(regionOf(4)).toBeUndefined();
+  });
+});
+
 describe("buildTeamRows — derived group metrics", () => {
   it("an EPA row's metrics carry a derived phaseAuto, summed from that row's own published components", () => {
     const rows = buildTeamRows(

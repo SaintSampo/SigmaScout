@@ -221,28 +221,32 @@ describe("/teams route bubble-chart toggle", () => {
     expect(screen.queryByTestId("teams-bubble-chart")).toBeNull();
   });
 
-  it("clicking the toggle writes chart=bubble into the URL and swaps to the chart; clicking again restores the table", async () => {
+  it("Chart writes chart=bubble into the URL and swaps to the chart; Table restores the table", async () => {
     global.fetch = stubFetch();
     const { router } = renderTeamsRoute("/teams?algorithm=spr");
 
     await waitFor(() => expect(screen.getByTestId("teams-table-scroll")).toBeDefined());
-    const toggle = screen.getByRole("button", { name: "Bubble chart" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    const chart = screen.getByRole("button", { name: "Chart" });
+    expect(chart.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Table" }).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(toggle);
+    fireEvent.click(chart);
 
     await waitFor(() => expect((router.state.location.search as Record<string, unknown>).chart).toBe("bubble"));
     await waitFor(() => expect(screen.getByTestId("teams-bubble-chart")).toBeDefined());
     expect(screen.queryByTestId("teams-table-scroll")).toBeNull();
-    const pressedToggle = screen.getByRole("button", { name: "Bubble chart" });
-    expect(pressedToggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Chart" }).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(pressedToggle);
+    // The switch is two choices: pressing the one that is already on changes nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Chart" }));
+    expect((router.state.location.search as Record<string, unknown>).chart).toBe("bubble");
+
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
 
     await waitFor(() => expect((router.state.location.search as Record<string, unknown>).chart).toBeUndefined());
     await waitFor(() => expect(screen.getByTestId("teams-table-scroll")).toBeDefined());
     expect(screen.queryByTestId("teams-bubble-chart")).toBeNull();
-    expect(screen.getByRole("button", { name: "Bubble chart" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Chart" }).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("with a region filter active, the plotted dot count equals the filtered rows that have both a Total and a Sigma Score", async () => {
@@ -260,7 +264,7 @@ describe("/teams route bubble-chart toggle", () => {
     const { container } = renderTeamsRoute("/teams?algorithm=opr&chart=bubble");
 
     await waitFor(() => expect(screen.getByTestId("bubble-chart-no-sigma")).toBeDefined());
-    expect(screen.getByRole("button", { name: "Bubble chart" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Chart" })).toBeDefined();
     const chart = screen.getByTestId("teams-bubble-chart");
     expect(chart.querySelector("svg")).toBeNull();
     expect(countDots(container)).toBe(0);
