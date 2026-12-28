@@ -10,7 +10,6 @@ import { decodePreScheduleResult } from "../../lib/preScheduleResult.js";
 import { buildQualRows, buildSimulationInputs, defaultStartMatchKey, type SimulationInputs } from "../../lib/simulationInputs.js";
 import { loadSimulationAsOf, usesSimulationAsOf } from "./simulationAsOf.js";
 import type { AsOfFetchers } from "../districts/asOfRewind.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**

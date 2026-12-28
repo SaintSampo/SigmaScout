@@ -68,48 +68,6 @@ import {
 } from "./ledgerRangeState.js";
 import { SHOW_SIMULATED_CHAMP_LIKELY_RANGE, type ChampNoCallReason, type LedgerCutoffView } from "./predictedCutoff.js";
 
-/**
- * THE CHANCE OF BEING IN THE DISTRICT CHAMPIONSHIP FIELD, per team.
- *
- * The district-tier run's raw marginal, WIDENED BY THE DISTRICT-TIER VERDICTS
- * so a guarantee is never printed as a probability:
- *
- * - `locked` and `prequalified` read exactly 1. They are in the field.
- * - `lockedOut` reads exactly 0. They are not.
- * - `inRange` and `outOfRange` read the marginal, which is the whole question.
- * - Every other team — an unpublished capacity, or a team the run could not
- *   rank — is ABSENT from the returned map, which reads as `undefined` at the
- *   call site and is DISCLOSED there as `gaps.teamsWithoutFieldChance`.
- *
- * A SILENT ZERO WOULD BE THE WORST ANSWER AVAILABLE. It erases every DCMP point
- * from a bubble team's grand total and sorts it down the table, which is a far
- * larger lie than an absence the tab names.
- *
- * This is the one and only new consumer of the shipped district run: no second
- * estimator, and no change to `packages/core`.
- */
-export function districtFieldMembershipChances(
-  rawChanceByTeam: ReadonlyMap<string, number>,
-  districtStatuses: DistrictLedgerStatusModel
-): ReadonlyMap<string, number> {
-  const byTeam = new Map<string, number>();
-  for (const [teamKey, result] of districtStatuses.byTeam) {
-    if (result.status === "locked" || result.status === "prequalified") {
-      byTeam.set(teamKey, 1);
-      continue;
-    }
-    if (result.status === "lockedOut") {
-      byTeam.set(teamKey, 0);
-      continue;
-    }
-    if (result.status !== "inRange" && result.status !== "outOfRange") continue;
-    const raw = rawChanceByTeam.get(teamKey);
-    if (raw === undefined) continue;
-    byTeam.set(teamKey, raw);
-  }
-  return byTeam;
-}
-
 export interface BuildChampAdvancementChanceRunOptions {
   readonly artifact: DistrictArtifact;
   /** The champ rows built AT THIS POSITION, in `champLedgerRows.ts`'s own sorted order. */
@@ -288,7 +246,10 @@ export function reconcileChampAdvancementChances(
 /**
  * THE FIELD CHANCE, including the settled district tier.
  *
- * `districtFieldMembershipChances`' rule, with one case it could not see:
+ * The district-tier run's raw marginal, widened by the district-tier verdicts
+ * so a guarantee is never printed as a probability: `locked` and
+ * `prequalified` read exactly 1, `lockedOut` reads exactly 0, and every team
+ * the run could not rank is ABSENT rather than a silent zero. One more case:
  * where the district run was REFUSED because no district team has an open
  * category (`districtTierSettled`), there is no marginal to read, and In range
  * reads 1 and Out of range 0 — the verdicts are final there, so the field is a

@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SkeletonRows } from "@/components/Skeletons";
-import { cn } from "@/lib/utils";
 import {
   formatBrierDisplay,
   formatWinnerAccuracyDisplay,

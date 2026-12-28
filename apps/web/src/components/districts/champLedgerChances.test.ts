@@ -15,7 +15,6 @@ import {
   champDcmpAwardsFinal,
   champFieldChances,
   champRangeState,
-  districtFieldMembershipChances,
   hypotheticalDcmpEstimates,
   reconcileChampAdvancementChances,
   dcmpSimulatedField,
@@ -51,7 +50,7 @@ const ALL_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: tru
 const ALL_OPEN: DistrictStageFinality = { qual: false, alliance: false, elim: false, award: false };
 
 // ---------------------------------------------------------------------------
-// districtFieldMembershipChances
+// The district status fixture
 // ---------------------------------------------------------------------------
 
 /** A district status model carrying nothing but the verdict words, which is all this widening reads. */
@@ -72,51 +71,6 @@ function districtStatusesOf(statuses: Record<string, DistrictLedgerStatusState>)
     pooledRemainingPoints: 0,
   };
 }
-
-describe("districtFieldMembershipChances", () => {
-  const statuses = districtStatusesOf({
-    frcLocked: "locked",
-    frcPrequalified: "prequalified",
-    frcOut: "lockedOut",
-    frcIn: "inRange",
-    frcBubble: "outOfRange",
-    frcUnranked: "inRange",
-    frcUnknown: "capacityUnknown",
-  });
-  const raw = new Map([
-    // Deliberately WRONG for the three settled teams, to prove the verdict wins.
-    ["frcLocked", 0.93],
-    ["frcPrequalified", 0.4],
-    ["frcOut", 0.07],
-    ["frcIn", 0.82],
-    ["frcBubble", 0.31],
-    ["frcUnknown", 0.5],
-  ]);
-  const chances = districtFieldMembershipChances(raw, statuses);
-
-  it("reads exactly 1 for a locked or prequalified team, whatever the raw run said", () => {
-    expect(chances.get("frcLocked")).toBe(1);
-    expect(chances.get("frcPrequalified")).toBe(1);
-  });
-
-  it("reads exactly 0 for a locked out team, whatever the raw run said", () => {
-    expect(chances.get("frcOut")).toBe(0);
-  });
-
-  it("passes the marginal through for In range and Out of range", () => {
-    expect(chances.get("frcIn")).toBe(0.82);
-    expect(chances.get("frcBubble")).toBe(0.31);
-  });
-
-  it("leaves a team the run did not rank ABSENT, which reads as undefined and never as zero", () => {
-    expect(chances.has("frcUnranked")).toBe(false);
-    expect(chances.get("frcUnranked")).toBeUndefined();
-  });
-
-  it("leaves a team with an unpublished capacity absent rather than guessing", () => {
-    expect(chances.has("frcUnknown")).toBe(false);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // buildChampAdvancementChanceRun

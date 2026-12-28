@@ -41,7 +41,7 @@
  * A pure module: no React, no JSX, and no formatting — `districtLedgerCopy.ts`
  * owns every string and `DistrictOutcomeList.tsx` owns every mark.
  */
-import { BRACKET_REGISTERED_SEASONS, PLAYOFF_PLACEMENT_POINTS, playoffPoints } from "../../../../../packages/core/districts/bracket.js";
+import { BRACKET_REGISTERED_SEASONS, playoffPoints } from "../../../../../packages/core/districts/bracket.js";
 import { AWARD_POINT_SUPPORT } from "../../../../../packages/core/districts/awardBaseRates.js";
 import {
   IMPACT_AWARD_POINTS,
@@ -245,11 +245,6 @@ export function districtOutcomeUnaccountedMass<Id extends string>(
   return (total - accounted) / distribution.denominator;
 }
 
-/** Fifth through eighth all pay nothing — the premise `PLAYOFF_OUTCOME_PLACEMENTS`' single `none` row rests on, asserted rather than assumed. */
-export const PLAYOFF_ZERO_PLACEMENTS: readonly number[] = PLAYOFF_PLACEMENT_POINTS.map((points, index) => (points === 0 ? index + 1 : 0)).filter(
-  (placement) => placement > 0
-);
-
 // ---------------------------------------------------------------------------
 // ALLIANCE SELECTION: the routes, as a headline and as a list (260925-w4y)
 // ---------------------------------------------------------------------------
@@ -431,21 +426,6 @@ export function districtSelectionOutcomes(view: DistrictSelectionRouteView): rea
   return rows;
 }
 
-/**
- * The share of the runs the rows do NOT account for — the same diagnostic
- * `districtOutcomeUnaccountedMass` is for the two lumpy categories, on the
- * quantity this list is built from.
- *
- * Exactly zero for every route set the joint draw can produce, INCLUDING one
- * whose draft was supplied, because every draw takes exactly one route. A
- * non-zero value means a route was dropped from the list or double counted.
- */
-export function districtSelectionUnaccountedMass(view: DistrictSelectionRouteView, rows: readonly DistrictSelectionOutcomeRow[]): number {
-  assertRouteDenominator("districtSelectionUnaccountedMass", view);
-  const accounted = rows.reduce((sum, row) => sum + row.chance, 0);
-  return 1 - accounted;
-}
-
 // ---------------------------------------------------------------------------
 // WHAT AN OPEN CELL'S OUTCOME PAYS (quick task 261008-3il)
 // ---------------------------------------------------------------------------
@@ -475,78 +455,6 @@ export type DistrictCellPay =
   | { readonly kind: "range"; readonly low: number; readonly high: number };
 
 type OpenLedgerCell = Extract<DistrictLedgerCell, { kind: "open" }>;
-
-/** The distinct nonzero point values among some outcome rows, ascending, or `undefined` where there are none. */
-function distinctNonzeroValues(points: readonly number[]): DistrictCellPay | undefined {
-  const values = [...new Set(points.filter((value) => value > 0))].sort((a, b) => a - b);
-  return values.length === 0 ? undefined : { kind: "values", values };
-}
-
-/**
- * THE SUPPORT FALLBACK: the point values the cell's own distribution puts any
- * mass on, from one up. Used where no pricing is supplied for an Awards or
- * Alliance selection cell.
- */
-function supportPay(distribution: DistrictPointDistribution): DistrictCellPay | undefined {
-  const points: number[] = [];
-  for (let i = 1; i < distribution.counts.length; i++) if ((distribution.counts[i] ?? 0) > 0) points.push(i);
-  return distinctNonzeroValues(points);
-}
-
-/**
- * The selection rows a route headline covers: the captain row for `captain`,
- * and the first pick and second pick rows for `picked`, the two routes
- * `districtSelectionHeadline` sums under that word.
- */
-const SELECTION_HEADLINE_ROUTES: Readonly<Record<DistrictSelectionHeadline["id"], ReadonlySet<DistrictSelectionOutcomeId>>> = {
-  captain: new Set<DistrictSelectionOutcomeId>(["captain"]),
-  picked: new Set<DistrictSelectionOutcomeId>(["firstPick", "secondPick"]),
-};
-
-/**
- * WHAT A ROUTE HEADLINE PAYS: the span of its member rows that at least one run
- * took, or of all its member rows where no run took any. A team only ever
- * second picked therefore reads the second pick's span, and an untaken first
- * pick row does not widen it.
- */
-function selectionPay(view: DistrictSelectionRouteView): DistrictCellPay | undefined {
-  const headline = districtSelectionHeadline(view);
-  const covered = SELECTION_HEADLINE_ROUTES[headline.id];
-  const members = districtSelectionOutcomes(view).filter((row) => covered.has(row.id));
-  const taken = members.filter((row) => row.chance > 0);
-  const priced = taken.length > 0 ? taken : members;
-  if (priced.length === 0) return undefined;
-  return {
-    kind: "range",
-    low: Math.min(...priced.map((row) => row.minPoints)),
-    high: Math.max(...priced.map((row) => row.maxPoints)),
-  };
-}
-
-/**
- * WHAT AN OPEN CELL'S HEADLINE OUTCOME PAYS, read from the drawer's own
- * outcome rows, so the cell and the drawer cannot disagree.
- *
- * The Playoffs cell is priced by `districtPlayoffBestGuess` instead, and this
- * function returns `undefined` for it. The Awards cell returns every award
- * row's points (Rookie All Star for a rookie, Engineering Inspiration for a
- * veteran). The Alliance selection cell
- * returns its headline route's span from the route rows, which already carry
- * the points at this event's alliance count and tier, so it needs no pricing;
- * a baked event reports no routes and reads its own support. The median form
- * categories pay no named outcome. No point value is a literal here.
- */
-export function districtCellPay(cell: OpenLedgerCell, pricing: DistrictCellPricing | undefined): DistrictCellPay | undefined {
-  if (cell.cell === "award") {
-    if (pricing === undefined) return supportPay(cell.distribution);
-    const rows = districtAwardOutcomes(pricing.season, pricing.tier, cell.distribution, pricing.isRookie);
-    return distinctNonzeroValues(rows.filter((row) => row.id !== "none").map((row) => row.points));
-  }
-  if (cell.cell === "alliance") {
-    return cell.selection === undefined ? supportPay(cell.distribution) : selectionPay(cell.selection);
-  }
-  return undefined;
-}
 
 // ---------------------------------------------------------------------------
 // THE PLAYOFFS BEST GUESS FINISH (quick task 261014-i1c)

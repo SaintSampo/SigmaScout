@@ -590,11 +590,6 @@ export function cutAtPosition(timeline: DistrictTimeline, positionIndex: number)
   return { kind: "row", eventKey: step.eventKey, matchKey: step.anchor.matchKey, played: step.anchor.played, stage: step.kind !== "match" };
 }
 
-/** The position index of one event's first match step, or -1 when the timeline holds none. */
-export function firstMatchPositionIndex(timeline: DistrictTimeline, eventKey: string): number {
-  return timeline.positions.findIndex((position) => position.step?.kind === "match" && position.step.eventKey === eventKey);
-}
-
 /** How many of one event's qualification rows lie STRICTLY AFTER a position — the rows the rewind hands back as remaining. */
 export function remainingQualRowsAtPosition(timeline: DistrictTimeline, positionIndex: number, eventKey: string): string[] {
   const out: string[] = [];

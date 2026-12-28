@@ -47,7 +47,6 @@ import {
   champFieldMembership,
   champFieldProofAtNow,
   champTeamHiddenAtDcmp,
-  dcmpEventKeyFor,
   dcmpStartedForTeam,
   fieldFixingDcmpKeys,
   mixFieldMembership,
@@ -229,17 +228,6 @@ describe("champCellId", () => {
       expect(champCellId("district", cell)).not.toBe(districtCellId("2026wabon", cell));
       expect(champCellId("dcmp", cell)).not.toBe(districtCellId("2026pncmp", cell));
     }
-  });
-});
-
-describe("dcmpEventKeyFor", () => {
-  it("finds the fixture's single dcmp-tier event key", () => {
-    expect(dcmpEventKeyFor(FIXTURE)).toBe("2026pncmp");
-  });
-
-  it("is undefined for a district publishing no dcmp-tier event", () => {
-    const artifact = artifactOf([team({ teamKey: "frc1", eventPoints: [eventPoints({ eventKey: "2026wabon" })] })]);
-    expect(dcmpEventKeyFor(artifact)).toBeUndefined();
   });
 });
 

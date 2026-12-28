@@ -506,11 +506,6 @@ export function dcmpEventKeysFor(artifact: DistrictArtifact): string[] {
   return [...keys].sort();
 }
 
-/** The first of `dcmpEventKeysFor`, for the chance run's signature and the tests that pin it. Not a gate: see `dcmpEventKeysFor`. */
-export function dcmpEventKeyFor(artifact: DistrictArtifact): string | undefined {
-  return dcmpEventKeysFor(artifact)[0];
-}
-
 /**
  * The dcmp keys whose start FIXES THE FIELD (quick task 261009-pgq, D1): every
  * key except a divisioned championship's finals key.

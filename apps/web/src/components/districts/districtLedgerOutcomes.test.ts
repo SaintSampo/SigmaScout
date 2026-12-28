@@ -8,7 +8,7 @@
  * nowhere else.
  */
 import { describe, expect, it } from "vitest";
-import { PLAYOFF_PLACEMENT_POINTS, playoffPoints } from "../../../../../packages/core/districts/bracket.js";
+import { playoffPoints } from "../../../../../packages/core/districts/bracket.js";
 import { AWARD_POINT_SUPPORT } from "../../../../../packages/core/districts/awardBaseRates.js";
 import {
   foldStackedAwardPoints,
@@ -21,7 +21,6 @@ import { districtSelectionPoints } from "../../../../../packages/core/districts/
 import type { DistrictSelectionRouteObservation } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import {
   districtAwardOutcomes,
-  districtCellPay,
   districtCellRendersOutcomeList,
   districtOutcomeUnaccountedMass,
   districtPlayoffBestGuess,
@@ -29,13 +28,16 @@ import {
   districtSelectionHeadline,
   districtSelectionOutcomes,
   districtSelectionSettledRoute,
-  districtSelectionUnaccountedMass,
   InvalidRouteDenominatorError,
-  PLAYOFF_ZERO_PLACEMENTS,
   type DistrictCellPricing,
 } from "./districtLedgerOutcomes.js";
 import { openDistrictLedgerCell } from "./districtLedgerRows.js";
 import type { DistrictLedgerCell, DistrictPlayoffMilestone, DistrictPointDistribution, DistrictSelectionRouteView } from "./districtLedgerRows.js";
+
+/** The share of the runs a selection list does not account for: zero unless a route was dropped or double counted. */
+function districtSelectionUnaccountedMass(rows: readonly { readonly chance: number }[]): number {
+  return 1 - rows.reduce((sum, row) => sum + row.chance, 0);
+}
 
 const SEASON = 2026;
 const TIER = "district" as const;
@@ -116,11 +118,6 @@ describe("districtPlayoffOutcomes", () => {
     const distribution = playoffDistribution();
     const rows = districtPlayoffOutcomes(SEASON, TIER, distribution, undefined);
     expect(districtOutcomeUnaccountedMass(distribution, rows)).toBeCloseTo(0, 12);
-  });
-
-  it("rests on the premise that fifth through eighth all pay nothing", () => {
-    expect([...PLAYOFF_ZERO_PLACEMENTS]).toEqual([5, 6, 7, 8]);
-    for (const placement of PLAYOFF_ZERO_PLACEMENTS) expect(PLAYOFF_PLACEMENT_POINTS[placement - 1]).toBe(0);
   });
 
   it("omits the nothing row once a top-four finish is secured", () => {
@@ -313,18 +310,6 @@ describe("districtAwardOutcomes", () => {
     expect(districtOutcomeUnaccountedMass(distribution, rows)).toBeCloseTo(0.1, 12);
   });
 
-  it("pays a veteran's Awards cell 5, 8 and 10 at a district event and 15, 24 and 30 at a DCMP (261014-i8i)", () => {
-    type OpenCell = Extract<DistrictLedgerCell, { kind: "open" }>;
-    for (const [tier, expected] of [
-      ["district", [5, 8, 10]],
-      ["dcmp", [15, 24, 30]],
-    ] as const) {
-      const ceiling = maxEventPoints(SEASON, tier).award;
-      const cell = openDistrictLedgerCell("2026walive:award", "award", distributionOf([[0, 50], [5, 50]], ceiling), ceiling) as OpenCell;
-      expect(districtCellPay(cell, { season: SEASON, tier, isRookie: false })).toEqual({ kind: "values", values: expected });
-    }
-  });
-
   it("names no value above Impact, at either tier", () => {
     for (const tier of ["district", "dcmp"] as const) {
       const rows = districtAwardOutcomes(SEASON, tier, awardDistribution(), true);
@@ -457,7 +442,7 @@ describe("the alliance selection route helpers", () => {
     it("drops only the captain row for a team ranked too low to captain, keeping zero rows and Not selected", () => {
       const rows = districtSelectionOutcomes(tooLow());
       expect(rows.map((row) => row.id)).toEqual(["firstPick", "secondPick", "notSelected"]);
-      expect(districtSelectionUnaccountedMass(tooLow(), rows)).toBeCloseTo(0, 12);
+      expect(districtSelectionUnaccountedMass(rows)).toBeCloseTo(0, 12);
     });
 
     it("changes nothing once the alliances are announced, where the draft itself is the fact", () => {
@@ -595,7 +580,7 @@ describe("the alliance selection route helpers", () => {
         viewOf(1000, false, [{ draws: 300 }, { draws: 250 }, { draws: 200 }, {}], 250),
       ];
       for (const view of views) {
-        expect(districtSelectionUnaccountedMass(view, districtSelectionOutcomes(view))).toBeCloseTo(0, 12);
+        expect(districtSelectionUnaccountedMass(districtSelectionOutcomes(view))).toBeCloseTo(0, 12);
       }
     });
 

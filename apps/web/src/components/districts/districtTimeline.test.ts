@@ -17,7 +17,6 @@ import {
   districtStageAtPosition,
   eventStartedAtPosition,
   eventsWithOpenCategoriesAt,
-  firstMatchPositionIndex,
   remainingQualRowsAtPosition,
   resolveDistrictTimelinePosition,
   startMatchKeyAtPosition,
@@ -571,14 +570,12 @@ describe("cutAtPosition (261005-5g0)", () => {
     expect(cutAtPosition(timeline, at("eva:m:eva_qm2"))).toEqual({ kind: "row", eventKey: "eva", matchKey: "eva_qm2", played: true, stage: false });
     expect(cutAtPosition(timeline, at("eva:qualsDone"))).toEqual({ kind: "row", eventKey: "eva", matchKey: "eva_qm2", played: true, stage: true });
     expect(cutAtPosition(timeline, at("eva:awards"))).toEqual({ kind: "row", eventKey: "eva", matchKey: "eva_sf1m1", played: true, stage: true });
-    expect(firstMatchPositionIndex(timeline, "eva")).toBe(1);
   });
 
   it("returns null for a step with no anchor: an event whose artifact is not loaded", () => {
     const timeline = buildDistrictTimeline({ events: [{ eventKey: "eva", eventName: "Event A", week: 0 }], eventArtifacts: new Map() });
     const qualsDone = timeline.positions.findIndex((position) => position.id === "eva:qualsDone");
     expect(cutAtPosition(timeline, qualsDone)).toBeNull();
-    expect(firstMatchPositionIndex(timeline, "eva")).toBe(-1);
   });
 
   it("marks an unplayed scheduled row's anchor as not played", () => {
