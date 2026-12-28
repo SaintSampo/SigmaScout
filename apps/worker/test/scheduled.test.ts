@@ -1315,6 +1315,49 @@ describe("runTick — global rebuild", () => {
     expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(true);
   });
 
+  it("moves a touched team's record, match count and event count by what the tick folded, and counts the event once", async () => {
+    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+    const manifests = makeManifests([window]);
+    const d1 = new FakeD1Database();
+    const r2 = new FakeR2Bucket();
+    const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
+    const veteran = RED_TEAMS[0]!;
+    await r2.put(
+      teamsKey,
+      JSON.stringify({
+        schemaVersion: 1,
+        generation: "gen-0",
+        computedAt: "2026-08-01T00:00:00.000Z",
+        algorithmId: "opr",
+        algorithmVersion: opr.version,
+        season: SEASON,
+        teams: [{ teamKey: veteran, teamNumber: 1, nickname: "Veteran", record: { wins: 3, losses: 1, ties: 0 }, metrics: { total: { value: 10 } }, eventCount: 1, matchCount: 4 }],
+      })
+    );
+    const nowSec = Math.floor(NOW_MS / 1000);
+    const qm1 = tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: nowSec - 120 });
+    const qm2 = tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 80, blueScore: 90, actualTimeSec: nowSec - 60 });
+    const rowsAfterTick = async (etag: string, matches: TbaEventRecord["matches"]) => {
+      vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", { etag, eventType: 0, season: SEASON, matches }]])));
+      await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
+      const written = JSON.parse(r2.puts.filter((p) => p.key === teamsKey).at(-1)!.body) as { teams: { teamKey: string; record: unknown; eventCount: number; matchCount: number }[] };
+      const pick = (teamKey: string) => {
+        const { record, eventCount, matchCount } = written.teams.find((t) => t.teamKey === teamKey)!;
+        return { record, eventCount, matchCount };
+      };
+      return { veteran: pick(veteran), newcomer: pick(BLUE_TEAMS[0]!) };
+    };
+
+    expect(await rowsAfterTick("etag-1", [qm1])).toEqual({
+      veteran: { record: { wins: 4, losses: 1, ties: 0 }, eventCount: 2, matchCount: 5 },
+      newcomer: { record: { wins: 0, losses: 1, ties: 0 }, eventCount: 1, matchCount: 1 },
+    });
+    expect(await rowsAfterTick("etag-2", [qm1, qm2])).toEqual({
+      veteran: { record: { wins: 4, losses: 2, ties: 0 }, eventCount: 2, matchCount: 6 },
+      newcomer: { record: { wins: 1, losses: 1, ties: 0 }, eventCount: 1, matchCount: 2 },
+    });
+  });
+
   it("runs on a tick whose event is still in progress — no event boundary needed", async () => {
     const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const manifests = makeManifests([window]);

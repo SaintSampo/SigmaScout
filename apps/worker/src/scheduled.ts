@@ -34,9 +34,8 @@
  *
  * GLOBAL REBUILD: an incremental merge of the teams this tick touched into the
  * year-wide `teams` table. With no corpus access it is never a from-scratch
- * recompute (that is `pnpm publish:seasons`). Known stub: a `teams/{year}`
- * row's `record` is not updated here, and `events/{year}` is not touched; both
- * stay as of the last offline publish.
+ * recompute (that is `pnpm publish:seasons`). A touched row's `record`,
+ * `matchCount` and `eventCount` move by what this tick folded.
  *
  * TIERS: a touched row keeps the prior row's published `tier` per metric and
  * its published Sigma entry, so the Teams list never shows a false Common
@@ -186,6 +185,7 @@ import { loadAlgorithmsManifest, loadTickWindowsAt } from "./liveWindows.js";
 import {
   existingUpcomingSortTimes,
   fallbackTeamNumber,
+  incrementRecord,
   mergeEventArtifact,
   mergeTeamSeasonArtifact,
   playedRowFactsFor,
@@ -1016,7 +1016,15 @@ interface TickLocks {
 interface TouchedTeamInfo {
   metrics: Record<string, TeamMetric>;
   matchDelta: number;
+  /** Official wins, losses and ties among this tick's newly folded matches. */
+  recordDelta: TeamRecord;
+  /** Events at which this tick folded the team's first match. */
+  eventDelta: number;
 }
+
+type TeamRecord = { wins: number; losses: number; ties: number };
+const NO_RECORD: TeamRecord = { wins: 0, losses: 0, ties: 0 };
+const addRecords = (a: TeamRecord, b: TeamRecord): TeamRecord => ({ wins: a.wins + b.wins, losses: a.losses + b.losses, ties: a.ties + b.ties });
 
 /**
  * `"advanced"` carried an `eventComplete: boolean` until quick task 260923-3w4 —
@@ -2251,7 +2259,10 @@ async function runPhaseBAndReport(
       // left `undefined` when this tick produced none, so the merge can fall back
       // to what an earlier event already recorded, exactly as the sequential
       // walk's `?? prior?.metrics` did.
-      const eventFeed = new Map<string, { metrics: Record<string, TeamMetric> | undefined; matchDelta: number }>();
+      const eventFeed = new Map<string, { metrics: Record<string, TeamMetric> | undefined; matchDelta: number; recordDelta: TeamRecord }>();
+      // Teams with a played match here before this tick: any other touched team
+      // is at a new event, which is what the Teams list's event count counts.
+      const teamsSeenAtEvent = new Set((existingEvent?.matches ?? []).flatMap((m) => [...m.redTeams, ...m.blueTeams]));
 
       // THE TEAM ARTIFACT WRITE IS BACK (quick task 260923-3w6), one read and one
       // write per touched team per algorithm, exactly as it was before 260917-jr4
@@ -2303,6 +2314,7 @@ async function runPhaseBAndReport(
         eventFeed.set(teamKey, {
           metrics: info.touchedMetrics[teamKey] ?? priorInEvent?.metrics,
           matchDelta: (priorInEvent?.matchDelta ?? 0) + teamMatches.length,
+          recordDelta: teamMatches.reduce((record, m) => incrementRecord(record, teamKey, m), priorInEvent?.recordDelta ?? NO_RECORD),
         });
       }
 
@@ -2316,6 +2328,8 @@ async function runPhaseBAndReport(
           seasonMap.set(teamKey, {
             metrics: entry.metrics ?? prior?.metrics ?? {},
             matchDelta: (prior?.matchDelta ?? 0) + entry.matchDelta,
+            recordDelta: addRecords(prior?.recordDelta ?? NO_RECORD, entry.recordDelta),
+            eventDelta: (prior?.eventDelta ?? 0) + (entry.matchDelta > 0 && !teamsSeenAtEvent.has(teamKey) ? 1 : 0),
           });
         }
         touchedTeamsByAlgorithm.set(compositeKey, seasonMap);
@@ -2438,10 +2452,9 @@ async function runGlobalRebuild(env: Env, counter: SubrequestCounter, algorithmM
           teamKey,
           teamNumber: prior?.teamNumber ?? fallbackTeamNumber(teamKey),
           nickname: prior?.nickname ?? "",
-          // Not updated here (known stub); preserved from the last publish.
-          record: prior?.record ?? { wins: 0, losses: 0, ties: 0 },
+          record: addRecords(prior?.record ?? NO_RECORD, info.recordDelta),
           metrics: touchedTeamsRowMetrics(prior?.metrics, roundTeamMetricRecord(info.metrics)),
-          eventCount: prior?.eventCount ?? 0,
+          eventCount: (prior?.eventCount ?? 0) + info.eventDelta,
           matchCount: (prior?.matchCount ?? 0) + info.matchDelta,
         };
       }),

@@ -459,7 +459,7 @@ function replaceOrAppendRows<Row extends { readonly matchKey: string }>(existing
  * unchanged, matching `publish.ts`. Tested per match, so the `-1` "detail
  * fetch failed" event type degrades toward counting the match.
  */
-function incrementRecord(record: { wins: number; losses: number; ties: number }, teamKey: string, match: MatchResult) {
+export function incrementRecord(record: { wins: number; losses: number; ties: number }, teamKey: string, match: MatchResult) {
   if (!isOfficialEventType(match.eventType)) return record;
   const onRed = match.redTeams.includes(teamKey);
   const onBlue = match.blueTeams.includes(teamKey);
