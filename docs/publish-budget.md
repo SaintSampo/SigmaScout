@@ -589,82 +589,82 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
 
 ```json budget
 {
-  "measuredAt": "2026-10-07T22:31:08.651Z",
-  "run": "tsx packages/harness/publish.ts --seasons 2016-2020,2022-2026 --include-offseason --presim-from-season 2016 --write-budget -- generation bcbab12f-c0be-45c1-80de-d2aa43a61e28, 108706 objects, 4199583443 bytes total, 3336 presim sidecars (median 7787 B, p95 19113 B, max 42563 B), 4778 as-of objects, 2026-10-07T19:38:46.074Z to 2026-10-07T22:31:08.651Z (2h52m23s)",
+  "measuredAt": "2026-12-28T13:44:55.680Z",
+  "run": "tsx packages/harness/publish.ts --seasons 2016-2020,2022-2027 --include-offseason --presim-from-season 2016 --write-budget -- generation 38205de1-a1cd-4aa2-a962-04f653ec74bc, 109594 objects, 4263425010 bytes total, 3336 presim sidecars (median 7767 B, p95 19153 B, max 42563 B), 4898 as-of objects, 2026-12-28T11:06:26.919Z to 2026-12-28T13:44:55.680Z (2h38m29s)",
   "pages": {
     "teams": {
-      "count": 30,
-      "medianBytes": 913372,
-      "p95Bytes": 1372049,
-      "maxBytes": 1500232,
+      "count": 33,
+      "medianBytes": 841597,
+      "p95Bytes": 1372020,
+      "maxBytes": 1515191,
       "budgetMaxBytes": 3500000,
       "largestKey": "v1/teams/2026/epa@15.0.0+baseline.json"
     },
     "team": {
-      "count": 101340,
-      "medianBytes": 30893,
-      "p95Bytes": 88509,
-      "maxBytes": 292311,
+      "count": 101553,
+      "medianBytes": 31041,
+      "p95Bytes": 90119,
+      "maxBytes": 292100,
       "budgetMaxBytes": 500000,
-      "largestKey": "v1/team/frc3538/2025/spr@11.0.0+baseline.json"
+      "largestKey": "v1/team/frc3538/2025/spr@12.0.0+baseline.json"
     },
     "events": {
-      "count": 30,
+      "count": 33,
       "medianBytes": 60327,
-      "p95Bytes": 80659,
-      "maxBytes": 80659,
+      "p95Bytes": 82347,
+      "maxBytes": 82347,
       "budgetMaxBytes": 108000,
-      "largestKey": "v1/events/2026/spr@11.0.0+baseline.json"
+      "largestKey": "v1/events/2026/spr@12.0.0+baseline.json"
     },
     "event": {
-      "count": 7296,
-      "medianBytes": 65105,
-      "p95Bytes": 117585,
+      "count": 7965,
+      "medianBytes": 57519,
+      "p95Bytes": 115444,
       "maxBytes": 257500,
       "budgetMaxBytes": 350000,
       "largestKey": "v1/event/2016micmp/epa@15.0.0+baseline.json"
     },
     "compare": {
       "count": 10,
-      "medianBytes": 15110,
-      "p95Bytes": 15392,
-      "maxBytes": 15392,
+      "medianBytes": 15084,
+      "p95Bytes": 15389,
+      "maxBytes": 15389,
       "budgetMaxBytes": 20000,
-      "largestKey": "v1/compare/2026.json"
+      "largestKey": "v1/compare/2025.json"
     }
   },
   "asOf": {
     "asof": {
-      "count": 2379,
-      "medianBytes": 32288,
-      "p95Bytes": 69587,
-      "maxBytes": 179979,
+      "count": 2439,
+      "medianBytes": 32074,
+      "p95Bytes": 69188,
+      "maxBytes": 179760,
       "budgetMaxBytes": 300000,
-      "largestKey": "v1/asof/2016micmp/spr@11.0.0+baseline.json"
+      "largestKey": "v1/asof/2016micmp/spr@12.0.0+baseline.json"
     },
     "asof-log": {
-      "count": 2379,
-      "medianBytes": 214271,
-      "p95Bytes": 478967,
-      "maxBytes": 1309531,
+      "count": 2439,
+      "medianBytes": 211493,
+      "p95Bytes": 477556,
+      "maxBytes": 1307806,
       "budgetMaxBytes": 1900000,
-      "largestKey": "v1/asof-log/2016micmp/spr@11.0.0+baseline.json"
+      "largestKey": "v1/asof-log/2016micmp/spr@12.0.0+baseline.json"
     },
     "asof-season": {
       "count": 10,
-      "medianBytes": 139274,
+      "medianBytes": 139277,
       "p95Bytes": 156825,
       "maxBytes": 156825,
       "budgetMaxBytes": 300000,
-      "largestKey": "v1/asof-season/2019/spr@11.0.0+baseline.json"
+      "largestKey": "v1/asof-season/2019/spr@12.0.0+baseline.json"
     },
     "asof-start": {
       "count": 10,
-      "medianBytes": 568026,
-      "p95Bytes": 745825,
-      "maxBytes": 745825,
+      "medianBytes": 568142,
+      "p95Bytes": 745786,
+      "maxBytes": 745786,
       "budgetMaxBytes": 1100000,
-      "largestKey": "v1/asof-start/2026/spr@11.0.0+baseline.json"
+      "largestKey": "v1/asof-start/2026/spr@12.0.0+baseline.json"
     }
   }
 }
