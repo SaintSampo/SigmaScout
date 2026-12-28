@@ -21,6 +21,8 @@
  * called-in reserve robot everywhere else — see
  * `isChampionshipEventType`'s own doc comment.
  */
+import { Surface } from "@/components/kit/Surface";
+import { useIsMobile } from "@/lib/breakpoints";
 import { columnSizingFeature, createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
@@ -713,6 +715,7 @@ export function AlliancesTabSkeleton({ algorithmId, season }: { algorithmId: str
  * through a raw-markup sink.
  */
 export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProps) {
+  const isMobile = useIsMobile();
   const rows = useMemo(() => buildAllianceRows(artifact, algorithmId), [artifact, algorithmId]);
   const showBackupColumn = useMemo(() => hasAnyBackupPick(rows), [rows]);
   // D-01: an absent eventType (a pre-260915-isq artifact, or a live tick whose
@@ -728,8 +731,40 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
 
   const incompleteCount = rows.filter((row) => !row.combinable).length;
 
+  const headers = alliancesColumnHeaders(algorithmId);
+  const algorithm = algorithmId as PublishedAlgorithmId;
+
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">
+      {/* A phone gets one block per alliance, with the same cells stacked, so nothing scrolls sideways. */}
+      {isMobile && (
+        <Surface data-testid="alliances-phone-list" className="overflow-hidden">
+          <ul className="[&>li:first-child]:border-t-0">
+            {rows.map((row) => (
+              <li key={row.allianceNumber} className="flex flex-col gap-[var(--spacing-xs)] border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-semibold">Alliance {row.allianceNumber}</span>
+                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">{formatAllianceRecord(row.record)}</span>
+                </div>
+                <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-[var(--spacing-sm)] gap-y-[var(--spacing-xs)]">
+                  {row.picks.map((pick, index) => (
+                    <div key={pick.teamKey} className="contents">
+                      <span className="text-[13px] text-[var(--color-text-muted)]">
+                        {headers[Math.min(index, ALLIANCE_COMBINED_PICK_COUNT) + 1]}
+                        {index >= ALLIANCE_COMBINED_PICK_COUNT && backupLabelled && " (backup)"}
+                      </span>
+                      <PickCell pick={pick} season={season} algorithm={algorithm} tierCuts={artifact.tierCuts} />
+                    </div>
+                  ))}
+                  <span className="text-[13px] text-[var(--color-text-muted)]">Combined</span>
+                  <CombinedCell metric={row.combined} approx={row.combinedApproxTier} sigma={row.combinedSigma} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Surface>
+      )}
+      {!isMobile && (
       <div data-testid="alliances-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         {/*
           `table-layout: fixed`, matching every other event table
@@ -784,6 +819,7 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
           </TableBody>
         </table>
       </div>
+      )}
       {incompleteCount > 0 && (
         <div
           data-testid="alliances-incomplete-notice"

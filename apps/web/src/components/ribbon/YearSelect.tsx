@@ -193,7 +193,7 @@ export function YearSelect() {
       {/* Ribbon control treatment: translucent white on the dark green bar. */}
       <SelectTrigger
         aria-label="Year"
-        className="data-[size=default]:h-9 w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
+        className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
         {/*
           Explicit children, not Radix's own item-derived label. Radix

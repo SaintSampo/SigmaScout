@@ -304,6 +304,27 @@ body {
   line-height: 1.2;
 }
 
+/* Page title: one per page, in PageHeader. Steps up on wider screens. */
+.text-role-title {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+@media (min-width: 768px) {
+  .text-role-title {
+    font-size: 32px;
+  }
+}
+
+/* The single biggest number on a page, such as a team's rating. */
+.text-role-hero {
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
 /* The ± suffix: the one deliberate exception, Body's weight (400) at
  * Label's size (12px). */
 .text-role-spread-suffix {
@@ -345,38 +366,6 @@ body {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-/*
- * Rank cards, which also carry `.data-card`. This block must stay AFTER
- * `.data-card`: at equal specificity the later rule wins, so moving it above
- * would make every tiered card plain white.
- *
- * A card is NOT `.metric-tier`, whose geometry is sized for a numeric cell
- * in an aligned table column; do not merge the two.
- */
-.rank-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
-  width: 108px;
-  flex-shrink: 0;
-}
-.rank-card--common {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 0 0 1px var(--tier-common-edge);
-}
-.rank-card--rare {
-  background-color: var(--tier-rare-bg);
-  color: var(--tier-rare-fg);
-}
-.rank-card--epic {
-  background-color: var(--tier-epic-bg);
-  color: var(--tier-epic-fg);
-}
-.rank-card--legendary {
-  background-color: var(--tier-legendary-bg);
-  color: var(--tier-legendary-fg);
 }
 
 /*

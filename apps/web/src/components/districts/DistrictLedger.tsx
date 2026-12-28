@@ -50,6 +50,8 @@
  * (project memory `project_cn_drops_text_role_classes`).
  */
 import { useEffect, useMemo, useState } from "react";
+import { useIsMobile } from "@/lib/breakpoints";
+import { LedgerPhoneList, phoneCell, type PhoneTeam } from "./LedgerPhoneList.js";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EmptyState } from "@/components/StateViews";
@@ -64,6 +66,7 @@ import {
   ControlsCard,
   GrandTotalContent,
   LedgerCell,
+  StatusBadge,
   StatusCell,
   StatusChips,
   TeamCell,
@@ -86,6 +89,7 @@ import {
   districtLedgerChanceLine,
   districtLedgerShortEventName,
   districtLedgerVerdictEventCellTitle,
+  districtLedgerRookieBonusLine,
 } from "./districtLedgerCopy.js";
 import { buildVerdictModel, districtGrandSourceChips, ledgerGrandVerdict, verdictCategoryChips } from "./ledgerVerdict.js";
 import { VerdictDrawer } from "./LedgerVerdictDrawer.js";
@@ -132,6 +136,9 @@ import { predictedCutoff, type LedgerCutoffView } from "./predictedCutoff.js";
 /** The three text columns (Team, Status, Event); every other header centres over its boxed cells. Jacob's order, 2026-09-25: Team, Status, Grand total, Event, Event total, then the four categories. */
 const TEXT_COLUMN_INDEXES: ReadonlySet<number> = new Set([0, 1, 3]);
 
+/** The four category columns, in the order every row carries its cells. */
+const CATEGORY_LABELS = DISTRICT_LEDGER_COLUMN_LABELS.slice(5);
+
 export interface DistrictLedgerProps {
   artifact: DistrictArtifact;
   algorithm: PublishedAlgorithmId;
@@ -160,12 +167,11 @@ function EventCell({ row }: { row: DistrictLedgerEventRow }) {
  * grand total. A team can have two open event rows, one live and one baked, so
  * a per event cell's eyebrow names its event.
  */
-function DrawerRow({
+function Verdict({
   team,
   row,
   cell,
   cutoff,
-  columnCount,
   chance,
   status,
   season,
@@ -175,7 +181,6 @@ function DrawerRow({
   row: DistrictLedgerEventRow | undefined;
   cell: Extract<DistrictLedgerCell, { kind: "open" }>;
   cutoff: LedgerCutoffView;
-  columnCount: number;
   /** The raw chance the Status cell prints, or `undefined` where it prints none. */
   chance: number | undefined;
   /** The DISPLAYED status, with the range call that withholds it. */
@@ -210,10 +215,15 @@ function DrawerRow({
         }
       : {}),
   });
+  return <VerdictDrawer model={model} />;
+}
+
+/** The verdict as the wide table shows it: one row under the team, across every column. */
+function DrawerRow({ columnCount, ...verdict }: Parameters<typeof Verdict>[0] & { columnCount: number }) {
   return (
-    <TableRow data-testid="district-ledger-drawer" data-drawer-cell={cell.id} className="district-ledger-row--drawer">
+    <TableRow data-testid="district-ledger-drawer" data-drawer-cell={verdict.cell.id} className="district-ledger-row--drawer">
       <TableCell colSpan={columnCount}>
-        <VerdictDrawer model={model} />
+        <Verdict {...verdict} />
       </TableCell>
     </TableRow>
   );
@@ -249,6 +259,7 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
   const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string };
   const navigate = useNavigate() as unknown as DistrictLedgerNavigate;
 
+  const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
   const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<DistrictLedgerShownStatusKey>>(() => new Set());
 
@@ -688,8 +699,43 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
         {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
       </p>
       {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
-      {/* The shipped table wrapper, verbatim, so the scroll arbitration this
-          site already has an e2e suite around is inherited rather than rebuilt. */}
+      {isMobile && (
+        <LedgerPhoneList
+          season={season}
+          algorithm={algorithm}
+          onToggleCell={handleCellToggle}
+          teams={visibleTeams.map((team): PhoneTeam => {
+            const status = displayStatuses.byTeam.get(team.teamKey);
+            const isRookie = isRookieByTeam.get(team.teamKey) === true;
+            const counted = team.rows.map((row) => rowCountedPoints(row));
+            const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
+            return {
+              teamKey: team.teamKey,
+              teamNumber: team.teamNumber,
+              nickname: team.nickname,
+              position: team.position,
+              earned: team.earnedAtPosition,
+              status: <StatusBadge status={status} chanceLine={chanceLineFor(team.teamKey)} placeholder={ledgerRangeCallChip(status?.rangeCall, displayStatuses.noCallReason)} />,
+              grand: phoneCell(team.grandTotal, { least: counted.reduce((sum, points) => sum + points, 0), grand: true }),
+              grandNote: team.rookieBonus > 0 ? districtLedgerRookieBonusLine(Math.round(team.rookieBonus)) : undefined,
+              sections: team.rows.map((row, rowIndex) => ({
+                key: row.eventKey,
+                title: `${districtLedgerShortEventName(row.eventName)}${row.week !== null ? ` · Wk ${String(row.week + 1)}` : ""}`,
+                note: stageWord(row.stage),
+                total: phoneCell(row.eventTotal, { least: counted[rowIndex] }),
+                cells: row.cells.map((cell, cellIndex) => ({ label: CATEGORY_LABELS[cellIndex] ?? "", cell: phoneCell(cell, { pricing: { season, tier: "district", isRookie } }) })),
+              })),
+              openCellId: drawer?.cell.id,
+              detail:
+                drawer === undefined ? undefined : (
+                  <Verdict team={team} row={drawer.row} cell={drawer.cell} cutoff={cutoff} chance={chances?.byTeam.get(team.teamKey)} status={status} season={season} isRookie={isRookie} />
+                ),
+            };
+          })}
+        />
+      )}
+      {/* A phone gets the list above; the table has too many columns for one. */}
+      {!isMobile && (
       <div className="data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <Table className="district-ledger-table">
           <TableHeader>
@@ -787,6 +833,7 @@ function DistrictLedgerContent({ artifact, algorithm, season, onLockedCount }: D
           </TableBody>
         </Table>
       </div>
+      )}
     </div>
   );
 }

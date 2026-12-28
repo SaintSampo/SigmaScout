@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { districtDisplayName } from "@/lib/districtNames";
 import { formatEventDate } from "@/lib/eventDates";
 import { SkeletonRows } from "@/components/Skeletons";
 import { EmptyState, ErrorState } from "@/components/StateViews";
+import { Surface } from "@/components/kit/Surface";
+import { useIsMobile } from "@/lib/breakpoints";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DEFAULT_EVENT_TAB } from "@/lib/searchParams";
 import { composeEventLocation } from "../../../../../packages/harness/pageArtifacts.js";
@@ -226,7 +229,91 @@ function EventRowView({ event, year, algorithm }: { event: EventRow; year: numbe
   );
 }
 
+/** How many events a phone shows before "Show more". A season holds about 300. */
+const PHONE_PAGE_SIZE = 50;
+
+/** The columns a list can be sorted by, for the phone's dropdown. */
+const SORT_OPTIONS = COLUMNS.filter((column): column is ColumnDef & { key: EventSortKey } => column.key !== null);
+
+/**
+ * The events on a phone: one row per event with its whole name, so nothing is
+ * cut short and nothing scrolls sideways. The whole row opens the event. A
+ * dropdown and a direction button stand in for the table's sortable headers.
+ */
+function EventsPhoneList({ events, year, algorithm, sortKey, sortDir, onSortChange }: Pick<EventsListProps, "events" | "year" | "algorithm" | "sortKey" | "sortDir" | "onSortChange">) {
+  const [shown, setShown] = useState(PHONE_PAGE_SIZE);
+  const left = Math.max(0, events.length - shown);
+  return (
+    <div className="flex flex-col gap-[var(--spacing-sm)]">
+      <div className="flex items-center gap-[var(--spacing-sm)]">
+        <label className="flex min-w-0 flex-1 items-center gap-[var(--spacing-sm)]">
+          <span className="text-role-label text-[var(--color-text-muted)]">Sort by</span>
+          <select
+            data-testid="events-phone-sort"
+            value={sortKey}
+            // Picking the open choice again would flip its direction; the button beside it does that.
+            onChange={(event) => event.target.value !== sortKey && onSortChange(event.target.value as EventSortKey)}
+            className="tap-target min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] font-semibold text-[var(--color-text-primary)]"
+          >
+            {SORT_OPTIONS.map((column) => (
+              <option key={column.key} value={column.key}>
+                {column.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          aria-label={sortDir === "asc" ? "Sorted low to high. Switch to high to low." : "Sorted high to low. Switch to low to high."}
+          onClick={() => onSortChange(sortKey)}
+          className="tap-target flex w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)]"
+        >
+          <SortIcon direction={sortDir} />
+        </button>
+      </div>
+      <Surface data-testid="events-phone-list" className="overflow-hidden">
+        <ul className="[&>li:first-child]:border-t-0">
+          {events.slice(0, shown).map((event) => {
+            const location = displayLocation(event);
+            return (
+              <li key={event.eventKey} className={`border-t border-[var(--color-border)] ${isUnofficial(event) ? "event-row-unofficial" : ""}`}>
+                <Link
+                  to="/event/$eventKey"
+                  params={{ eventKey: event.eventKey }}
+                  search={{ year, algorithm, tab: DEFAULT_EVENT_TAB }}
+                  className="flex min-h-[56px] flex-col gap-0.5 px-[var(--spacing-md)] py-[var(--spacing-sm)]"
+                >
+                  <span className="flex items-start justify-between gap-[var(--spacing-sm)]">
+                    <span className="font-semibold text-balance text-[var(--color-accent)]">{event.name}</span>
+                    <span className="shrink-0">
+                      <TypeChip event={event} />
+                    </span>
+                  </span>
+                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                    {[formatEventDate(event.startDate), location, event.districtKey === null ? "" : districtDisplayName(event.districtKey)].filter((part) => part !== "").join(" · ")}
+                  </span>
+                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                    {event.teamCount} teams
+                    {/* Before a schedule is out there are no matches to count. */}
+                    {event.matchCount > 0 && ` · ${event.playedMatchCount} of ${event.matchCount} matches played`}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        {left > 0 && (
+          <button type="button" onClick={() => setShown(shown + PHONE_PAGE_SIZE)} className="tap-target w-full border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-left font-semibold text-[var(--color-accent)]">
+            Show {Math.min(PHONE_PAGE_SIZE, left)} more · {left} not shown
+          </button>
+        )}
+      </Surface>
+    </div>
+  );
+}
+
 export function EventsList({ status, events, year, algorithm, hasActiveFilter, onClearFilters, onRetry, sortKey, sortDir, onSortChange }: EventsListProps) {
+  const isMobile = useIsMobile();
   if (status === "error") {
     return (
       <div className="w-full">
@@ -259,6 +346,8 @@ export function EventsList({ status, events, year, algorithm, hasActiveFilter, o
       </div>
     );
   }
+
+  if (isMobile) return <EventsPhoneList events={events} year={year} algorithm={algorithm} sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} />;
 
   return (
     <div className="data-card">

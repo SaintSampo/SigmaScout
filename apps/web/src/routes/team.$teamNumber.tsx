@@ -2,17 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { eventsQueryOptions } from "../lib/api/events.js";
 import { officialSnapshotRow } from "../lib/officialSnapshot.js";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { LineTabsList, LineTabsTrigger } from "@/components/kit/LineTabs";
+import { PageHeader } from "@/components/kit/PageHeader";
 import { TEAM_TABS, TeamSearchSchema } from "../lib/searchParams.js";
 import { toTeamKey } from "../lib/teamKey.js";
 import { teamQueryOptions } from "../lib/api/team.js";
 import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { ErrorState } from "../components/StateViews.js";
-import { EventSectionSkeleton, SeasonHeaderSkeleton } from "../components/Skeletons.js";
+import { EventSectionSkeleton } from "../components/Skeletons.js";
+import { EventSectionList } from "../components/team/EventSectionList.js";
 import { MetricHistoryTab } from "../components/team/MetricHistoryTab.js";
-import { OverviewTab } from "../components/team/OverviewTab.js";
-import { SeasonHeader } from "../components/team/SeasonHeader.js";
+import { TeamHeader } from "../components/team/TeamHeader.js";
 import { NoEventDataState, YearMismatchEmptyState } from "../components/team/TeamStates.js";
 
 /**
@@ -54,43 +56,16 @@ function TeamPage() {
     placeholderData: keepPreviousData,
   });
 
-  // The header tiles show the team's stats AS OF THEIR LAST OFFICIAL MATCH,
-  // not the season-final values (which keep learning through
-  // offseason/preseason play). The team artifact itself carries no
-  // official/offseason flag per event, but the events/{year} artifact does
-  // — one small, CDN-cached parallel fetch closes the gap with no
-  // republish. Until it resolves (or if it errors) the tiles show the
-  // season-final values, then swap.
-  //
-  // `headerMetrics` is the official snapshot or `undefined` and nothing
-  // else — never a fallback to `data.seasonStats.metrics` here, which would
-  // make `metricsOverride !== undefined` an untrustworthy signal for
-  // labelling: a team with no resolvable official snapshot would still
-  // receive a defined (but SEASON-FINAL) override, and labelling that "as
-  // of last official match" would be a false claim. The prop now MEANS
-  // "this is the official-match snapshot", which is the precondition
-  // `SeasonHeader` needs before it can label the tiles that way. This is
-  // behaviour-preserving for the RENDERED NUMBERS: `SeasonHeader.tsx`
-  // already resolves `metricsOverride ?? artifact.seasonStats.metrics`
-  // itself, so the season-final fallback still happens, one layer down.
+  // The header shows the team's numbers after its LAST OFFICIAL match, not
+  // the season-final values, which keep learning through offseason play. The
+  // team file does not say which events are official; the small events file
+  // does. Until it loads, or when no official match is found, this stays
+  // undefined and the header labels its numbers as season-final instead.
   const eventsQuery = useQuery({
     ...eventsQueryOptions({ year, algorithmId: algorithm, version: version ?? "" }),
     enabled: isValidTeamNumber && version !== undefined,
   });
-  // Resolves the snapshot ROW, not just its metrics, so the header can
-  // bound its browser-computed consistency figure to the same as-of instant
-  // the tiles beside it show. `headerMetrics` is derived from the row and
-  // keeps its exact prior meaning, so the labelling precondition above is
-  // untouched.
-  //
-  // `data.metricHistory` DIRECTLY, with no live extension: since quick task
-  // 260923-3w7 the live Worker writes this team's own artifact on every tick
-  // that folds one of its matches, so the published array already contains
-  // the rows a live event has produced. Between 260917-jr4 and then it did
-  // not, and `useLiveTeamSeason` rebuilt them from each live event's
-  // artifact. `officialSnapshotRow` itself was never forked and is untouched.
-  const snapshotRow = data !== undefined && eventsQuery.data !== undefined ? officialSnapshotRow(data.metricHistory, eventsQuery.data.events) : undefined;
-  const headerMetrics = snapshotRow?.metrics;
+  const officialMetrics = data !== undefined && eventsQuery.data !== undefined ? officialSnapshotRow(data.metricHistory, eventsQuery.data.events)?.metrics : undefined;
 
   if (!isValidTeamNumber) {
     return (
@@ -100,115 +75,58 @@ function TeamPage() {
     );
   }
 
-  function handleTabChange(value: string) {
-    const nextTab = value as TeamTab;
-    // The updater form — spreads `prev` so `year`/`algorithm` survive,
-    // matching every other control's navigation pattern in this app
-    // (e.g. `AlgorithmSelect.tsx`'s `handleChange`).
-    void navigate({ search: (prev) => ({ ...prev, tab: nextTab }) });
-  }
-
-  // A 404 means "no artifact was ever published for this team-year" — the
-  // year the team did not play. Every OTHER fetch failure (500, network
-  // error, a validation failure) stays the ordinary page-level error.
+  // A 404 means no file was ever published for this team and year: the team
+  // did not play. Every other failure is the ordinary page error.
   const is404 = error instanceof ArtifactFetchError && error.status === 404;
+  const loaded = data !== undefined && !is404 && !error ? data : undefined;
 
-  function renderOverviewContent() {
-    if (is404) {
-      // No artifact means no identity was ever learned for this query —
-      // `YearMismatchEmptyState`'s own `nickname=""` fallback renders
-      // "Team {teamNumber}", an honest degrade rather than a guess.
-      return <YearMismatchEmptyState teamNumber={teamNumber} nickname="" year={year} activeYears={undefined} />;
-    }
+  // The tabs sit on the header's bottom edge and show from first paint,
+  // whatever the query is doing.
+  const tabs = (
+    <LineTabsList className="border-b-0">
+      <LineTabsTrigger value="overview">Matches</LineTabsTrigger>
+      <LineTabsTrigger value="history">Rating history</LineTabsTrigger>
+    </LineTabsList>
+  );
 
-    if (error) {
-      return <ErrorState resource={`team ${teamNumber}`} year={year} onRetry={() => void refetch()} />;
-    }
-
+  function renderMatches() {
+    if (is404) return <YearMismatchEmptyState teamNumber={teamNumber} nickname="" year={year} activeYears={undefined} />;
+    if (error) return <ErrorState resource={`team ${teamNumber}`} year={year} onRetry={() => void refetch()} />;
     if (isPending || data === undefined) {
       return (
         <div className="flex flex-col gap-[var(--spacing-xl)]">
-          <SeasonHeaderSkeleton />
           {Array.from({ length: PENDING_EVENT_SECTION_SKELETON_COUNT }, (_, index) => (
             <EventSectionSkeleton key={index} />
           ))}
         </div>
       );
     }
-
-    // `data.events` is the whole list: an event the Worker promoted without an
-    // offline publish appears here too, because the tick that folds the team's
-    // first match there creates its entry in this very artifact
-    // (`mergeTeamSeasonArtifact`). Quick task 260921-5qw's live-windows plus
-    // live-roster discovery existed only because the tick wrote no team file.
     if (data.events.length === 0) {
-      const activeYears = data.activeYears;
-      const yearMismatch = activeYears !== undefined && !activeYears.includes(year);
-
-      return (
-        <div className="flex flex-col gap-[var(--spacing-xl)]">
-          {/* The identity chrome (name, number) is not year-scoped and renders normally above the empty body. */}
-          <div className="data-card p-[var(--spacing-md)]"><SeasonHeader artifact={data} algorithmId={algorithm} season={year} teamNumber={teamNumber} metricsOverride={headerMetrics} snapshotMatchKey={snapshotRow?.matchKey} ranks={data.ranks} /></div>
-          {yearMismatch ? (
-            <YearMismatchEmptyState teamNumber={teamNumber} nickname={data.nickname} year={year} activeYears={activeYears} />
-          ) : (
-            <NoEventDataState teamNumber={teamNumber} nickname={data.nickname} year={year} />
-          )}
-        </div>
+      return data.activeYears !== undefined && !data.activeYears.includes(year) ? (
+        <YearMismatchEmptyState teamNumber={teamNumber} nickname={data.nickname} year={year} activeYears={data.activeYears} />
+      ) : (
+        <NoEventDataState teamNumber={teamNumber} nickname={data.nickname} year={year} />
       );
     }
-
-    return (
-      <OverviewTab
-        artifact={data}
-        algorithmId={algorithm}
-        season={year}
-        teamNumber={teamNumber}
-        metricsOverride={headerMetrics}
-        snapshotMatchKey={snapshotRow?.matchKey}
-      />
-    );
+    return <EventSectionList artifact={data} algorithmId={algorithm} season={year} />;
   }
 
-  // Both tabs render from first paint regardless of query state — they gate
-  // CONTENT, never their own existence.
   return (
-    // The match table's plot column is a deliberate fixed ~470px, so the
-    // table's natural width is ~905px and it can never fill a 1440px card —
-    // an unconstrained page left dead space to the right of every match
-    // table and stretched the metric tiles across the full viewport.
-    // Constraining the content column (rather than stretching the table) is
-    // what closes that gap, and it centres the page on wide displays.
-    // 1200px leaves the 905px table comfortable margins without shrinking
-    // the 6-up metric grid below a readable tile width.
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <Tabs value={tab} onValueChange={handleTabChange}>
-        <TabsList variant="line" className="border-b border-[var(--color-border)]">
-          <TabsTrigger value="overview" className="tap-target text-role-nav data-active:after:bg-[var(--color-accent)]">
-            Overview
-          </TabsTrigger>
-          <TabsTrigger value="history" className="tap-target text-role-nav data-active:after:bg-[var(--color-accent)]">
-            Metric History
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" data-testid="overview-panel" className="min-w-0 mt-[var(--spacing-lg)]">
-          {renderOverviewContent()}
+    <Tabs value={tab} onValueChange={(value) => void navigate({ search: (prev) => ({ ...prev, tab: value as TeamTab }) })} className="gap-0">
+      {loaded !== undefined ? (
+        <TeamHeader artifact={loaded} algorithmId={algorithm} season={year} teamNumber={teamNumber} officialMetrics={officialMetrics} tabs={tabs} />
+      ) : (
+        <PageHeader title={`Team ${teamNumber}`} tabs={tabs} />
+      )}
+      {/* The wide match table is about 905px, so 1200px holds it with margins and centres the page on a big screen. */}
+      <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+        <TabsContent value="overview" data-testid="overview-panel" className="min-w-0">
+          {renderMatches()}
         </TabsContent>
-        <TabsContent value="history" className="mt-[var(--spacing-lg)]">
-          {/* Testid kept on this always-present wrapper — a test asserts it
-              renders even before the artifact resolves. `MetricHistoryTab`
-              mounts inside it only once a real artifact is available; the
-              pending/error/empty states above already cover the Overview
-              panel's equivalents, and the chart's own dynamic-import
-              loading/error states are MetricHistoryTab's job, not this
-              wrapper's. */}
-          <div data-testid="metric-history-panel">
-            {data !== undefined && !is404 && !error ? (
-              <MetricHistoryTab artifact={data} algorithmId={algorithm} season={year} />
-            ) : null}
-          </div>
+        <TabsContent value="history">
+          <div data-testid="metric-history-panel">{loaded !== undefined ? <MetricHistoryTab artifact={loaded} algorithmId={algorithm} season={year} /> : null}</div>
         </TabsContent>
-      </Tabs>
-    </div>
+      </div>
+    </Tabs>
   );
 }

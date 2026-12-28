@@ -715,26 +715,16 @@ describe("TeamsTab — no sticky columns", () => {
     expect(orderedIds.slice(0, 3)).toEqual(["teams-header-rank", "teams-header-teamNumber", "teams-header-nickname"]);
   });
 
-  it("narrow layout: no sticky column, identity columns still lead", async () => {
+  it("narrow layout: a list with each team's whole name, and no table to scroll sideways", async () => {
     const restoreMatchMedia = mockNarrowViewport();
     try {
       renderTeams(artifact);
-      await waitFor(() => expect(screen.getByTestId("teams-header-rank")).toBeDefined());
+      await waitFor(() => expect(screen.getByTestId("teams-phone-list")).toBeDefined());
 
-      const region = screen.getByTestId("teams-table-scroll");
-      const cells = within(region).getByRole("table").querySelectorAll("th, td");
-      expect(cells.length).toBeGreaterThan(0);
-      for (const cell of cells) {
-        expect((cell as HTMLElement).style.position).not.toBe("sticky");
-        expect((cell as HTMLElement).style.left).toBe("");
-        expect(cell.getAttribute("data-pinned")).toBeNull();
-      }
-
-      const headerIds = within(region)
-        .getByRole("table")
-        .querySelectorAll("thead [data-testid^='teams-header-']");
-      const orderedIds = Array.from(headerIds).map((el) => el.getAttribute("data-testid"));
-      expect(orderedIds.slice(0, 3)).toEqual(["teams-header-rank", "teams-header-teamNumber", "teams-header-nickname"]);
+      expect(screen.queryByTestId("teams-table-scroll")).toBeNull();
+      const rows = within(screen.getByTestId("teams-phone-list")).getAllByRole("link");
+      expect(rows).toHaveLength(artifact.teams.length);
+      expect(rows[0]?.getAttribute("href")).toContain("/team/");
     } finally {
       restoreMatchMedia();
     }

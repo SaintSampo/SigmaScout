@@ -1,24 +1,32 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { MethodologyCards } from "../components/methodology/MethodologyCards.js";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PageHeader } from "@/components/kit/PageHeader";
+import { HowItWorksPage } from "../components/methodology/HowItWorksPage.js";
+import { HOW_EXAMPLE, HOW_LEAD, HOW_PAGE_TITLE } from "../components/methodology/howItWorksContent.js";
 
-/**
- * The `/methodology` guide hub (quick task 260905-phf Task 1): the index
- * child of the `methodology.tsx` layout route. Fetches nothing — it is a
- * static card grid pointing at the pages that explain how SigmaScout's
- * numbers are produced and measured.
- */
+/** The `/methodology` index: the How it works page. */
 export const Route = createFileRoute("/methodology/")({
   component: MethodologyIndexPage,
 });
 
 function MethodologyIndexPage() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-sm)]">Methodology</h1>
-      <p className="mb-[var(--spacing-lg)] max-w-[72ch] text-role-body text-[var(--color-text-muted)]">
-        These pages explain how SigmaScout's numbers are produced and measured.
-      </p>
-      <MethodologyCards />
-    </div>
+    <>
+      <PageHeader
+        title={HOW_PAGE_TITLE}
+        meta={
+          <>
+            {HOW_LEAD}{" "}
+            {/* The example is an SPR call, so the link opens the match under SPR whatever the ribbon says. */}
+            <Link to="/match/$matchKey" params={{ matchKey: HOW_EXAMPLE.matchKey }} search={{ year: HOW_EXAMPLE.season, algorithm: "spr" }} className="text-[var(--color-accent)] hover:underline">
+              {HOW_EXAMPLE.matchName}
+            </Link>
+            .
+          </>
+        }
+      />
+      <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+        <HowItWorksPage />
+      </div>
+    </>
   );
 }

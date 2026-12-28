@@ -200,7 +200,7 @@ describe("roster-only season pages (revealed state)", () => {
     // The Locks page reads no algorithm version, so there is no manifest to wait for: give any query a moment to fire.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(urls.filter((u) => u.includes(`/v1/districts/${ROSTER_SEASON}`) || u.includes(`/v1/district/${ROSTER_SEASON}`))).toEqual([]);
-    expect(screen.queryByRole("group", { name: "District" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "District" })).toBeNull();
     expect(screen.queryByText("No published district data yet")).toBeNull();
   });
 
@@ -215,7 +215,7 @@ describe("roster-only season pages (revealed state)", () => {
 
     const districtUrls = fetchSpy((url) => (url.includes("/v1/districts/") ? districtsIndexResponse(DEFAULT_SEASON) : undefined));
     renderRoute(`/districts?year=${DEFAULT_SEASON}&algorithm=spr`);
-    await waitFor(() => expect(screen.getByRole("group", { name: "District" })).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "District" })).toBeDefined());
     expect(districtUrls.some((u) => u.includes(`/v1/districts/${DEFAULT_SEASON}.json`))).toBe(true);
     expect(screen.queryByText(gameNotOutHeading(DEFAULT_SEASON))).toBeNull();
   });

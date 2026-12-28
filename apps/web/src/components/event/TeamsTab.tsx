@@ -34,6 +34,8 @@
  * re-sort never recomputes `displayRank`, so every Rank cell keeps its
  * official or fallback number under any sort.
  */
+import { Surface } from "@/components/kit/Surface";
+import { formatRating, formatRatingNumber } from "@/lib/formatRating";
 import { columnSizingFeature, createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -694,6 +696,10 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
           <span>{teamsLiveNotice()}</span>
         </div>
       )}
+      {isNarrow && (
+        <TeamsPhoneRows rows={sortedRows} season={season} algorithm={algorithmId as PublishedAlgorithmId} tierCuts={artifact.tierCuts} rosterOnly={rosterOnly} sortKey={activeSort?.key} sortKeys={[...visibleSortableIds]} onSortChange={(key) => setSort(key === "rank" ? null : { key, dir: "desc" })} />
+      )}
+      {!isNarrow && (
       <div data-testid="teams-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <table
           style={{
@@ -778,6 +784,107 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
           </TableBody>
         </table>
       </div>
+      )}
+    </div>
+  );
+}
+
+
+function phoneSortLabel(key: string): string {
+  if (key === "rank") return "Event rank";
+  if (key === "rp") return "Ranking points";
+  if (key === "total") return "Rating";
+  return METRIC_GROUPS.find((group) => group.metricKey === key)?.label ?? key;
+}
+
+/**
+ * The event's teams on a phone: one row per team with its full name, so
+ * nothing scrolls sideways. The number on the right is whatever the list is
+ * sorted by, and the rating when it is in event rank order. A season listed
+ * before its game is out has names and numbers only.
+ */
+function TeamsPhoneRows({
+  rows,
+  season,
+  algorithm,
+  tierCuts,
+  rosterOnly,
+  sortKey,
+  sortKeys,
+  onSortChange,
+}: {
+  rows: readonly TeamsRow[];
+  season: number;
+  algorithm: PublishedAlgorithmId;
+  tierCuts: EventArtifact["tierCuts"];
+  rosterOnly: boolean;
+  sortKey: string | undefined;
+  sortKeys: readonly string[];
+  onSortChange: (key: string) => void;
+}) {
+  const shownKey = sortKey === undefined || sortKey === "rank" || sortKey === "rp" ? "total" : sortKey;
+  const metricKey = shownKey === "total" ? TOTAL_KEY : shownKey;
+  return (
+    <div className="flex flex-col gap-[var(--spacing-sm)]">
+      {!rosterOnly && sortKeys.length > 0 && (
+        <label className="flex items-center gap-[var(--spacing-sm)]">
+          <span className="text-role-label text-[var(--color-text-muted)]">Sort by</span>
+          <select
+            value={sortKey ?? "rank"}
+            onChange={(event) => onSortChange(event.target.value)}
+            className="tap-target min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] font-semibold text-[var(--color-text-primary)]"
+          >
+            {["rank", ...sortKeys.filter((key) => key !== "rank")].map((key) => (
+              <option key={key} value={key}>
+                {phoneSortLabel(key)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Surface data-testid="teams-phone-list" className="overflow-hidden">
+        {!rosterOnly && (
+          <div className="grid grid-cols-[32px_minmax(0,1fr)_auto] gap-x-[var(--spacing-sm)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-role-label text-[var(--color-text-muted)]">
+            <span>#</span>
+            <span>Team · record</span>
+            <span>{phoneSortLabel(shownKey)}</span>
+          </div>
+        )}
+        <ul className={rosterOnly ? "[&>li:first-child]:border-t-0" : undefined}>
+          {rows.map((row) => {
+            const metric = rosterOnly ? undefined : row.metrics[metricKey];
+            const tier = resolveMetricTier(metric, metricKey, tierCuts);
+            const record = formatEventRecord(row.record);
+            return (
+              <li key={row.teamKey} className="border-t border-[var(--color-border)]">
+                <Link
+                  to="/team/$teamNumber"
+                  params={{ teamNumber: String(row.teamNumber) }}
+                  search={{ year: season, algorithm, tab: "overview" }}
+                  className="grid min-h-[56px] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-[var(--spacing-sm)] px-[var(--spacing-md)] py-[var(--spacing-sm)]"
+                >
+                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">{rosterOnly ? "" : row.displayRank}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">
+                      <span className="font-semibold tabular-nums">{row.teamNumber}</span> <span className="text-[var(--color-text-muted)]">{row.nickname}</span>
+                    </span>
+                    {!rosterOnly && (record !== "" || row.rp !== undefined) && (
+                      <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                        {[record, row.rp === undefined ? "" : `${row.rp.toFixed(TEAMS_RP_DECIMALS)} RP`].filter((part) => part !== "").join(" · ")}
+                      </span>
+                    )}
+                  </span>
+                  {metric !== undefined && (
+                    <span className={`metric-tier metric-tier--${tier ?? "common"} min-w-0! font-semibold whitespace-nowrap`}>
+                      {metricKey === TOTAL_KEY ? formatRating(metric.value, row.metrics[SIGMA_METRIC_KEY]?.value) : formatRatingNumber(metric.value)}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </Surface>
     </div>
   );
 }

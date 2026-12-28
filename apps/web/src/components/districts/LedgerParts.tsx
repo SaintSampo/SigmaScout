@@ -75,6 +75,7 @@
  * class when such a list goes through `cn()` and only a screenshot catches it
  * (project memory `project_cn_drops_text_role_classes`).
  */
+import { useIsMobile } from "@/lib/breakpoints";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { TableCell } from "@/components/ui/table";
@@ -110,6 +111,8 @@ import {
   districtLedgerCellLikelyText,
   districtLedgerCutoffFigure,
   districtLedgerCutoffLikelyText,
+  districtLedgerCutoffRange,
+  DISTRICT_LEDGER_CUTOFF_WARNING,
   districtLedgerPaysLine,
   districtLedgerPlayoffBestGuessLines,
   districtLedgerRunProgressText,
@@ -247,13 +250,34 @@ const EM_DASH = String.fromCharCode(0x2014);
  * The line wears the Team cell's own small muted meta class, as a PLAIN STRING
  * rather than through `cn()` — the recorded tailwind-merge trap.
  */
-export function StatusCell({
-  status,
-  rowSpan,
-  chanceLine,
-  awardLabel,
-  placeholder,
-}: {
+/** What the Status cell holds, without the table cell around it, so the phone list prints the same chip and line. */
+export function StatusBadge({ status, chanceLine, awardLabel, placeholder }: Omit<Parameters<typeof StatusCell>[0], "rowSpan">) {
+  if (placeholder !== undefined) {
+    return (
+      <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
+        <span className="lock-status-chip lock-status-chip--withheld" title={placeholder.description}>
+          {placeholder.label}
+          <span className="sr-only">. {placeholder.description}</span>
+        </span>
+      </div>
+    );
+  }
+  if (status === undefined || status.status === "capacityUnknown") {
+    return <span className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED}</span>;
+  }
+  return (
+    <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
+      <span className={statusChipClass(status.status)}>{status.byAward ? (awardLabel ?? DISTRICT_LEDGER_LOCKED_AWARD_LABEL) : shownStatusLabel(status.status)}</span>
+      {chanceLine !== undefined && (
+        <span className="district-ledger-team-meta whitespace-nowrap" data-testid="district-ledger-chance">
+          {chanceLine}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function StatusCell(props: {
   status: DistrictLedgerShownResult | undefined;
   rowSpan: number;
   chanceLine: string | undefined;
@@ -266,37 +290,11 @@ export function StatusCell({
    */
   placeholder?: StatusPlaceholder;
 }) {
-  if (placeholder !== undefined) {
-    return (
-      <TableCell rowSpan={rowSpan} data-testid="district-ledger-status-cell" data-status={placeholder.kind} className="whitespace-nowrap align-middle">
-        <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
-          <span className="lock-status-chip lock-status-chip--withheld" title={placeholder.description}>
-            {placeholder.label}
-            <span className="sr-only">. {placeholder.description}</span>
-          </span>
-        </div>
-      </TableCell>
-    );
-  }
-  if (status === undefined || status.status === "capacityUnknown") {
-    return (
-      <TableCell rowSpan={rowSpan} data-testid="district-ledger-status-cell" className="whitespace-nowrap align-middle text-[var(--color-text-muted)]">
-        {DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED}
-      </TableCell>
-    );
-  }
+  const { status, rowSpan, placeholder } = props;
+  const dataStatus = placeholder !== undefined ? placeholder.kind : status === undefined || status.status === "capacityUnknown" ? undefined : status.status;
   return (
-    <TableCell rowSpan={rowSpan} data-testid="district-ledger-status-cell" data-status={status.status} className="whitespace-nowrap align-middle">
-      <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
-        <span className={statusChipClass(status.status)}>
-          {status.byAward ? (awardLabel ?? DISTRICT_LEDGER_LOCKED_AWARD_LABEL) : shownStatusLabel(status.status)}
-        </span>
-        {chanceLine !== undefined && (
-          <span className="district-ledger-team-meta whitespace-nowrap" data-testid="district-ledger-chance">
-            {chanceLine}
-          </span>
-        )}
-      </div>
+    <TableCell rowSpan={rowSpan} data-testid="district-ledger-status-cell" data-status={dataStatus} className={`whitespace-nowrap align-middle${dataStatus === undefined ? " text-[var(--color-text-muted)]" : ""}`}>
+      <StatusBadge {...props} />
     </TableCell>
   );
 }
@@ -350,6 +348,16 @@ export function StatusChips({
   const definitionOf = (status: DistrictLedgerShownStatusKey): string =>
     status === "declined" ? (definitions.declined ?? DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS.declined) : definitions[status];
   const countOf = (status: DistrictLedgerShownStatusKey): number => (status === "declined" ? (counts.declined ?? 0) : counts[status]);
+  const isMobile = useIsMobile();
+  const definitionsBlock = (
+    <div className="district-ledger-defs flex flex-wrap gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)]" data-testid="district-ledger-status-definitions">
+      {shownKeys.map((status) => (
+        <span key={status} id={`district-ledger-status-definition-${status}`}>
+          <b>{shownStatusLabel(status)}</b> {definitionOf(status)}
+        </span>
+      ))}
+    </div>
+  );
   return (
     <div className="flex flex-col gap-[var(--spacing-sm)]" data-testid="district-ledger-status-chips">
       {/* The chips and the cell key share ONE wrapping row, the sketch's
@@ -371,18 +379,20 @@ export function StatusChips({
             </span>
           </button>
         ))}
-        <CellKey />
+        {!isMobile && <CellKey />}
       </div>
-      <div
-        className="district-ledger-defs flex flex-wrap gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)]"
-        data-testid="district-ledger-status-definitions"
-      >
-        {shownKeys.map((status) => (
-          <span key={status} id={`district-ledger-status-definition-${status}`}>
-            <b>{shownStatusLabel(status)}</b> {definitionOf(status)}
-          </span>
-        ))}
-      </div>
+      {/* On a phone the key and the definitions fold away: they are five lines a returning reader does not need above the list. */}
+      {isMobile ? (
+        <details className="text-[13px]">
+          <summary className="tap-target flex cursor-pointer items-center font-semibold text-[var(--color-accent)]">What the colours and words mean</summary>
+          <div className="flex flex-col gap-[var(--spacing-sm)] pb-[var(--spacing-sm)]">
+            <CellKey />
+            {definitionsBlock}
+          </div>
+        </details>
+      ) : (
+        definitionsBlock
+      )}
     </div>
   );
 }
@@ -845,6 +855,8 @@ export function ControlsCard({
   children?: ReactNode;
 }) {
   const display = ledgerCutoffDisplay(cutoff);
+  const predicted = cutoff.cutoff.kind === "predicted";
+  const range = predicted && display.likelyText !== undefined && cutoff.likely !== undefined ? districtLedgerCutoffRange(cutoff.likely.p10, cutoff.likely.p90) : undefined;
   return (
     <div className="data-card flex flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]" data-testid="district-ledger-controls">
       {children}
@@ -865,9 +877,13 @@ export function ControlsCard({
         <div data-testid="district-ledger-stat-line" className="district-ledger-note flex flex-wrap gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)]">
           <span>
             {display.label}{" "}
-            <b className="font-semibold text-[var(--color-text-primary)]">{display.figure}</b>
-            {display.likelyText !== undefined && (
-              <span data-testid="district-ledger-cutoff-likely"> · {display.likelyText}</span>
+            {/* A predicted line prints as its likely range where there is one, never as one number that could read as a safe total. */}
+            {range !== undefined ? (
+              <b className="font-semibold text-[var(--color-text-primary)]" data-testid="district-ledger-cutoff-likely">
+                {range}
+              </b>
+            ) : (
+              <b className="font-semibold text-[var(--color-text-primary)]">{display.figure}</b>
             )}
             {display.reason !== undefined && (
               <span className="district-ledger-team-meta" data-testid="district-ledger-cutoff-reason">
@@ -876,6 +892,7 @@ export function ControlsCard({
               </span>
             )}
           </span>
+          {predicted && <span data-testid="district-ledger-cutoff-warning">{DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
         </div>
       </div>
       {progress !== undefined && <LedgerRunProgressBar progress={progress} />}

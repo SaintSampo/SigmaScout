@@ -128,10 +128,10 @@ describe("/districts route", () => {
     });
     renderDistrictsRoute("/districts?algorithm=spr");
 
-    await waitFor(() => expect(screen.getByRole("group", { name: "District" })).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "District" })).toBeDefined());
     expect(screen.getByText("Pick a district")).toBeDefined();
-    // No chip is pressed until the reader picks one.
-    expect(within(screen.getByRole("group", { name: "District" })).queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    // Nothing is picked until the reader picks it.
+    expect((screen.getByRole("combobox", { name: "District" }) as HTMLSelectElement).value).toBe("");
   });
 
   it("selecting a district navigates and puts ?district= in the URL", async () => {
@@ -143,12 +143,12 @@ describe("/districts route", () => {
     });
     const router = renderDistrictsRoute("/districts?algorithm=spr");
 
-    const chip = await screen.findByRole("button", { name: "FIRST NC" });
-    expect(chip.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(chip);
+    const picker = (await screen.findByRole("combobox", { name: "District" })) as HTMLSelectElement;
+    expect(within(picker).getByRole("option", { name: "FIRST NC" })).toBeDefined();
+    fireEvent.change(picker, { target: { value: "2026fnc" } });
 
     await waitFor(() => expect((router.state.location.search as Record<string, unknown>).district).toBe("2026fnc"));
-    await waitFor(() => expect(screen.getByRole("button", { name: "FIRST NC" }).getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect((screen.getByRole("combobox", { name: "District" }) as HTMLSelectElement).value).toBe("2026fnc"));
   });
 
   it("?tab= carrying the PRE-RENAME first-tab id still lands on the District Locks panel — the rename costs no shared link", async () => {

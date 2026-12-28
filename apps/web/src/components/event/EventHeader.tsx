@@ -1,40 +1,22 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/kit/PageHeader";
 import { hasOutOfBandWeek } from "@/components/events-list/filterModel.js";
 import { isValidEventKey } from "../../lib/eventKey.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
-/**
- * The identity header — the page's own statement of which event it is
- * showing, fed by the same single artifact fetch every tab already reads.
- * Mounted as a DOM sibling above the tab strip in
- * `routes/event.$eventKey.tsx`, never inside it and never wrapping or being
- * wrapped by it.
- */
-
-/** The hardcoded TBA event-page origin-and-path prefix, matching `SeasonHeader.tsx`'s own team-page construction one segment over. The literal origin makes scheme/host injection unreachable by construction. */
+/** A literal origin, so no event key can change the scheme or host. */
 export const TBA_EVENT_URL_PREFIX = "https://www.thebluealliance.com/event/";
 
-/**
- * The outbound "View on TBA" href, or `undefined` for a key `isValidEventKey`
- * rejects — in which case the header renders no anchor at all rather than an
- * anchor with an unvalidated href. Delegates to `lib/eventKey.ts`'s own
- * predicate rather than restating `EVENT_KEY_PATTERN` here, so this stays
- * the one place the key convention is checked.
- */
+/** The link out to The Blue Alliance, or nothing for a key that is not an event key. */
 export function tbaEventUrl(eventKey: string): string | undefined {
   if (!isValidEventKey(eventKey)) return undefined;
   return `${TBA_EVENT_URL_PREFIX}${eventKey}`;
 }
 
 /**
- * Formats a date-only `YYYY-MM-DD` string for the metadata line, or returns
- * the em-dash when the field is absent. The `timeZone: "UTC"` pin is
- * load-bearing (PD-04): `startDate` carries no time-of-day, so
- * `new Date("2024-03-07")` resolves to UTC midnight, and formatting that
- * through a negative-offset locale would render the previous calendar day —
- * a wrong fact that looks exactly like a right one. Pinning UTC renders the
- * same calendar day for every viewer while still honouring the viewer's
- * locale for month naming and ordering.
+ * A `YYYY-MM-DD` date in the reader's own wording, or "" when absent. The
+ * date has no time of day, so it is read as UTC: any zone west of that would
+ * otherwise show the day before.
  */
 export function formatEventStartDate(startDate: string | undefined): string {
   if (startDate === undefined) return "";
@@ -48,29 +30,13 @@ export function formatEventStartDate(startDate: string | undefined): string {
 }
 
 /**
- * The metadata line: date, location, week, joined with middots — built from
- * PRESENT facts only (no em-dash placeholders anywhere on the site). An
- * absent fact simply omits its segment rather than rendering a dash; a
- * shorter line IS the honest render of a fact the artifact does not carry.
+ * Date, place and week, joined with middots. A fact the file does not carry
+ * is left out; there are no placeholder dashes.
  *
- * The week segment tests `undefined` and `null` explicitly and never by
- * truthiness or nullish coalescing: a week index of zero is a real, measured
- * value that a truthiness guard would silently drop. A null week renders
- * NOTHING rather than a guessed label — "Offseason" would be a lie for
- * Championship divisions/Einstein (week null, NOT offseason); this artifact
- * carries neither isOffseason nor eventType, so a real label rides the next
- * event-artifact schema republish.
- *
- * A present, non-null week that is nonetheless OUT OF BAND
- * (`hasOutOfBandWeek`, `MAX_SEASON_WEEK` from `events-list/filterModel.ts` —
- * imported, not duplicated, so this rule has exactly one home) ALSO omits
- * the segment entirely, for the identical reason a null week does:
- * `Week ${week + 1}` is a guessed label once `week` is not a season week at
- * all. `EventArtifact` carries no `isOffseason`/`eventType` (unlike
- * `EventsListRowSchema`), so this call passes `week` alone —
- * `hasOutOfBandWeek`'s own doc comment covers exactly this: an unknown
- * offseason/Championship status falls straight through to the
- * week-magnitude test.
+ * Week 0 is a real week, so the week is tested for presence, never truthiness.
+ * A null week, or one past the season's last week (Championship, offseason),
+ * shows nothing: the event file does not say which of those it is, and a
+ * guessed label would be wrong for one of them.
  */
 export function eventMetaLine(parts: { startDate?: string; location?: string | null; week?: number | null }): string {
   const segments: string[] = [];
@@ -84,66 +50,40 @@ export function eventMetaLine(parts: { startDate?: string; location?: string | n
   return segments.join(" · ");
 }
 
-export interface EventHeaderProps {
-  /** The already-`.parse()`d artifact this page fetched for its tabs — never a hand-shaped interface, so a value that hasn't passed `.min(1)` cannot reach this component. */
-  artifact: EventArtifact;
-}
-
 /**
- * The page's single `<h1>` (the published name, or the honest event-key
- * fallback), the composed metadata line, and the "View on TBA" link. Every
- * artifact-sourced string renders as a plain JSX text node or a `title`
- * attribute value — never through a raw-markup sink — because an event name
- * is human-entered third-party TBA text.
+ * The top of an event page: its name, one line of when and where, a link out
+ * to The Blue Alliance, and the page's tabs. The name wraps on a narrow
+ * screen and is never cut short.
+ *
+ * Until the event's file loads, the key stands in for the name and an empty
+ * line holds the meta line's place. It is one component for both states so
+ * the tabs are not rebuilt when the file lands.
  */
-export function EventHeader({ artifact }: EventHeaderProps) {
-  const headingText = artifact.name ?? artifact.eventKey;
-  const metaLine = eventMetaLine({ startDate: artifact.startDate, location: artifact.location, week: artifact.week });
-  const tbaUrl = tbaEventUrl(artifact.eventKey);
+export function EventHeader({ eventKey, artifact, tabs }: { eventKey: string; artifact: EventArtifact | undefined; tabs?: ReactNode }) {
+  const metaLine = artifact === undefined ? "" : eventMetaLine({ startDate: artifact.startDate, location: artifact.location, week: artifact.week });
+  const tbaUrl = artifact === undefined ? undefined : tbaEventUrl(artifact.eventKey);
 
   return (
-    <div
-      data-testid="event-header"
-      className="flex min-w-0 flex-col gap-[var(--spacing-sm)] data-card p-[var(--spacing-md)]"
-    >
-      <h1 title={headingText} className="text-role-heading min-w-0 truncate text-[var(--color-text-primary)]">
-        {headingText}
-      </h1>
-      <div data-testid="event-header-meta" className="text-role-body text-[var(--color-text-muted)]">
-        {metaLine}
-      </div>
-      {tbaUrl !== undefined && (
-        // rel="noopener" (never target's default) closes reverse-tabnabbing.
-        // `noreferrer` is deliberately NOT added: nothing secret is carried
-        // in this URL, and adding it would diverge from `SeasonHeader.tsx`'s
-        // one shipped external-link recipe for no protective benefit.
-        <a
-          href={tbaUrl}
-          target="_blank"
-          rel="noopener"
-          className="text-role-body text-[var(--color-accent)] underline-offset-2 hover:underline"
-        >
-          View on TBA
-        </a>
-      )}
-    </div>
-  );
-}
-
-/**
- * The header's pending-state placeholder — lives here, not in
- * `Skeletons.tsx`, since this is the only consumer. Sized to the real
- * header's own rhythm so the tab strip does not jump downward when the
- * artifact lands.
- */
-export function EventHeaderSkeleton() {
-  return (
-    <div
-      data-testid="event-header-skeleton"
-      className="flex min-w-0 flex-col gap-[var(--spacing-sm)] data-card p-[var(--spacing-md)]"
-    >
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-4 w-48" />
-    </div>
+    <PageHeader
+      title={artifact?.name ?? eventKey}
+      tabs={tabs}
+      meta={
+        artifact === undefined ? (
+          "\u00a0"
+        ) : (
+          <>
+            <span data-testid="event-header-meta">{metaLine}</span>
+            {tbaUrl !== undefined && (
+              <>
+                {metaLine !== "" && " · "}
+                <a href={tbaUrl} target="_blank" rel="noopener" className="text-[var(--color-accent)] hover:underline">
+                  The Blue Alliance
+                </a>
+              </>
+            )}
+          </>
+        )
+      }
+    />
   );
 }

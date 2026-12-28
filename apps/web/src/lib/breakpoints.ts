@@ -1,89 +1,53 @@
 import { useEffect, useState } from "react";
 
-/**
- * The single definition of the phone/desktop boundary (05-03-PLAN.md Task 2).
- * Both CSS responsive utilities (Tailwind's `md:` prefix, which defaults to
- * this exact 768px value) and `useIsMobile` below resolve to this one
- * number, so two components can never disagree about which side of the
- * line they are on.
- *
- * Boundary condition: a viewport width of EXACTLY `MOBILE_BREAKPOINT_PX`
- * (768px) counts as DESKTOP, not mobile. `useIsMobile` queries
- * `(max-width: 767px)` — one pixel narrower than the constant — so the
- * boundary value itself always resolves to exactly one mode.
- */
-export const MOBILE_BREAKPOINT_PX = 768;
-
-/**
- * `true` when the viewport is narrower than `MOBILE_BREAKPOINT_PX` (i.e. at
- * most `MOBILE_BREAKPOINT_PX - 1`), `false` at or above it. Subscribes to
- * `window.matchMedia` and unsubscribes on unmount.
- *
- * Does not crash when `matchMedia` is unavailable (jsdom provides no
- * implementation by default) — falls back to `false` (desktop) and skips
- * the subscription entirely rather than throwing.
- */
-export function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return false;
-    }
-    return window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`).matches;
-  });
+/** Whether a media query matches now, kept current as the window resizes. False where `matchMedia` does not exist. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState<boolean>(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mediaQueryList = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`);
-    const handleChange = () => {
-      setIsMobile(mediaQueryList.matches);
-    };
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const list = window.matchMedia(query);
+    const handleChange = () => setMatches(list.matches);
     handleChange();
-    mediaQueryList.addEventListener("change", handleChange);
-    return () => {
-      mediaQueryList.removeEventListener("change", handleChange);
-    };
-  }, []);
+    list.addEventListener("change", handleChange);
+    return () => list.removeEventListener("change", handleChange);
+  }, [query]);
 
-  return isMobile;
+  return matches;
 }
 
 /**
- * The F3 metric-first narrow ordering (ui-polish, 2026-08-31) is justified
- * by measured geometry: rank 56 + team 72 + nickname 90 + metric 120 =
- * 338px, which fits a 390px phone's ~342px scroller but NOT the ~312px
- * scroller of the narrowest supported devices (G-2's pixel-10 case, where
- * it regressed the "one full data column at scroll 0" invariant). Below
- * this viewport width the tables fall back to the G-11 record-first order,
- * whose 80px record column does fit. 380 viewport ≈ the narrowest width
- * whose scroller still fits the 338px F3 first-paint set.
+ * The one phone/desktop line. Tailwind's `md:` prefix is this same 768px,
+ * so CSS and `useIsMobile` can never disagree about which side they are on.
+ * Exactly 768px counts as desktop, matching `md:`.
+ */
+export const MOBILE_BREAKPOINT_PX = 768;
+
+export function useIsMobile(): boolean {
+  return useMediaQuery(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`);
+}
+
+/**
+ * Below this width the ribbon cannot hold the four section links beside its
+ * controls, so the chrome goes compact: a one-row ribbon and the bottom bar.
+ * That covers phones and a tablet held upright. Tailwind's `lg:` is the same
+ * 1024px. Page layouts still switch at `MOBILE_BREAKPOINT_PX`.
+ */
+export const COMPACT_CHROME_BREAKPOINT_PX = 1024;
+
+export function useIsCompactChrome(): boolean {
+  return useMediaQuery(`(max-width: ${COMPACT_CHROME_BREAKPOINT_PX - 1}px)`);
+}
+
+/**
+ * The metric-first column order on a phone needs rank 56 + team 72 +
+ * nickname 90 + metric 120 = 338px. A 390px phone's scroller holds that; the
+ * narrowest phones' ~312px scroller does not, and falls back to the
+ * record-first order. 380px is about the narrowest viewport that fits.
  */
 export const F3_METRIC_FIRST_MIN_VIEWPORT_PX = 380;
 
-/** `true` when the viewport is mobile-narrow (`useIsMobile`) but still wide enough for the F3 metric-first order; `false` on the narrowest devices, which keep the G-11 record-first order. Same matchMedia/jsdom-fallback discipline as `useIsMobile`. */
+/** True on a phone wide enough for the metric-first order. */
 export function useIsF3MetricFirstWidth(): boolean {
-  const [matches, setMatches] = useState<boolean>(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return false;
-    }
-    return window.matchMedia(`(min-width: ${F3_METRIC_FIRST_MIN_VIEWPORT_PX}px)`).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mediaQueryList = window.matchMedia(`(min-width: ${F3_METRIC_FIRST_MIN_VIEWPORT_PX}px)`);
-    const handleChange = () => {
-      setMatches(mediaQueryList.matches);
-    };
-    handleChange();
-    mediaQueryList.addEventListener("change", handleChange);
-    return () => {
-      mediaQueryList.removeEventListener("change", handleChange);
-    };
-  }, []);
-
-  return matches;
+  return useMediaQuery(`(min-width: ${F3_METRIC_FIRST_MIN_VIEWPORT_PX}px)`);
 }

@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { createFileRoute } from "@tanstack/react-router";
 import { AwardsPage } from "../components/methodology/AwardsPage.js";
 import { AWARDS_PAGE_TITLE } from "../components/methodology/awardsContent.js";
@@ -22,9 +23,8 @@ export const Route = createFileRoute("/methodology/awards")({
 
 function MethodologyAwardsPage() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{AWARDS_PAGE_TITLE}</h1>
+    <MethodologyPage title={AWARDS_PAGE_TITLE}>
       <AwardsPage />
-    </div>
+    </MethodologyPage>
   );
 }

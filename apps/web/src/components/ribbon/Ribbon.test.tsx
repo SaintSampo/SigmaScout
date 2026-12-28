@@ -71,19 +71,19 @@ describe("Ribbon", () => {
     // Methodology.
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(6);
-    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "Methodology"]);
+    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "How it works"]);
     expect(screen.getByRole("link", { name: "SigmaScout on GitHub" })).toBeDefined();
   });
 
-  it("all four links render in the fixed order Teams, Events, Locks, Methodology (desktop)", async () => {
+  it("all four links render in the fixed order Teams, Events, Locks, How it works (desktop)", async () => {
     global.fetch = vi.fn(() => new Promise<Response>(() => {}));
     await renderRibbonAt("/events?year=2024&algorithm=spr");
 
     const links = screen.getAllByRole("link");
-    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "Methodology"]);
+    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "How it works"]);
   });
 
-  it("that order is UNCHANGED when the mobile breakpoint hook reports true — the responsive treatment reflows, it never reorders", async () => {
+  it("on a phone the ribbon carries no section links: the bottom bar does", async () => {
     global.fetch = vi.fn(() => new Promise<Response>(() => {}));
     const original = window.matchMedia;
     window.matchMedia = (query: string) =>
@@ -100,8 +100,8 @@ describe("Ribbon", () => {
 
     try {
       await renderRibbonAt("/methodology?year=2024&algorithm=spr");
-      const links = screen.getAllByRole("link");
-      expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "Methodology"]);
+      expect(screen.getByRole("link", { name: "ΣigmaScout" })).toBeDefined();
+      expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
     } finally {
       window.matchMedia = original;
     }
@@ -115,7 +115,7 @@ describe("Ribbon", () => {
     const teamsLink = links.find((link) => link.textContent === "Teams");
     const eventsLink = links.find((link) => link.textContent === "Events");
     const districtsLink = links.find((link) => link.textContent === "Locks");
-    const methodologyLink = links.find((link) => link.textContent === "Methodology");
+    const methodologyLink = links.find((link) => link.textContent === "How it works");
 
     expect(teamsLink?.getAttribute("data-status")).toBe("active");
     expect(eventsLink?.getAttribute("data-status")).not.toBe("active");
@@ -183,33 +183,7 @@ describe("Ribbon", () => {
     // The six-link and link-order assertions are unaffected by the sibling tag.
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(6);
-    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "Methodology"]);
-  });
-
-  it('the "Beta" tag also renders on mobile, outside the wordmark link', async () => {
-    global.fetch = vi.fn(() => new Promise<Response>(() => {}));
-    const original = window.matchMedia;
-    window.matchMedia = (query: string) =>
-      ({
-        matches: true, // simulates a phone-width viewport
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      }) as MediaQueryList;
-
-    try {
-      await renderRibbonAt("/teams?year=2024&algorithm=spr");
-      const wordmarkLink = screen.getByRole("link", { name: "ΣigmaScout" });
-      const beta = screen.getByText("Beta");
-      expect(beta.closest("a")).toBeNull();
-      expect(wordmarkLink.nextElementSibling).toBe(beta);
-    } finally {
-      window.matchMedia = original;
-    }
+    expect(links.slice(0, 5).map((link) => link.textContent)).toEqual(["ΣigmaScout", "Teams", "Events", "Locks", "How it works"]);
   });
 
   it("selecting a DIFFERENT year does navigate and preserves sort/sortDir — contrast case proving the reselect guard above is not vacuously true", async () => {

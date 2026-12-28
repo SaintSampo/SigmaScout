@@ -461,33 +461,29 @@ describe("/event/$eventKey route — the Alliances tab registered, with its no-a
   });
 });
 
-describe("/event/$eventKey route — the identity header", () => {
-  it("Test 13: a populated artifact renders the h1 carrying the artifact's name, and the header is a DOM sibling of the tab strip in both directions", async () => {
+describe("/event/$eventKey route — the header", () => {
+  it("Test 13: a loaded event shows its name as the h1, with the tab strip inside the header band", async () => {
     stubFetch(() => eventArtifactResponse({ name: "San Francisco Regional", startDate: "2024-03-07", location: "CA, USA", week: 1 }));
     renderEventRoute("/event/2024casf?algorithm=spr");
 
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("San Francisco Regional"));
-    const header = screen.getByTestId("event-header");
-    const tabStrip = screen.getByTestId("event-tab-strip-scroll");
-    expect(header.contains(tabStrip)).toBe(false);
-    expect(tabStrip.contains(header)).toBe(false);
+    expect(screen.getByRole("banner").contains(screen.getByTestId("event-tab-strip-scroll"))).toBe(true);
   });
 
-  it("Test 14: the pending state renders the header skeleton alongside the tab strip", async () => {
+  it("Test 14: while loading, the event key stands in for the name and the tabs are already there", async () => {
     stubFetch("pending");
     renderEventRoute("/event/2024casf?algorithm=spr");
 
-    await waitFor(() => expect(screen.getByTestId("event-header-skeleton")).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2024casf"));
     expect(screen.getByRole("tab", { name: "Qualifications" })).toBeDefined();
   });
 
-  it("Test 15: a mocked 404 and separately a mocked 500 render no header and no header skeleton, and the existing empty/error state assertions still pass", async () => {
+  it("Test 15: a 404 and a 500 keep the event key as the h1 above their own message", async () => {
     stubFetch(404);
     renderEventRoute("/event/2024casf?algorithm=spr");
 
     await waitFor(() => expect(screen.getByText("No published results for 2024casf yet")).toBeDefined());
-    expect(screen.queryByTestId("event-header")).toBeNull();
-    expect(screen.queryByTestId("event-header-skeleton")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2024casf");
     cleanup();
 
     stubFetch(500);
@@ -495,8 +491,7 @@ describe("/event/$eventKey route — the identity header", () => {
 
     await waitFor(() => expect(screen.getByText("Couldn't load event 2024casf for 2024.")).toBeDefined());
     expect(screen.getByRole("button", { name: /retry/i })).toBeDefined();
-    expect(screen.queryByTestId("event-header")).toBeNull();
-    expect(screen.queryByTestId("event-header-skeleton")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("2024casf");
   });
 });
 

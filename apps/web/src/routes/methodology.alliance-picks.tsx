@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { createFileRoute } from "@tanstack/react-router";
 import { AlliancePicksPage } from "../components/methodology/AlliancePicksPage.js";
 import { ALLIANCE_PICKS_PAGE_TITLE } from "../components/methodology/alliancePicksContent.js";
@@ -20,9 +21,8 @@ export const Route = createFileRoute("/methodology/alliance-picks")({
 
 function MethodologyAlliancePicksPage() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{ALLIANCE_PICKS_PAGE_TITLE}</h1>
+    <MethodologyPage title={ALLIANCE_PICKS_PAGE_TITLE}>
       <AlliancePicksPage />
-    </div>
+    </MethodologyPage>
   );
 }

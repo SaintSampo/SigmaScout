@@ -63,8 +63,8 @@ describe("/methodology/spr", () => {
     expect(bodyText).not.toContain("—");
   });
 
-  it("carries no link out: the old Sigma page and its link are gone", async () => {
+  it("carries no link but the way back: the old Sigma page and its link are gone", async () => {
     await renderMethodologySpr();
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.queryAllByRole("link").map((link) => link.textContent)).toEqual(["Back to How it works"]);
   });
 });

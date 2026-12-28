@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { createFileRoute } from "@tanstack/react-router";
 import { SprPage } from "../components/methodology/SprPage.js";
 import { SPR_PAGE_TITLE } from "../components/methodology/sprContent.js";
@@ -18,9 +19,8 @@ export const Route = createFileRoute("/methodology/spr")({
 
 function MethodologySprPage() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{SPR_PAGE_TITLE}</h1>
+    <MethodologyPage title={SPR_PAGE_TITLE}>
       <SprPage />
-    </div>
+    </MethodologyPage>
   );
 }

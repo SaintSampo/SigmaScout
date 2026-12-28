@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueries } from "@tanstack/react-query";
@@ -114,11 +115,7 @@ function ComparePage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      {/* The page title renders from first paint regardless of query state
-          — the same "gate content, never the element's own existence" rule
-          the event page's tab strip already follows. */}
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{COMPARE_PAGE_TITLE}</h1>
+    <MethodologyPage title={COMPARE_PAGE_TITLE}>
       <p data-testid={COMPARE_LEAD_TESTID} className="mb-[var(--spacing-md)] max-w-[72ch] text-role-body text-[var(--color-text-primary)]">
         {COMPARE_LEAD}
       </p>
@@ -157,6 +154,6 @@ function ComparePage() {
           <CalibrationSection artifactsByYear={artifactsByYear} compLevelView={compLevelView} />
         </>
       )}
-    </div>
+    </MethodologyPage>
   );
 }

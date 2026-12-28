@@ -20,7 +20,7 @@ import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js"
  * `match.$matchKey.tsx` is the one place that fetches the six team-season
  * artifacts and builds `byTeamKey`.
  *
- * Reuses `SeasonHeader.tsx`'s robot-image Avatar pattern verbatim: the
+ * The robot image uses the same pattern as the team page's header: the
  * error-triggered fallback branch, where `AvatarImage` is rendered only
  * when `robotImageUrl` is present and Radix itself swaps to
  * `AvatarFallback` on any load failure.
@@ -80,7 +80,7 @@ interface MetricCellSpec {
   label: string;
 }
 
-/** `METRIC_GROUPS` then `TOTAL_KEY`, matching `SeasonHeader.tsx`'s own tile order — Auto, Teleop, Endgame, Total. */
+/** `METRIC_GROUPS` then `TOTAL_KEY`: Auto, Teleop, Endgame, Total. */
 const METRIC_CELLS: readonly MetricCellSpec[] = [
   ...METRIC_GROUPS.map((group) => ({ key: group.metricKey, label: group.label })),
   { key: TOTAL_KEY, label: metricDisplayLabel(TOTAL_KEY) },
@@ -192,8 +192,7 @@ function RobotCard({
   return (
     <div data-testid={`robot-card-${teamKey}`} className={cn("data-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]")}>
       <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
-        {/* Robot image — the identical error-triggered fallback branch
-            `SeasonHeader.tsx` renders: `AvatarImage` only when
+        {/* Robot image: `AvatarImage` only when
             `robotImageUrl` is present, Radix itself swaps to
             `AvatarFallback` on any load failure. */}
         <Avatar className="size-16 shrink-0 rounded-[var(--radius)] after:rounded-[var(--radius)]">

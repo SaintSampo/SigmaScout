@@ -18,6 +18,9 @@ import {
   teamNumberLabel,
 } from "../team/MatchTable.js";
 import { Link } from "@tanstack/react-router";
+import { Surface } from "@/components/kit/Surface";
+import { useIsMobile } from "@/lib/breakpoints";
+import { MatchCard, StripCaption } from "../team/MatchCard.js";
 import { MATCH_GEOMETRY, PLOT_W, type AxisDomain } from "../team/matchAxis.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { rowPrediction, type EventMatchRow } from "./eventMatchAxis.js";
@@ -237,6 +240,35 @@ export function EventMatchTable({ rows, domain, season, algorithm }: EventMatchT
         ))}
       </tbody>
     </table>
+  );
+}
+
+/**
+ * One tab's matches. A phone gets a card per match, so nothing scrolls
+ * sideways; anything wider gets the table. Only one of the two is rendered:
+ * an event can hold over a hundred matches.
+ */
+export function EventMatchList({ scrollTestId, ...table }: EventMatchTableProps & { scrollTestId: string }) {
+  const isMobile = useIsMobile();
+  if (isMobile) {
+    return (
+      <div className="flex flex-col gap-[var(--spacing-sm)]">
+        <StripCaption hasBands={table.rows.some((row) => row.redMatchBandVariance !== undefined)} />
+        <Surface className="overflow-hidden">
+          <ul className="[&>li:first-child]:border-t-0">
+            {table.rows.map((row) => (
+              <MatchCard key={row.matchKey} match={row} domain={table.domain} season={table.season} algorithm={table.algorithm} />
+            ))}
+          </ul>
+        </Surface>
+      </div>
+    );
+  }
+  return (
+    // `touch-pan-xy`, not `touch-pan-x`: the plain one blocks every vertical swipe that starts on the table.
+    <div data-testid={scrollTestId} className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <EventMatchTable {...table} />
+    </div>
   );
 }
 

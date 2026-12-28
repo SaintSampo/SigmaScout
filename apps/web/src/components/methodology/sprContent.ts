@@ -26,7 +26,8 @@ import { SPR_PARAMS } from "../../../../../packages/core/algorithms/spr.js";
 const RANK_WEIGHT_BASE = [1, SPR_PARAMS.w2, SPR_PARAMS.w3];
 const RANK_WEIGHT_SUM = RANK_WEIGHT_BASE.reduce((sum, weight) => sum + weight, 0);
 const RANK_WEIGHT_NORM = RANK_WEIGHT_SUM > 0 ? 3 / RANK_WEIGHT_SUM : 1;
-const RANK_WEIGHTS = RANK_WEIGHT_BASE.map((weight) => weight * RANK_WEIGHT_NORM) as [number, number, number];
+/** What the strongest, middle and last robot on an alliance each count for. */
+export const RANK_WEIGHTS = RANK_WEIGHT_BASE.map((weight) => weight * RANK_WEIGHT_NORM) as [number, number, number];
 const [RANK_WEIGHT_1, RANK_WEIGHT_2, RANK_WEIGHT_3] = RANK_WEIGHTS;
 
 export const SPR_PAGE_TITLE = "What is SPR?";

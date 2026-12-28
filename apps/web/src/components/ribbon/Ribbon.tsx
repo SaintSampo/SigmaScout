@@ -1,31 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { useIsMobile } from "@/lib/breakpoints";
-import { RootSearchSchema } from "@/lib/searchParams";
+import { useIsCompactChrome, useIsMobile } from "@/lib/breakpoints";
+import { preserveSearch } from "@/lib/preserveSearch";
 import { YearSelect } from "./YearSelect.js";
 import { AlgorithmSelect } from "./AlgorithmSelect.js";
 import { SearchBox } from "../search/SearchBox.js";
 
 /**
- * The persistent top ribbon: wordmark, nav links in a FIXED order, both
- * global dropdowns, and the search box (`SearchBox` itself decides, via the
- * shared `useIsMobile()` breakpoint, whether to render as the inline desktop
- * search box or the 44x44 icon trigger that opens a phone dialog; this
- * component just places it in the same reserved slot on both branches
- * below).
- *
- * No fetch of its own — this component is static chrome and must never be
- * gated on a query. `YearSelect` has no fetch either; `AlgorithmSelect`
- * fetches the algorithms manifest internally, but renders its full
- * build-time option list on the very first paint regardless. `SearchBox`
- * itself is also never gated on a fetch resolving before it renders — its
- * two artifact queries stay `enabled: false` until its lazy-fetch trigger
- * fires.
+ * The top ribbon. On desktop: wordmark, the four sections, both global
+ * dropdowns and search. On a phone it drops the sections, which `BottomNav`
+ * carries instead. It is static chrome and is never gated on a fetch.
  */
 const NAV_LINKS = [
   { to: "/teams", label: "Teams" },
   { to: "/events", label: "Events" },
   { to: "/districts", label: "Locks" },
-  { to: "/methodology", label: "Methodology" },
+  { to: "/methodology", label: "How it works" },
 ] as const;
 
 /**
@@ -40,46 +29,11 @@ const ACTIVE_LINK_CLASS =
 const INACTIVE_LINK_CLASS =
   "text-role-ribbon-nav whitespace-nowrap border-b-2 border-transparent pb-[6px] text-[var(--ribbon-ink-muted)] transition-colors hover:text-[var(--ribbon-ink)]";
 
-/**
- * The site-wide params — exactly `RootSearchSchema`'s keys (year, algorithm),
- * read from the schema so a new global can never be silently dropped here.
- */
-const GLOBAL_SEARCH_KEYS = Object.keys(RootSearchSchema.shape);
-
-/**
- * Carries ONLY the site-wide params across a nav click. Page-owned params
- * stay on their page: carrying every param forward would leak the Locks
- * page's `?district=` into the Teams page's same-named district filter, and
- * the Teams filters into Events. Values are still read from `prev`, never
- * replaced with literals, so the selected year and algorithm survive every
- * navigation.
- *
- * `Link`'s typed `search` updater expects the TARGET route's fully-required
- * search shape back, and no single TanStack Router type means "any target
- * route in the tree" — hence the narrow local cast (same reasoning as
- * `YearSelect.tsx`'s `CrossRouteNavigate`).
- */
-function preserveSearch(prev: Record<string, unknown>): never {
-  const next: Record<string, unknown> = {};
-  for (const key of GLOBAL_SEARCH_KEYS) {
-    if (prev[key] !== undefined) next[key] = prev[key];
-  }
-  return next as never;
-}
-
-function NavLinks({ gapClass = "gap-[var(--spacing-md)]" }: { gapClass?: string } = {}) {
-  // Four explicit `<Link>` elements, not a `.map()` over `NAV_LINKS` — each
-  // element's `to` prop needs its own precise literal route path for
-  // TanStack Router's typed `search` prop to type-check at all; mapping
-  // over the union loses that per-route overload resolution. `NAV_LINKS`
-  // still names the ONE canonical Teams/Events/Locks/Methodology order
-  // both branches below render.
-  //
-  // `gap-[var(--spacing-md)]` (16px) on desktop; the mobile branch passes
-  // 12px, because its second row must also hold the GitHub and search
-  // icons (see that row's budget comment).
+function NavLinks() {
+  // Four explicit links, not a map: each `to` needs its own literal route
+  // path for the router's typed `search` prop to check.
   return (
-    <nav aria-label="Primary" className={`flex items-center ${gapClass}`}>
+    <nav aria-label="Primary" className="flex items-center gap-[var(--spacing-md)]">
       <Link to="/teams" search={preserveSearch} className={INACTIVE_LINK_CLASS} activeProps={{ className: ACTIVE_LINK_CLASS }}>
         {NAV_LINKS[0].label}
       </Link>
@@ -96,15 +50,7 @@ function NavLinks({ gapClass = "gap-[var(--spacing-md)]" }: { gapClass?: string 
   );
 }
 
-/**
- * External link to the project's GitHub repo. Icon-only (the GitHub mark,
- * drawn inline with `currentColor`), wearing the same muted-ink-to-ink hover
- * treatment as an inactive nav link — it is chrome, not navigation, so it
- * never carries the active underline. Sized to the icon alone (no
- * `.tap-target`): a 44px minimum here would grow the ribbon's row height.
- * It sits immediately LEFT of the search control on both branches so the
- * search bar keeps its far-right position.
- */
+/** The GitHub mark, desktop only. Chrome, not navigation, so it never carries the active underline. */
 function GitHubLink() {
   return (
     <a
@@ -131,9 +77,7 @@ function GlobalSelects() {
 }
 
 export function Ribbon() {
-  // `useIsMobile` and Tailwind's `md:` prefix both resolve to the SAME
-  // `MOBILE_BREAKPOINT_PX` (breakpoints.ts), so this component and any CSS
-  // elsewhere can never disagree about which side of the line they are on.
+  const isCompact = useIsCompactChrome();
   const isMobile = useIsMobile();
 
   // The wordmark is the way home. The Σ wears the ribbon's light-green
@@ -141,58 +85,34 @@ export function Ribbon() {
   // near-raw, because it passes contrast on the dark bar (it never does on
   // white). The grey "Beta" tag sits right after the wordmark, as a sibling
   // `span` OUTSIDE the `Link` on purpose — the home link's accessible text
-  // must stay exactly the wordmark (Ribbon.test.tsx pins it to
-  // "ΣigmaScout"), so the tag cannot live inside it.
+  // must stay exactly the wordmark, so the tag cannot live inside it. A
+  // phone has no room for the tag and leaves it off.
   const wordmark = (
     <div className="flex shrink-0 items-baseline gap-[var(--spacing-sm)]">
       <Link to="/" search={preserveSearch} className="text-role-display shrink-0 truncate text-[var(--ribbon-ink)]">
         <span className="text-[var(--ribbon-accent)]">Σ</span>igmaScout
       </Link>
-      <span className="text-role-label text-[var(--ribbon-ink-muted)]">Beta</span>
+      {/* The tag and the GitHub mark need a wide bar; from 1024 to 1279 the room goes to the links and search. */}
+      <span className="text-role-label hidden text-[var(--ribbon-ink-muted)] xl:inline">Beta</span>
     </div>
   );
 
-  if (isMobile) {
+  if (isCompact) {
     return (
-      // `overflow-x-hidden` alone forces `overflow-y`'s USED value to `auto`
-      // per the CSS Overflow spec, turning this header into a Y-axis scroll
-      // container that clips SearchBox's absolutely-positioned results list
-      // instead of letting it overlay the page below. `overflow-x-clip`
-      // clips the X axis WITHOUT forcing a scroll container on Y, so the
-      // dropdown escapes normally, while still blocking horizontal overflow.
-      //
-      // Phone gutter is `--spacing-md` (16px), not the desktop's 24px: at
-      // 24px the first row (wordmark + both selects, 364px measured) only
-      // fit at 412px and truncated the algorithm select on 390-402px
-      // iPhones.
-      <header className="shadow-sm w-full max-w-full overflow-x-clip bg-[var(--ribbon-bg)] px-[var(--spacing-md)] py-[var(--spacing-md)]">
-        <div className="flex min-w-0 items-center justify-between gap-[var(--spacing-md)]">
-          {wordmark}
+      // One row on a phone or an upright tablet: the four sections live on
+      // the bottom bar, so the ribbon holds only the way home, the two global
+      // choices and search (an icon on a phone, the box on a tablet). `overflow-x-clip`, not `-hidden`: `hidden` would
+      // make the header a scroll container and clip the search results.
+      <header className="shadow-sm w-full max-w-full overflow-x-clip bg-[var(--ribbon-bg)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
+        <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
+          <Link to="/" search={preserveSearch} className="shrink-0 text-[20px] leading-none font-semibold tracking-tight text-[var(--ribbon-ink)]">
+            <span className="text-[var(--ribbon-accent)]">Σ</span>igmaScout
+          </Link>
+          <span className="flex-1" />
           <GlobalSelects />
-        </div>
-        {/* The compact second row: the SAME NavLinks element the desktop
-            branch below renders — the link order never differs between the
-            two branches, only the surrounding layout reflows. `SearchBox`
-            renders as the 44x44 icon trigger here. */}
-        {/* Row budget: the icon group is `shrink-0`, so it can never be
-            pushed out of the header's clip edge; the search trigger's 44px
-            tap target overhangs the gutter by 14px, so its 16px glyph lines
-            up with the select above; the GitHub icon drops below 400px,
-            where keeping it would cut "Methodology" off; below 375px the
-            link gap tightens to 8px, which still fits a 360px phone —
-            anything narrower scrolls the nav sideways instead of clipping
-            it. */}
-        <div className="mt-[var(--spacing-sm)] flex min-w-0 items-center justify-between gap-[var(--spacing-sm)]">
-          <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <NavLinks gapClass="gap-[12px] max-[374px]:gap-[var(--spacing-sm)]" />
-          </div>
-          <div className="flex shrink-0 items-center">
-            <div className="flex max-[399px]:hidden">
-              <GitHubLink />
-            </div>
-            <div className="-mr-[14px] flex">
-              <SearchBox tone="ribbon" />
-            </div>
+          {/* The phone icon's 44px tap target overhangs the gutter so its glyph lines up with the page edge. */}
+          <div className={isMobile ? "-mr-[14px] flex shrink-0" : "min-w-0 shrink"}>
+            <SearchBox tone="ribbon" />
           </div>
         </div>
       </header>
@@ -200,18 +120,18 @@ export function Ribbon() {
   }
 
   return (
-    // Same overflow-x-clip fix as the mobile branch above.
     <header className="shadow-sm w-full max-w-full overflow-x-clip bg-[var(--ribbon-bg)] px-[var(--spacing-lg)] py-[var(--spacing-md)]">
-      <div className="flex min-w-0 items-center justify-between gap-[var(--spacing-lg)]">
+      <div className="flex min-w-0 items-center justify-between gap-[var(--spacing-md)] xl:gap-[var(--spacing-lg)]">
         {wordmark}
         <NavLinks />
         <GlobalSelects />
         {/* Grouped so `justify-between` can't spread the GitHub icon toward
-            the ribbon's center — it must hug the search box, matching the
-            mobile branch's grouping above. */}
-        <div className="flex items-center gap-[var(--spacing-md)]">
-          <GitHubLink />
-          <SearchBox tone="ribbon" />
+            the ribbon's center — it must hug the search box. */}
+        <div className="flex min-w-0 shrink items-center gap-[var(--spacing-md)]">
+          <div className="hidden xl:flex">
+            <GitHubLink />
+          </div>
+          <SearchBox tone="ribbon" className="w-52 min-w-40 shrink xl:w-64" />
         </div>
       </div>
     </header>

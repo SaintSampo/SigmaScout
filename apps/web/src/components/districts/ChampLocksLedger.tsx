@@ -77,6 +77,8 @@
  * in that combination and only a screenshot catches it (project memory
  * `project_cn_drops_text_role_classes`).
  */
+import { useIsMobile } from "@/lib/breakpoints";
+import { LedgerPhoneList, phoneCell, type PhoneCell, type PhoneTeam } from "./LedgerPhoneList.js";
 import { useEffect, useMemo, useState } from "react";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -89,6 +91,7 @@ import {
   ControlsCard,
   GrandTotalContent,
   LedgerCell,
+  StatusBadge,
   StatusCell,
   StatusChips,
   TeamCell,
@@ -199,6 +202,17 @@ const NO_EVENT_KEYS: readonly string[] = [];
 /** The estimate map while the estimate is not ready: supplied rather than omitted, so the real roster never prices a rewound position. */
 const NO_ESTIMATES: ReadonlyMap<string, ChampDcmpEstimate> = new Map();
 
+/** The four category columns, in the order every row carries its cells. */
+const CATEGORY_LABELS = CHAMP_LEDGER_COLUMN_LABELS.slice(5);
+
+/** A champ cell for the phone list: the three kinds this tab adds print their words, the rest are the shared boxes. */
+function champPhoneCell(cell: ChampLedgerCell, options: Parameters<typeof phoneCell>[1]): PhoneCell {
+  if (cell.kind === "notInField") return { kind: "words", text: CHAMP_LEDGER_NOT_IN_FIELD_CELL };
+  if (cell.kind === "notYetPriced") return { kind: "words", text: CHAMP_LEDGER_NOT_YET_PRICED_CELL };
+  if (cell.kind === "outOfRange") return { kind: "words", text: CHAMP_LEDGER_OUT_OF_RANGE_CELL };
+  return phoneCell(cell, options);
+}
+
 export interface ChampLocksLedgerProps {
   artifact: DistrictArtifact;
   algorithm: PublishedAlgorithmId;
@@ -247,16 +261,8 @@ function ChampCell({
   return <LedgerCell cell={cell} interaction={interaction} variant={variant} pricing={pricing} least={least} />;
 }
 
-/**
- * The Source cell: the row's label, and one small line underneath.
- *
- * THE SMALL LINE ANSWERS ONE QUESTION PER ROW. The District points row names
- * its events with their week and stage. The DCMP row says, in priority order,
- * that the team is not in the field, or that it is outside the simulated field
- * (a rewound stop before the championship, quick task 261007-mxf), or the
- * chance it will be there, or the championship's own stage.
- */
-function SourceCell({ row, team }: { row: ChampLedgerRow; team: ChampLedgerTeam }) {
+/** The small line under a source's label: its events, or where the team stands with the District Championship. */
+function sourceLine(row: ChampLedgerRow, team: ChampLedgerTeam): string {
   const sources = row.sources.map((source) => ({ eventName: source.eventName, week: source.week, stage: stageWordKey(source.stage) }));
   // THE DCMP ROW'S STAGE LINE follows the event still being played (quick task
   // 261009-tx8, R10): the division while it has an open category, then the
@@ -264,8 +270,7 @@ function SourceCell({ row, team }: { row: ChampLedgerRow; team: ChampLedgerTeam 
   // source and prints what it printed.
   const dcmpSource = row.kind === "dcmp" ? champDcmpStageSource(row.sources) : undefined;
   const dcmp = dcmpSource === undefined ? undefined : { week: dcmpSource.week, stage: stageWordKey(dcmpSource.stage) };
-  const small =
-    row.kind === "district"
+  return row.kind === "district"
       ? champLedgerDistrictSourceLine(sources)
       : team.membership === "out" || row.subtotal.kind === "notInField"
         ? CHAMP_LEDGER_NOT_IN_FIELD_LINE
@@ -278,6 +283,19 @@ function SourceCell({ row, team }: { row: ChampLedgerRow; team: ChampLedgerTeam 
               : dcmp === undefined
                 ? ""
                 : champLedgerDcmpStageLine(dcmp);
+}
+
+/**
+ * The Source cell: the row's label, and one small line underneath.
+ *
+ * THE SMALL LINE ANSWERS ONE QUESTION PER ROW. The District points row names
+ * its events with their week and stage. The DCMP row says, in priority order,
+ * that the team is not in the field, or that it is outside the simulated field
+ * (a rewound stop before the championship, quick task 261007-mxf), or the
+ * chance it will be there, or the championship's own stage.
+ */
+function SourceCell({ row, team }: { row: ChampLedgerRow; team: ChampLedgerTeam }) {
+  const small = sourceLine(row, team);
   return (
     // `whitespace-normal` overrides the shared `TableCell`'s own
     // `whitespace-nowrap`: without it the small line does not wrap at the cap
@@ -309,12 +327,11 @@ function SourceCell({ row, team }: { row: ChampLedgerRow; team: ChampLedgerTeam 
  * outcome covers its support and it draws the histogram instead. Both
  * subtotals can be open at once, so a subtotal's eyebrow names which.
  */
-function ChampDrawerRow({
+function ChampVerdict({
   team,
   row,
   cell,
   cutoff,
-  columnCount,
   chance,
   status,
   season,
@@ -325,7 +342,6 @@ function ChampDrawerRow({
   row: ChampLedgerRowKind | undefined;
   cell: Extract<DistrictLedgerCell, { kind: "open" }>;
   cutoff: LedgerCutoffView;
-  columnCount: number;
   /** The raw chance the Status cell prints, or `undefined` where it prints none. */
   chance: number | undefined;
   /** The DISPLAYED status, with the range call that withholds it. */
@@ -368,10 +384,15 @@ function ChampDrawerRow({
         }
       : {}),
   });
+  return <VerdictDrawer model={model} />;
+}
+
+/** The verdict as the wide table shows it: one row under the team, across every column. */
+function ChampDrawerRow({ columnCount, ...verdict }: Parameters<typeof ChampVerdict>[0] & { columnCount: number }) {
   return (
-    <TableRow data-testid="champ-ledger-drawer" data-drawer-cell={cell.id} className="district-ledger-row--drawer">
+    <TableRow data-testid="champ-ledger-drawer" data-drawer-cell={verdict.cell.id} className="district-ledger-row--drawer">
       <TableCell colSpan={columnCount}>
-        <VerdictDrawer model={model} />
+        <ChampVerdict {...verdict} />
       </TableCell>
     </TableRow>
   );
@@ -397,6 +418,7 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
   const search = useSearch({ strict: false }) as { at?: string; drawerTeam?: number; drawerCell?: string };
   const navigate = useNavigate() as unknown as DistrictLedgerNavigate;
 
+  const isMobile = useIsMobile();
   const [query, setQuery] = useState("");
   const [hiddenStatuses, setHiddenStatuses] = useState<ReadonlySet<DistrictLedgerShownStatusKey>>(() => new Set());
 
@@ -1094,6 +1116,52 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
         {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
       </p>
       {visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
+      {isMobile && (
+        <LedgerPhoneList
+          season={season}
+          algorithm={algorithm}
+          onToggleCell={handleCellToggle}
+          teams={visibleTeams.map((team): PhoneTeam => {
+            const status = displayStatuses.byTeam.get(team.teamKey);
+            const isRookie = isRookieByTeam.get(team.teamKey) === true;
+            const drawer = openDrawer?.team.teamKey === team.teamKey ? openDrawer : undefined;
+            return {
+              teamKey: team.teamKey,
+              teamNumber: team.teamNumber,
+              nickname: team.nickname,
+              position: team.position,
+              earned: team.earnedAtPosition,
+              status: (
+                <StatusBadge
+                  status={status}
+                  chanceLine={chanceLineFor(team.teamKey)}
+                  awardLabel={status?.awardKind === "winner" ? CHAMP_LEDGER_LOCKED_WINNER_LABEL : undefined}
+                  placeholder={placeholderFor(team.teamKey)}
+                />
+              ),
+              grand: phoneCell(team.grandTotal, { least: statuses.floorByTeam?.get(team.teamKey), grand: true }),
+              grandNote: team.grandTotalIsDistrictOnly ? CHAMP_LEDGER_DISTRICT_ONLY_LINE : undefined,
+              sections: team.rows.map((row) => ({
+                key: row.kind,
+                title: CHAMP_LEDGER_ROW_LABELS[row.kind],
+                note: sourceLine(row, team),
+                total: champPhoneCell(row.subtotal, { least: row.countedAtPosition }),
+                cells: row.cells.map((cell, cellIndex) => ({
+                  label: CATEGORY_LABELS[cellIndex] ?? "",
+                  cell: champPhoneCell(cell, row.kind === "dcmp" ? { pricing: { season, tier: "dcmp", isRookie } } : {}),
+                })),
+              })),
+              openCellId: drawer?.cell.id,
+              detail:
+                drawer === undefined ? undefined : (
+                  <ChampVerdict team={team} row={drawer.row} cell={drawer.cell} cutoff={cutoff} chance={chances?.byTeam.get(team.teamKey)} status={status} season={season} isRookie={isRookie} />
+                ),
+            };
+          })}
+        />
+      )}
+      {/* A phone gets the list above; the table has too many columns for one. */}
+      {!isMobile && (
       <div className="data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <Table className="district-ledger-table">
           <TableHeader>
@@ -1198,6 +1266,7 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
           </TableBody>
         </Table>
       </div>
+      )}
     </div>
   );
 }

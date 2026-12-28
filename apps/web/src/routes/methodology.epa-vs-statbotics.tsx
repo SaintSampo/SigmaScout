@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { epaComparisonQueryOptions, EpaComparisonFetchError } from "../lib/api/epaComparison.js";
@@ -45,12 +46,9 @@ function EpaComparisonRoute() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      {/* The page title renders from first paint regardless of query state
-          — the same rule every other route in this app follows. */}
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{EPA_COMPARISON_PAGE_TITLE}</h1>
+    <MethodologyPage title={EPA_COMPARISON_PAGE_TITLE}>
 
       <EpaComparisonPage results={results} />
-    </div>
+    </MethodologyPage>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { EventMatchTable, EventMatchTableSkeleton } from "./EventMatchTable.js";
+import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { computeEventAxisDomain, isElimCompLevel, mergeEventMatches } from "./eventMatchAxis.js";
 import { QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
@@ -85,8 +85,6 @@ export function ElimsTab({ artifact, season, algorithmId }: ElimsTabProps) {
   }
 
   return (
-    <div data-testid="elims-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <EventMatchTable rows={rows} domain={domain} season={season} algorithm={algorithmId as PublishedAlgorithmId} />
-    </div>
+    <EventMatchList scrollTestId="elims-table-scroll" rows={rows} domain={domain} season={season} algorithm={algorithmId as PublishedAlgorithmId} />
   );
 }

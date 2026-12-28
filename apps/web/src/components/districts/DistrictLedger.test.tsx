@@ -53,6 +53,7 @@ import {
   DISTRICT_LEDGER_CAVEAT,
   DISTRICT_LEDGER_COLUMN_LABELS,
   DISTRICT_LEDGER_CUTOFF_LABELS,
+  DISTRICT_LEDGER_CUTOFF_WARNING,
   DISTRICT_LEDGER_DECLINED_LABEL,
   DISTRICT_LEDGER_FIELD_STATUS_DEFINITIONS,
   DISTRICT_LEDGER_LEGEND_EARNED,
@@ -1394,31 +1395,33 @@ describe("DistrictLedger — the drawer", () => {
     const statLine = await screen.findByTestId("district-ledger-stat-line");
     // The figure is the median of the SIMULATED line (quick task 261004-uw4),
     // so it arrives with the chance run: 1,000 draws on the mock Worker.
-    await waitFor(() => expect(statLine.textContent).toMatch(/~\d+/), { timeout: 15_000 });
+    await waitFor(() => expect(statLine.textContent).toMatch(/~\d+|\d+ to \d+ points/), { timeout: 15_000 });
     expect(statLine.textContent).toContain(DISTRICT_LEDGER_CUTOFF_LABELS.predicted);
-    const printed = Number(/~(\d+)/.exec(statLine.textContent ?? "")![1]!);
 
-    // THE FIGURE SITS INSIDE THE RANGE PRINTED BESIDE IT, because both come
-    // from one call over one set of runs. Before this task the figure was the
-    // midpoint of two medians and could sit below its own range.
-    const likely = within(statLine).queryByTestId("district-ledger-cutoff-likely");
-    if (likely !== null) {
-      const ends = /(\d+)–(\d+)/.exec(likely.textContent ?? "");
-      expect(ends, `the likely range reads "${likely.textContent ?? ""}"`).not.toBeNull();
-      expect(Number(ends![1])).toBeLessThanOrEqual(printed);
-      expect(printed).toBeLessThanOrEqual(Number(ends![2]));
-    }
-
-    // THE SAME VALUE ON BOTH SURFACES, which is the whole point of the one
-    // memo: the dashed rule's own label is the stat line's label, and the
-    // histogram's marked position is the stat line's number.
+    // The drawer's dashed rule and its cutoff tile carry ONE figure, with a
+    // tilde, and no caption explains them.
     fireEvent.click(cellButton("grand"));
     const drawer = await screen.findByTestId("district-ledger-drawer");
     expect(within(drawer).getByTestId("district-hist-marked-line")).toBeDefined();
-    // The dashed rule's own label and the cutoff tile carry the stat line's
-    // figure, character for character, and no caption explains them.
-    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff ~${String(printed)}`);
-    expect(verdictTile(drawer, "cutoff")).toBe(`~${String(printed)}`);
+    const tile = verdictTile(drawer, "cutoff") ?? "";
+    expect(tile).toMatch(/^~\d+$/);
+    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff ${tile}`);
+    const printed = Number(tile.slice(1));
+
+    // THE STAT LINE NEVER PRINTS THAT ONE FIGURE WHERE IT HAS A RANGE: it
+    // prints the range, and the drawer's figure sits inside it, because both
+    // come from one call over one set of runs.
+    const likely = within(statLine).queryByTestId("district-ledger-cutoff-likely");
+    if (likely !== null) {
+      const ends = /(\d+) to (\d+) points/.exec(likely.textContent ?? "");
+      expect(ends, `the likely range reads "${likely.textContent ?? ""}"`).not.toBeNull();
+      expect(Number(ends![1])).toBeLessThanOrEqual(printed);
+      expect(printed).toBeLessThanOrEqual(Number(ends![2]));
+      expect(statLine.textContent).not.toContain("~");
+    } else {
+      expect(statLineFigure()).toBe(tile);
+    }
+    expect(statLine.textContent).toContain(DISTRICT_LEDGER_CUTOFF_WARNING);
     expect(drawer.textContent ?? "").not.toContain("The dashed line");
     expect(printed).toBeGreaterThan(0);
   });
@@ -1633,7 +1636,7 @@ describe("DistrictLedger — the drawer", () => {
   it("draws the grand total ONCE in one verdict pane, headed by the Status cell's own chance, with one source line", async () => {
     await renderWithOpenCells();
     const statLine = screen.getByTestId("district-ledger-stat-line");
-    await waitFor(() => expect(statLine.textContent).toMatch(/~\d+/), { timeout: 15_000 });
+    await waitFor(() => expect(statLine.textContent).toMatch(/~\d+|\d+ to \d+ points/), { timeout: 15_000 });
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-chance").length).toBeGreaterThan(0), { timeout: 15_000 });
 
     // A team whose Status cell prints a number, and one printing the floor where there is one.
@@ -1662,9 +1665,10 @@ describe("DistrictLedger — the drawer", () => {
       const runs = printed === "<5% chance" ? "fewer than 5" : printed.replace("% chance", "");
       expect(headline).toBe(`Qualifies in ${runs} of 100 runs.`);
 
-      // The cutoff tile is the stat line's own figure, and the chart labels the same one.
-      const figure = statLineFigure();
-      expect(verdictTile(drawer, "cutoff")).toBe(figure);
+      // The cutoff tile and the chart label carry one figure. The stat line prints it only where it has no range to print.
+      const figure = verdictTile(drawer, "cutoff");
+      expect(figure).toMatch(/^~\d+$/);
+      if (within(statLine).queryByTestId("district-ledger-cutoff-likely") === null) expect(statLineFigure()).toBe(figure);
       expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff ${figure}`);
       // The hatched zone is drawn exactly when the stat line prints a likely range.
       const statPrintsLikely = within(statLine).queryByTestId("district-ledger-cutoff-likely") !== null;
@@ -2202,7 +2206,7 @@ describe("DistrictLedger — the advancement chance", () => {
       await waitFor(() => expect(screen.getAllByTestId("district-ledger-chance").length).toBeGreaterThan(0), { timeout: 15_000 });
 
       const statLine = screen.getByTestId("district-ledger-stat-line");
-      expect(statLine.textContent).toMatch(/^Predicted cutoff ~\d+$/);
+      expect(statLine.textContent).toMatch(/^Predicted cutoff ~\d+This line can move\. Only Locked is a guarantee\.$/);
       expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).toBeNull();
       expect(statLine.textContent).not.toContain("not available");
 
@@ -2333,7 +2337,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
     const latest = held[held.length - 1]!;
     released = true;
     runDistrictWorkerJob(latest.message, latest.post);
-    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff ~\d+( · likely \d+–\d+)?$/), {
+    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff (~\d+|\d+ to \d+ points)This line can move\. Only Locked is a guarantee\.$/), {
       timeout: 20_000,
     });
     const settled = statusesOnScreen();
@@ -2347,7 +2351,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
 
     // SETTLES ONCE: every stat line the page ever showed is either the
     // pending one or the final figure, never a second number in between.
-    const figures = new Set(statLineTexts.filter((text) => /~\d+/.test(text)));
+    const figures = new Set(statLineTexts.filter((text) => /~\d+|\d+ to \d+ points/.test(text)));
     expect(figures.size).toBe(1);
     for (const text of statLineTexts) expect(text).not.toContain("not available");
     // And no chip ever showed a median rule call or a transient No call first.

@@ -977,12 +977,15 @@ describe("AlliancesTab — no sticky columns", () => {
     assertNoStickyColumns();
   });
 
-  it("narrow layout: Alliance # is not sticky", async () => {
+  it("narrow layout: one block per alliance, and no table to scroll sideways", async () => {
     const restoreMatchMedia = mockNarrowViewport();
     try {
       renderAlliances(makeArtifact(FOUR_TEAMS, [alliance()]));
-      await screen.findByTestId("alliances-header-allianceNumber");
-      assertNoStickyColumns();
+      const list = await screen.findByTestId("alliances-phone-list");
+      expect(screen.queryByTestId("alliances-table-scroll")).toBeNull();
+      expect(list.textContent).toContain("Alliance 1");
+      expect(list.textContent).toContain("Captain");
+      expect(list.textContent).toContain("Combined");
     } finally {
       restoreMatchMedia();
     }

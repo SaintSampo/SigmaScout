@@ -1,17 +1,16 @@
-/**
- * Route-level coverage for `/methodology`'s hub index (quick task 260905-phf
- * Task 1). Builds a small, self-contained route tree the same way
- * `districts.test.tsx`/`methodology.compare.test.tsx` do — the REAL exported
- * `Route` object from `methodology.index.tsx` is under test.
- */
-import { describe, expect, it } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+/** Route coverage for `/methodology`, the How it works page. The real exported `Route` is under test. */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
 import { METHODOLOGY_CARDS } from "../components/methodology/methodologyCardData.js";
+import { HOW_EXAMPLE, HOW_PAGE_TITLE, HOW_STEPS } from "../components/methodology/howItWorksContent.js";
 import { Route as MethodologyIndexRouteImport } from "./methodology.index.js";
 
 async function renderMethodologyIndex() {
+  // The accuracy bars are the page's only fetch. It never resolves here: the rest of the page must not wait on it.
+  global.fetch = vi.fn(() => new Promise<Response>(() => {}));
   const rootRoute = createRootRoute({ validateSearch: RootSearchSchema });
   const methodologyIndexRoute = MethodologyIndexRouteImport.update({
     id: "/methodology/",
@@ -20,7 +19,11 @@ async function renderMethodologyIndex() {
   } as never);
   const routeTree = rootRoute.addChildren([methodologyIndexRoute]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/methodology/"] }) });
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   await waitFor(() => expect(router.state.status).toBe("idle"));
 }
 
@@ -30,9 +33,16 @@ function escapeRegExp(text: string): string {
 }
 
 describe("/methodology hub index", () => {
-  it("renders the Methodology heading", async () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("renders the page title, the four steps and a link to the example match, without waiting on any fetch", async () => {
     await renderMethodologyIndex();
-    expect(screen.getByRole("heading", { name: "Methodology" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 1, name: HOW_PAGE_TITLE })).toBeDefined();
+    for (const step of Object.values(HOW_STEPS)) expect(screen.getByRole("heading", { level: 2, name: step.heading })).toBeDefined();
+    expect(screen.getByRole("link", { name: HOW_EXAMPLE.matchName }).getAttribute("href")).toContain(`/match/${HOW_EXAMPLE.matchKey}`);
   });
 
   // Iterates the exported constant — never a hand-typed second copy of the
@@ -51,6 +61,6 @@ describe("/methodology hub index", () => {
 
   it("renders exactly as many cards as METHODOLOGY_CARDS describes", async () => {
     await renderMethodologyIndex();
-    expect(screen.getAllByRole("link")).toHaveLength(METHODOLOGY_CARDS.length);
+    expect(within(screen.getByTestId("methodology-cards")).getAllByRole("link")).toHaveLength(METHODOLOGY_CARDS.length);
   });
 });

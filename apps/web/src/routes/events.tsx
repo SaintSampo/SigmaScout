@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EventsSearchSchema } from "../lib/searchParams.js";
 import { eventsQueryOptions } from "../lib/api/events.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
+import { PageHeader } from "@/components/kit/PageHeader";
 import { EventsList } from "../components/events-list/EventsList.js";
 import { EventFilters } from "../components/events-list/EventFilters.js";
 import { applyEventFilters, isDisplayableEvent, sortEvents, type EventFilters as EventFiltersModel, type EventSortKey } from "../components/events-list/filterModel.js";
@@ -93,33 +94,30 @@ function EventsPage() {
   }
 
   return (
-    // Content capped and centered: seven narrow data columns stretched
-    // edge-to-edge was most of the old page's empty space. 1100px holds the
-    // flexed name column comfortably.
-    <div className="mx-auto max-w-[1100px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-md)] text-[var(--color-text-primary)]">Events {year}</h1>
-      {/* Per 05-UI-SPEC.md: "The controls are not rendered at all when the fetch
-          failed — the list's error state is the single place that failure
-          surfaces." Filter option lists also derive locally from the fetched
-          rows, so the controls have no fetch and no loading state of their
-          own. */}
-      {status === "success" && (
-        <div className="mb-[var(--spacing-md)]">
-          <EventFilters events={allEvents} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />
-        </div>
-      )}
-      <EventsList
-        status={status}
-        events={sortedEvents}
-        year={year}
-        algorithm={algorithm}
-        hasActiveFilter={hasActiveFilter}
-        onClearFilters={handleClearFilters}
-        onRetry={handleRetry}
-        sortKey={eventSort}
-        sortDir={eventSortDir}
-        onSortChange={handleSortChange}
+    <>
+      <PageHeader
+        title={`Events ${year}`}
+        meta={
+          status === "success" &&
+          (hasActiveFilter ? `${filteredEvents.length.toLocaleString()} of ${allEvents.length.toLocaleString()} events` : `${allEvents.length.toLocaleString()} events`)
+        }
       />
-    </div>
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+        {/* No filters when the fetch failed: the list's own error state is the one place that shows. */}
+        {status === "success" && <EventFilters events={allEvents} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
+        <EventsList
+          status={status}
+          events={sortedEvents}
+          year={year}
+          algorithm={algorithm}
+          hasActiveFilter={hasActiveFilter}
+          onClearFilters={handleClearFilters}
+          onRetry={handleRetry}
+          sortKey={eventSort}
+          sortDir={eventSortDir}
+          onSortChange={handleSortChange}
+        />
+      </div>
+    </>
   );
 }

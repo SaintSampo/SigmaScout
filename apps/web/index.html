@@ -48,17 +48,14 @@
         height: 36px;
         flex-shrink: 0;
       }
-      .shell-ribbon-second-row {
-        display: none;
+      /* Below 1024px the ribbon is one row: the sections sit on the bottom bar. */
+      @media (max-width: 1023px) {
+        .shell-ribbon {
+          padding: var(--shell-spacing-sm) var(--shell-spacing-md);
+        }
       }
       @media (max-width: 767px) {
-        .shell-ribbon {
-          padding-left: var(--shell-spacing-md);
-          padding-right: var(--shell-spacing-md);
-        }
-        .shell-ribbon-second-row {
-          display: block;
-          margin-top: var(--shell-spacing-sm);
+        .shell-ribbon-chrome {
           height: 44px;
         }
       }
@@ -78,7 +75,6 @@
           <span class="shell-wordmark">SigmaScout</span>
           <div class="shell-ribbon-chrome" aria-hidden="true"></div>
         </div>
-        <div class="shell-ribbon-second-row" aria-hidden="true"></div>
       </header>
       <div class="shell-body-placeholder" aria-hidden="true"></div>
     </div>

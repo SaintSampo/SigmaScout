@@ -116,8 +116,8 @@ describe("/team/$teamNumber route — tab shell", () => {
     global.fetch = vi.fn(() => new Promise<Response>(() => {}));
     renderTeamRoute("/team/1114?year=2024&algorithm=spr");
 
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Overview" })).toBeDefined());
-    expect(screen.getByRole("tab", { name: "Metric History" })).toBeDefined();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Matches" })).toBeDefined());
+    expect(screen.getByRole("tab", { name: "Rating history" })).toBeDefined();
   });
 });
 
@@ -163,13 +163,12 @@ describe("/team/$teamNumber route — states", () => {
     renderTeamRoute("/team/1114?year=2024&algorithm=spr");
 
     await waitFor(() => expect(screen.getAllByTestId("event-section-skeleton").length).toBeGreaterThanOrEqual(2));
-    // 06-07-PLAN.md Task 2: the route's pending branch renders
-    // `SeasonHeaderSkeleton`, not the retired `TeamHeaderSkeleton`.
-    expect(screen.getByTestId("season-header-skeleton")).toBeDefined();
+    // The header shows at once, with the number standing in for the name.
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Team 1114");
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
-  it("a populated artifact renders the season header and record inside the Overview panel", async () => {
+  it("a populated artifact renders the team's name and record in the page header", async () => {
     global.fetch = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("manifest")) return Promise.resolve(manifestResponse());
@@ -177,8 +176,8 @@ describe("/team/$teamNumber route — states", () => {
     });
     renderTeamRoute("/team/1114?year=2024&algorithm=spr");
 
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Simbotics"));
-    expect(screen.getByText("35-28-0")).toBeDefined();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1114 Simbotics"));
+    expect(screen.getByTestId("team-record").textContent).toBe("35 wins, 28 losses · 56%");
   });
 });
 
@@ -347,58 +346,34 @@ describe("/team/$teamNumber route — one artifact, no overlay (260923-3w7)", ()
     return urls;
   }
 
-  it("260923-3x0: a live-folded snapshot row is TIERED from the team artifact's own tierCuts, with no event-artifact fetch", async () => {
+  it("an event's own rating comes from the team file's history row, with no event-artifact fetch", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const urls = renderWithArtifact(() => artifactWithLiveFoldedRow(true));
 
-    await waitFor(() => expect(screen.getByTestId("event-snapshot-2024casf")).toBeDefined());
-    // 61.4 sits in [52.4, 88.05) -> epic.
-    expect(screen.getByTestId("event-snapshot-2024casf").querySelector(".metric-tier--epic")).not.toBeNull();
+    await waitFor(() => expect(screen.getByTestId("event-snapshot-2024casf").textContent).toContain("61"));
     expect(urls.filter((url) => url.includes("/v1/event/"))).toEqual([]);
   });
 
-  it("260923-3x0: the same page on a PRE-REPUBLISH artifact (no tierCuts key) still loads and simply renders that row untiered", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    renderWithArtifact(() => artifactWithLiveFoldedRow(false));
-
-    await waitFor(() => expect(screen.getByTestId("event-snapshot-2024casf")).toBeDefined());
-    const snapshot = screen.getByTestId("event-snapshot-2024casf");
-    expect(snapshot.querySelector(".metric-tier")).toBeNull();
-    // Non-vacuity: the value itself still rendered, so what is missing is the
-    // tier box and not the whole tile.
-    expect(snapshot.textContent).toContain("61.40");
-  });
-
-  it("260927-uen: the header's Total tile tiers from the team artifact's own tierCuts on a live-folded artifact", async () => {
+  // This fixture's events/{year} fetch returns a team-shaped body, which the
+  // events schema rejects, so no official snapshot resolves and the header
+  // must say its number is season-final. 48.33 sits in [31.17, 52.4): rare.
+  it("the header tiers a live-folded rating from the team file's own tierCuts and labels it season-final", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     renderWithArtifact(() => artifactWithLiveFoldedRow(true));
 
-    await waitFor(() => expect(screen.getByTestId("season-header-metric-grid")).toBeDefined());
-    // This fixture's events/{year} fetch returns a team-shaped body, which
-    // EventsArtifactSchema rejects — eventsQuery never resolves, so
-    // metricsOverride stays undefined and the header renders season-final
-    // (confirmed by the as-of label below), not the live-folded history row.
-    // seasonStats.total is 48.33, which sits in [31.17, 52.4) on this
-    // fixture's cuts: rare.
-    expect(screen.getByTestId("season-header-as-of").textContent).toContain("Season-final");
-    const grid = screen.getByTestId("season-header-metric-grid");
-    expect(grid.querySelector(".metric-tier--rare")).not.toBeNull();
-    expect(grid.textContent).toContain("48.33");
+    await waitFor(() => expect(screen.getByTestId("team-rating-basis").textContent).toBe("Rating at end of season"));
+    expect(screen.getByText("Top 50%").className).toContain("metric-tier--rare");
   });
 
-  it("260927-uen: the same live-folded artifact WITHOUT tierCuts renders the header's grid with no tier element", async () => {
+  it("the same artifact without tierCuts shows the rating with no tier words", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     renderWithArtifact(() => artifactWithLiveFoldedRow(false));
 
-    await waitFor(() => expect(screen.getByTestId("season-header-metric-grid")).toBeDefined());
-    const grid = screen.getByTestId("season-header-metric-grid");
-    expect(grid.querySelector('[class*="metric-tier"]')).toBeNull();
-    // Non-vacuity: the value itself still rendered, so what is missing is
-    // the tier box and not the whole tile.
-    expect(grid.textContent).toContain("48.33");
+    await waitFor(() => expect(screen.getByTestId("team-rating-basis")).toBeDefined());
+    expect(screen.queryByText(/^Top /)).toBeNull();
+    expect(document.querySelector('header [class*="metric-tier"]')).toBeNull();
   });
 });

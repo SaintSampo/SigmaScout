@@ -1,3 +1,4 @@
+import { MethodologyPage } from "../components/methodology/MethodologyPage.js";
 import { createFileRoute } from "@tanstack/react-router";
 import { DistrictPointsPage } from "../components/methodology/DistrictPointsPage.js";
 import { DISTRICT_LEDGER_PAGE_TITLE } from "../components/methodology/districtLedgerContent.js";
@@ -23,9 +24,8 @@ export const Route = createFileRoute("/methodology/district-points")({
 
 function MethodologyDistrictPointsPage() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      <h1 className="text-role-heading mb-[var(--spacing-md)]">{DISTRICT_LEDGER_PAGE_TITLE}</h1>
+    <MethodologyPage title={DISTRICT_LEDGER_PAGE_TITLE}>
       <DistrictPointsPage />
-    </div>
+    </MethodologyPage>
   );
 }

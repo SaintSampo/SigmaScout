@@ -4,7 +4,7 @@ import type { TeamSearch } from "../../lib/searchParams.js";
 /**
  * Shared shape both empty states take. `nickname` is the RAW published
  * value (may be `""`) — both components fall back to `Team {teamNumber}`
- * themselves, matching `SeasonHeader`'s own fallback rule, so a caller
+ * themselves, matching the team header's own fallback rule, so a caller
  * never has to pre-compute the fallback twice.
  */
 export interface TeamStateProps {

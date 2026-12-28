@@ -2,6 +2,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
+import { useIsMobile } from "@/lib/breakpoints";
 import { teamsSortKeyUniverse } from "@/lib/metricKeys";
 import { resolveSortKey } from "@/lib/resolveSortKey";
 import type { YearChangeableSearch } from "@/lib/searchParams";
@@ -110,6 +111,7 @@ export function AlgorithmSelect() {
   const search = useSearch({ strict: false }) as YearChangeableSearch & { algorithm: PublishedAlgorithmId };
   const navigate = useNavigate() as unknown as CrossRouteNavigate;
   const options = useAlgorithmOptions();
+  const isMobile = useIsMobile();
 
   function handleChange(value: string) {
     // Radix `Select`'s `onValueChange` is typed as a plain `string`, but
@@ -137,7 +139,8 @@ export function AlgorithmSelect() {
         aria-label="Algorithm"
         className="data-[size=default]:h-9 min-w-0 max-w-[18rem] shrink border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
-        <SelectValue />
+        {/* A phone's ribbon has no room for the version: the closed control shows the name alone, and the open list still shows both. */}
+        <SelectValue>{isMobile ? ALGORITHM_DISPLAY_LABELS[search.algorithm] : undefined}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

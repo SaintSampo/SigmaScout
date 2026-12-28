@@ -322,6 +322,17 @@ export function districtLedgerCutoffLikelyText(p10: number, p90: number): string
   return `${DISTRICT_LEDGER_LIKELY_PREFIX} ${String(low)}–${String(high)}`;
 }
 
+/** The predicted cutoff as the stat line prints it: the likely range in words, with no single figure beside it. */
+export function districtLedgerCutoffRange(p10: number, p90: number): string {
+  return `${String(Math.round(p10))} to ${String(Math.round(p90))} points`;
+}
+
+/**
+ * Printed beside every predicted cutoff. A reader must not take a predicted
+ * line as a total that is safe to reach: only the Locked status is proven.
+ */
+export const DISTRICT_LEDGER_CUTOFF_WARNING = "This line can move. Only Locked is a guarantee.";
+
 /** The empty state when the team search matches nothing. */
 export const DISTRICT_LEDGER_NO_MATCHES = "No team matches that number.";
 

@@ -13,6 +13,10 @@ import { TeamsTable, type TeamsTableStatus } from "../components/teams-table/Tea
 import { TeamsFilters } from "../components/teams-table/TeamsFilters.js";
 import { applyTeamFilters, type TeamFilters as TeamFiltersModel } from "../components/teams-table/teamFilterModel.js";
 import { TeamsBubbleChart } from "../components/teams-table/TeamsBubbleChart.js";
+import { PageHeader } from "@/components/kit/PageHeader";
+import { useIsMobile } from "@/lib/breakpoints";
+import { TeamsPhoneList } from "../components/teams-table/TeamsPhoneList.js";
+import { isRealTeamKey } from "../lib/teamKey.js";
 import { TierKeyRow } from "../components/team/TierKeyRow.js";
 import { GameNotOutState } from "../components/StateViews.js";
 import { gameNotOutTeamsBody, isRosterOnlySeason } from "../lib/seasonGame.js";
@@ -26,6 +30,7 @@ export const Route = createFileRoute("/teams")({
 function TeamsPage() {
   const { year, algorithm, sort, sortDir, cols, country, state, district, chart, tint } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const isMobile = useIsMobile();
 
   // The bubble-chart toggle's state lives entirely in `chart` — no local
   // view state to hold or fall out of sync.
@@ -192,103 +197,57 @@ function TeamsPage() {
     });
   }
 
+  const toggleClass = "text-role-nav min-h-11 rounded-lg border px-[var(--spacing-md)] text-[var(--color-accent)] md:min-h-9";
+  // Teams the list can show: a second robot's key at an offseason event is not a team.
+  const total = data?.teams.filter((team) => isRealTeamKey(team.teamKey)).length;
+
   return (
-    <div className="p-[var(--spacing-lg)]">
-      {/*
-        One centered, CONTENT-WIDTH column holding the heading row and the
-        table together. `w-fit` takes the widest child — always the table —
-        so `mx-auto` centres the whole block, and the heading row, being a
-        full-width flex child of that column, lands its `justify-between`
-        ends exactly on the TABLE's left and right edges rather than on the
-        page's. That is what puts the view toggle directly above the
-        table's right edge at every viewport width and in both column views.
-      */}
-      <div className="mx-auto flex w-fit max-w-full flex-col">
-        <div className="mb-[var(--spacing-md)] flex items-center justify-between gap-[var(--spacing-md)]">
-          <h1 className="text-role-heading text-[var(--color-text-primary)]">Teams {year}</h1>
-          {!rosterOnly && (
-            <div className="flex items-center gap-[var(--spacing-sm)]">
-              {/*
-                Rendered UNCONDITIONALLY, unlike the `cols` toggle below (gated
-                on `canToggleView`) — the chart view must always be reachable
-                regardless of which algorithm is selected. `aria-pressed`
-                carries the state; the visible LABEL stays the stable string
-                "Bubble chart" in both states so a screen-reader user is not
-                told the state twice. The pressed style (accent border + inset
-                background) gives the state a visible signal too, not
-                announced-only.
-              */}
+    <>
+      <PageHeader
+        title={`Teams ${year}`}
+        meta={
+          !rosterOnly &&
+          total !== undefined &&
+          (hasActiveFilter ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} teams` : `${total.toLocaleString()} teams`)
+        }
+        aside={
+          !rosterOnly && (
+            <>
+              {/* Always shown, whatever the algorithm. The label stays the same in both states; `aria-pressed` and the pressed style carry the state. */}
               <button
                 type="button"
                 data-testid="teams-chart-toggle"
                 onClick={handleChartToggle}
                 aria-pressed={isChart}
-                className={
-                  isChart
-                    ? "text-role-label rounded-md border border-[var(--color-accent)] bg-[var(--color-bg-inset)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--color-accent)]"
-                    : "text-role-label rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--color-accent)] hover:bg-[var(--color-bg-inset)]"
-                }
+                className={`${toggleClass} ${isChart ? "border-[var(--color-accent)] bg-[var(--color-bg-inset)]" : "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]"}`}
               >
                 Bubble chart
               </button>
-              {/* Hidden in chart mode -- it changes only table columns and would be a control with no effect there. */}
-              {canToggleView && !isChart && (
-                <button
-                  type="button"
-                  data-testid="teams-view-toggle"
-                  onClick={handleViewToggle}
-                  className="text-role-label rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--color-accent)] hover:bg-[var(--color-bg-inset)]"
-                >
+              {/* It changes table columns only, so it hides where there is no table: the chart and the phone list. */}
+              {canToggleView && !isChart && !isMobile && (
+                <button type="button" data-testid="teams-view-toggle" onClick={handleViewToggle} className={`${toggleClass} border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]`}>
                   {view === "components" ? "◂ Grouped view" : "All components ▸"}
                 </button>
               )}
-            </div>
-          )}
-        </div>
-        {/*
-          Branches BEFORE any markup that reads data: with the query disabled,
-          keepPreviousData can still hand back the previous year's artifact.
-        */}
+            </>
+          )
+        }
+      />
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+        {/* Decided before anything reads `data`: with the query off, `keepPreviousData` can still hand back last year's file. */}
         {rosterOnly ? (
           <GameNotOutState season={year} body={gameNotOutTeamsBody(year)} />
         ) : (
           <>
-            {/*
-              Gated on `data !== undefined` (the artifact fetch itself
-              succeeded), NOT on `status === "success"` — that local `status`
-              also folds in the filtered row count, and hiding the controls the
-              moment a filter empties the table would strand the reader with no
-              way back except the empty state's own Clear-filters link. Option
-              lists derive from `data.teams` UNFILTERED, so selecting a country
-              never empties the district list.
-            */}
-            {data && (
-              <div className="mb-[var(--spacing-md)]">
-                <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />
-              </div>
-            )}
-            {/* Table mode only: the bubble chart carries its own tier legend. */}
-            {data && !isChart && (
-              <div className="mb-[var(--spacing-sm)]">
-                <TierKeyRow />
-              </div>
-            )}
-            {/*
-              `status === "success"` gates the chart body rather than the chart
-              component duplicating the loading skeleton, the error state with
-              its retry, and the filtered-to-zero empty state with its
-              Clear-filters link — `TeamsTable` already owns all three. Falling
-              back to `TeamsTable` for every non-success status means chart mode
-              inherits those behaviours for free, with no second, driftable
-              implementation of any of them.
-            */}
+            {/* Shown whenever the file loaded, even when a filter leaves no rows, so the reader can undo the filter. Options come from the unfiltered list. */}
+            {data && <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
+            {/* The bubble chart carries its own tier legend. */}
+            {data && !isChart && <TierKeyRow />}
+            {/* Loading, error and empty all fall through to `TeamsTable`, which owns those three states. */}
             {isChart && status === "success" ? (
-              // The centred column is `mx-auto flex w-fit`, which sizes to its
-              // widest child — the svg has no intrinsic width to give it, so
-              // without a declared width here the column collapses to zero.
-              <div className="w-[1100px] max-w-full">
-                <TeamsBubbleChart rows={rows} onSelectTeam={handleSelectTeam} colorBy={colorBy} onColorByChange={handleColorByChange} />
-              </div>
+              <TeamsBubbleChart rows={rows} onSelectTeam={handleSelectTeam} colorBy={colorBy} onColorByChange={handleColorByChange} />
+            ) : isMobile && status === "success" ? (
+              <TeamsPhoneList rows={rows} season={year} algorithm={algorithm} sortKey={effectiveSortKey} sortKeys={validSortKeys} onSortChange={(key) => navigate({ search: (prev) => ({ ...prev, sort: key, sortDir: "desc" }) })} />
             ) : (
               <TeamsTable
                 status={status}
@@ -307,6 +266,6 @@ function TeamsPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }

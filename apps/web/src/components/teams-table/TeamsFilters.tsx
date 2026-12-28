@@ -22,9 +22,7 @@ import { teamFilterOptions, type TeamFilterOptionLists, type TeamFilterRow, type
  * `flex flex-wrap` row. If a fourth dimension is ever added here, revisit.
  *
  * `StringDimensionSelect`/`ActiveFilterChips` are copied from
- * `events-list/EventFilters.tsx` across the module boundary
- * `teamFilterModel.ts`'s own header comment already names (the
- * `SeasonHeader.tsx`/`formatRecord` precedent) — not imported, since
+ * `events-list/EventFilters.tsx`, not imported, since
  * `teams-table/` does not depend on `events-list/`.
  */
 

@@ -18,9 +18,7 @@
  * registered address — the same honesty note `deriveTeamRegions` itself
  * carries.
  *
- * Deliberately does NOT import from `events-list/` — the same cross-module
- * boundary `SeasonHeader.tsx` already refuses to cross (it copies
- * `formatRecord` rather than importing it from `teams-table/`). The
+ * Deliberately does NOT import from `events-list/`. The
  * two-letter-state-code filter below is copied from `filterModel.ts`'s own
  * rule for the identical reason that file already gives: TBA's `state_prov`
  * mixes real codes with numerics and long region names.

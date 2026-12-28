@@ -19,8 +19,7 @@ import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages
  * a REAL `new window.Image()` and listening for its native `load`/`error`
  * events — jsdom never performs an actual network image fetch, so without
  * this stub the status would stay "loading" forever and `AvatarImage`'s own
- * `<img>` would never mount. Copied from `team/SeasonHeader.test.tsx`'s own
- * stub verbatim (same Radix primitive, same jsdom gap).
+ * `<img>` would never mount.
  */
 class MockImage {
   complete = false;

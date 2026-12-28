@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/kit/PageHeader";
 import { DEFAULT_EVENT_TAB, MatchSearchSchema } from "../lib/searchParams.js";
 import { eventKeyFromMatchKey, isValidMatchKey } from "../lib/matchKey.js";
 import { seasonFromEventKey } from "../lib/eventKey.js";
@@ -10,7 +10,7 @@ import { teamQueryOptions } from "../lib/api/team.js";
 import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { EmptyState, ErrorState } from "../components/StateViews.js";
-import { EventMatchTable, EventMatchTableSkeleton } from "../components/event/EventMatchTable.js";
+import { EventMatchList, EventMatchTableSkeleton } from "../components/event/EventMatchTable.js";
 import { computeEventAxisDomain, mergeEventMatches } from "../components/event/eventMatchAxis.js";
 import { formatScheduledTime, matchLabel } from "../components/team/MatchTable.js";
 import { MatchVideoCell } from "../components/MatchVideoCell.js";
@@ -38,10 +38,6 @@ const MATCH_PAGE_EMPTY_STATE_BODY = "This usually means results haven't publishe
 function MatchPageSkeleton() {
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      <div className="flex flex-col gap-[var(--spacing-xs)]">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-4 w-32" />
-      </div>
       <div data-testid="match-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <EventMatchTableSkeleton rowCount={1} />
       </div>
@@ -139,20 +135,40 @@ function MatchPage() {
   // page-level error.
   const is404 = error instanceof ArtifactFetchError && error.status === 404;
 
+  const loadedRow = !error && data !== undefined ? row : undefined;
+
   return (
-    <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-lg)]">
-      {is404 ? (
-        <EmptyState heading={`No published results for ${eventKey} yet`} body={MATCH_PAGE_EMPTY_STATE_BODY} />
-      ) : error ? (
-        <ErrorState resource={`match ${matchKey}`} year={season} onRetry={() => void refetch()} />
-      ) : isPending || data === undefined ? (
-        <MatchPageSkeleton />
-      ) : row === undefined ? (
-        <EmptyState heading={`No match ${matchKey} published for this event`} body={MATCH_PAGE_EMPTY_STATE_BODY} />
-      ) : (
-        <MatchPageBody data={data} row={row} domain={domain} season={season} algorithm={algorithm} byTeamKey={byTeamKey} />
-      )}
-    </div>
+    <>
+      {/* Until the event file loads, the key stands in for the match's name and an empty line holds the meta line's place. */}
+      <PageHeader
+        title={loadedRow === undefined ? matchKey : matchLabel(loadedRow)}
+        meta={
+          loadedRow === undefined || data === undefined ? (
+            "\u00a0"
+          ) : (
+            <>
+              <Link to="/event/$eventKey" params={{ eventKey: data.eventKey }} search={{ year: season, algorithm, tab: DEFAULT_EVENT_TAB }} className="text-[var(--color-accent)] hover:underline">
+                {data.name ?? data.eventKey}
+              </Link>
+              {loadedRow.sortTime !== undefined && ` · ${formatScheduledTime(loadedRow.sortTime)}`}
+            </>
+          )
+        }
+      />
+      <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+        {is404 ? (
+          <EmptyState heading={`No published results for ${eventKey} yet`} body={MATCH_PAGE_EMPTY_STATE_BODY} />
+        ) : error ? (
+          <ErrorState resource={`match ${matchKey}`} year={season} onRetry={() => void refetch()} />
+        ) : isPending || data === undefined ? (
+          <MatchPageSkeleton />
+        ) : row === undefined ? (
+          <EmptyState heading={`No match ${matchKey} published for this event`} body={MATCH_PAGE_EMPTY_STATE_BODY} />
+        ) : (
+          <MatchPageBody data={data} row={row} domain={domain} season={season} algorithm={algorithm} byTeamKey={byTeamKey} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -178,26 +194,8 @@ function MatchPageBody({
 
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      <div className="flex flex-col gap-[var(--spacing-xs)]">
-        <span className="text-role-heading text-[var(--color-text-primary)]">{matchLabel(row)}</span>
-        <span className="flex flex-wrap items-center gap-[var(--spacing-sm)]">
-          <Link
-            to="/event/$eventKey"
-            params={{ eventKey: data.eventKey }}
-            search={{ year: season, algorithm, tab: DEFAULT_EVENT_TAB }}
-            className="text-role-body text-[var(--color-accent)] hover:underline"
-          >
-            {data.name ?? data.eventKey}
-          </Link>
-          {row.sortTime !== undefined && <span className="text-role-body text-[var(--color-text-muted)]">{formatScheduledTime(row.sortTime)}</span>}
-        </span>
-      </div>
-
-      <div data-testid="match-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-        {/* `data.season` — the published field — not the `?year=` search
-            param (Decision 1, applied one level down from the event page). */}
-        <EventMatchTable rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
-      </div>
+      {/* `data.season`, the published field, not the `?year=` in the URL. A phone gets the match as a card. */}
+      <EventMatchList scrollTestId="match-table-scroll" rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
 
       {parsedVideo !== undefined && (
         <div className="flex flex-col gap-[var(--spacing-sm)]">

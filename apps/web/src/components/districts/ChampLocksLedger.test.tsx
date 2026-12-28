@@ -413,7 +413,7 @@ function rowsFor(teamKey: string): HTMLElement[] {
  */
 async function waitForSimulatedLine(): Promise<HTMLElement> {
   const statLine = await screen.findByTestId("district-ledger-stat-line");
-  await waitFor(() => expect(statLine.textContent).toMatch(/Predicted cutoff ~\d+/), { timeout: 20000 });
+  await waitFor(() => expect(statLine.textContent).toMatch(/Predicted cutoff (~\d+|\d+ to \d+ points)/), { timeout: 20000 });
   return statLine;
 }
 
@@ -664,7 +664,7 @@ describe("ChampLocksLedger — the district season, before registrations open", 
   it("prints the SIMULATED line on the stat line, with its likely range and never the district only label", async () => {
     renderDistrictSeason();
     const statLine = await waitForSimulatedLine();
-    expect(statLine.textContent).toMatch(/^Predicted cutoff ~\d+ · likely \d+–\d+$/);
+    expect(statLine.textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/);
     // Jacob, 2026-09-27: the range is shown with the line.
     expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).not.toBeNull();
     expect(statLine.textContent).not.toContain("district only");
@@ -706,7 +706,10 @@ describe("ChampLocksLedger — the district season, before registrations open", 
   it("cuts In range and Out of range at the printed line: the BETWEEN property", async () => {
     renderDistrictSeason();
     const statLine = await waitForSimulatedLine();
-    const points = Number(/~(\d+)/.exec(statLine.textContent ?? "")![1]);
+    // The chips cut at the middle of the printed range, so an In range team sits at or above its low end and an Out of range team at or below its high end.
+    const ends = /(\d+) to (\d+) points/.exec(statLine.textContent ?? "")!;
+    const low = Number(ends[1]);
+    const high = Number(ends[2]);
     let called = 0;
     for (const teamKey of ROSTER) {
       const first = rowsFor(teamKey)[0]!;
@@ -714,8 +717,8 @@ describe("ChampLocksLedger — the district season, before registrations open", 
       if (status !== "inRange" && status !== "outOfRange") continue;
       const median = Number(/median (\d+)/.exec(within(first).getByTestId("district-ledger-team-cell").textContent ?? "")![1]);
       called += 1;
-      if (status === "inRange") expect(median).toBeGreaterThanOrEqual(points);
-      else expect(median).toBeLessThanOrEqual(points);
+      if (status === "inRange") expect(median).toBeGreaterThanOrEqual(low);
+      else expect(median).toBeLessThanOrEqual(high);
     }
     expect(called).toBeGreaterThan(0);
   }, 30000);
@@ -816,7 +819,7 @@ describe("ChampLocksLedger — the simulated cutoff's chip timing", () => {
     const latest = held[held.length - 1]!;
     released = true;
     runDistrictWorkerJob(latest.message, latest.post);
-    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff ~\d+ · likely \d+–\d+$/), { timeout: 20000 });
+    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/), { timeout: 20000 });
     const settled = statusesOnScreen();
     expect(settled).not.toContain("pending");
     expect(settled.some((status) => status === "inRange" || status === "outOfRange")).toBe(true);
@@ -824,7 +827,7 @@ describe("ChampLocksLedger — the simulated cutoff's chip timing", () => {
 
     // SETTLES ONCE: every stat line the page ever showed is either the
     // pending one or the final figure, never a second number in between.
-    const figures = new Set(statLineTexts.filter((text) => /~\d+/.test(text)));
+    const figures = new Set(statLineTexts.filter((text) => /~\d+|\d+ to \d+ points/.test(text)));
     expect(figures.size).toBe(1);
     for (const text of statLineTexts) {
       expect(text).not.toContain("district only");

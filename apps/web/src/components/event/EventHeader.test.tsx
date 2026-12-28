@@ -1,9 +1,4 @@
-/**
- * Coverage for the D-18 item 8 identity header (07-15-PLAN.md Task 1).
- * Every fixture is built by calling `EventArtifactSchema.parse` on a
- * hand-written object — never a bare literal cast to the type — so the
- * schema guarantees PD-02 rests on are exercised by these tests themselves.
- */
+/** Every fixture goes through `EventArtifactSchema.parse`, so the schema's own guarantees are exercised here too. */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import {
@@ -11,7 +6,7 @@ import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EventArtifact,
 } from "../../../../../packages/harness/pageArtifacts.js";
-import { EventHeader, EventHeaderSkeleton, eventMetaLine, formatEventStartDate, tbaEventUrl } from "./EventHeader.js";
+import { EventHeader, eventMetaLine, formatEventStartDate, tbaEventUrl } from "./EventHeader.js";
 
 function baseArtifactInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -38,7 +33,7 @@ describe("EventHeader — populated (E1 populated)", () => {
 
   it("Test 1: renders the name as the h1 and the metadata line in date, location, week order", () => {
     const artifact = makeArtifact({ name: "San Francisco Regional", startDate: "2024-03-07", location: "CA, USA", week: 1 });
-    render(<EventHeader artifact={artifact} />);
+    render(<EventHeader eventKey={artifact.eventKey} artifact={artifact} />);
 
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("San Francisco Regional");
@@ -58,7 +53,7 @@ describe("EventHeader — absent name falls back to the event key (E1 empty)", (
 
   it("Test 2: no name key renders the event key exactly, never a prettified variant", () => {
     const artifact = makeArtifact({ eventKey: "2024casf" });
-    render(<EventHeader artifact={artifact} />);
+    render(<EventHeader eventKey={artifact.eventKey} artifact={artifact} />);
 
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("2024casf");
@@ -76,14 +71,14 @@ describe("EventHeader — week's three distinct outcomes (E1 partial)", () => {
   afterEach(() => cleanup());
 
   it("Test 4: stored week 3 renders 'Week 4' (0-indexed source); null omits the segment entirely, never 'Offseason' (champs divisions carry null); absent omits it too", () => {
-    render(<EventHeader artifact={makeArtifact({ week: 3 })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ week: 3 })} />);
     let meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toBe("Week 4");
     cleanup();
 
     // A null week beside a present location proves the omission leaves no
     // separator and no placeholder behind: the line IS the location alone.
-    render(<EventHeader artifact={makeArtifact({ week: null, location: "CA, USA" })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ week: null, location: "CA, USA" })} />);
     meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).not.toContain("Offseason");
     expect(meta.textContent).not.toContain("Week");
@@ -91,7 +86,7 @@ describe("EventHeader — week's three distinct outcomes (E1 partial)", () => {
     expect(meta.textContent).toBe("CA, USA");
     cleanup();
 
-    render(<EventHeader artifact={makeArtifact()} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact()} />);
     meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).not.toContain("Week");
     expect(meta.textContent).not.toContain("Offseason");
@@ -102,7 +97,7 @@ describe("EventHeader — week's three distinct outcomes (E1 partial)", () => {
     expect(eventMetaLine({ week: 0 })).toContain("Week 1");
     expect(eventMetaLine({ week: 0 })).not.toContain("Offseason");
 
-    render(<EventHeader artifact={makeArtifact({ week: 0 })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ week: 0 })} />);
     const meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toContain("Week 1");
     expect(meta.textContent).not.toContain("Offseason");
@@ -112,7 +107,7 @@ describe("EventHeader — week's three distinct outcomes (E1 partial)", () => {
     expect(eventMetaLine({ week: 18 })).toBe("");
     expect(eventMetaLine({ week: 18 })).not.toContain("Week");
 
-    render(<EventHeader artifact={makeArtifact({ week: 18, location: "M, Israel" })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ week: 18, location: "M, Israel" })} />);
     const meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toBe("M, Israel");
     expect(meta.textContent).not.toContain("Week");
@@ -131,14 +126,14 @@ describe("EventHeader — location absence and null (E1 partial)", () => {
   it("Test 6: location null and absent location both omit the segment entirely, never the literal text null and never a placeholder", () => {
     // A present week alongside proves the null location contributes neither
     // text nor a separator: the whole line is the week segment alone.
-    render(<EventHeader artifact={makeArtifact({ location: null, week: 3 })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ location: null, week: 3 })} />);
     let meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toBe("Week 4");
     expect(meta.textContent).not.toContain("—");
     expect(meta.textContent?.toLowerCase()).not.toMatch(/\bnull\b/);
     cleanup();
 
-    render(<EventHeader artifact={makeArtifact()} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact()} />);
     meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toBe("");
     expect(meta.textContent?.toLowerCase()).not.toMatch(/\bnull\b/);
@@ -149,7 +144,7 @@ describe("EventHeader — startDate absence (E1 partial)", () => {
   afterEach(() => cleanup());
 
   it("Test 7: no startDate key omits the date segment entirely, so the line starts with the next present fact and invents no date", () => {
-    render(<EventHeader artifact={makeArtifact({ location: "CA, USA", week: 3 })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ location: "CA, USA", week: 3 })} />);
     const meta = screen.getByTestId("event-header-meta");
     expect(meta.textContent).toBe("CA, USA · Week 4");
     expect(meta.textContent).not.toContain("—");
@@ -218,9 +213,9 @@ describe("EventHeader — the TBA link", () => {
 
   it("Test 10: the populated render exposes a working, correctly-attributed anchor; an invalid key yields no anchor at all", () => {
     const artifact = makeArtifact({ eventKey: "2024casf" });
-    render(<EventHeader artifact={artifact} />);
+    render(<EventHeader eventKey={artifact.eventKey} artifact={artifact} />);
 
-    const link = screen.getByRole("link", { name: "View on TBA" });
+    const link = screen.getByRole("link", { name: "The Blue Alliance" });
     expect(link.getAttribute("href")).toBe("https://www.thebluealliance.com/event/2024casf");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
@@ -228,40 +223,28 @@ describe("EventHeader — the TBA link", () => {
     expect(tbaEventUrl("notanevent")).toBeUndefined();
     cleanup();
 
-    render(<EventHeader artifact={makeArtifact({ eventKey: "2024casf" })} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ eventKey: "2024casf" })} />);
     // sanity: the earlier assertions used a valid key; a render built from an
     // artifact whose eventKey the pattern rejects would produce zero links —
     // proven directly against the pure function above rather than by trying
     // to construct an artifact carrying an invalid key (the schema/route
     // already gate that upstream of this component, PD-01).
-    expect(screen.queryAllByRole("link", { name: "View on TBA" })).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: "The Blue Alliance" })).toHaveLength(1);
   });
 });
 
-describe("EventHeader — long name overflow/long-text (E1 backstop)", () => {
+describe("EventHeader — a long name", () => {
   afterEach(() => cleanup());
 
-  it("Test 11: a 124-character name renders whole in both the title attribute and the text content, with a truncation class present", () => {
+  it("Test 11: a 124-character name renders whole and is never cut short", () => {
     const longName =
       "FCH District Chesapeake VA Event presented by Newport News Ship Yard / Hampton Roads Community Foundation (Norfolk Southern)";
     expect(longName.length).toBe(124);
 
-    const artifact = makeArtifact({ name: longName });
-    render(<EventHeader artifact={artifact} />);
+    render(<EventHeader eventKey="2024casf" artifact={makeArtifact({ name: longName })} />);
 
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.getAttribute("title")).toBe(longName);
     expect(heading.textContent).toBe(longName);
-    expect(heading.className).toMatch(/truncate/);
-  });
-});
-
-describe("EventHeaderSkeleton — pending state (E1 loading)", () => {
-  afterEach(() => cleanup());
-
-  it("Test 12: renders the skeleton testid and zero progressbar elements", () => {
-    render(<EventHeaderSkeleton />);
-    expect(screen.getByTestId("event-header-skeleton")).toBeDefined();
-    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+    expect(heading.className).not.toMatch(/truncate/);
   });
 });

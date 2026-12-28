@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { EmptyState } from "@/components/StateViews";
-import { EventMatchTable, EventMatchTableSkeleton } from "./EventMatchTable.js";
+import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { computeEventAxisDomain, isQualCompLevel, mergeEventMatches } from "./eventMatchAxis.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
@@ -68,8 +68,6 @@ export function QualsTab({ artifact, season, algorithmId }: QualsTabProps) {
   }
 
   return (
-    <div data-testid="quals-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <EventMatchTable rows={rows} domain={domain} season={season} algorithm={algorithmId as PublishedAlgorithmId} />
-    </div>
+    <EventMatchList scrollTestId="quals-table-scroll" rows={rows} domain={domain} season={season} algorithm={algorithmId as PublishedAlgorithmId} />
   );
 }

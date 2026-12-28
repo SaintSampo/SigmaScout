@@ -29,44 +29,6 @@ export function SkeletonRows({ rows, columns }: { rows: number; columns: number 
 }
 
 /**
- * The tier-boxed metric grid's own pending shape, nested inside
- * `SeasonHeaderSkeleton` below — a fixed handful of placeholder cells, not
- * sized off a real column count (the real count is algorithm/season-
- * dependent and unknown before the artifact resolves).
- */
-const METRIC_GRID_SKELETON_CELL_COUNT = 6;
-
-export function MetricGridSkeleton() {
-  return (
-    <div data-testid="metric-grid-skeleton" className="grid grid-cols-2 gap-[var(--spacing-sm)] sm:grid-cols-3 md:grid-cols-6">
-      {Array.from({ length: METRIC_GRID_SKELETON_CELL_COUNT }, (_, index) => (
-        <Skeleton key={index} className="h-6 w-full" />
-      ))}
-    </div>
-  );
-}
-
-/**
- * The team page's pending-state header block — a name/number placeholder,
- * a square block standing in for the robot image, and a nested
- * `MetricGridSkeleton`. Shown instead of a single full-page spinner.
- */
-export function SeasonHeaderSkeleton() {
-  return (
-    <div data-testid="season-header-skeleton" className="flex flex-col gap-[var(--spacing-md)]">
-      <div className="flex items-center gap-[var(--spacing-md)]">
-        <Skeleton className="h-16 w-16 shrink-0 rounded-[var(--radius)]" />
-        <div className="flex flex-1 flex-col gap-[var(--spacing-sm)]">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      </div>
-      <MetricGridSkeleton />
-    </div>
-  );
-}
-
-/**
  * One event-section-shaped skeleton card — a header bar plus a few
  * skeleton rows, joining `SkeletonRows`' family. The route renders 2-3 of
  * these during the pending state so the page's overall shape is visible
