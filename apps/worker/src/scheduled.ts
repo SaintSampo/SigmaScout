@@ -217,6 +217,7 @@ import { reportTick } from "./tickLog.js";
 import { handleTbaWebhook } from "./tbaWebhook.js";
 import { deriveLivePhaseFacts } from "./eventPhase.js";
 import { NO_OFFICIAL_DATA, readOpenWindowCursors, runLiveEventPass, type LiveEventPassResult } from "./liveEventPass.js";
+import { refreshCalendar } from "./calendar.js";
 import type { Env } from "./env.js";
 
 // ---------------------------------------------------------------------------
@@ -3097,8 +3098,11 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
  * carrying `trigger: "webhook"` and the `eventKey` when that tick ends.
  */
 export default {
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const startedMs = Date.now();
+    // Once an hour, beside the tick and never ahead of it: the calendar only
+    // adds or moves windows that open hours from now.
+    if (new Date(controller.scheduledTime).getUTCMinutes() === 0) ctx.waitUntil(refreshCalendar(env));
     // No extras: the cron's tick line carries no `trigger` field (see `tickLog.ts`).
     ctx.waitUntil(reportTick(runTick(env), startedMs));
   },

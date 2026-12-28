@@ -34,6 +34,9 @@ import {
   LiveWindowsManifestSchema,
   MANIFEST_SCHEMA_VERSION,
   MissingManifestVersionSeparatorError,
+  PROBE_WINDOW_LEAD_MS,
+  PROBE_WINDOW_SPAN_MS,
+  probeWindowFor,
   PUBLISHED_ALGORITHM_IDS,
   splitManifestVersion,
   type AlgorithmManifestEntry,
@@ -71,32 +74,7 @@ interface EventWindowRow {
   district_key: string | null;
 }
 
-/** Lead before a zero-match event's `start_date` midnight UTC that its probe window opens — covers a local morning start whose UTC date rolls back one day (e.g. UTC+11 at 08:00 local is 21:00Z the day before). */
-export const PROBE_WINDOW_LEAD_MS = 12 * 60 * 60 * 1000;
-
-/** Span of a zero-match event's probe window, measured from `start_date` midnight UTC — matches the historical 4-day constant this file used before and covers a multi-day championship. */
-export const PROBE_WINDOW_SPAN_MS = 4 * 24 * 60 * 60 * 1000;
-
-/**
- * The probe window a ZERO-MATCH event gets, or `undefined` when it gets none:
- * an unparseable `start_date`, or a window already closed at `nowMs`.
- *
- * ONE FUNCTION, TWO CALLERS, ON PURPOSE (quick task 260921-5qw).
- * `buildLiveWindowsManifest` publishes this window, and `publish.ts` publishes
- * a stub event artifact for exactly the events it returns a window for. The
- * Worker can promote an event to live folding only if it has a window, and a
- * promoted event with no artifact renders with no name and no tier cuts, so
- * the two decisions must never disagree. The caller checks "zero matches".
- */
-export function probeWindowFor(startDate: string, nowMs: number): { startMs: number; endMs: number } | undefined {
-  const midnightUtcMs = Date.parse(startDate);
-  // An unparseable start_date yields no window at all, never a NaN interval.
-  if (!Number.isFinite(midnightUtcMs)) return undefined;
-  const endMs = midnightUtcMs + PROBE_WINDOW_SPAN_MS;
-  // A window already closed when the manifest is built can never be live.
-  if (endMs <= nowMs) return undefined;
-  return { startMs: midnightUtcMs - PROBE_WINDOW_LEAD_MS, endMs };
-}
+export { PROBE_WINDOW_LEAD_MS, PROBE_WINDOW_SPAN_MS, probeWindowFor };
 
 export interface BuildLiveWindowsManifestOptions {
   /** Seasons whose events should appear in the manifest — e.g. the corpus's covered range, 2022-2026. */
@@ -179,7 +157,7 @@ export interface BuildLiveWindowsManifestOptions {
  * Retention only: no interval is changed, so a kept closed window is NEVER
  * LIVE (`isLiveAt` is unchanged). That is also why a kept closed CALENDAR
  * window needs no stub artifact, where a live one does (`publish.ts`,
- * `scripts/publishProbeStubs.ts`): a window that is not live is never
+ * `apps/worker/src/calendar.ts`): a window that is not live is never
  * probed and never promoted, so no page is ever asked to render it.
  *
  * The Worker reads this object on EVERY cron tick inside a CPU budget (10ms
@@ -194,9 +172,8 @@ export interface BuildLiveWindowsManifestOptions {
  * filtered through `isRosterOnlySeason` before the query. The Worker resumes
  * the D1 state seeded from the last game season and has no RP rules or
  * component map for a roster-only season, and a probe window is exactly what
- * lets the Worker promote an event to live folding. Both callers (`publish.ts`
- * and `scripts/publishLiveWindows.ts`) reach this one builder, so neither can
- * list such a window. The filter lifts with the predicate: the January rules
+ * lets the Worker promote an event to live folding. The Worker's calendar lists only the season the
+ * D1 state belongs to, so neither writer can list such a window. The filter lifts with the predicate: the January rules
  * work must rebaseline (seeding the new season) before a manifest lists its
  * windows.
  */

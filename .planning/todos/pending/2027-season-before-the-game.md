@@ -25,8 +25,7 @@ mechanism.
 - Registering them lifts the roster-only path (`isRosterOnlySeason(2027)` turns false) and the window
   filter in `buildLiveWindowsManifest` at the same moment. From then on any manifest build lists 2027
   windows, and the Worker would try to fold 2027 events against a D1 seed with no 2027 state.
-- So rebaseline with 2027 as the final season (carry from 2026, seed from 2027) BEFORE any
-  `publishLiveWindows` run and before the first 2027 event, 2027-02-20 (its probe window would open
+- So rebaseline with 2027 as the final season (carry from 2026, seed from 2027) before the first 2027 event, 2027-02-20 (its probe window would open
   2027-02-19).
 - Then delete or retarget `pnpm publish:roster-seasons`. Its pin in
   `packages/harness/publish.rosterOnly.test.ts` fails on purpose once no roster-only season is left

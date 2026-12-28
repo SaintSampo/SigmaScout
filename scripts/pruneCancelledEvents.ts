@@ -50,14 +50,14 @@ import { parseArgs } from "node:util";
 import { isCancelledEvent } from "../packages/core/algorithms/cancelledEvent.js";
 import { artifactKey, EventsArtifactSchema, preScheduleKey, type EventsArtifact } from "../packages/harness/pageArtifacts.js";
 import { deleteObject, putObject } from "../packages/harness/r2Client.js";
-import { DEFAULT_LIVE_WINDOWS_SEASONS } from "./publishLiveWindows.js";
+import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
 import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh } from "./verifySubsetPublish.js";
 
 const BUCKET = "sigmascout-artifacts";
 const UPLOAD_HEADERS = { contentType: "application/json", cacheControl: "public, max-age=60" } as const;
 
-/** The one season list: the same array `publishLiveWindows` exports, which its test pins to `publish:seasons`. */
-export const SEASONS = DEFAULT_LIVE_WINDOWS_SEASONS;
+/** The season list `publish:seasons` publishes; the test pins the two together. */
+export const SEASONS: readonly number[] = parseSeasonSpec("2016-2020,2022-2027", "--seasons");
 
 /**
  * The published events list with every row cancelled at the list's OWN `computedAt` removed. Keeps the

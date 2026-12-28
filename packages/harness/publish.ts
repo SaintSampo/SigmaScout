@@ -1810,9 +1810,8 @@ interface EventMetaRow {
 /**
  * The STUB artifact a probe-window event gets (quick task 260921-5qw): identity and the season's
  * `tierCuts`, with empty `matches`, `upcoming` and `teams`. The season loop reaches the same body through
- * its general path, and `publish.test.ts` pins the two equal; this entry point exists for
- * `scripts/publishProbeStubs.ts`, which publishes ONLY the stubs (about 120 objects) when a full
- * republish (about 109,000) would be the only other way to get them out.
+ * its general path, and `publish.test.ts` pins the two equal. The Worker's calendar writes the same
+ * body for an event TBA adds between publishes (`calendarStub.ts`, held equal by `calendarStub.test.ts`).
  */
 export function buildProbeStubArtifact(params: {
   readonly event: { readonly event_key: string; readonly event_type: number; readonly start_date: string; readonly name: string; readonly week: number | null; readonly country: string | null; readonly state_prov: string | null };

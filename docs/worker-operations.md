@@ -781,9 +781,11 @@ phase tiles and World rank card tier from that same block too, not only the even
 percentile NUMBER is a separate question, accepted rather than open —
 `.planning/todos/completed/live-merges-drop-percentiles.md`.
 
-- **New events on the calendar:** a full `pnpm publish:seasons` emits the stubs. To get them out
-  WITHOUT a full republish (about 109,000 R2 writes), run `pnpm publish:stubs` (about 120). It reads
-  the live manifest, never overwrites an existing artifact, and supports `--dry-run`.
+- **New events on the calendar:** nothing to run. Once an hour the Worker asks TBA for the season's
+  events (`apps/worker/src/calendar.ts`). An event with no window gets a probe window, a stub page
+  per algorithm and an Events list row; a probe window whose event moved is moved; one TBA no longer
+  lists is dropped. It never overwrites an existing page and never touches a measured window. Each
+  run logs one `calendar` line with what it added, moved and removed.
 - **Looking at a live event afterwards:** Workers Logs is on at 100 percent sampling
   (`[observability]` in `wrangler.toml`), so every tick's `outcome` and `cpuTime` is retained. Nobody
   has to tail during the event.
@@ -814,7 +816,7 @@ team page. A roster-only season with any played match refuses to publish.
   run, and they skip the carry block and the seed variables. A run made only of roster-only seasons
   writes no manifest and no seed, even without `--skip-state`.
 - **The live-windows manifest drops roster-only seasons.** `buildLiveWindowsManifest` filters them out,
-  and both `publish.ts` and `scripts/publishLiveWindows.ts` call that one builder. So the Worker never
+  and the Worker's calendar lists only the season its state belongs to. So the Worker never
   folds or probes a 2027 event. No Worker code changed for this.
 
 **The release command: `pnpm publish:roster-seasons`.** Run it from the repo root. It ingests 2027 (the
@@ -842,7 +844,7 @@ point model, bracket, pay rule and award slate have no 2027 entry yet.
 **The January trap.** Registering 2027's component map lifts the roster-only path AND the window
 filter at the same moment. From then on `buildLiveWindowsManifest` lists 2027 windows, and the Worker
 would try to fold 2027 events against a D1 seed that holds no 2027 state. So rebaseline with 2027 as
-the final season (carry from 2026, seed from 2027) BEFORE any `publishLiveWindows` run, and before the
+the final season (carry from 2026, seed from 2027) before the
 first 2027 event, 2027-02-20, whose probe window would open the day before. The checklist lives in
 `.planning/todos/pending/2027-season-before-the-game.md`.
 

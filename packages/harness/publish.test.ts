@@ -4058,9 +4058,9 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(stub!.tierCuts).toEqual(bodyFor("2026ear")!.tierCuts);
     expect(stub!.tierCuts).toBeDefined();
 
-    // `scripts/publishProbeStubs.ts` publishes ONLY the stubs, through `buildProbeStubArtifact`. It
-    // must produce byte for byte what the season loop produces, or a stub-only publish and a full
-    // republish would disagree about the same key.
+    // The Worker's calendar writes a stub held equal to `buildProbeStubArtifact`. That must be byte
+    // for byte what the season loop produces, or the Worker and a full republish would disagree
+    // about the same key.
     const direct = buildProbeStubArtifact({
       event: { event_key: "2026soon", event_type: 99, start_date: "2026-09-26", name: "Soon Invitational", week: null, country: "USA", state_prov: "TX" },
       season: 2026,

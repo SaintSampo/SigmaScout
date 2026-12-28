@@ -146,6 +146,33 @@ export function isLiveAt(window: Pick<LiveWindowEntry, "startMs" | "endMs">, epo
   return window.startMs <= epochMs && epochMs < window.endMs;
 }
 
+/** Lead before a zero-match event's `start_date` midnight UTC that its probe window opens — covers a local morning start whose UTC date rolls back one day (e.g. UTC+11 at 08:00 local is 21:00Z the day before). */
+export const PROBE_WINDOW_LEAD_MS = 12 * 60 * 60 * 1000;
+
+/** Span of a zero-match event's probe window, measured from `start_date` midnight UTC — matches the historical 4-day constant this file used before and covers a multi-day championship. */
+export const PROBE_WINDOW_SPAN_MS = 4 * 24 * 60 * 60 * 1000;
+
+/**
+ * The probe window a ZERO-MATCH event gets, or `undefined` when it gets none:
+ * an unparseable `start_date`, or a window already closed at `nowMs`.
+ *
+ * ONE FUNCTION FOR EVERY CALLER, ON PURPOSE.
+ * The offline builder and the Worker's calendar both publish this window, and
+ * each writes a stub event artifact for exactly the events it returns a window for. The
+ * Worker can promote an event to live folding only if it has a window, and a
+ * promoted event with no artifact renders with no name and no tier cuts, so
+ * the two decisions must never disagree. The caller checks "zero matches".
+ */
+export function probeWindowFor(startDate: string, nowMs: number): { startMs: number; endMs: number } | undefined {
+  const midnightUtcMs = Date.parse(startDate);
+  // An unparseable start_date yields no window at all, never a NaN interval.
+  if (!Number.isFinite(midnightUtcMs)) return undefined;
+  const endMs = midnightUtcMs + PROBE_WINDOW_SPAN_MS;
+  // A window already closed when the manifest is built can never be live.
+  if (endMs <= nowMs) return undefined;
+  return { startMs: midnightUtcMs - PROBE_WINDOW_LEAD_MS, endMs };
+}
+
 // ---------------------------------------------------------------------------
 // The algorithms manifest
 // ---------------------------------------------------------------------------

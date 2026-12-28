@@ -362,7 +362,7 @@ before 2026-09-23 would have found it three times too high, and after, exact.
 
 Viable with margin, and the margin is spent mostly on republishes: **about 35 percent of the month's
 budget is two `pnpm publish:seasons` runs.** That is the reason `pnpm rebaseline` is not scheduled and
-`pnpm publish:stubs` (about 120 writes) exists for adding new events. The growth axis that is genuinely
+the Worker adds new events itself, a few writes each. The growth axis that is genuinely
 capped is the number of PUBLISHED ALGORITHMS — each is ~1.4 GB and ~36,000 objects — not the live tick.
 Widening the live tier spent CPU (roughly 200 ms per event tick for three algorithms, against 30 s)
 and R2 writes, and neither is the binding resource; publishing a FOURTH algorithm would add ~1.4 GB
@@ -382,10 +382,6 @@ differ from a run's own counter: retries, multipart uploads and objects left by 
 toward the dashboard but not the local figure.
 
 ## Re-baseline cadence (the D-12/D-24 resolution)
-
-When only the live windows manifest must change (for example a new field such as `districtKey`),
-`pnpm publish:live-windows` rewrites that one object under the generation it already has, with no
-seed and no prune owed; a full `pnpm publish:seasons` is never needed for that.
 
 The re-baseline that overwrites live state is a **manual, human-triggered operation**, run before
 and after an event weekend — not an automated schedule. D-24 makes publishing a local CLI command
