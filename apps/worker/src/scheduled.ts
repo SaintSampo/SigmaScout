@@ -132,7 +132,7 @@ import { toLeakProofUpcoming } from "../../../packages/core/algorithms/leakProof
 import { foldsIntoRatings, isOfficialEventType } from "../../../packages/core/algorithms/eventTypes.js";
 import type { AlgorithmModule, MatchResult, Prediction, TeamMetric } from "../../../packages/core/algorithms/types.js";
 import { tbaMatchListSchema, type TbaMatch } from "../../../packages/ingest/schemas.js";
-import { tbaEventSchema, tbaEventTeamsSimpleResponseSchema } from "../../../packages/ingest/schemas.js";
+import { tbaAllianceResponseSchema, tbaEventSchema, tbaEventTeamsSimpleResponseSchema } from "../../../packages/ingest/schemas.js";
 import { type CorpusMatch } from "../../../packages/ingest/normalize.js";
 import { fetchEventDetail } from "../../../packages/ingest/tbaClient.js";
 import { isDemoTeamKey } from "../../../packages/core/algorithms/demoTeams.js";
@@ -209,7 +209,8 @@ import { deriveMatchDerivedEventState, type MatchDerivedEventState } from "./dis
 import { TICK_META_EVENT_KEY, stateBaselineEventKey } from "../../../packages/harness/stateBaseline.js";
 import { rotate, sortEventKeys, SubrequestCounter } from "./subrequestCounter.js";
 import { createKeyedLock, createSerialLock, EVENT_CONCURRENCY, mapWithConcurrency, type KeyedLock, type SerialLock } from "./boundedConcurrency.js";
-import { createTbaContext, pollEventMatches, pollEventTeams, TbaRequestCounter, type TbaClientContext } from "./tbaPoll.js";
+import { createTbaContext, pollEventAlliances, pollEventMatches, pollEventTeams, TbaRequestCounter, type TbaClientContext } from "./tbaPoll.js";
+import { normalizeEventAlliances } from "../../../packages/ingest/alliances.js";
 import { flushIngestLog, IngestLogBuffer, matchArrivalFacts, type LiveTickContext } from "./ingestLog.js";
 import { acquireEventLeases, acquireFoldLease, FOLD_LEASE_TTL_MS, FoldLeaseTimeoutError, releaseEventLeases, releaseFoldLease } from "./eventLease.js";
 import { reportTick } from "./tickLog.js";
@@ -602,8 +603,36 @@ function upcomingModelOf(
 // TBA match -> core algorithm types
 // ---------------------------------------------------------------------------
 
-function toMatchResult(match: CorpusMatch, eventType: number, week: number | null): MatchResult {
+/**
+ * The event's alliance picks for the algorithms that read them (SPR), or
+ * `undefined` when no listed match is a playoff match, the selection has not
+ * happened, or TBA could not be read. Asked for fresh each tick an event has a
+ * playoff match to fold or price: the fold must not depend on which tick the
+ * live pass last stored the selection in. A failure is logged and the tick
+ * goes on without picks; the next playoff match asks again.
+ */
+async function fetchAlliancePicks(
+  tbaCtx: TbaClientContext,
+  counter: SubrequestCounter,
+  eventKey: string,
+  matches: readonly { readonly compLevel: string }[]
+): Promise<readonly (readonly string[])[] | undefined> {
+  if (!matches.some((m) => m.compLevel !== "qm")) return undefined;
+  try {
+    counter.spend(1);
+    const poll = await pollEventAlliances(tbaCtx, eventKey, undefined);
+    if (poll.status !== "ok") return undefined;
+    const alliances = normalizeEventAlliances(tbaAllianceResponseSchema.parse(poll.body));
+    return alliances.length === 0 ? undefined : alliances.map((alliance) => alliance.picks);
+  } catch (error) {
+    console.warn(JSON.stringify({ msg: "alliance-picks-unavailable", eventKey, error: String(error).slice(0, 200) }));
+    return undefined;
+  }
+}
+
+function toMatchResult(match: CorpusMatch, eventType: number, week: number | null, alliancePicks?: readonly (readonly string[])[]): MatchResult {
   return {
+    ...(alliancePicks !== undefined && match.compLevel !== "qm" ? { alliancePicks } : {}),
     matchKey: match.matchKey,
     eventKey: match.eventKey,
     compLevel: match.compLevel,
@@ -1221,6 +1250,9 @@ async function runScheduleOnlyPricing(
   const realScheduledTeams = scheduledTeams.filter((teamKey) => !isDemoTeamKey(teamKey));
 
   const { eventType, fetchedEventType } = await fetchEventTypeAndWeek(tbaCtx, counter, eventKey);
+  const alliancePicks = await fetchAlliancePicks(tbaCtx, counter, eventKey, stillUpcoming);
+  // A pick moves a team by where the other picked teams stand, so all of them are read.
+  const pickedTeams = alliancePicks?.flat() ?? [];
 
   for (const [algorithmId, algorithm] of algorithmModules) {
     const { state, sigma, rpRuleModule, rp, rpMeanShift } = await resumeAlgorithmState({
@@ -1230,7 +1262,7 @@ async function runScheduleOnlyPricing(
       algorithm,
       eventKey,
       season: window.season,
-      stateReadTeamKeys: stateScopeKeys(scheduledTeams),
+      stateReadTeamKeys: stateScopeKeys([...scheduledTeams, ...pickedTeams]),
       coldStartTeamKeys: realScheduledTeams,
     });
     const model = upcomingModelOf(algorithm, state, sigma, rpRuleModule, rp, rpMeanShift);
@@ -1252,6 +1284,7 @@ async function runScheduleOnlyPricing(
         ...(sortTime !== undefined ? { sortTime } : {}),
         redTeams: m.redTeams,
         blueTeams: m.blueTeams,
+        ...(alliancePicks !== undefined && m.compLevel !== "qm" ? { alliancePicks } : {}),
       };
     });
 
@@ -1713,7 +1746,9 @@ async function processEvent(
     // touched teams would therefore make a scheduled match price differently
     // live and offline — silently, with a well-formed row either way.
     const scheduledTeams = [...new Set(stillUpcoming.flatMap((m) => [...m.redTeams, ...m.blueTeams]))];
-    const stateReadTeamKeys = stateScopeKeys([...touchedTeams, ...scheduledTeams]);
+    const alliancePicks = await fetchAlliancePicks(tbaCtx, counter, eventKey, [...newlyFolded, ...stillUpcoming]);
+    // A pick moves a team by where the other picked teams stand, so all of them are read.
+    const stateReadTeamKeys = stateScopeKeys([...touchedTeams, ...scheduledTeams, ...(alliancePicks?.flat() ?? [])]);
     const lastFoldedMatchKey = newlyFolded[newlyFolded.length - 1]!.matchKey;
 
     // Claim before any state is read; a lost claim means another invocation
@@ -1753,7 +1788,7 @@ async function processEvent(
       // rule; its `-1`/`null` degrade behaviour is unchanged.
       const { eventType, fetchedEventType, week } = await fetchEventTypeAndWeek(tbaCtx, counter, eventKey);
 
-      const newlyFoldedResults = newlyFolded.map((m) => toMatchResult(m, eventType, week));
+      const newlyFoldedResults = newlyFolded.map((m) => toMatchResult(m, eventType, week, alliancePicks));
       // Each match's own sort_time as the tick normalized it: the `t` of its as-of row.
       const sortTimeByMatchKey = new Map(newlyFolded.map((m) => [m.matchKey, m.sortTime]));
 
@@ -2022,7 +2057,7 @@ async function processEvent(
       }));
 
       live.ingest.matchesFolded(eventKey, matchArrivalFacts(rawMatchesUnknown, new Set(newlyFolded.map((m) => m.matchKey))));
-      return await runPhaseBAndReport(env, counter, window, eventKey, eventType, fetchedEventType, rawMatches, newlyFolded, newlyFoldedResults, stillUpcoming, touchedTeams, realTouchedTeams, perAlgorithm, touchedTeamsByAlgorithm, eventsListFeed, stamp, live, locks);
+      return await runPhaseBAndReport(env, counter, window, eventKey, eventType, fetchedEventType, rawMatches, newlyFolded, newlyFoldedResults, stillUpcoming, touchedTeams, realTouchedTeams, perAlgorithm, touchedTeamsByAlgorithm, eventsListFeed, stamp, live, locks, alliancePicks);
     } catch (phaseAError) {
       // Revert the claim: state did not advance, so a later tick must be free
       // to fold these matches again. Unconditional since quick task 260923-3w4 —
@@ -2081,7 +2116,9 @@ async function runPhaseBAndReport(
    * time. `team` (quick task 261019-oim): each team artifact's read, merge and
    * write runs one at a time per artifact key.
    */
-  locks: TickLocks
+  locks: TickLocks,
+  /** The event's alliance picks (`fetchAlliancePicks`), set on each upcoming playoff match priced below. */
+  alliancePicks: readonly (readonly string[])[] | undefined
 ): Promise<EventOutcome> {
   try {
     // Algorithm-independent, so computed ONCE for the whole tick. The bonus
@@ -2125,6 +2162,7 @@ async function runPhaseBAndReport(
           ...(sortTime !== undefined ? { sortTime } : {}),
           redTeams: m.redTeams,
           blueTeams: m.blueTeams,
+          ...(alliancePicks !== undefined && m.compLevel !== "qm" ? { alliancePicks } : {}),
         };
       });
       let priced: PriceUpcomingResult;

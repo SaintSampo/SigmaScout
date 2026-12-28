@@ -24,7 +24,7 @@ import type { AlgorithmModule, MatchResult, Prediction } from "../core/algorithm
 import { toLeakProofUpcoming } from "../core/algorithms/leakProof.js";
 import { isOfficialEventType } from "../core/algorithms/eventTypes.js";
 import { applyColdStartTie, NO_COLD_START_INDEX } from "../core/scoring/coldStart.js";
-import { selectMatchesChronological, type Corpus } from "../corpus/db.js";
+import { selectEventAlliancesForSeason, selectMatchesChronological, type Corpus } from "../corpus/db.js";
 
 export { toLeakProofUpcoming, OUTCOME_KEYS } from "../core/algorithms/leakProof.js";
 
@@ -102,10 +102,41 @@ export function buildSeasonStream(
   season: number,
   options: SeasonStreamOptions = {}
 ): MatchResult[] {
-  return selectMatchesChronological(corpus, {
+  const matches = selectMatchesChronological(corpus, {
     year: season,
     excludeOffseason: !options.includeOffseason,
   });
+  return withAlliancePicks(matches, selectEventAlliancesForSeason(corpus, season));
+}
+
+/**
+ * Sets `alliancePicks` on every playoff match that comes after its event's
+ * last qualification match. A few events carry timestamps that sort a playoff
+ * match before that point, and the picks did not exist yet then, so those
+ * matches are left without them. The schedule decides this, never a result.
+ * Mutates and returns `matches`.
+ */
+export function withAlliancePicks(
+  matches: MatchResult[],
+  alliancesByEvent: ReadonlyMap<string, readonly { readonly picks: readonly string[] }[]>
+): MatchResult[] {
+  const lastQual = new Map<string, number>();
+  matches.forEach((match, index) => {
+    if (match.compLevel === "qm") lastQual.set(match.eventKey, index);
+  });
+  const picksByEvent = new Map<string, readonly (readonly string[])[]>();
+  matches.forEach((match, index) => {
+    if (match.compLevel === "qm" || index < (lastQual.get(match.eventKey) ?? -1)) return;
+    let picks = picksByEvent.get(match.eventKey);
+    if (picks === undefined) {
+      const alliances = alliancesByEvent.get(match.eventKey);
+      if (alliances === undefined) return;
+      picks = alliances.map((alliance) => alliance.picks);
+      picksByEvent.set(match.eventKey, picks);
+    }
+    match.alliancePicks = picks;
+  });
+  return matches;
 }
 
 export class WalkForwardSimulator {

@@ -117,7 +117,9 @@ describe("softCredit", () => {
     // 11.0.0 (quick task 261007-il9): the presim sidecar roster is the
     // qualification field and the district bake prices short rosters.
     // softCredit is untouched by it.
-    expect(SPR_VERSION).toBe("11.0.0+baseline");
+    // 12.0.0: own points, alliance picks and the season scale. softCredit
+    // still decides how the shared part of a score is split.
+    expect(SPR_VERSION).toBe("12.0.0+baseline");
   });
 
   it("shipped research params enable it too, so the two modules match", async () => {

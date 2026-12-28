@@ -44,7 +44,7 @@
  * `browserSafeSchemas.test.ts` walk its graph.
  */
 import { z } from "zod";
-import type { SprState } from "../core/algorithms/spr.js";
+import type { SprPhaseTeamState, SprState } from "../core/algorithms/spr.js";
 import { DEMO_PSEUDO_TEAM_KEY, isDemoTeamKey } from "../core/algorithms/demoTeams.js";
 import type { RpPopulationState, RpTeamBeliefs } from "../core/rankingPoints/empiricalMoments.js";
 import type { RpMeanShiftState } from "../core/rankingPoints/meanShift.js";
@@ -262,7 +262,7 @@ export function asOfTupleKeys(redTeams: readonly string[], blueTeams: readonly s
 }
 
 /** The SPR part SPR's own state holds under `stateKey` (the pseudo key for the pseudo team), or `null`. */
-export function readAsOfSprPart(state: Pick<SprState, "teams">, stateKey: string): AsOfSprPart | null {
+export function readAsOfSprPart(state: { readonly teams: ReadonlyMap<string, SprPhaseTeamState> }, stateKey: string): AsOfSprPart | null {
   const s = state.teams.get(stateKey);
   return s === undefined ? null : [s.muL, s.pL, s.muS, s.pS];
 }
@@ -283,7 +283,7 @@ export function readAsOfRpPart(rp: AsOfRpSource | undefined, teamKey: string, va
 
 /** Everything one team's tuple is read from, at one instant. */
 export interface AsOfTeamSources {
-  readonly spr: Pick<SprState, "teams">;
+  readonly spr: { readonly teams: ReadonlyMap<string, SprPhaseTeamState> };
   readonly sigma: AsOfSigmaSource | undefined;
   readonly rp: AsOfRpSource | undefined;
   readonly vars: readonly string[];

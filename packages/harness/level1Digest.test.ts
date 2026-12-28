@@ -285,7 +285,10 @@ describe("the gate's failure mode, demonstrated rather than asserted (this task'
  */
 const FROZEN_AT_09_01_STREAM_SHA256 = {
   opr: "223a3e0da5a81edff384367e67da2805cda502237336914386853967f66ff324",
-  bpr: "ee9acfec85ae0a72c3bbd53ea82092efe1e706352f2be9512798be72551ede49",
+  // SPR 12.0.0 changed SPR's own level-1 model on purpose (own points, picks,
+  // season scale), so its stream is pinned to what 12.0.0 produces. The pin
+  // still does its job from here on: a level-2 change must not move it.
+  bpr: "9316a15fd0bf2451b60f6385de853e1a2e7be7d82addcb4ff897df4e742cc576",
 } as const;
 
 describe("the RP layer moved no level-1 output: the algorithms it did not touch never moved", () => {

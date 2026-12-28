@@ -27,7 +27,7 @@
  * `sigmaScoutLayer.ts` or `packages/corpus`. `browserSafeSchemas.test.ts`
  * walks its graph.
  */
-import { spr, type SprState, type SprTeamState } from "../core/algorithms/spr.js";
+import { spr, sprTeamFromRating, type SprState, type SprTeamState } from "../core/algorithms/spr.js";
 import { remapDemoTeams } from "../core/algorithms/demoTeams.js";
 import { TOTAL_METRIC_KEY, type Prediction, type UpcomingMatch } from "../core/algorithms/types.js";
 import type { AllianceMemberRating } from "../core/algorithms/simulation/allianceWinProbability.js";
@@ -90,7 +90,7 @@ export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
   for (const [teamKey, tuple] of input.teams) {
     const [s, g, b] = tuple;
     // A demo key's tuple has no SPR part; the pseudo team's maps onto itself, which is where SPR holds every demo robot.
-    if (s !== null) sprTeams.set(remapDemoTeams([teamKey])[0]!, { muL: s[0], pL: s[1], muS: s[2], pS: s[3] });
+    if (s !== null) sprTeams.set(remapDemoTeams([teamKey])[0]!, sprTeamFromRating({ muL: s[0], pL: s[1], muS: s[2], pS: s[3] }));
     if (g !== null) sigmaBeliefs.set(teamKey, { meanWeight: g[0], mean: g[1], varWeight: g[2], sumSquares: g[3], talent: g[4] });
     if (b !== null) {
       const byVariable: Record<string, RpVariableBelief> = {};

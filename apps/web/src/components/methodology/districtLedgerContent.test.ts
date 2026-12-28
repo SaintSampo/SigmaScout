@@ -93,7 +93,7 @@ const REQUIRED_FIGURES = [
 
   // --- `pnpm measure:selection-agreement` ---------------------------------
   // `npx tsx scripts/measureSelectionAgreement.ts --captain-seasons 2023-2026
-  //  --seasons 2026 --warmup-from 2026`, run 2026-09-25. Cross checked against
+  //  --seasons 2026 --warmup-from 2026`, run 2026-12-28 under SPR 12.0.0. Cross checked against
   // the exported MEASURED_* constants beside that script and, for the captain
   // half, against selectionModel.reconciliation.test.ts's own assertions.
   "485 events",
@@ -103,31 +103,31 @@ const REQUIRED_FIGURES = [
   "25.15%",
   "3.75%", // MEASURED_CAPTAIN_COIN_FLOOR
   "2,256 turns", // MEASURED_PICK_TURNS
-  "32.62%", // MEASURED_EXACT_AGREEMENT
+  "33.91%", // MEASURED_EXACT_AGREEMENT
   "5.90%", // MEASURED_POOLED_COIN_FLOOR
   "1,128 turns", // MEASURED_FIRST_PICK_TURNS and MEASURED_SECOND_PICK_TURNS
-  "42.91%", // MEASURED_FIRST_PICK_EXACT_AGREEMENT
+  "44.86%", // MEASURED_FIRST_PICK_EXACT_AGREEMENT
   "3.95%", // MEASURED_FIRST_PICK_COIN_FLOOR
-  "22.34%", // MEASURED_SECOND_PICK_EXACT_AGREEMENT — the figure 10-02 forbids softening
+  "22.96%", // MEASURED_SECOND_PICK_EXACT_AGREEMENT — the figure 10-02 forbids softening
   "7.85%", // MEASURED_SECOND_PICK_COIN_FLOOR
-  "60.51%", // MEASURED_TOP3_AGREEMENT
+  "62.63%", // MEASURED_TOP3_AGREEMENT
   "2026milac", // MEASURED_PROGRESSIVE_MISSES, the single named miss
   "position 4", // MEASURED_MEDIAN_MODEL_RANK, second picks (10-02's PICK-ORDER block)
   "position 2", // the same block's first pick median
 
   // --- `pnpm measure:alliance-win-probability` ----------------------------
   // `npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026
-  //  --warmup-from 2026`, run 2026-10-05 (re-recorded after that day's ingest). Cross checked against the exported
+  //  --warmup-from 2026`, run 2026-12-28 under SPR 12.0.0. Cross checked against the exported
   // MEASURED_* constants beside that script.
   "20,371", // MEASURED_SCORED_ROWS
-  "0.0555", // MEASURED_MEAN_ABSOLUTE_GAP
-  "0.0420", // MEASURED_MEDIAN_ABSOLUTE_GAP
-  "0.1225", // MEASURED_P90_ABSOLUTE_GAP
-  "4.53%", // MEASURED_WINNER_DISAGREEMENT_RATE
-  "0.1469", // MEASURED_BROWSER_FORMULA_BRIER
-  "0.1450", // MEASURED_PUBLISHED_BRIER
+  "0.0512", // MEASURED_MEAN_ABSOLUTE_GAP
+  "0.0397", // MEASURED_MEDIAN_ABSOLUTE_GAP
+  "0.1138", // MEASURED_P90_ABSOLUTE_GAP
+  "4.05%", // MEASURED_WINNER_DISAGREEMENT_RATE
+  "0.1432", // MEASURED_BROWSER_FORMULA_BRIER
+  "0.1413", // MEASURED_PUBLISHED_BRIER
   "0.2494", // MEASURED_COIN_BRIER
-  "0.2123", // MEASURED_SIGN_ONLY_BRIER
+  "0.2074", // MEASURED_SIGN_ONLY_BRIER
 
   // --- the recorded limits ------------------------------------------------
   // 10-06's districtBake.test.ts prints the seed to seed spread at the

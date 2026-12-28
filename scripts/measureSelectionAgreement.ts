@@ -142,7 +142,7 @@ export const MEASURED_PICK_ORDER_WARMUP_FROM = 2026;
 export const MEASURED_COMMAND =
   "npx tsx scripts/measureSelectionAgreement.ts --captain-seasons 2023-2026 --seasons 2026 --warmup-from 2026";
 /** The date that command was run. */
-export const MEASURED_DATE = "2026-09-25";
+export const MEASURED_DATE = "2026-12-28";
 
 /** Eight-alliance district events in the captain window, before any exclusion. */
 export const MEASURED_EIGHT_ALLIANCE_EVENTS = 491;
@@ -181,17 +181,17 @@ export const MEASURED_FIRST_PICK_TURNS = 1128;
 /** Second-pick (round two) turns scored. */
 export const MEASURED_SECOND_PICK_TURNS = 1128;
 /** Share of pooled turns where greedy-by-SPR named exactly the team the real alliance picked. */
-export const MEASURED_EXACT_AGREEMENT = 0.3262411347517731;
+export const MEASURED_EXACT_AGREEMENT = 0.3390957446808511;
 /** Share of pooled turns where the real pick was in the model's top three. */
-export const MEASURED_TOP3_AGREEMENT = 0.6050531914893617;
+export const MEASURED_TOP3_AGREEMENT = 0.6263297872340425;
 /** Exact agreement on first picks alone. */
-export const MEASURED_FIRST_PICK_EXACT_AGREEMENT = 0.42907801418439717;
+export const MEASURED_FIRST_PICK_EXACT_AGREEMENT = 0.44858156028368795;
 /** Exact agreement on second picks alone. */
-export const MEASURED_SECOND_PICK_EXACT_AGREEMENT = 0.22340425531914893;
+export const MEASURED_SECOND_PICK_EXACT_AGREEMENT = 0.2296099290780142;
 /** Mean 1-based position of the real pick inside the model's ordering. */
-export const MEASURED_MEAN_MODEL_RANK = 4.097517730496454;
+export const MEASURED_MEAN_MODEL_RANK = 3.920656028368794;
 /** Median 1-based position of the real pick inside the model's ordering. */
-export const MEASURED_MEDIAN_MODEL_RANK = 3;
+export const MEASURED_MEDIAN_MODEL_RANK = 2;
 /** 90th-percentile 1-based position of the real pick inside the model's ordering. */
 export const MEASURED_P90_MODEL_RANK = 10;
 /** The pooled no-information floor: the mean of `1 / availableCount` over the same turns. */
@@ -201,9 +201,9 @@ export const MEASURED_FIRST_PICK_COIN_FLOOR = 0.03949582708257352;
 /** See `MEASURED_FIRST_PICK_COIN_FLOOR`. */
 export const MEASURED_SECOND_PICK_COIN_FLOOR = 0.07854033530479476;
 /** Top-3 agreement on first picks alone. */
-export const MEASURED_FIRST_PICK_TOP3_AGREEMENT = 0.7349290780141844;
+export const MEASURED_FIRST_PICK_TOP3_AGREEMENT = 0.7544326241134752;
 /** Top-3 agreement on second picks alone. */
-export const MEASURED_SECOND_PICK_TOP3_AGREEMENT = 0.475177304964539;
+export const MEASURED_SECOND_PICK_TOP3_AGREEMENT = 0.49822695035460995;
 /** Events the pick-order half scored, after the boundary-SPR exclusion. */
 export const MEASURED_PICK_ORDER_EVENTS_SCORED = 141;
 /** Events dropped from the PICK-ORDER half only because a rostered team had no published `total` at the boundary. */

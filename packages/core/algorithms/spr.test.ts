@@ -11,7 +11,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { spr, correctionsOf, SPR_PARAMS, type SprState, type SprTeamState } from "./spr.js";
+import { spr, correctionsOf, sprTeamFromRating, SPR_PARAMS, type SprPhaseTeamState, type SprState, type SprTeamState } from "./spr.js";
 import { accuracyCall, scoreSet } from "../scoring/brier.js";
 import type { MatchResult, UpcomingMatch } from "./types.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "./demoTeams.js";
@@ -134,10 +134,10 @@ function season2024(teams: readonly string[]): SprState {
 
 /** Replaces every phase rating with nonsense, leaving the predictor half untouched. */
 function scramblePhases(state: SprState): SprState {
-  const junk = (i: number): SprTeamState => ({ muL: 100 * i, pL: 7 * i + 1, muS: -50 * i, pS: 3 * i + 1 });
+  const junk = (i: number): SprPhaseTeamState => ({ muL: 100 * i, pL: 7 * i + 1, muS: -50 * i, pS: 3 * i + 1 });
   const scrambled = { auto: new Map(), teleop: new Map(), endgame: new Map() } as Record<
     "auto" | "teleop" | "endgame",
-    Map<string, SprTeamState>
+    Map<string, SprPhaseTeamState>
   >;
   let i = 1;
   for (const phase of ["auto", "teleop", "endgame"] as const) {
@@ -529,7 +529,7 @@ describe("spr.unseenTeamMetrics — what predict already assigns a never-seen te
     const state = playedState();
     const withFresh: SprState = {
       ...state,
-      teams: new Map([...state.teams, ["frc9000", { muL: SPR_PARAMS.rookieMean, pL: SPR_PARAMS.priorVar, muS: 0, pS: SPR_PARAMS.fastPriorVar }]]),
+      teams: new Map([...state.teams, ["frc9000", sprTeamFromRating({ muL: SPR_PARAMS.rookieMean, pL: SPR_PARAMS.priorVar, muS: 0, pS: SPR_PARAMS.fastPriorVar })] as const]),
     };
     expect(unseenTotal(state)).toEqual(spr.teamMetrics(withFresh, ["frc9000"])["frc9000"]!["total"]);
     expect(unseenTotal(state).value).toBeGreaterThan(0);
@@ -550,5 +550,92 @@ describe("spr.unseenTeamMetrics — what predict already assigns a never-seen te
     const cold = spr.initState([...SIX]);
     expect(unseenTotal(cold).value).toBe(0);
     expect(spr.teamMetrics(cold, ["frc1"])["frc1"]!["total"]!.value).toBe(0);
+  });
+});
+
+describe("spr alliance picks", () => {
+  // Eight alliances, so each round of picks has an order to read.
+  const picks = Array.from({ length: 8 }, (_, a) => [`frc${100 + a}`, `frc${200 + a}`, `frc${300 + a}`]);
+  const everyone = picks.flat();
+  const playoff = (overrides: Partial<UpcomingMatch> = {}): UpcomingMatch =>
+    upcoming({ matchKey: "2016test_sf1m1", compLevel: "sf", redTeams: picks[0]!, blueTeams: picks[7]!, alliancePicks: picks, ...overrides });
+
+  /** A state where the model rates the first picks in the reverse of their pick order. */
+  function seeded(): SprState {
+    const state = spr.initState(everyone);
+    const teams = new Map(state.teams);
+    picks.forEach((alliance, a) => teams.set(alliance[1]!, { ...teams.get(alliance[1]!)!, muL: 0.4 + 0.1 * a }));
+    return { ...state, teams };
+  }
+
+  it("moves an early pick up and a late pick down, in predict, before anything is folded", () => {
+    const state = seeded();
+    const without = spr.predict(state, playoff({ alliancePicks: undefined }));
+    const withPicks = spr.predict(state, playoff());
+    // Red holds the first team picked, which the model rated lowest.
+    expect(withPicks.pRedWin).toBeGreaterThan(without.pRedWin);
+    // A qualification match never reads picks.
+    expect(spr.predict(state, playoff({ compLevel: "qm" })).pRedWin).toBe(without.pRedWin);
+  });
+
+  it("reads an event's picks once, and a team's row moves only when that team plays", () => {
+    const state = seeded();
+    const after = spr.update(state, { ...result(), ...playoff() });
+    expect(after.pickedEvents.has("2016test")).toBe(true);
+    // A picked team that sat this match out keeps its row and has its move waiting.
+    const waiting = picks[3]![1]!;
+    expect(after.teams.get(waiting)).toBe(state.teams.get(waiting));
+    expect(after.pendingPicks.has(waiting)).toBe(true);
+    // The teams that played hold theirs already.
+    for (const key of [...picks[0]!, ...picks[7]!]) expect(after.pendingPicks.has(key)).toBe(false);
+
+    // The next match prices the waiting team the same with or without the picks attached.
+    const next = playoff({ matchKey: "2016test_sf2m1", redTeams: picks[3]!, blueTeams: picks[4]! });
+    expect(spr.predict(after, next).pRedWin).toBe(spr.predict(after, { ...next, alliancePicks: undefined }).pRedWin);
+    const later = spr.update(after, { ...result(), ...next });
+    expect(later.pendingPicks.has(waiting)).toBe(false);
+    expect(later.pickedEvents.size).toBe(1);
+  });
+});
+
+describe("spr own points", () => {
+  /** A 2022 breakdown where only the named red robot climbs. */
+  const breakdown = (climber: 1 | 2 | 3 | null): string => {
+    const side = (who: 1 | 2 | 3 | null): Record<string, unknown> => ({
+      foulPoints: 0, adjustPoints: 0,
+      taxiRobot1: "Yes", taxiRobot2: "Yes", taxiRobot3: "Yes",
+      endgameRobot1: who === 1 ? "Traversal" : "None", endgameRobot2: who === 2 ? "Traversal" : "None", endgameRobot3: who === 3 ? "Traversal" : "None",
+    });
+    return JSON.stringify({ red: side(climber), blue: side(null) });
+  };
+  const match = (i: number, climber: 1 | 2 | 3 | null): MatchResult =>
+    result({ matchKey: `2022test_qm${i}`, eventKey: "2022test", redScore: 60, blueScore: 60, winner: "tie", hasScoreBreakdown: true, scoreBreakdownRaw: breakdown(climber) });
+
+  it("reads each robot's own points as evidence about that robot alone, after a warm up", () => {
+    let state = spr.initState(SIX);
+    // The same score every match; only who climbs changes. Robot 1 climbs most, robot 3 never.
+    for (let i = 0; i < 40; i += 1) state = spr.update(state, match(i, i % 4 === 3 ? 2 : 1));
+    // Too early in the season to say what own points look like: nothing is read from them yet.
+    expect(state.solo.n).toBeLessThan(SPR_PARAMS.soloWarmup);
+    expect(state.teams.get("frc1")!.soloOpen).toBe(false);
+    expect(state.teams.get("frc1")!.muE).toBe(0);
+
+    for (let i = 40; i < 400; i += 1) state = spr.update(state, match(i, i % 4 === 3 ? 2 : 1));
+    const offset = (key: string): number => state.teams.get(key)!.muE;
+    expect(state.teams.get("frc1")!.soloOpen).toBe(true);
+    expect(offset("frc1")).toBeGreaterThan(offset("frc2"));
+    expect(offset("frc2")).toBeGreaterThan(offset("frc3"));
+  });
+
+  it("starts the point scale and the own points statistics over at a season boundary", () => {
+    let state = spr.initState(SIX);
+    for (let i = 0; i < 20; i += 1) state = spr.update(state, match(i, 1));
+    const carried = carrySeason(state, { fromSeason: 2022, toSeason: 2023, isColdStart: false });
+    expect(carried.scale).toBe(state.scale);
+    expect(carried.scaleCount).toBe(0);
+    expect(carried.solo.n).toBe(0);
+    // One match at a new scoring level replaces last season's scale outright.
+    const next = spr.update(carried, result({ matchKey: "2023test_qm1", eventKey: "2023test", redScore: 200, blueScore: 200, winner: "tie" }));
+    expect(next.scale).toBe(200);
   });
 });

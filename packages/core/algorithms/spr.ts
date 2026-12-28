@@ -8,28 +8,23 @@
  * parameter set apply to a season whose scoring level was never observed
  * when the parameters were chosen.
  *
- * `scale` is NOT a season-level constant, despite what "the season's point
- * scale" would suggest and what this comment claimed until 2026-09-10.
- * `scaleMinLr` floors the learning rate at 0.01 and `scaleCount` never resets
- * (see `carrySeason`), so it is a ~100-match trailing EWMA over the GLOBALLY
- * INTERLEAVED match stream — during a peak week that is roughly 4% of the
- * weekend's matches, drawn from whichever unrelated events happen to sit
- * adjacent in sort order. Measured over 2026 (208 events): the value at an
- * event's last match misses that event's own mean alliance score by a median
- * of 28%, 68% at the 90th percentile, and +123% at week-0 events still
- * carrying the prior season's level. It is a rolling global reference, never
- * "points per league-average robot at this event".
+ * `scale` is the running mean alliance output of the season so far. It
+ * restarts at every season boundary (`carrySeason`), so a new game's scoring
+ * level comes from its own first matches. Early in a season it still moves
+ * quickly, and `r` is fit against the same reference `teamMetrics` multiplies
+ * back in, so only `r * unit` is comparable between teams: the scale-free
+ * rating on its own must never be ranked, tiered or published.
  *
- * That imprecision does not reach a published number, because `r` is fit
- * against the SAME reference that `teamMetrics` multiplies back in: an
- * inflated scale depresses `r` by the same factor and the product is
- * unchanged. Verified 2026-09-10 against event-scoped OPR over 135 events and
- * 3,638 teams — the median BPR/OPR ratio per event has correlation -0.067
- * with that event's scoring level, i.e. flat across a 5x range. What the
- * cancellation does NOT survive is reading `muL + muS` on its own: a team
- * measured while the global EWMA was low carries a higher `r` for the same
- * output, so the scale-free rating is not comparable BETWEEN teams and must
- * never be ranked, tiered, or published raw. Only `r * unit` is comparable.
+ * WHAT 12.0.0 READS BEYOND THE ALLIANCE SCORE. Two things no other public
+ * model uses. Each robot's own points (`soloPoints.ts`: climbs, start line
+ * crossings) are a reading of that one robot, so the three way split of an
+ * alliance score is a guess about less of it (`foldTotal`). And the order
+ * teams are picked in at alliance selection moves the picked teams
+ * (`pickMoves`). These and the season scale were chosen on 2016-2022 in
+ * `packages/nova/` and then scored once on 2023-2026 against 11.0.0: 78.79%
+ * winner accuracy against 78.08%, Brier 0.1443 against 0.1484, better in all
+ * four seasons on both (`packages/nova/RESULT.md`). Every 11.0.0 parameter is
+ * untouched. 2023-2026 is spent as a test for this model.
  *
  * PROVENANCE. Structure and hyperparameters were selected using ONLY seasons
  * 2016-2022, then evaluated on 2023-2026 on 2026-09-08: 78.05% winner
@@ -84,6 +79,7 @@ import {
   type ComponentGroupId,
 } from "./breakdown/index.js";
 import { isFullyDemoAlliance, remapDemoTeams } from "./demoTeams.js";
+import { soloPoints } from "./soloPoints.js";
 
 export interface SprParams {
   /** Observation noise sd on alliance output, normalized units. */
@@ -118,6 +114,16 @@ export interface SprParams {
    * the sorted-rank assignment, so the knob is inert at its default.
    */
   readonly softCredit: boolean;
+  /**
+   * How much noisier than measured one robot's own points are treated as
+   * being. Above 1 because a climb or a start line crossing is a coarse
+   * reading of a whole robot.
+   */
+  readonly soloTrust: number;
+  /** Own point readings seen in a season before they are used. */
+  readonly soloWarmup: number;
+  /** Share of the gap to its pick slot's rating that a fully uncertain picked team moves. */
+  readonly pickGain: number;
 }
 
 /**
@@ -194,6 +200,9 @@ export const SPR_PARAMS: SprParams = {
   w2: 0.7,
   w3: 0.5,
   softCredit: true,
+  soloTrust: 4,
+  soloWarmup: 300,
+  pickGain: 0.4,
 };
 
 /**
@@ -363,8 +372,21 @@ export const SPR_PARAMS: SprParams = {
  * republish; it reaches 2027 events and rewound Locks stops. `predict()` is
  * untouched, so the level-1 digest reproduces bitwise and only its version
  * string moved.
+ *
+ * Bumped 11.0.0 to 12.0.0+baseline. Changelog entry, in the methodology voice:
+ *
+ *   SPR now reads three more things. Each robot's own points, such as climbs
+ *   and leaving the start line, count as evidence about that robot alone.
+ *   The order teams are picked in at alliance selection moves the picked
+ *   teams before the playoffs. The point scale starts fresh each season.
+ *   Across 2023 to 2026 winner accuracy rose from 78.08% to 78.79%.
+ *
+ * MAJOR because every published SPR number moves. STATE_SNAPSHOT_SHAPE_VERSION
+ * moved to 19 in this same change: team rows carry the own points offset and
+ * the league row carries the season's own points statistics and the picks
+ * bookkeeping.
  */
-export const SPR_VERSION = "11.0.0+baseline";
+export const SPR_VERSION = "12.0.0+baseline";
 
 /**
  * The two-timescale state, described by what the FROZEN PARAMETERS actually do
@@ -384,7 +406,7 @@ export const SPR_VERSION = "11.0.0+baseline";
  * exponential form rating (`muS`) that is discarded every winter. The mechanism
  * is real and earned its +1.05pp; only the names were wrong.
  */
-export interface SprTeamState {
+export interface SprPhaseTeamState {
   /** Near-frozen per-team offset; re-opened for a short window each season. */
   readonly muL: number;
   readonly pL: number;
@@ -392,6 +414,48 @@ export interface SprTeamState {
   readonly muS: number;
   readonly pS: number;
 }
+
+/**
+ * A team's total rating state. On top of the slow and fast parts it keeps
+ * `muE`, the team's own offset in the points its robot scores alone: how far
+ * above or below a robot of its rating it runs on climbs, start line
+ * crossings and the like. `predict` never reads the offset; it exists so a
+ * robot's own points can be read as evidence about its rating without a team
+ * that is simply good or bad at climbing being mistaken for a strong or weak
+ * robot overall.
+ */
+export interface SprTeamState extends SprPhaseTeamState {
+  readonly muE: number;
+  readonly pE: number;
+  /** Covariance of the offset with the slow and the fast part. */
+  readonly cEL: number;
+  readonly cES: number;
+  /** Whether the offset has been given its starting spread this season. */
+  readonly soloOpen: boolean;
+  /** This season's running mean and count of the team's own point readings. */
+  readonly soloMean: number;
+  readonly soloCount: number;
+}
+
+/**
+ * What a season's own point readings look like so far, across all robots:
+ * sums of the reading `a` and of the rating `t` of the robot that produced
+ * it. From these come the typical reading, how steeply readings rise with
+ * rating, and how noisy one reading is. Learned inside the season, so a new
+ * game needs no setup.
+ */
+export interface SprSoloStats {
+  readonly n: number;
+  readonly sumA: number;
+  readonly sumAA: number;
+  readonly sumT: number;
+  readonly sumTT: number;
+  readonly sumTA: number;
+  readonly noiseSum: number;
+  readonly noiseN: number;
+}
+
+const NO_SOLO_STATS: SprSoloStats = { n: 0, sumA: 0, sumAA: 0, sumT: 0, sumTT: 0, sumTA: 0, noiseSum: 0, noiseN: 0 };
 
 /** Per-phase quantities, keyed by the shared `auto`/`teleop`/`endgame` group ids. */
 export type SprPhaseRecord<T> = Readonly<Record<ComponentGroupId, T>>;
@@ -410,6 +474,18 @@ export interface SprState {
   /** Online estimate of mean foul-adjusted alliance output, in points. */
   readonly scale: number;
   readonly scaleCount: number;
+  readonly solo: SprSoloStats;
+  /** Events whose alliance picks have already been read, so they are never read twice. */
+  readonly pickedEvents: ReadonlySet<string>;
+  /**
+   * Rating moves that picks have earned a team but that its row does not hold
+   * yet. A pick moves a team that may not be on the field in the match that
+   * reveals it, and a team's row changes only when that team plays, which is
+   * what lets the live Worker and the rewind files store one row per team per
+   * match. So the move waits here and lands the next time the team plays.
+   * `predict` counts it from the moment it exists.
+   */
+  readonly pendingPicks: ReadonlyMap<string, number>;
   /**
    * DISPLAY ONLY. Three independent filters per team -- auto, teleop, endgame --
    * kept in their OWN map, deliberately not inside `teams`. `predict` reads
@@ -424,7 +500,7 @@ export interface SprState {
    * 78.05% figure stop describing the shipped predictor. See this task's PLAN.md
    * (`.planning/quick/260908-pcm-bpr-display-only-phase-components/`).
    */
-  readonly phaseTeams: SprPhaseRecord<ReadonlyMap<string, SprTeamState>>;
+  readonly phaseTeams: SprPhaseRecord<ReadonlyMap<string, SprPhaseTeamState>>;
   /** Each phase's own online point scale — auto and endgame are worth far fewer points than teleop, so they cannot share the total's. */
   readonly phaseScale: SprPhaseRecord<number>;
   readonly phaseScaleCount: SprPhaseRecord<number>;
@@ -460,8 +536,20 @@ function erf(x: number): number {
  */
 const normCdf = (z: number): number => (z === 0 ? 0.5 : 0.5 * (1 + erf(z / Math.SQRT2)));
 
-function freshTeam(p: SprParams): SprTeamState {
+function freshPhaseTeam(p: SprParams): SprPhaseTeamState {
   return { muL: p.rookieMean, pL: p.priorVar, muS: 0, pS: p.fastPriorVar };
+}
+
+/**
+ * A full team row from the four numbers `predict` reads. For callers that
+ * rebuild a state only to price matches from it, such as the rewind pricer.
+ */
+export function sprTeamFromRating(rating: SprPhaseTeamState): SprTeamState {
+  return { ...rating, muE: 0, pE: 0, cEL: 0, cES: 0, soloOpen: false, soloMean: 0, soloCount: 0 };
+}
+
+function freshTeam(p: SprParams): SprTeamState {
+  return { ...freshPhaseTeam(p), muE: 0, pE: 0, cEL: 0, cES: 0, soloOpen: false, soloMean: 0, soloCount: 0 };
 }
 
 /**
@@ -530,11 +618,11 @@ export function correctionsOf(raw: string | null): ScoreCorrections {
   };
 }
 
-interface AllianceView {
+interface AllianceView<T extends SprPhaseTeamState = SprPhaseTeamState> {
   mu: number;
   pv: number;
   keys: string[];
-  states: SprTeamState[];
+  states: T[];
   /** Weights defining the alliance's predicted output. Always hard-ranked. */
   weights: number[];
   /**
@@ -589,16 +677,17 @@ function interpolateWeight(base: readonly number[], rank: number): number {
  *     equally-rated teams (any all-rookie alliance) give driver station 1 twice
  *     the Kalman credit of station 3 on identical evidence.
  */
-function viewOfMap(
-  teams: ReadonlyMap<string, SprTeamState>,
+function viewOfMap<T extends SprPhaseTeamState>(
+  teams: { get(key: string): T | undefined },
   keys: readonly string[],
   p: SprParams,
-): AllianceView {
-  const states: SprTeamState[] = [];
+  fresh: (p: SprParams) => T,
+): AllianceView<T> {
+  const states: T[] = [];
   const mus: number[] = [];
   const kept: string[] = [];
   for (const k of keys) {
-    const s = teams.get(k) ?? freshTeam(p);
+    const s = teams.get(k) ?? fresh(p);
     states.push(s);
     kept.push(k);
     mus.push(s.muL + s.muS);
@@ -651,20 +740,23 @@ function viewOfMap(
   return { mu, pv, keys: kept, states, weights, creditWeights };
 }
 
-function freshTeamMap(teams: readonly string[]): Map<string, SprTeamState> {
-  const map = new Map<string, SprTeamState>();
-  for (const t of teams) map.set(t, freshTeam(SPR_PARAMS));
+function freshTeamMap<T>(teams: readonly string[], fresh: (p: SprParams) => T): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const t of teams) map.set(t, fresh(SPR_PARAMS));
   return map;
 }
 
 function initState(teams: string[]): SprState {
   return {
     season: null,
-    teams: freshTeamMap(teams),
+    teams: freshTeamMap(teams, freshTeam),
     logTau: Math.log(SPR_PARAMS.tau0),
     scale: 0,
     scaleCount: 0,
-    phaseTeams: phaseRecord(() => freshTeamMap(teams)),
+    solo: NO_SOLO_STATS,
+    pickedEvents: new Set(),
+    pendingPicks: new Map(),
+    phaseTeams: phaseRecord(() => freshTeamMap(teams, freshPhaseTeam)),
     phaseScale: phaseRecord(() => 0),
     phaseScaleCount: phaseRecord(() => 0),
   };
@@ -672,8 +764,9 @@ function initState(teams: string[]): SprState {
 
 function predict(state: SprState, match: UpcomingMatch): Prediction {
   const p = SPR_PARAMS;
-  const red = viewOfMap(state.teams, remapDemoTeams(match.redTeams), p);
-  const blue = viewOfMap(state.teams, remapDemoTeams(match.blueTeams), p);
+  const teams = withPicks(state, pickMoves(state, match, p), p);
+  const red = viewOfMap(teams, remapDemoTeams(match.redTeams), p, freshTeam);
+  const blue = viewOfMap(teams, remapDemoTeams(match.blueTeams), p, freshTeam);
 
   const d = red.mu - blue.mu;
   const v = red.pv + blue.pv + 2 * p.obsSd ** 2;
@@ -717,11 +810,11 @@ function stepScale(
   prevScale: number,
   prevCount: number,
   obsMean: number,
-  p: SprParams,
+  minLr: number,
 ): { scale: number; count: number } {
   const count = prevCount + 1;
   const seed = prevCount === 0 ? Math.max(obsMean, 1) : prevScale;
-  const lr = Math.max(p.scaleMinLr, 1 / (count + 1));
+  const lr = Math.max(minLr, 1 / (count + 1));
   return { scale: seed + lr * (obsMean - seed), count };
 }
 
@@ -735,16 +828,16 @@ function stepScale(
  * math than the quantity it decomposes.
  */
 function foldRatings(
-  teams: ReadonlyMap<string, SprTeamState>,
+  teams: ReadonlyMap<string, SprPhaseTeamState>,
   red: AllianceView,
   blue: AllianceView,
   redOut: number,
   blueOut: number,
   sc: number,
   p: SprParams,
-): Map<string, SprTeamState> {
+): Map<string, SprPhaseTeamState> {
   const next = new Map(teams);
-  const corrections = new Map<string, SprTeamState>();
+  const corrections = new Map<string, SprPhaseTeamState>();
 
   for (const [side, out] of [
     [red, redOut],
@@ -836,7 +929,7 @@ function foldPhases(
   const parsed = tryParseBreakdownPair(season, result.scoreBreakdownRaw);
   if (parsed.kind !== "parsed") return unchanged;
 
-  const teams: Record<ComponentGroupId, ReadonlyMap<string, SprTeamState>> = { ...state.phaseTeams };
+  const teams: Record<ComponentGroupId, ReadonlyMap<string, SprPhaseTeamState>> = { ...state.phaseTeams };
   const scales: Record<ComponentGroupId, number> = { ...state.phaseScale };
   const counts: Record<ComponentGroupId, number> = { ...state.phaseScaleCount };
 
@@ -844,7 +937,7 @@ function foldPhases(
     const redOut = phaseOutput(parsed.red, season, phase);
     const blueOut = phaseOutput(parsed.blue, season, phase);
 
-    const stepped = stepScale(scales[phase], counts[phase], (redOut + blueOut) / 2, p);
+    const stepped = stepScale(scales[phase], counts[phase], (redOut + blueOut) / 2, p.scaleMinLr);
     scales[phase] = stepped.scale;
     counts[phase] = stepped.count;
 
@@ -852,8 +945,8 @@ function foldPhases(
     // Ranked WITHIN the phase, deliberately: the best auto robot on an
     // alliance is not necessarily its best robot overall, so reusing the
     // total's ordering here would misattribute a specialist.
-    const red = viewOfMap(current, result.redTeams, p);
-    const blue = viewOfMap(current, result.blueTeams, p);
+    const red = viewOfMap(current, result.redTeams, p, freshPhaseTeam);
+    const blue = viewOfMap(current, result.blueTeams, p, freshPhaseTeam);
     teams[phase] = foldRatings(current, red, blue, redOut, blueOut, Math.max(stepped.scale, 1e-6), p);
   }
 
@@ -883,12 +976,17 @@ function update(state: SprState, rawResult: MatchResult): SprState {
   const redOut = result.redScore - redFoul - redAdjust;
   const blueOut = result.blueScore - blueFoul - blueAdjust;
 
-  // --- online season scale, in points ---
-  const { scale, count: scaleCount } = stepScale(state.scale, state.scaleCount, (redOut + blueOut) / 2, p);
+  // --- point scale: this season's running mean alliance output. `carrySeason`
+  // restarts the count, so a new game's scoring level is learned from its own
+  // first matches and never dragged toward last year's. ---
+  const { scale, count: scaleCount } = stepScale(state.scale, state.scaleCount, (redOut + blueOut) / 2, 0);
   const sc = Math.max(scale, 1e-6);
 
-  const red = viewOfMap(state.teams, result.redTeams, p);
-  const blue = viewOfMap(state.teams, result.blueTeams, p);
+  // Picks this event has not folded yet are read first, exactly as `predict` read them.
+  const moves = pickMoves(state, result, p);
+  const lookup = withPicks(state, moves, p);
+  const red = viewOfMap(lookup, result.redTeams, p, freshTeam);
+  const blue = viewOfMap(lookup, result.blueTeams, p, freshTeam);
 
   // --- link temperature: online gradient descent on log loss ---
   const d = red.mu - blue.mu;
@@ -903,9 +1001,16 @@ function update(state: SprState, rawResult: MatchResult): SprState {
     Math.max(Math.log(0.2), state.logTau + p.tauLr * grad),
   );
 
-  // --- rating update; both alliances scored against the PRE-match state, so
-  // the two observations within one match cannot inform each other ---
-  const next = foldRatings(state.teams, red, blue, redOut, blueOut, sc, p);
+  const own = soloReadings(result);
+  const folded = foldTotal(red, blue, redOut, blueOut, sc, state.solo, own.red, own.blue, p);
+  const next = new Map(state.teams);
+  // A team that just played now holds its pick move in its own row.
+  const pendingPicks = new Map(state.pendingPicks);
+  if (moves !== null) for (const [key, move] of moves) pendingPicks.set(key, (pendingPicks.get(key) ?? 0) + move);
+  for (const [key, s] of folded.teams) {
+    next.set(key, s);
+    pendingPicks.delete(key);
+  }
 
   return {
     season: state.season,
@@ -913,17 +1018,278 @@ function update(state: SprState, rawResult: MatchResult): SprState {
     logTau,
     scale,
     scaleCount,
-    // Display-only, and deliberately last: everything above this line is
-    // still the predictor, and `foldPhases` is still display-only and
-    // deliberately last. It is NOT byte-for-byte what produced the
-    // 78.05% figure anymore — quick task 260910-4bf changed the scoring target
-    // (dropping TBA's `adjustPoints`), so that figure describes the revision
-    // of this file that predates this change, not this one. The measured
-    // deltas had accuracy intervals spanning zero on both slices tested; the
-    // change is justified by attribution (a scorekeeper correction is not
-    // robot performance), not by measured accuracy.
+    solo: folded.solo,
+    pickedEvents: moves === null ? state.pickedEvents : new Set([...state.pickedEvents, result.eventKey]),
+    pendingPicks,
+    // Display-only, and deliberately last: nothing above reads a phase.
     ...foldPhases(state, result, p),
   };
+}
+
+/**
+ * Alliance selection as evidence. The picking teams have scouting data no
+ * score sheet holds, so the order they pick in says something the model does
+ * not know. Within each round of picks, every picked team moves part of the
+ * way toward the rating the model itself holds at that pick's place in the
+ * order: the first team picked toward the best rating among that round's
+ * picks, and so on down. A team the model is unsure of moves more. Captains
+ * are seeded by rank, not picked, so they are left alone.
+ *
+ * Returns each picked team's move in its slow rating, an empty map when the
+ * picks hold nothing to read, and `null` when this match carries no picks or
+ * its event's picks were already read. Pure: `update` is what records that an
+ * event was read.
+ */
+function pickMoves(state: SprState, match: UpcomingMatch, p: SprParams): Map<string, number> | null {
+  const picks = match.alliancePicks;
+  if (picks === undefined || match.compLevel === "qm" || state.pickedEvents.has(match.eventKey)) return null;
+  const moves = new Map<string, number>();
+  const first: string[] = [];
+  const second: string[] = [];
+  for (const alliance of picks) {
+    const team = alliance[1];
+    if (team !== undefined) first.push(team);
+  }
+  // The second round runs in reverse seed order.
+  for (let i = picks.length - 1; i >= 0; i -= 1) {
+    const team = picks[i]?.[2];
+    if (team !== undefined) second.push(team);
+  }
+  for (const round of [first, second]) {
+    // Too few picks to call an order.
+    if (round.length < 4) continue;
+    const keys = remapDemoTeams(round);
+    const teams = withPicks(state, moves, p);
+    const states = keys.map((key) => teams.get(key) ?? freshTeam(p));
+    const sorted = states.map((s) => s.muL + s.muS).sort((a, b) => b - a);
+    states.forEach((s, i) => {
+      const key = keys[i];
+      const target = sorted[i];
+      if (key === undefined || target === undefined) return;
+      const variance = s.pL + s.pS;
+      const gain = (p.pickGain * variance) / (variance + p.priorVar);
+      moves.set(key, (moves.get(key) ?? 0) + gain * (target - (s.muL + s.muS)));
+    });
+  }
+  return moves;
+}
+
+/** The team map as the model believes it: each row plus any pick move it has not absorbed yet. */
+function withPicks(
+  state: SprState,
+  moves: ReadonlyMap<string, number> | null,
+  p: SprParams,
+): { get(key: string): SprTeamState | undefined } {
+  if (state.pendingPicks.size === 0 && (moves === null || moves.size === 0)) return state.teams;
+  return {
+    get: (key) => {
+      const move = (state.pendingPicks.get(key) ?? 0) + (moves?.get(key) ?? 0);
+      const s = state.teams.get(key);
+      if (move === 0) return s;
+      const base = s ?? freshTeam(p);
+      return { ...base, muL: base.muL + move };
+    },
+  };
+}
+
+/** Each robot's own points for both alliances, or `null` where they cannot be read. */
+function soloReadings(result: MatchResult): { red: number[] | null; blue: number[] | null } {
+  if (result.scoreBreakdownRaw === null) return { red: null, blue: null };
+  // The event key carries the year, which `state.season` does not during the first replayed season.
+  const season = Number(result.eventKey.slice(0, 4));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.scoreBreakdownRaw);
+  } catch {
+    return { red: null, blue: null };
+  }
+  return {
+    red: soloPoints(season, parsed, "red", result.redTeams.length),
+    blue: soloPoints(season, parsed, "blue", result.blueTeams.length),
+  };
+}
+
+/** One team's working copy during a fold: means and covariance of [offset, slow, fast]. */
+interface Work {
+  readonly x: [number, number, number];
+  readonly P: number[];
+  open: boolean;
+  soloMean: number;
+  soloCount: number;
+}
+
+function workOf(s: SprTeamState): Work {
+  return {
+    x: [s.muE, s.muL, s.muS],
+    // Slow and fast are kept uncorrelated, as the frozen parameters assume.
+    P: [s.pE, s.cEL, s.cES, s.cEL, s.pL, 0, s.cES, 0, s.pS],
+    open: s.soloOpen,
+    soloMean: s.soloMean,
+    soloCount: s.soloCount,
+  };
+}
+
+function quadOf(w: Work, h: readonly [number, number, number]): number {
+  let total = 0;
+  for (let a = 0; a < 3; a += 1) for (let b = 0; b < 3; b += 1) total += (h[a] ?? 0) * (h[b] ?? 0) * (w.P[a * 3 + b] ?? 0);
+  return total;
+}
+
+/** Fold one scalar reading with row `h` into one team. */
+function observe(w: Work, h: readonly [number, number, number], innov: number, sTot: number): void {
+  const g = [0, 0, 0];
+  for (let a = 0; a < 3; a += 1) for (let b = 0; b < 3; b += 1) g[a] = (g[a] ?? 0) + (w.P[a * 3 + b] ?? 0) * (h[b] ?? 0);
+  for (let a = 0; a < 3; a += 1) {
+    w.x[a as 0 | 1 | 2] += ((g[a] ?? 0) / sTot) * innov;
+    for (let b = 0; b < 3; b += 1) w.P[a * 3 + b] = (w.P[a * 3 + b] ?? 0) - ((g[a] ?? 0) * (g[b] ?? 0)) / sTot;
+  }
+  w.P[5] = 0;
+  w.P[7] = 0;
+  if ((w.P[0] ?? 0) < 0) w.P[0] = 0;
+  if ((w.P[4] ?? 0) < 1e-6) w.P[4] = 1e-6;
+  if ((w.P[8] ?? 0) < 1e-6) w.P[8] = 1e-6;
+}
+
+/** The season's own point readings so far, reduced to what the fold needs. */
+function soloShape(stats: SprSoloStats, p: SprParams): { phi: number; mT: number; slope: number; noise: number; spread: number; ready: boolean } {
+  const n = stats.n;
+  const phi = n > 0 ? stats.sumA / n : 0;
+  const mT = n > 0 ? stats.sumT / n : 1;
+  const varT = n > 0 ? Math.max(stats.sumTT / n - mT * mT, 1e-9) : 1;
+  // How steeply a robot's own points rise with its rating.
+  const slope = n > 0 ? Math.max(0, (stats.sumTA / n - mT * phi) / varT) : 0;
+  // How much one reading of the same robot moves from match to match.
+  const noise = stats.noiseN > 0 ? stats.noiseSum / stats.noiseN : 0;
+  const residual = n > 0 ? stats.sumAA / n - phi * phi - slope * slope * varT : 0;
+  // How much teams of the same rating differ in their own points.
+  const spread = Math.max(residual - noise, 0.05 * noise);
+  return { phi, mT, slope, noise, spread, ready: n >= p.soloWarmup && stats.noiseN > 50 && noise > 1e-9 };
+}
+
+/**
+ * The total filter's fold for one match.
+ *
+ * Where each robot's own points are known, the alliance score is read in two
+ * steps. First each robot's own points are a reading of that one robot: a
+ * robot of rating t is expected to score `phi + slope * (t - mT)` plus its own
+ * offset. Then what is left of the alliance score once those points are taken
+ * out, the shared part, is split by credit as the whole score used to be.
+ * Where they are not known the whole score is split by credit.
+ *
+ * Both alliances are scored against the pre-match state, so the two
+ * observations within one match cannot inform each other.
+ */
+function foldTotal(
+  red: AllianceView<SprTeamState>,
+  blue: AllianceView<SprTeamState>,
+  redOut: number,
+  blueOut: number,
+  sc: number,
+  stats: SprSoloStats,
+  redSolo: readonly number[] | null,
+  blueSolo: readonly number[] | null,
+  p: SprParams,
+): { teams: Map<string, SprTeamState>; solo: SprSoloStats } {
+  const R = p.obsSd ** 2;
+  const shape = soloShape(stats, p);
+  const work = new Map<string, Work>();
+  for (const side of [red, blue]) {
+    side.keys.forEach((key, i) => {
+      const s = side.states[i];
+      if (s !== undefined && !work.has(key)) work.set(key, workOf(s));
+    });
+  }
+  const at = (key: string): Work => work.get(key) as Work;
+
+  const seen: Array<[Work, number, number]> = [];
+  const plans = ([[red, redOut, redSolo], [blue, blueOut, blueSolo]] as const).map(([side, out, solo]) => {
+    const n = side.keys.length;
+    // A demo slot shares one pseudo team, and a shared team has no own points.
+    const distinct = new Set(side.keys).size === n;
+    const a = solo !== null && solo.length === n && distinct ? solo.map((points) => (3 * points) / sc) : null;
+    if (a !== null) {
+      side.keys.forEach((key, i) => {
+        const s = side.states[i];
+        const reading = a[i];
+        if (s !== undefined && reading !== undefined) seen.push([at(key), reading, s.muL + s.muS]);
+      });
+    }
+    const u = (3 * out) / sc;
+    return { side, u, a: shape.ready ? a : null, innov: u - side.mu, sTot: side.pv + R };
+  });
+
+  for (const { side, u, a, innov, sTot } of plans) {
+    if (a === null) {
+      const credit = new Map<string, number>();
+      side.keys.forEach((key, i) => credit.set(key, (credit.get(key) ?? 0) + (side.creditWeights[i] ?? 0)));
+      for (const [key, c] of credit) observe(at(key), [0, c, c], innov, sTot);
+      continue;
+    }
+    const rA = p.soloTrust * shape.noise;
+    side.keys.forEach((key, i) => {
+      const w = at(key);
+      if (!w.open) {
+        // The offset starts each season knowing nothing, as wide as teams differ.
+        w.P[0] = shape.spread;
+        w.P[1] = 0; w.P[2] = 0; w.P[3] = 0; w.P[6] = 0;
+        w.open = true;
+      }
+      const h: [number, number, number] = [1, shape.slope, shape.slope];
+      const expected = shape.phi + shape.slope * (w.x[1] + w.x[2] - shape.mT) + w.x[0];
+      observe(w, h, (a[i] ?? 0) - expected, quadOf(w, h) + rA);
+    });
+    let rest = u;
+    let mean = 0;
+    let variance = 0;
+    side.keys.forEach((key, i) => {
+      const w = at(key);
+      const t = w.x[1] + w.x[2];
+      const weight = (side.weights[i] ?? 0) - shape.slope;
+      rest -= a[i] ?? 0;
+      mean += (side.weights[i] ?? 0) * t - (shape.phi + shape.slope * (t - shape.mT) + w.x[0]);
+      variance += quadOf(w, [-1, weight, weight]);
+    });
+    // The own points carried part of the score's noise, so the shared part
+    // carries less, but never less than a quarter of the whole.
+    const sRest = Math.max(variance, 0) + Math.max(R - 3 * rA, 0.25 * R);
+    side.keys.forEach((key, i) => {
+      const c = (side.creditWeights[i] ?? 0) - shape.slope;
+      observe(at(key), [-1, c, c], rest - mean, sRest);
+    });
+  }
+
+  // Season statistics, updated after use so they never see this match early.
+  let { n, sumA, sumAA, sumT, sumTT, sumTA, noiseSum, noiseN } = stats;
+  for (const [w, reading, t] of seen) {
+    n += 1;
+    sumA += reading; sumAA += reading * reading; sumT += t; sumTT += t * t; sumTA += t * reading;
+    if (w.soloCount > 0) {
+      // (reading - running mean)^2 has expectation noise * (1 + 1/count).
+      noiseSum += ((reading - w.soloMean) ** 2 * w.soloCount) / (w.soloCount + 1);
+      noiseN += 1;
+    }
+    w.soloCount += 1;
+    w.soloMean += (reading - w.soloMean) / w.soloCount;
+  }
+
+  const teams = new Map<string, SprTeamState>();
+  for (const [key, w] of work) {
+    // Process noise, per match played.
+    teams.set(key, {
+      muE: w.x[0],
+      muL: w.x[1],
+      muS: w.x[2] * p.rhoFast,
+      pE: w.P[0] ?? 0,
+      cEL: w.P[1] ?? 0,
+      cES: (w.P[2] ?? 0) * p.rhoFast,
+      pL: (w.P[4] ?? 0) + p.qSlow,
+      pS: p.rhoFast ** 2 * (w.P[8] ?? 0) + p.qFast,
+      soloOpen: w.open,
+      soloMean: w.soloMean,
+      soloCount: w.soloCount,
+    });
+  }
+  return { teams, solo: { n, sumA, sumAA, sumT, sumTT, sumTA, noiseSum, noiseN } };
 }
 
 /**
@@ -943,48 +1309,43 @@ function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
       logTau: Math.log(p.tau0),
       scale: 0,
       scaleCount: 0,
+      solo: NO_SOLO_STATS,
+      pickedEvents: new Set(),
+      pendingPicks: new Map(),
       phaseTeams: phaseRecord(() => new Map()),
       phaseScale: phaseRecord(() => 0),
       phaseScaleCount: phaseRecord(() => 0),
     };
   }
-  const carryTeams = (teams: ReadonlyMap<string, SprTeamState>): Map<string, SprTeamState> => {
-    const out = new Map<string, SprTeamState>();
-    for (const [key, s] of teams) {
-      out.set(key, {
-        // The slow mean carries UNTOUCHED. A `seasonShrink` knob used to sit
-        // here, but it was frozen at 1.0 — its whole expression reduced to the
-        // identity, while reading as though a shrink toward league average
-        // happened every winter. Removed by quick task 260910-2pt; deleting a
-        // parameter pinned at its identity value changes no prediction.
-        muL: s.muL,
-        pL: s.pL + p.seasonVar,
-        muS: 0,
-        pS: p.fastPriorVar,
-      });
-    }
+  const carryPhase = (s: SprPhaseTeamState): SprPhaseTeamState => ({
+    // The slow mean carries untouched; only its uncertainty reopens.
+    muL: s.muL,
+    pL: s.pL + p.seasonVar,
+    muS: 0,
+    pS: p.fastPriorVar,
+  });
+  const carried = new Map<string, SprTeamState>();
+  // A team's own points belong to a game, so the offset starts over.
+  for (const [key, s] of state.teams) carried.set(key, { ...freshTeam(p), ...carryPhase(s) });
+  const carryPhaseTeams = (teams: ReadonlyMap<string, SprPhaseTeamState>): Map<string, SprPhaseTeamState> => {
+    const out = new Map<string, SprPhaseTeamState>();
+    for (const [key, s] of teams) out.set(key, carryPhase(s));
     return out;
   };
-  const carried = carryTeams(state.teams);
-  // The point scale carries too: a new season's scoring level is unknown until
-  // its first matches land, and last season's level is the best available
-  // starting guess.
-  //
-  // scaleCount deliberately does NOT reset. Resetting it would make the scale
-  // re-adapt much faster at each boundary, which may well be better - but it
-  // would be a DIFFERENT model from the one that was frozen on 2016-2022 and
-  // measured at 78.05% on 2023-2026, and that number is only
-  // meaningful for the exact model that produced it. Changing this is a
-  // research question for `packages/bpr/`, not a porting decision.
+  // The scale's value carries only so a rating can still be shown in points
+  // before the new season's first match. Its count restarts, so that first
+  // match replaces it outright.
   return {
     season: boundary.toSeason,
     teams: carried,
     logTau: state.logTau,
     scale: state.scale,
-    scaleCount: state.scaleCount,
-    // Phases carry on exactly the total's rule, including the deliberate
-    // non-reset of the scale counter documented above.
-    phaseTeams: phaseRecord((phase) => carryTeams(state.phaseTeams[phase])),
+    scaleCount: 0,
+    solo: NO_SOLO_STATS,
+    pickedEvents: new Set(),
+    pendingPicks: new Map(),
+    // The display-only phases keep their own trailing scales and counts.
+    phaseTeams: phaseRecord((phase) => carryPhaseTeams(state.phaseTeams[phase])),
     phaseScale: state.phaseScale,
     phaseScaleCount: state.phaseScaleCount,
   };
@@ -995,7 +1356,7 @@ function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
  * transcription of that formula: `teamMetrics` and `unseenTeamMetrics` both
  * call it, so the rookie rating below cannot drift from a published total.
  */
-function totalMetricOf(s: SprTeamState, unit: number): TeamMetric {
+function totalMetricOf(s: SprPhaseTeamState, unit: number): TeamMetric {
   return {
     value: (s.muL + s.muS) * unit,
     spread: Math.sqrt(Math.max(s.pL + s.pS, 0)) * unit,

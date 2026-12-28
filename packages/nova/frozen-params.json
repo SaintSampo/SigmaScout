@@ -1,0 +1,13 @@
+{
+  "_note": "FROZEN 2026-12-28 before any 2023-2026 match was scored. Chosen on 2016-2022 only. Every value not listed here is SPR's frozen value, untouched.",
+  "_pass_rule": "On 2023-2026, pooled winner accuracy AND pooled Brier must both be better than SPR, same matches, same scorer.",
+  "_design_2016_2022_vs_spr": "+0.94pp winner accuracy, -0.0046 Brier, better in all six seasons on both",
+  "_test_2023_2026_vs_spr": "PASSED 2026-12-28. +0.81pp [0.63, 0.99] winner accuracy, -0.00468 [-0.00514, -0.00421] Brier, 69,251 matches, event-blocked bootstrap. 2023-2026 is now spent for this model: any later change needs 2027 as its clean test.",
+  "params": {
+    "seasonScale": true,
+    "joint": true,
+    "indOn": true,
+    "indTrust": 4,
+    "pickGain": 0.4
+  }
+}

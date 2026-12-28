@@ -1390,7 +1390,7 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
       const league = d1.algorithmState.get("spr::league::league");
       expect(league, "the Worker wrote no spr league row").toBeDefined();
       const json = JSON.parse(league!.state_json) as { snapshotShapeVersion: number; sigmascoutRpMeanShift?: unknown };
-      expect(json.snapshotShapeVersion).toBe(18);
+      expect(json.snapshotShapeVersion).toBe(19);
 
       const layer = new SigmaScoutLayer(RULES_2026, "spr", { rpColdPrior: true });
       let state = spr.initState([...ALL_TEAMS]);
@@ -2133,7 +2133,7 @@ describe("scheduled.rp — the RP population survives the live Worker (shape 17)
       const league = d1.algorithmState.get("spr::league::league");
       expect(league, "the Worker wrote no spr league row").toBeDefined();
       const json = JSON.parse(league!.state_json) as { snapshotShapeVersion: number; sigmascoutRpPopulation?: unknown };
-      expect(json.snapshotShapeVersion).toBe(18);
+      expect(json.snapshotShapeVersion).toBe(19);
       const expected = ppOffline(true).population;
       expect(expected, "the offline prior-on layer exposes no population").toBeDefined();
       expect(json.sigmascoutRpPopulation).toEqual(expected);

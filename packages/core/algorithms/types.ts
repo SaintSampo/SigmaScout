@@ -42,6 +42,15 @@ export interface UpcomingMatch {
    * outcome-bearing, for the same reason `eventType` above is not.
    */
   week: number | null;
+  /**
+   * The event's alliance selection, one entry per alliance in seed order:
+   * captain, first pick, second pick, then any backup. Set only on playoff
+   * matches, and only once the event's qualification matches are over, since
+   * that is when the picks exist. Absent when the picks are not known. Not
+   * outcome-bearing: the picks are made before any playoff match is played.
+   * SPR reads it as evidence about the picked teams (`spr.ts`'s `pickNudges`).
+   */
+  alliancePicks?: readonly (readonly string[])[];
 }
 
 /** A completed match — the only place outcome fields exist. */

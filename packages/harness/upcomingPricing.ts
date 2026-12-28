@@ -90,6 +90,8 @@ export interface ScheduledMatchInput {
   readonly sortTime?: number;
   readonly redTeams: readonly string[];
   readonly blueTeams: readonly string[];
+  /** `UpcomingMatch.alliancePicks`: the event's picks, on a playoff match only. */
+  readonly alliancePicks?: readonly (readonly string[])[];
 }
 
 /**
@@ -164,6 +166,7 @@ export function priceUpcomingRows(input: PriceUpcomingRowsInput): PriceUpcomingR
       blueSurrogates: [],
       eventType,
       week: null,
+      ...(scheduled.alliancePicks !== undefined ? { alliancePicks: scheduled.alliancePicks } : {}),
     };
     const prediction = algorithm.predict(state, match);
 

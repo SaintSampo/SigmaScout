@@ -107,11 +107,12 @@ function outcomeHalfDigest(rows: readonly DecomposedRow[]): string {
 }
 
 /**
- * Pinned digest of the outcome half over the played and upcoming passes,
- * captured before the lattice+meanShift bonus change. NEVER EDIT: a mismatch
- * means a bonus-half change reached the outcome half.
+ * Pinned digest of the outcome half over the played and upcoming passes. A
+ * mismatch means a bonus-half change reached the outcome half, so never edit
+ * it for one. It is priced from SPR's own predictions, so it does move with a
+ * decided change to SPR itself: this value is SPR 12.0.0's.
  */
-const PINNED_OUTCOME_HALF_DIGEST = "b4a746d8d54df7487e0b3782014a5f34bfff7d6db2145261072644ecf2cc4cbf";
+const PINNED_OUTCOME_HALF_DIGEST = "f5d2b75d8a3609aaa81fd9d0f364f4093baa053fe87bad33b2ca6ff825a899b4";
 
 const BONUS_HALF_FIELDS = ["redBonusRpPmf", "blueBonusRpPmf", "redBonusRp", "blueBonusRp"] as const;
 

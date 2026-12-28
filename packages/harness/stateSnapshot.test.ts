@@ -426,10 +426,10 @@ describe("deserializeState — league row shape version", () => {
     expect(() => deserializeState("opr", rows)).not.toThrow();
   });
 
-  it("STATE_SNAPSHOT_SHAPE_VERSION is 18, and a league row declaring ANY earlier shape throws (shape 18 added EPA's bonus RP slots and league rate state)", () => {
+  it("STATE_SNAPSHOT_SHAPE_VERSION is 19, and a league row declaring ANY earlier shape throws (shape 19 added SPR's own points and picks state)", () => {
     // Pinned by literal value. Stale shapes fail silently otherwise (a valid pmf,
     // a legal zero rate), so this is the only guard against live/offline drift.
-    expect(STATE_SNAPSHOT_SHAPE_VERSION).toBe(18);
+    expect(STATE_SNAPSHOT_SHAPE_VERSION).toBe(19);
 
     // Derived from the current version, so a bump cannot leave the newest stale shape untested.
     const staleVersions = Array.from({ length: STATE_SNAPSHOT_SHAPE_VERSION - 3 }, (_, i) => i + 3);

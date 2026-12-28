@@ -28,7 +28,7 @@
  * and can be cached by the unordered triple; a "match-level" piece depends on
  * both alliances (or their win probability) and is recomputed per match.
  */
-import { spr, type SprState, type SprTeamState } from "../packages/core/algorithms/spr.js";
+import { sprTeamFromRating, spr, type SprState, type SprTeamState } from "../packages/core/algorithms/spr.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "../packages/core/algorithms/demoTeams.js";
 import type { UpcomingMatch } from "../packages/core/algorithms/types.js";
 import { RpMomentsAccumulator, type RpPopulationState, type RpTeamBeliefs, type RpVariableBelief } from "../packages/core/rankingPoints/empiricalMoments.js";
@@ -223,7 +223,7 @@ export function buildPresimPricer(payload: PresimPricingPayload): PresimPricer {
   for (let i = 0; i < payload.roster.length; i++) {
     const teamKey = payload.roster[i]!;
     const record = payload.teams[i]!;
-    if (record.s !== null) teams.set(teamKey, { muL: record.s[0], pL: record.s[1], muS: record.s[2], pS: record.s[3] });
+    if (record.s !== null) teams.set(teamKey, sprTeamFromRating({ muL: record.s[0], pL: record.s[1], muS: record.s[2], pS: record.s[3] }));
     if (record.g !== null) sigmaByTeam.set(teamKey, record.g);
     if (record.b !== null) {
       const byVariable: Record<string, RpVariableBelief> = {};
@@ -236,7 +236,7 @@ export function buildPresimPricer(payload: PresimPricingPayload): PresimPricer {
   }
   if (payload.spr.demo !== null) {
     const d = payload.spr.demo;
-    teams.set(DEMO_PSEUDO_TEAM_KEY, { muL: d[0], pL: d[1], muS: d[2], pS: d[3] });
+    teams.set(DEMO_PSEUDO_TEAM_KEY, sprTeamFromRating({ muL: d[0], pL: d[1], muS: d[2], pS: d[3] }));
   }
   const sprState: SprState = { ...spr.initState([]), teams, logTau: payload.spr.logTau, scale: payload.spr.scale };
 

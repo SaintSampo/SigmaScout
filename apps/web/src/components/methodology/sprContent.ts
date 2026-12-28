@@ -54,7 +54,8 @@ export const SPR_SECTIONS: readonly SprSection[] = [
     id: "what-the-number-is",
     heading: "What the number is",
     paragraphs: [
-      "SPR is points per match. FRC records only alliance scores, never what one robot scored, so SPR is worked out from alliance results with foul points removed.",
+      "SPR is points per match. It is worked out from alliance results with foul points removed. Where the score sheet names one robot, such as a climb or leaving the start line, those points count for that robot alone.",
+      "The order teams are picked in at alliance selection also counts. A team picked early moves up and a team picked late moves down before the playoffs start.",
     ],
   },
   {

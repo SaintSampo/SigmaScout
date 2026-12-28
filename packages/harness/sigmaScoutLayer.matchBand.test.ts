@@ -43,20 +43,13 @@ function loadFixture(): DigestSliceFixture {
 }
 
 /**
- * Pinned digest, captured on the shipped lattice+meanShift source. Never edit except on a developer-decided model change.
- *
- * RE-PINNED 2026-09-28 (quick task 260928-p8i, SPR 9.0.0, Jacob's decision D1: the RP cold-team prior is
- * the production default). Old spr value 0172067f94b2ea52338eff58f9683973634b57ef0e925c0adee95a569b511caa,
- * new 36a342e2241818c5f2423704d5af1647e497a5900b63ebc712f7d95d6d99a90a. The default two-argument layer
- * now runs the prior. On this cold-started 2022 slice it moves 43 of 265 PLAYED rows, from
- * 2022azfl_qm2 (the first match with a population to read) to 2022alhu_qm17: 23 carry a team with no RP
- * history yet (priced from the season-to-date league mean instead of zero) and 20 carry a one-observation
- * team (the league variance instead of 0). None of the 265 upcoming rows moves (every team is warm by the
- * slice's end). With `{ rpColdPrior: false }` the old value reproduces bitwise, and level1Digest.test.ts
- * and PINNED_OUTCOME_HALF_DIGEST were confirmed unchanged before this edit.
+ * Pinned digest of the RP fields under the shipped layer and SPR 12.0.0. Never edit except on a
+ * developer-decided model change. It moves whenever SPR's own predictions move, because the RP odds
+ * are priced from them: SPR 12.0.0 (own points, picks, season scale; Jacob's decision 2026-12-28)
+ * moved it from 36a342e2241818c5f2423704d5af1647e497a5900b63ebc712f7d95d6d99a90a.
  */
 const PINNED_RP_DIGESTS: Readonly<Record<string, string>> = {
-  spr: "36a342e2241818c5f2423704d5af1647e497a5900b63ebc712f7d95d6d99a90a",
+  spr: "0330b07a25436e57c345b6c621dad1bff93e769eb5f3fc3ae2777bbd04aafe2c",
 };
 
 const RP_FIELDS = [

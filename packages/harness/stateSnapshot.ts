@@ -19,7 +19,7 @@
  */
 import { z } from "zod";
 import type { EpaState } from "../core/algorithms/epa.js";
-import type { SprPhaseRecord, SprState, SprTeamState } from "../core/algorithms/spr.js";
+import type { SprPhaseRecord, SprPhaseTeamState, SprState, SprTeamState } from "../core/algorithms/spr.js";
 import { COMPONENT_GROUP_IDS, type ComponentGroupId } from "../core/algorithms/breakdown/index.js";
 import { DEMO_PSEUDO_TEAM_KEY, isDemoTeamKey } from "../core/algorithms/demoTeams.js";
 import type { OprObservation, OprState } from "../core/algorithms/opr.js";
@@ -127,10 +127,16 @@ export class UnknownStateAlgorithmError extends Error {
  * odds that diverge from the artifacts it serves, with no error. Like every
  * bump, it needs a reseed from a fresh publish.
  *
+ * 18 -> 19 (SPR 12.0.0): spr team rows gain `solo` (the own points offset and
+ * its season bookkeeping) and the spr league row gains `solo`, `pickedEvents`
+ * and `pendingPicks`. A shape-18 row lacks them; a Worker reading one could
+ * not fold a robot's own points or tell whether an event's picks were read.
+ * Like every bump, it needs a reseed from a fresh publish.
+ *
  * Removing a field needs no bump: deserializers read named fields and ignore
  * extras.
  */
-export const STATE_SNAPSHOT_SHAPE_VERSION = 18;
+export const STATE_SNAPSHOT_SHAPE_VERSION = 19;
 
 /** Thrown when the league row's `snapshotShapeVersion` is absent or not `STATE_SNAPSHOT_SHAPE_VERSION`, instead of misreading its fields. */
 export class LeagueRowShapeVersionError extends Error {
@@ -471,6 +477,12 @@ interface SerializedSprLeague {
   logTau: number;
   scale: number;
   scaleCount: number;
+  /** This season's own point statistics, in `SprSoloStats` field order. */
+  solo?: [number, number, number, number, number, number, number, number];
+  /** Events whose alliance picks were already read. */
+  pickedEvents?: string[];
+  /** Pick moves waiting for their team's next match, as [teamKey, move] pairs. */
+  pendingPicks?: [string, number][];
   /** Display-only per-phase point scales, keyed by group id. */
   phaseScale: Record<string, number>;
   phaseScaleCount: Record<string, number>;
@@ -482,6 +494,8 @@ interface SerializedSprTeamRow {
   pL: number;
   muS: number;
   pS: number;
+  /** The own points offset and its covariances, then its season bookkeeping: [muE, pE, cEL, cES, soloOpen, soloMean, soloCount]. */
+  solo?: [number, number, number, number, 0 | 1, number, number];
   /** Display-only per-phase filters, keyed by group id. A missing entry restores as a fresh phase filter; the predictor fields above resume exactly. */
   phases?: Record<string, SerializedSprPhase>;
 }
@@ -504,6 +518,9 @@ function serializeSprState(algorithmId: string, algorithmVersion: string, state:
     logTau: state.logTau,
     scale: state.scale,
     scaleCount: state.scaleCount,
+    solo: [state.solo.n, state.solo.sumA, state.solo.sumAA, state.solo.sumT, state.solo.sumTT, state.solo.sumTA, state.solo.noiseSum, state.solo.noiseN],
+    pickedEvents: [...state.pickedEvents].sort(),
+    pendingPicks: [...state.pendingPicks].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     phaseScale: { ...state.phaseScale },
     phaseScaleCount: { ...state.phaseScaleCount },
   };
@@ -518,7 +535,14 @@ function serializeSprState(algorithmId: string, algorithmVersion: string, state:
       if (ps === undefined) continue;
       phases[phase] = { muL: ps.muL, pL: ps.pL, muS: ps.muS, pS: ps.pS };
     }
-    const teamJson: SerializedSprTeamRow = { muL: team.muL, pL: team.pL, muS: team.muS, pS: team.pS, phases };
+    const teamJson: SerializedSprTeamRow = {
+      muL: team.muL,
+      pL: team.pL,
+      muS: team.muS,
+      pS: team.pS,
+      solo: [team.muE, team.pE, team.cEL, team.cES, team.soloOpen ? 1 : 0, team.soloMean, team.soloCount],
+      phases,
+    };
     rows.push(makeRow(algorithmId, algorithmVersion, "team", teamKey, teamJson, stamp));
   }
   return rows;
@@ -533,7 +557,7 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
   }
 
   const teams = new Map<string, SprTeamState>();
-  const phaseTeams: Record<ComponentGroupId, Map<string, SprTeamState>> = {
+  const phaseTeams: Record<ComponentGroupId, Map<string, SprPhaseTeamState>> = {
     auto: new Map(),
     teleop: new Map(),
     endgame: new Map(),
@@ -542,7 +566,9 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
     if (row.scopeKind !== "team") continue;
     const t = JSON.parse(row.stateJson) as SerializedSprTeamRow;
     if (isPassengerOnlyTeamJson(t as unknown as Record<string, unknown>)) continue;
-    teams.set(row.scopeKey, { muL: t.muL, pL: t.pL, muS: t.muS, pS: t.pS });
+    // A row written by hand with only the rating resumes with no own points history.
+    const [muE, pE, cEL, cES, soloOpen, soloMean, soloCount] = t.solo ?? [0, 0, 0, 0, 0, 0, 0];
+    teams.set(row.scopeKey, { muL: t.muL, pL: t.pL, muS: t.muS, pS: t.pS, muE, pE, cEL, cES, soloOpen: soloOpen === 1, soloMean, soloCount });
     for (const phase of COMPONENT_GROUP_IDS) {
       const ps = t.phases?.[phase];
       if (ps === undefined) continue;
@@ -550,6 +576,7 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
     }
   }
 
+  const soloStats = leagueJson.solo ?? [0, 0, 0, 0, 0, 0, 0, 0];
   const phaseNumbers = (source: Record<string, number> | undefined): SprPhaseRecord<number> => ({
     auto: source?.auto ?? 0,
     teleop: source?.teleop ?? 0,
@@ -562,6 +589,18 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
     logTau: leagueJson.logTau,
     scale: leagueJson.scale,
     scaleCount: leagueJson.scaleCount,
+    solo: {
+      n: soloStats[0],
+      sumA: soloStats[1],
+      sumAA: soloStats[2],
+      sumT: soloStats[3],
+      sumTT: soloStats[4],
+      sumTA: soloStats[5],
+      noiseSum: soloStats[6],
+      noiseN: soloStats[7],
+    },
+    pickedEvents: new Set(leagueJson.pickedEvents ?? []),
+    pendingPicks: new Map(leagueJson.pendingPicks ?? []),
     phaseTeams,
     phaseScale: phaseNumbers(leagueJson.phaseScale),
     phaseScaleCount: phaseNumbers(leagueJson.phaseScaleCount),
