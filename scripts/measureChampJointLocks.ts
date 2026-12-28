@@ -145,8 +145,8 @@ export interface ChampJointStop {
 
 /**
  * The stops of CONTEXT D4 for one single event championship. Built from
- * `champTierEvents` and `buildDistrictTimeline` with no event artifacts, as
- * `measureChampTenets.ts` builds them, so the round stops read the DCMP's
+ * `champTierEvents` and `buildDistrictTimeline` with no event artifacts,
+ * so the round stops read the DCMP's
  * Alliance selection stage (Playoffs and Awards open) with the played rows of
  * Rounds 1 to r. A round with no played row has no stop.
  */

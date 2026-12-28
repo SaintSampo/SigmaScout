@@ -1684,16 +1684,14 @@ export interface PublishSeasonsOptions {
    * The Sigma carry (`sigmaCarry.ts`), the production model since SPR 9.0.0 and ON unless `false`. On:
    * each Sigma algorithm's layer starts from the previous season's carry, and the presim sidecars rate
    * a roster team with no Sigma belief with the rookie rule. `false` builds the pre-9.0.0 incumbent, for
-   * instruments only (`scripts/captureCompareSlices.ts --no-sigma-carry`). Still no CLI flag on
-   * `publish:seasons`.
+   * tests only. No CLI flag on `publish:seasons`.
    */
   readonly sigmaCarry?: boolean;
   /**
    * The RP cold-team prior (`empiricalMoments.ts`,
    * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`), the
    * production model since SPR 9.0.0 and ON unless `false`. On: every layer's RP accumulator runs the
-   * prior. `false` builds the pre-9.0.0 incumbent, for instruments only
-   * (`scripts/captureCompareSlices.ts --no-rp-cold-prior`). Still no CLI flag on `publish:seasons`.
+   * prior. `false` builds the pre-9.0.0 incumbent, for tests only. No CLI flag on `publish:seasons`.
    */
   readonly rpColdPrior?: boolean;
   /**

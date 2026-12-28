@@ -30,9 +30,8 @@
  *    threat to the ceiling test, can still take a slot out from under it.
  *    FNC 2026 at the "playoffs done, awards open" stop showed frc7890 Locked
  *    with 10 threats against 11 slots; four of the five judged consuming
- *    awards then went to teams below 7890's floor. The sweep in
- *    `scripts/measureChampTenets.ts` found nine such displays across the
- *    published seasons. `packages/core/districts/champReservedSlots.ts` owns
+ *    awards then went to teams below 7890's floor. A sweep of the
+ *    published seasons found nine such displays. `packages/core/districts/champReservedSlots.ts` owns
  *    the rule (the winning alliance while the playoffs are open, every judged
  *    consuming award at its historical ceiling while the awards are open,
  *    nothing once the awards are final); this module owns only the DCMP's
@@ -429,7 +428,7 @@
  *    rewound stop reads as it always has: Playoffs final at the stop
  *    releases the places. Applied at every stop the hold moved history: over
  *    the ten 2020 seasons, whose championships posted awards with no Winner
- *    at all, `scripts/measureChampTenets.ts` read Locked on points shown
+ *    at all, a sweep read Locked on points shown
  *    6836 as 6792. Applied only while the flag is not yet true at Now it
  *    moves nothing there. The flag is read per championship
  *    (`perChampionship`): the finals event's own at a divisioned
@@ -1181,7 +1180,7 @@ export function computeChampLedgerStatuses(options: ComputeChampLedgerStatusesOp
   // as "Playoffs final" for the RESERVATION is the stage's Playoffs AND
   // (the championship's own flag is true at Now OR a Winner is counted
   // there at this position). The flag clause is what keeps history still:
-  // applied at every stop, the hold moved `measureChampTenets` on the ten
+  // applied at every stop, the hold moved a sweep of the ten
   // 2020 seasons (Locked on points shown 6836 to 6792). `awardFinal` is
   // untouched, and it zeroes the reservation whatever this says.
   const awardCeilings = dcmpAwardCountCeilings(artifact.year, artifact.districtKey, artifact.cmpSlots ?? 0).counts;

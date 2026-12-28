@@ -76,8 +76,7 @@
  * Read-only corpus, no network request, no R2 client, no environment variable,
  * no credential. Its `package.json` entry (`measure:alliance-win-probability`)
  * deliberately omits the `--env-file=.env` flag that `ingest:*` and `publish:*`
- * carry, joining `measure:match-band` and `measure:award-predictability`
- * instead. The safe state here is structural, not procedural.
+ * carry. The safe state here is structural, not procedural.
  *
  * Usage:
  *   npx tsx scripts/measureAllianceWinProbability.ts [--seasons 2026] [--warmup-from 2026] [--json]

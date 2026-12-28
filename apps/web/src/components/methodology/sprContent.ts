@@ -16,7 +16,7 @@
  * `packages/core/algorithms/spr.ts` does, so a retune cannot leave a stale
  * number on the page. The "7 in 10" figure is the alliance band's measured
  * walk forward coverage across 2024 to 2026 (71.6% of 131,961 alliance
- * results); restate it if that measurement is rerun.
+ * results), a fixed record of that measurement.
  *
  * Never render the internal algorithm id or the retired display label, and
  * never transcribe the retired 78.05% figure.

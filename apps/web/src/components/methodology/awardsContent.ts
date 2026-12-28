@@ -22,12 +22,11 @@
  * The voice gate runs at RUNTIME over the exported string VALUES, never as a
  * grep over this file's source. These doc comments use normal punctuation.
  *
- * EVERY NUMBER HERE TRACES TO COMMITTED CODE: `pnpm measure:award-predictability`
- * (default run) and, for the repeat rate, `pnpm measure:award-qualification-impact`.
- * In the predictability output, "Simple rule" is the B1 row (most decorated
- * team present), "SPR alone" is the B2 row (strongest team present), and the
- * top pick figure is the R@1 column. State no number here that those do not
- * print.
+ * THE AWARD PREDICTABILITY NUMBERS ARE A FIXED RECORD of one walk forward
+ * measurement over the corpus. "Simple rule" is the most decorated team
+ * present, "SPR alone" is the strongest team present, and the top pick figure
+ * is how often the first ranked team won. Nothing in the repo recomputes them,
+ * so change none of them by hand.
  *
  * THE DISTRICT AWARD SECTION (id kept as `district-award-base-rates` so the
  * anchor stays stable) describes the one award slate of quick task 261014-qje,

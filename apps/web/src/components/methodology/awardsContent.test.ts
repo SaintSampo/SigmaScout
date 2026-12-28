@@ -44,9 +44,9 @@ const EXPECTED_SUBSECTION_IDS = [
 ];
 
 /**
- * Every measured number the page states, as it appears in the prose. Sources:
- * `pnpm measure:award-predictability` (default and `--dcmp`) and
- * `pnpm measure:award-qualification-impact`.
+ * Every measured number the page states, as it appears in the prose. They are
+ * a fixed record of one measurement, so this list is what keeps them from
+ * drifting.
  */
 const REQUIRED_FIGURES = [
   // Corpus and the random guess yardstick.

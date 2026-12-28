@@ -384,7 +384,7 @@ function snapshot(label: string, artifact: DistrictArtifact, eventKey: string, d
   const districtRows = buildDistrictLedgerRows({ artifact, distributions, tier: "district" });
   const districtStatuses = computeDistrictLedgerStatuses({ artifact, teams: districtRows.teams });
 
-  // Champ Locks, at Now, as `scripts/measureChampTenets.ts` reads it.
+  // Champ Locks, at Now.
   const districtLockedOut = new Set<string>();
   for (const [teamKey, result] of districtStatuses.byTeam) if (result.status === "lockedOut") districtLockedOut.add(teamKey);
   const started = new Set<string>();

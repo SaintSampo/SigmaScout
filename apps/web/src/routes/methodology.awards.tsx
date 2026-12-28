@@ -7,9 +7,7 @@ import { AWARDS_PAGE_TITLE } from "../components/methodology/awardsContent.js";
  * The `/methodology/awards` route (quick task 260912-tm8). Writes up whether
  * FRC awards can be predicted.
  *
- * Fetches nothing: every number it states was measured once by
- * `pnpm measure:award-predictability` and
- * `pnpm measure:award-qualification-impact` and is written into
+ * Fetches nothing: every number it states was measured once and is written into
  * `awardsContent.ts` as prose. That is also why the page says, in its own
  * words, that the numbers will not update on their own.
  *

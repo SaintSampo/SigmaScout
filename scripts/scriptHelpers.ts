@@ -1,6 +1,5 @@
 /**
- * Small pure helpers shared by the surviving measurement scripts
- * (`measureMatchBandCoverage.ts`).
+ * Small pure helpers shared by the measurement scripts.
  *
  * Relocated verbatim by quick task 260913-it4 from the measurement script of
  * the retired per-robot consistency accumulator, which was deleted with it.

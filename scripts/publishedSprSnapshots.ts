@@ -38,8 +38,7 @@
  * event artifact carries for that team, and a first-appearance team is simply
  * ABSENT from the map rather than defaulted.
  *
- * The machinery is the same machinery `scripts/measureMatchBandCoverage.ts`
- * drives and `packages/harness/publish.ts` ships: `buildSeasonStream` with
+ * The machinery is the same machinery `packages/harness/publish.ts` ships: `buildSeasonStream` with
  * offseason included, `corpusColdStartIndex`, `resolvePublishAlgorithms`
  * filtered to Sigma algorithms by `usesSigmaScore`, `seasonBoundaryFor` plus
  * `carrySeason` threading, one `WalkForwardSimulator(...).runAll(...)` per
@@ -187,9 +186,7 @@ export interface PublishedSprSnapshotSummary {
  * The seasons to replay, in order: from the warmup season (or the first
  * reported season, if that is earlier) through the last reported season.
  * Seasons with no matches are dropped at stream-build time, so a gapped corpus
- * (no 2021) still carries across the gap. Same rule as
- * `measureMatchBandCoverage.ts`'s `replaySeasons`, restated rather than
- * imported so this module has no dependency on a report script.
+ * (no 2021) still carries across the gap.
  */
 export function replaySeasons(reported: readonly number[], warmupFrom: number | undefined): number[] {
   if (reported.length === 0) return [];

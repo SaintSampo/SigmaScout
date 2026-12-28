@@ -283,8 +283,7 @@ export interface DistrictPricingState {
 /**
  * The SPR algorithm the district bake prices from, or `null` when none
  * resolves. Every published algorithm that does NOT carry a Sigma Score is
- * logged with its reason and skipped, following
- * `scripts/measureMatchBandCoverage.ts`'s own line — a silent filter is how a
+ * logged with its reason and skipped — a silent filter is how a
  * publish quietly changes which model it priced from.
  */
 export function resolveDistrictPricingAlgorithm(): AlgorithmModule<any> | null {

@@ -429,7 +429,7 @@ function startedDcmpKeys(artifact: DistrictArtifact): Set<string> {
   return new Set(dcmpEventKeysFor(artifact).filter((key) => started.has(key)));
 }
 
-/** Reads the Champ Locks tab at Now, as `scripts/measureChampTenets.ts` reads it, with the rows' own field flag handed on. */
+/** Reads the Champ Locks tab at Now, with the rows' own field flag handed on. */
 function snapshot(label: string, artifact: DistrictArtifact, reading: SnapshotReading = {}): WalkStep {
   const districtRows = buildDistrictLedgerRows({ artifact, distributions: NO_DISTRIBUTIONS, tier: "district" });
   const districtStatuses = computeDistrictLedgerStatuses({ artifact, teams: districtRows.teams });

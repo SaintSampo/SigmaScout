@@ -9,8 +9,8 @@
  * settle a knocked out alliance's playoff points as soon as its bracket
  * placement is decided, and feeds that into the lock math
  * (`settledPlayoffPoints`, `settledElimBounds`, read by
- * `districtLedgerStatus.ts`). The two shipped sweeps
- * (`scripts/measureLedgerTenets.ts`, `scripts/measureChampTenets.ts`) pass no
+ * `districtLedgerStatus.ts`). The shipped sweep
+ * (`scripts/measureLedgerTenets.ts`) passes no
  * bracket facts, so at the district tier that rule had never been run against
  * history. This script runs it at every playoff round stop of every district
  * tier event of every 2023 to 2026 district season with a published
