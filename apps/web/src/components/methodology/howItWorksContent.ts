@@ -52,7 +52,7 @@ export const HOW_STEPS = {
   },
   score: {
     heading: "Three robots make one score",
-    body: "Ratings do not simply add up. The strongest robot on an alliance counts for more, and the third counts for less.",
+    body: "Ratings do not simply add up. The strongest robot on an alliance counts for more.",
     note: "The prediction on the site was 177. Each rating is from that team's last match, and the season's point scale had moved a little by this one.",
   },
   range: {
