@@ -2643,10 +2643,7 @@ const HISTOGRAM_LENGTH_AND_SUM_MESSAGE =
  * K synthetic qualification schedules priced by the exact joint-covariance
  * RP model, plus the baked default rank distribution described on
  * `PreScheduleArtifactBaseSchema` above. This is `buildPreScheduleArtifact`'s
- * IN-MEMORY return type — `schedules` stays required here (260912-2ur)
- * because `scripts/measureFieldAveragedRanks.ts` reads it directly as its
- * rung-1 acceptance harness; making it optional would push
- * possibly-`undefined` reads into that script under `strict`. The bytes
+ * IN-MEMORY return type, so `schedules` stays required here. The bytes
  * this schema describes are never what reaches R2 — see
  * `PublishedPreScheduleArtifactSchema` below for that. The five refinements
  * below are the guarantee that makes `MalformedRankHistogramError` in

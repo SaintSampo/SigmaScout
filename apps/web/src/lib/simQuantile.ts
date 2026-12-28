@@ -11,12 +11,9 @@
  * `ArrayLike` reasoning, the bounded-by-construction argument, and the rule
  * reserving the one-standard-deviation glyph.
  *
- * THIS PATH STILL EXISTS because four importers use it and none of them
+ * THIS PATH STILL EXISTS because three importers use it and none of them
  * changed: `apps/web/src/components/event/rankRows.ts`,
- * `apps/web/src/lib/simAxis.test.ts`, `apps/web/src/lib/simQuantile.test.ts`
- * and `scripts/measureFieldAveragedRanks.ts`. The last reaches from
- * `scripts/` into `apps/web/src/lib/`; this re-export keeps that import
- * working while the layering inversion underneath it is gone. The shipped
+ * `apps/web/src/lib/simAxis.test.ts` and `apps/web/src/lib/simQuantile.test.ts`. The shipped
  * `simQuantile.test.ts` is the promotion's regression oracle and imports
  * through this file, unedited.
  */

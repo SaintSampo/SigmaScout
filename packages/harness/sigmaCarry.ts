@@ -30,8 +30,8 @@
  *      assigns it (`AlgorithmModule.unseenTeamMetrics`), and a roster team with
  *      no Sigma belief gets the accumulator's own prior-only Sigma at that
  *      total (`SigmaScoreAccumulator.priorSigmaAtTalent`), read at the same
- *      instant as the pricing state. Used by the presim sidecars, the district
- *      bake's pricing state and `scripts/measureSigmaCarry.ts`.
+ *      instant as the pricing state. Used by the presim sidecars and the
+ *      district bake's pricing state.
  *
  * NO NUMERIC PARAMETER. The carry is one configuration, on or off.
  *

@@ -5,8 +5,7 @@
  * the state, the season's `SigmaScoutLayer` and the two roster-scoped closures a
  * bake needs.
  *
- * It MIRRORS `scripts/measureFieldAveragedRanks.ts`'s `replaySeason` rather
- * than forking it: the same offseason-inclusive stream, the same
+ * It follows the publisher's own season replay: the same offseason-inclusive stream, the same
  * corpus-global cold-start index, the same `seasonBoundaryFor` plus
  * `carrySeason` threading, the same `onMatchComplete` Sigma-talent capture and
  * the same post-replay `SigmaScoutLayer` fold.

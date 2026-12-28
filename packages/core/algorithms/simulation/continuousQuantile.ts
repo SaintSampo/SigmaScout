@@ -43,10 +43,9 @@
  * or to write a second implementation — and a second implementation is exactly
  * what risks reintroducing sketch 005's three measured defects, in a place
  * where no test is watching for them. `apps/web/src/lib/simQuantile.ts` is now
- * a re-export of this symbol, so all four existing importers
- * (`apps/web/src/components/event/rankRows.ts`, `apps/web/src/lib/simAxis.test.ts`,
- * `apps/web/src/lib/simQuantile.test.ts` and `scripts/measureFieldAveragedRanks.ts`,
- * the last of which reaches from `scripts/` into `apps/web/src/lib/` today)
+ * a re-export of this symbol, so its importers
+ * (`apps/web/src/components/event/rankRows.ts`, `apps/web/src/lib/simAxis.test.ts`
+ * and `apps/web/src/lib/simQuantile.test.ts`)
  * keep compiling byte-unchanged while the layering inversion underneath them
  * is removed. The shipped `simQuantile.test.ts` is the promotion's regression
  * oracle: it still imports through the `apps/web` path and it was not edited.

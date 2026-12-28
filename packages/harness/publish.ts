@@ -472,8 +472,7 @@ function eventTeamRankingFields(
  * for EPA (quick task 260929-mat). Wrapping here
  * keeps `preSchedule.ts` free of pricing math. Synthetic matches have no history, so moments come from
  * every team's play so far and score variance from the same per-team Sigma Scores
- * (`allianceSigmaBandVariance`). Exported so `scripts/measureFieldAveragedRanks.ts` prices with this
- * exact closure.
+ * (`allianceSigmaBandVariance`).
  *
  * `meanShift` is the season's walk-forward RP mean shift, read at the same instant as `accumulator`;
  * each synthetic alliance gets the same fully-warm check `SigmaScoutLayer` applies. The publisher
@@ -1247,7 +1246,7 @@ const UPLOAD_HEADERS = { contentType: "application/json", cacheControl: "public,
 
 /**
  * An OPTIONAL, read-only observer of every page-kind artifact body this run
- * records — the one way an offline instrument (`scripts/priceFrozenEventRow.ts`)
+ * records — the one way an offline instrument or a test
  * can see real artifact bodies without a network fetch of published objects.
  *
  * Inert by construction: there is no CLI flag for it, `publishSeasons` defaults
@@ -1431,7 +1430,6 @@ interface PreScheduleSidecarArgs {
  *
  * The body is `PublishedPreScheduleArtifactSchema.parse(artifact)`, which drops the priced `schedules`
  * block (most of the bytes, never read by the client) and carries `scheduleCount` from its length.
- * `buildPreScheduleArtifact` still returns that block for `scripts/measureFieldAveragedRanks.ts`.
  */
 function buildPreScheduleSidecarForEvent(args: PreScheduleSidecarArgs): { key: string; body: string } | undefined {
   const label = `publish: presim skip ${args.eventKey} [${args.algorithm.id}]`;
