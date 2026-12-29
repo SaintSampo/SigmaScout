@@ -680,6 +680,11 @@ const TeamsTableRowRawSchema = z.object({
 export const TeamsArtifactWireSchema = AlgorithmScopedPreambleSchema.extend({
   season: z.number().int(),
   /**
+   * Set only for a season whose game is not out yet: every rating here is the
+   * team's final value from this earlier season, not a rating for `season`.
+   */
+  ratingsSeason: z.number().int().optional(),
+  /**
    * The key order every positional `metrics` array follows. Optional only for
    * object form artifacts; the `.refine()` below requires it otherwise.
    */
@@ -770,6 +775,11 @@ export const TeamSeasonArtifactSchema = AlgorithmScopedPreambleSchema.extend({
   teamNumber: z.number().int(),
   nickname: z.string(),
   season: z.number().int(),
+  /**
+   * Set only for a season whose game is not out yet: every rating here is the
+   * team's final value from this earlier season, not a rating for `season`.
+   */
+  ratingsSeason: z.number().int().optional(),
   seasonStats: RecordAndMetricsSchema.extend({
     /**
      * Which basis made `metrics` (not `metricHistory`, which is always season
@@ -860,6 +870,11 @@ const EventAllianceSchema = z.object({
 export const EventArtifactSchema = AlgorithmScopedPreambleSchema.extend({
   eventKey: z.string().min(1),
   season: z.number().int(),
+  /**
+   * Set only for a season whose game is not out yet: every rating here is the
+   * team's final value from this earlier season, not a rating for `season`.
+   */
+  ratingsSeason: z.number().int().optional(),
   name: z.string().min(1).optional(),
   startDate: z.string().min(1).optional(),
   location: z.string().min(1).nullable().optional(),
@@ -1321,6 +1336,46 @@ export const DistrictArtifactSchema = PagePreambleSchema.extend({
 });
 
 export type DistrictArtifact = z.infer<typeof DistrictArtifactSchema>;
+
+/** A district before its game is out: who is in it and where they play. No points. */
+export function districtRosterKey(districtKey: string): string {
+  return `v1/district-roster/${districtKey}.json`;
+}
+
+const DistrictRosterEventSchema = z.object({
+  eventKey: z.string().min(1),
+  name: z.string(),
+  startDate: z.string(),
+  week: z.number().int().nullable(),
+  tier: z.enum(["district", "dcmp"]),
+});
+
+const DistrictRosterTeamSchema = z.object({
+  teamKey: z.string().min(1),
+  teamNumber: z.number().int(),
+  nickname: z.string(),
+  /** This district's events the team is signed up for, in date order. */
+  eventKeys: z.array(z.string().min(1)),
+  /** Total from `ratingsSeason`, by algorithm id. A team with none (a rookie) has no entry. */
+  ratings: z.record(z.string(), TeamMetricSchema),
+});
+
+/** `v1/district-roster/{districtKey}.json`. Not algorithm scoped. */
+export const DistrictRosterArtifactSchema = PagePreambleSchema.extend({
+  districtKey: z.string().min(1),
+  year: z.number().int(),
+  abbreviation: z.string().min(1),
+  displayName: z.string().min(1),
+  /** `null` when TBA publishes none, never guessed. */
+  dcmpSlots: z.number().int().nonnegative().nullable(),
+  cmpSlots: z.number().int().nonnegative().nullable(),
+  /** The season `ratings` come from. Absent when no ratings were available. */
+  ratingsSeason: z.number().int().optional(),
+  events: z.array(DistrictRosterEventSchema),
+  teams: z.array(DistrictRosterTeamSchema),
+});
+
+export type DistrictRosterArtifact = z.infer<typeof DistrictRosterArtifactSchema>;
 
 /**
  * One sidecar per unstarted district event, so page bytes scale with events

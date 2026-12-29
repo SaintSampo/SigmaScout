@@ -73,7 +73,7 @@ function fixtureBodies(overrides: FixtureOverrides = {}): Map<string, string> {
   for (const mod of Object.values(PUBLISHED_ALGORITHM_MODULES)) {
     const base = { season: SEASON, algorithmId: mod.id, algorithmVersion: mod.version, generation: GENERATION, computedAt: COMPUTED_AT };
     bodies.set(artifactKey({ page: "events", year: SEASON, algorithmId: mod.id, version: mod.version }), JSON.stringify(buildEventsArtifact({ ...base, events: rows })));
-    bodies.set(artifactKey({ page: "teams", year: SEASON, algorithmId: mod.id, version: mod.version }), JSON.stringify(buildTeamsArtifact({ ...base, teams: [] })));
+    bodies.set(artifactKey({ page: "teams", year: SEASON, algorithmId: mod.id, version: mod.version }), JSON.stringify(buildTeamsArtifact({ ...base, teams: rosterRows(ROSTER).map((row) => ({ ...row, record: { wins: 0, losses: 0, ties: 0 }, eventCount: 1, matchCount: 0 })) })));
     for (const [eventKey, name, roster] of [
       ["2027abca", "Alberta Regional", abcaRoster],
       ["2027micmp", "Michigan Championship", []],

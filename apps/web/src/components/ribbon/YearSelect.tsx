@@ -2,6 +2,7 @@ import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SEASONS } from "@/lib/seasons";
+import { isRosterOnlySeason } from "@/lib/seasonGame";
 import { applyYearChange, type YearChangeableSearch } from "@/lib/searchParams";
 import { teamQueryOptions } from "@/lib/api/team";
 import { toTeamKey } from "@/lib/teamKey";
@@ -87,8 +88,9 @@ export function useConstrainedYears(): readonly number[] {
   if (!isTeamRoute || data === undefined) return SEASONS;
   const { activeYears } = data;
   if (activeYears === undefined || activeYears.length === 0) return SEASONS;
-  // The published array's order is not guaranteed.
-  return [...activeYears].sort((a, b) => b - a);
+  // A season whose game is not out is always offered: a team file from an earlier
+  // season was written before sign ups for it existed. The published order is not guaranteed.
+  return [...new Set([...SEASONS.filter(isRosterOnlySeason), ...activeYears])].sort((a, b) => b - a);
 }
 
 /** The year dropdown. `SEASONS` needs no fetch. Mounted once in the ribbon, on every route. */

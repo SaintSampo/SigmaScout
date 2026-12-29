@@ -16,7 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { MetricValue } from "@/components/MetricValue";
 import { TotalSigmaValue, totalColumnHeader, totalColumnWidth } from "@/components/TotalSigmaValue";
-import { EmptyState } from "@/components/StateViews";
+import { EmptyState, RosterRatingsNote } from "@/components/StateViews";
 import { SkeletonRows } from "@/components/Skeletons";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TierKeyRow } from "@/components/team/TierKeyRow";
@@ -30,10 +30,9 @@ import {
 import { useIsMobile, useIsF3MetricFirstWidth } from "@/lib/breakpoints";
 import { METRIC_GROUPS, withDerivedGroupMetrics } from "@/lib/metricGroups";
 import { TOTAL_KEY } from "@/lib/metricKeys";
-import { isRosterOnlySeason, NO_TEAMS_SIGNED_UP_HEADING, noTeamsSignedUpBody, rosterOnlyTeamsBanner } from "@/lib/seasonGame";
-import { DEFAULT_SEASON } from "@/lib/seasons";
+import { isRosterOnlySeason, NO_TEAMS_SIGNED_UP_HEADING, noTeamsSignedUpBody, rosterRatingHeader } from "@/lib/seasonGame";
 import { teamNumberFromKey } from "@/lib/teamKey";
-import { resolveMetricTier, tierForPercentile } from "@/lib/tiers";
+import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
 import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
@@ -226,6 +225,14 @@ export function effectiveTeamsSort(sort: TeamsSort | null, visibleIds: ReadonlyS
   return sort;
 }
 
+/**
+ * A rating copied from an earlier season carries only its published `tier`, with
+ * no percentile and no cuts to resolve one from.
+ */
+function metricTier(entry: EventTeamMetrics[string] | undefined, metricKey: string, tierCuts: SeasonTierCuts | undefined): Tier | undefined {
+  return resolveMetricTier(entry, metricKey, tierCuts) ?? entry?.tier;
+}
+
 /** Module level. No column is frozen. */
 const features = tableFeatures({ columnSizingFeature });
 const columnHelper = createColumnHelper<typeof features, TeamsRow>();
@@ -235,8 +242,9 @@ function cellClassName(columnId: string): string {
 }
 
 /**
- * The column set comes from `METRIC_GROUPS`, never from a row's keys. `linkYear`
- * is the year on team links: `DEFAULT_SEASON` for a roster only season.
+ * The column set comes from `METRIC_GROUPS`, never from a row's keys.
+ * `ratingsSeason` is set when the ratings are an earlier season's, so the Total
+ * header names that season.
  */
 function buildTeamsColumns(
   algorithmId: string,
@@ -244,9 +252,10 @@ function buildTeamsColumns(
   orderSource: TeamsOrderSource,
   isNarrow: boolean,
   tierCuts: SeasonTierCuts | undefined,
-  linkYear: number = season,
+  ratingsSeason: number | undefined = undefined,
   metricFirst: boolean = isNarrow
 ) {
+  const linkYear = season;
   // `algorithmId` was validated by the route's search schema.
   const algorithm = algorithmId as PublishedAlgorithmId;
   const rankHeader = orderSource === "fallback" ? `${algorithmDisplayLabel(algorithm)} Rank` : "Rank";
@@ -272,7 +281,7 @@ function buildTeamsColumns(
   // the event's own standings, not from the large Teams artifact.
   const totalColumn = columnHelper.accessor((row) => row.metrics[TOTAL_KEY], {
     id: "total",
-    header: totalColumnHeader(algorithmId),
+    header: ratingsSeason !== undefined ? rosterRatingHeader(algorithmDisplayLabel(algorithmId as PublishedAlgorithmId), ratingsSeason) : totalColumnHeader(algorithmId),
     size: totalColumnWidth(algorithmId, 120),
     cell: (info) => {
       const entry = info.getValue();
@@ -280,9 +289,9 @@ function buildTeamsColumns(
       return (
         <TotalSigmaValue whole
           total={entry}
-          totalTier={resolveMetricTier(entry, TOTAL_KEY, tierCuts)}
+          totalTier={metricTier(entry, TOTAL_KEY, tierCuts)}
           // No Sigma cut is published, so Sigma uses its percentile.
-          sigma={sigmaEntry !== undefined ? { value: sigmaEntry.value, tier: tierForPercentile(sigmaEntry.percentile) } : undefined}
+          sigma={sigmaEntry !== undefined ? { value: sigmaEntry.value, tier: tierForPercentile(sigmaEntry.percentile) ?? sigmaEntry.tier } : undefined}
         />
       );
     },
@@ -392,30 +401,31 @@ export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string;
 }
 
 /**
- * The event Teams tab. A roster only season (listed before its game is out) has
- * no ratings, so it shows Team # and Team Name in number order under one banner.
- * Artifact strings render as text only.
+ * The event Teams tab. A roster only season (listed before its game is out)
+ * shows Team #, Team Name and, when the file carries `ratingsSeason`, that
+ * earlier season's rating, highest first, under one banner. Artifact strings
+ * render as text only.
  */
 export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
   const isNarrow = useIsMobile();
   const isF3Width = useIsF3MetricFirstWidth();
   const rosterOnly = isRosterOnlySeason(season);
-  const { rows, orderSource } = useMemo(() => {
-    const model = buildTeamsRows(artifact, algorithmId);
-    return rosterOnly ? { ...model, rows: [...model.rows].sort(byTeamNumberAscending) } : model;
-  }, [artifact, algorithmId, rosterOnly]);
+  // A roster has no ranks, so the fallback order applies: rating high to low,
+  // unrated teams last by number.
+  const { rows, orderSource } = useMemo(() => buildTeamsRows(artifact, algorithmId), [artifact, algorithmId]);
+  const ratingsSeason = rosterOnly ? artifact.ratingsSeason : undefined;
   const notice = teamsNoticeFor(artifact, orderSource);
   const algorithmLabel = algorithmDisplayLabel(algorithmId as PublishedAlgorithmId);
   const columns = useMemo(() => {
-    const all = buildTeamsColumns(algorithmId, season, orderSource, isNarrow, artifact.tierCuts, rosterOnly ? DEFAULT_SEASON : season);
+    const all = buildTeamsColumns(algorithmId, season, orderSource, isNarrow, artifact.tierCuts, ratingsSeason);
     if (!rosterOnly) return all;
-    // Identity columns only.
+    // Identity columns, plus the rating when the file has one.
     return all.filter((column) => {
       const def = column as { id?: string; accessorKey?: string };
       const id = def.id ?? def.accessorKey;
-      return id === "teamNumber" || id === "nickname";
+      return id === "teamNumber" || id === "nickname" || (id === "total" && ratingsSeason !== undefined);
     });
-  }, [algorithmId, season, orderSource, isNarrow, artifact.tierCuts, rosterOnly]);
+  }, [algorithmId, season, orderSource, isNarrow, artifact.tierCuts, rosterOnly, ratingsSeason]);
 
   // Both the click handler and the headers read the effective sort.
   const [sort, setSort] = useState<TeamsSort | null>(null);
@@ -442,16 +452,8 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">
-      {!rosterOnly && <TierKeyRow />}
-      {rosterOnly && (
-        <div
-          data-testid="teams-roster-only-banner"
-          className="flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-role-body text-[var(--color-text-muted)]"
-        >
-          <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
-          <span>{rosterOnlyTeamsBanner(season)}</span>
-        </div>
-      )}
+      {(!rosterOnly || ratingsSeason !== undefined) && <TierKeyRow />}
+      {rosterOnly && <RosterRatingsNote season={season} ratingsSeason={ratingsSeason} />}
       {!rosterOnly && notice === "no-official" && (
         <div
           data-testid="teams-fallback-banner"
@@ -480,7 +482,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
         </div>
       )}
       {isNarrow && (
-        <TeamsPhoneRows rows={sortedRows} season={season} algorithm={algorithmId as PublishedAlgorithmId} tierCuts={artifact.tierCuts} rosterOnly={rosterOnly} sortKey={activeSort?.key} sortKeys={[...visibleSortableIds]} onSortChange={(key) => setSort(key === "rank" ? null : { key, dir: "desc" })} />
+        <TeamsPhoneRows rows={sortedRows} season={season} algorithm={algorithmId as PublishedAlgorithmId} tierCuts={artifact.tierCuts} rosterOnly={rosterOnly} ratingsSeason={ratingsSeason} sortKey={activeSort?.key} sortKeys={[...visibleSortableIds]} onSortChange={(key) => setSort(key === "rank" ? null : { key, dir: "desc" })} />
       )}
       {!isNarrow && (
       <div data-testid="teams-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
@@ -579,6 +581,7 @@ function TeamsPhoneRows({
   algorithm,
   tierCuts,
   rosterOnly,
+  ratingsSeason,
   sortKey,
   sortKeys,
   onSortChange,
@@ -588,6 +591,8 @@ function TeamsPhoneRows({
   algorithm: PublishedAlgorithmId;
   tierCuts: EventArtifact["tierCuts"];
   rosterOnly: boolean;
+  /** Set when a roster's ratings are an earlier season's. */
+  ratingsSeason: number | undefined;
   sortKey: string | undefined;
   sortKeys: readonly string[];
   onSortChange: (key: string) => void;
@@ -613,17 +618,17 @@ function TeamsPhoneRows({
         </label>
       )}
       <Surface data-testid="teams-phone-list" className="overflow-hidden">
-        {!rosterOnly && (
+        {(!rosterOnly || ratingsSeason !== undefined) && (
           <div className="grid grid-cols-[32px_minmax(0,1fr)_auto] gap-x-[var(--spacing-sm)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-role-label text-[var(--color-text-muted)]">
-            <span>#</span>
-            <span>Team · record</span>
-            <span>{phoneSortLabel(shownKey)}</span>
+            <span>{rosterOnly ? "" : "#"}</span>
+            <span>{rosterOnly ? "Team" : "Team · record"}</span>
+            <span>{ratingsSeason !== undefined ? `${ratingsSeason} rating` : phoneSortLabel(shownKey)}</span>
           </div>
         )}
-        <ul className={rosterOnly ? "[&>li:first-child]:border-t-0" : undefined}>
+        <ul className={rosterOnly && ratingsSeason === undefined ? "[&>li:first-child]:border-t-0" : undefined}>
           {rows.map((row) => {
-            const metric = rosterOnly ? undefined : row.metrics[metricKey];
-            const tier = resolveMetricTier(metric, metricKey, tierCuts);
+            const metric = rosterOnly && ratingsSeason === undefined ? undefined : row.metrics[metricKey];
+            const tier = metricTier(metric, metricKey, tierCuts);
             const record = formatEventRecord(row.record);
             return (
               <li key={row.teamKey} className="border-t border-[var(--color-border)]">

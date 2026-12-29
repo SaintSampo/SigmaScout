@@ -1368,3 +1368,30 @@ describe("TeamsTab — column sorting (quick 261024-jvv)", () => {
     });
   });
 });
+
+describe("TeamsTab on a phone, roster-only season", () => {
+  it("lists teams by the earlier season's rating under a header naming that season, with unrated teams last and no rank or record", async () => {
+    const restoreMatchMedia = mockNarrowViewport();
+    try {
+      const artifact = makeArtifact(
+        [
+          { teamKey: "frc11000", teamNumber: 11000, nickname: "New Team", metrics: {} },
+          { teamKey: "frc118", teamNumber: 118, nickname: "Robonauts", metrics: { [TOTAL_KEY]: { value: 180.4, tier: "epic" }, [SIGMA_METRIC_KEY]: { value: 20.2 } } },
+          { teamKey: "frc254", teamNumber: 254, nickname: "The Cheesy Poofs", metrics: { [TOTAL_KEY]: { value: 260.7 }, [SIGMA_METRIC_KEY]: { value: 33.3 } } },
+        ],
+        { eventKey: "2027abca", season: 2027, ratingsSeason: 2026 },
+      );
+      renderTeams(artifact, "spr", 2027);
+      const list = await screen.findByTestId("teams-phone-list");
+
+      expect(list.textContent).toContain("2026 rating");
+      expect(list.textContent).not.toContain("record");
+      const rows = within(list).getAllByRole("link");
+      expect(rows.map((row) => row.textContent)).toEqual(["254 The Cheesy Poofs261 ± 33", "118 Robonauts180 ± 20", "11000 New Team"]);
+      expect(rows[1]!.innerHTML).toContain("metric-tier--epic");
+      expect(rows[0]!.getAttribute("href")).toContain("year=2027");
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+});

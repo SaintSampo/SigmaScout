@@ -5,8 +5,10 @@
  *
  *   - No algorithm carries state into the roster-only season (EPA's carry would throw at
  *     `componentMapForSeason(2027)`).
- *   - It publishes, per algorithm, one events list, one empty teams list and one event artifact per event.
- *   - It publishes no team page, compare file, presim sidecar or as-of object.
+ *   - It publishes, per algorithm, one events list, a teams list of the signed up teams, one event
+ *     artifact per event and one team page per signed up team, each rated from the last game season.
+ *   - It publishes one roster file per district and the districts index, with no points.
+ *   - It publishes no compare file, presim sidecar or as-of object.
  *   - The D1 seed stays the last game season's state, and no live window names a roster-only season.
  *   - A run made only of roster-only seasons writes no manifest and no seed.
  *   - A roster-only season with a played match refuses the publish before anything uploads.
@@ -15,7 +17,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertDistrict, upsertDistrictRanking, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../corpus/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import type { AlgorithmModule } from "../core/algorithms/types.js";
 import { opr } from "../core/algorithms/opr.js";
@@ -25,6 +27,7 @@ import { BREAKDOWN_REGISTERED_SEASONS, componentMapForSeason } from "../core/alg
 import { parseSeasonsRange, publishSeasons, type PublishSeasonsOptions } from "./publish.js";
 import { buildLiveWindowsManifest } from "./manifests.js";
 import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { DistrictRosterArtifactSchema, DistrictsIndexArtifactSchema, TeamSeasonArtifactSchema, TeamsArtifactSchema } from "./pageArtifacts.js";
 import type { StateRow } from "./stateSnapshot.js";
 
 vi.mock("./r2Client.js", () => ({
@@ -168,7 +171,7 @@ describe("publishSeasons roster-only season", () => {
     expect(carrySpy).not.toHaveBeenCalled();
   });
 
-  it("publishes per algorithm a 2027 events list, an empty teams list and a roster event page per event", async () => {
+  it("publishes per algorithm a 2027 events list, a teams list of the signed up teams and a roster event page per event", async () => {
     const bodies = new Map<string, string>();
     await publishSeasons(
       db,
@@ -208,17 +211,107 @@ describe("publishSeasons roster-only season", () => {
 
       const teamsBody = bodies.get(`v1/teams/2027/${stamp}.json`);
       expect(teamsBody, `teams list for ${stamp}`).toBeDefined();
-      expect(JSON.parse(teamsBody!).teams).toEqual([]);
+      const teams = TeamsArtifactSchema.parse(JSON.parse(teamsBody!));
+      expect(teams.teams.map((row) => row.teamKey)).toEqual(ROSTER_2027_BY_NUMBER);
+      // None of them played in 2026, so none has a rating to carry.
+      for (const row of teams.teams) expect(row).toMatchObject({ metrics: {}, eventCount: 1, matchCount: 0, record: { wins: 0, losses: 0, ties: 0 } });
     }
   });
 
-  it("publishes no team page, compare file, presim sidecar or as-of object for the roster-only season", async () => {
+  it("rates a returning team from its final 2026 teams row, on the teams list, the event page and its team page", async () => {
+    upsertEventTeam(db, { eventKey: "2027abca", teamKey: "frc5", fetchedAt: COMPUTED_AT });
+    upsertEventTeam(db, { eventKey: "2027micmp", teamKey: "frc5", fetchedAt: COMPUTED_AT });
+    const bodies = new Map<string, string>();
+    await publishSeasons(db, baseOptions({ dryRun: true, skipState: true, artifactSink: (_kind, key, body) => void bodies.set(key, body) }));
+    for (const algorithm of ALGORITHMS) {
+      const stamp = `${algorithm.id}@${algorithm.version}`;
+      const final2026 = TeamsArtifactSchema.parse(JSON.parse(bodies.get(`v1/teams/2026/${stamp}.json`)!)).teams.find((row) => row.teamKey === "frc5")!;
+      const expected = Object.fromEntries(Object.entries(final2026.metrics).filter(([key]) => key === "total" || key === "sigma"));
+      expect(expected.total, `${stamp} has a 2026 Total to carry`).toBeDefined();
+
+      const teams = TeamsArtifactSchema.parse(JSON.parse(bodies.get(`v1/teams/2027/${stamp}.json`)!));
+      expect(teams.ratingsSeason).toBe(2026);
+      expect(teams.teams.find((row) => row.teamKey === "frc5")).toMatchObject({ metrics: expected, eventCount: 2 });
+
+      const eventPage = JSON.parse(bodies.get(`v1/event/2027abca/${stamp}.json`)!) as { ratingsSeason: number; teams: { teamKey: string; metrics: object }[] };
+      expect(eventPage.ratingsSeason).toBe(2026);
+      expect(eventPage.teams.find((row) => row.teamKey === "frc5")!.metrics).toEqual(expected);
+
+      const teamPage = TeamSeasonArtifactSchema.parse(JSON.parse(bodies.get(`v1/team/frc5/2027/${stamp}.json`)!));
+      expect(teamPage).toMatchObject({ ratingsSeason: 2026, season: 2027, metricHistory: [], seasonStats: { metrics: expected, record: { wins: 0, losses: 0, ties: 0 } } });
+      expect(teamPage.events).toEqual([
+        { eventKey: "2027abca", eventName: "Alberta Regional", startDate: "2027-03-05", matches: [] },
+        { eventKey: "2027micmp", eventName: "Michigan Championship", startDate: "2027-04-01", matches: [] },
+      ]);
+      // Two seasons is too narrow a run to know a team's history, so no list is claimed.
+      expect(teamPage.activeYears).toBeUndefined();
+
+      const rookiePage = TeamSeasonArtifactSchema.parse(JSON.parse(bodies.get(`v1/team/frc254/2027/${stamp}.json`)!));
+      expect(rookiePage.seasonStats.metrics).toEqual({});
+    }
+  });
+
+  it("reads the ratings through loadPriorTeams when the run does not replay the last game season", async () => {
+    upsertEventTeam(db, { eventKey: "2027abca", teamKey: "frc5", fetchedAt: COMPUTED_AT });
+    const live = new Map<string, string>();
+    await publishSeasons(db, baseOptions({ seasons: [2026], dryRun: true, skipState: true, artifactSink: (_kind, key, body) => void live.set(key, body) }));
+    const asked: string[] = [];
+    const bodies = new Map<string, string>();
+    await publishSeasons(
+      db,
+      baseOptions({
+        seasons: [2027],
+        dryRun: true,
+        artifactSink: (_kind, key, body) => void bodies.set(key, body),
+        loadPriorTeams: async ({ season, algorithmId, version }) => {
+          asked.push(`${season}/${algorithmId}@${version}`);
+          return TeamsArtifactSchema.parse(JSON.parse(live.get(`v1/teams/${season}/${algorithmId}@${version}.json`)!));
+        },
+      })
+    );
+    expect(asked).toEqual(ALGORITHMS.map((a) => `2026/${a.id}@${a.version}`));
+    const stamp = `spr@${spr.version}`;
+    const teams = TeamsArtifactSchema.parse(JSON.parse(bodies.get(`v1/teams/2027/${stamp}.json`)!));
+    expect(teams.ratingsSeason).toBe(2026);
+    expect(teams.teams.find((row) => row.teamKey === "frc5")!.metrics.total).toBeDefined();
+  });
+
+  it("publishes each district's teams, events and slots with no points, and the districts index", async () => {
+    upsertDistrict(db, { districtKey: "2027fim", year: 2027, abbreviation: "fim", displayName: "FIRST in Michigan", dcmpSlots: 0, cmpSlots: 0, fetchedAt: COMPUTED_AT });
+    upsertEvent(db, event("2027miket", 2027, "2027-03-12", { name: "Kettering District", eventType: 1, week: 2, districtKey: "fim" }));
+    for (const [rank, teamKey] of ["frc5", "frc33"].entries()) {
+      upsertDistrictRanking(db, { districtKey: "2027fim", teamKey, rank: rank + 1, pointTotal: 0, rookieBonus: 0, adjustments: 0, eventPointsRaw: "[]", fetchedAt: COMPUTED_AT });
+    }
+    upsertEventTeam(db, { eventKey: "2027miket", teamKey: "frc5", fetchedAt: COMPUTED_AT });
+    const files = new Map<string, string>();
+    await publishSeasons(db, baseOptions({ dryRun: true, skipState: true, districtSink: (key, body) => void files.set(key, body) }));
+
+    expect([...files.keys()].sort()).toEqual(["v1/district-roster/2027fim.json", "v1/districts/2027.json"]);
+    const roster = DistrictRosterArtifactSchema.parse(JSON.parse(files.get("v1/district-roster/2027fim.json")!));
+    // TBA's 0 means not published yet. The Championship count comes from FIRST's own table.
+    expect(roster).toMatchObject({ year: 2027, displayName: "FIRST in Michigan", dcmpSlots: null, cmpSlots: 85, ratingsSeason: 2026 });
+    expect(roster.events).toEqual([
+      { eventKey: "2027miket", name: "Kettering District", startDate: "2027-03-12", week: 2, tier: "district" },
+      { eventKey: "2027micmp", name: "Michigan Championship", startDate: "2027-04-01", week: 5, tier: "dcmp" },
+    ]);
+    expect(roster.teams.map((team) => team.teamKey)).toEqual(["frc5", "frc33"]);
+    expect(roster.teams[0]!.eventKeys).toEqual(["2027miket"]);
+    expect(Object.keys(roster.teams[0]!.ratings).sort()).toEqual(["epa", "opr", "spr"]);
+    expect(roster.teams[1]).toMatchObject({ eventKeys: [], ratings: {} });
+
+    const index = DistrictsIndexArtifactSchema.parse(JSON.parse(files.get("v1/districts/2027.json")!));
+    expect(index.districts).toEqual([
+      { districtKey: "2027fim", abbreviation: "fim", displayName: "FIRST in Michigan", dcmpSlots: null, cmpSlots: 85, teamCount: 2, eventCount: 2 },
+    ]);
+  });
+
+  it("publishes a team page per signed up team and no compare file, presim sidecar or as-of object for the roster-only season", async () => {
     await publishSeasons(db, baseOptions({ dryRun: false, skipState: true }));
     const keys = putKeys();
     // Non-vacuity: the run uploaded 2026 objects and 2027 event pages through this mock.
     expect(keys.some((k) => /^v1\/team\/frc1\/2026\//.test(k))).toBe(true);
     expect(keys.some((k) => k.startsWith("v1/event/2027abca/"))).toBe(true);
-    expect(keys.filter((k) => /\/team\/[^/]+\/2027\//.test(k))).toEqual([]);
+    expect(keys.filter((k) => /\/team\/[^/]+\/2027\//.test(k)).length).toBe(ROSTER_2027.length * ALGORITHMS.length);
     expect(keys).not.toContain("v1/compare/2027.json");
     expect(keys.filter((k) => /^v1\/presim\/2027/.test(k))).toEqual([]);
     expect(keys.filter((k) => /^v1\/asof-(season|start)\/2027\//.test(k))).toEqual([]);

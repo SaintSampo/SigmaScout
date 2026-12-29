@@ -7,6 +7,7 @@ import { districtDisplayName } from "@/lib/districtNames";
 import { formatRatingNumber } from "@/lib/formatRating";
 import { metricKeysFor, TOTAL_KEY } from "@/lib/metricKeys";
 import { METRIC_GROUPS, withDerivedGroupMetrics } from "@/lib/metricGroups";
+import { isRosterOnlySeason, rosterRatingBasis } from "@/lib/seasonGame";
 import { resolveMetricTier, TIER_BANDS, type Tier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
 import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
@@ -24,7 +25,8 @@ export interface TeamHeaderProps {
   teamNumber: number;
     /** Metrics after the last official match. Absent means season final numbers are shown. */
   officialMetrics?: Metrics;
-  tabs: ReactNode;
+  /** Omitted on a page with no tabs. */
+  tabs?: ReactNode;
 }
 
 function tierWords(tier: Tier | undefined): string | undefined {
@@ -60,12 +62,16 @@ function rankSearch(entry: RankEntry, season: number, algorithmId: PublishedAlgo
  * Team page header. Ratings are as of the last official match when known, to
  * match the Teams list. The ± is the season's Sigma, since a match row has no
  * tiered Sigma.
+ *
+ * A roster-only season has no matches, so there is no record. Its rating is an
+ * earlier season's and the label names that season.
  */
 export function TeamHeader({ artifact, algorithmId, season, teamNumber, officialMetrics, tabs }: TeamHeaderProps) {
   const { record, metrics: seasonMetrics } = artifact.seasonStats;
   const shown = officialMetrics ?? seasonMetrics;
   const metrics = withDerivedGroupMetrics(shown, season);
   const total = metrics[TOTAL_KEY];
+  const rosterOnly = isRosterOnlySeason(season);
   const totalTier = resolveMetricTier(total, TOTAL_KEY, artifact.tierCuts);
   const totalWords = tierWords(totalTier);
     // OPR publishes only a total, so it has no parts.
@@ -95,8 +101,12 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
       meta={
         <div className="flex flex-col gap-[var(--spacing-xs)]">
           <div>
-            <span data-testid="team-record">{recordWords(record)}</span>
-            {" · official events · "}
+            {!rosterOnly && (
+              <>
+                <span data-testid="team-record">{recordWords(record)}</span>
+                {" · official events · "}
+              </>
+            )}
             <a href={`https://www.thebluealliance.com/team/${teamNumber}`} target="_blank" rel="noopener" className="text-[var(--color-accent)] hover:underline">
               The Blue Alliance
             </a>
@@ -118,7 +128,11 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
             <div className="flex items-end gap-[var(--spacing-sm)]">
               <div className="flex flex-col gap-0.5">
                 <span data-testid="team-rating-basis" className="text-role-label text-[var(--color-text-muted)]">
-                  {officialMetrics !== undefined ? "Rating after last official match" : "Rating at end of season"}
+                  {artifact.ratingsSeason !== undefined
+                    ? rosterRatingBasis(artifact.ratingsSeason)
+                    : officialMetrics !== undefined
+                      ? "Rating after last official match"
+                      : "Rating at end of season"}
                 </span>
                 <Rating size="hero" value={total.value} sigma={seasonMetrics[SIGMA_METRIC_KEY]?.value} />
               </div>

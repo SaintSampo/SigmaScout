@@ -9,7 +9,8 @@ import { TotalSigmaValue, totalColumnHeader, TOTAL_SIGMA_COLUMN_WIDTH_PX } from 
 import { GROUP_METRIC_KEYS, hasGroupedTeamsView, metricKeysFor, TOTAL_KEY } from "@/lib/metricKeys";
 import { metricDisplayLabel } from "@/lib/metricLabels";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
-import { WIN_RATE_SORT_KEY, type TeamRow } from "./rowModel";
+import { isRosterOnlySeason, rosterRatingHeader } from "@/lib/seasonGame";
+import { EVENT_COUNT_SORT_KEY, WIN_RATE_SORT_KEY, type TeamRow } from "./rowModel";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { usesSigmaScore } from "../../../../../packages/harness/sigmaScore.js";
 
@@ -60,16 +61,20 @@ function metricColumnHeaderFor(key: string, algorithmId: string): string {
 /**
  /** The metric keys shown. Total comes first in both views. */
 export function displayedMetricKeys(algorithmId: string, season: number, view: TeamsTableView): readonly string[] {
-  if (view === "grouped" && hasGroupedTeamsView(algorithmId)) {
+  // A roster-only season has no game, so no scoring parts: `metricKeysFor` answers Total alone.
+  if (view === "grouped" && hasGroupedTeamsView(algorithmId) && !isRosterOnlySeason(season)) {
     return [TOTAL_KEY, ...GROUP_METRIC_KEYS];
   }
   return metricKeysFor(algorithmId, season);
 }
 
 /**
- /** Sortable ids: shown metrics and win rate. `sortTeamRows` cannot sort anything else. */
+ /**
+  * Sortable ids: shown metrics and win rate. `sortTeamRows` cannot sort anything
+  * else. A roster-only season has no matches, so it sorts by event count instead.
+  */
 export function sortableColumnIds(algorithmId: string, season: number, view: TeamsTableView = "grouped"): string[] {
-  return [...displayedMetricKeys(algorithmId, season, view), WIN_RATE_SORT_KEY];
+  return [...displayedMetricKeys(algorithmId, season, view), isRosterOnlySeason(season) ? EVENT_COUNT_SORT_KEY : WIN_RATE_SORT_KEY];
 }
 
 /**
@@ -91,6 +96,11 @@ function formatRecord(record: TeamRow["record"]): string {
  /**
   * Pinned rank, team number and nickname, then metrics, record and win rate.
   * Long names are cut by CSS, never by slicing the string.
+  *
+  * A roster-only season shows team number, name, last season's rating and the
+  * event count. It has no rank: a rank over borrowed ratings would place new
+  * teams last as if they had been measured. `ratingsSeason` names the season in
+  * the rating header.
   */
 export function buildColumns(
   algorithmId: string,
@@ -98,9 +108,11 @@ export function buildColumns(
   isNarrow: boolean,
   metricFirst: boolean = isNarrow,
   view: TeamsTableView = "grouped",
+  ratingsSeason?: number,
 ) {
   const metricKeys = displayedMetricKeys(algorithmId, season, view);
   const algorithm = algorithmId as PublishedAlgorithmId;
+  const rosterOnly = isRosterOnlySeason(season);
 
   const metricColumns = metricKeys.map((key) => {
     const isTotal = key === TOTAL_KEY;
@@ -108,7 +120,7 @@ export function buildColumns(
     const whole = isTotal || GROUP_METRIC_KEYS.includes(key);
     return columnHelper.accessor((row) => row.metrics[key], {
       id: key,
-      header: metricColumnHeaderFor(key, algorithmId),
+      header: rosterOnly && ratingsSeason !== undefined ? rosterRatingHeader(algorithmDisplayLabel(algorithm), ratingsSeason) : metricColumnHeaderFor(key, algorithmId),
       size: metricColumnWidthFor(key, algorithmId, isNarrow),
             // Tiers come from the artifact, as on the team page. An absent tier means
             // Common or unranked; during a live event it can be a not yet ranked row.
@@ -163,7 +175,13 @@ export function buildColumns(
     },
   });
 
-  return columnHelper.columns([
+  const eventCountColumn = columnHelper.accessor("eventCount", {
+    id: EVENT_COUNT_SORT_KEY,
+    header: "Events",
+    size: 96,
+  });
+
+  const all = columnHelper.columns([
         // Rank is by the selected algorithm's Total, whatever the sort. Narrow shows
         // just "Rank" so it is not cut off, with the full name on the `<th>`. Keep
         // both. The size sets the pinned `left` offsets, so it must fit the header.
@@ -210,5 +228,12 @@ export function buildColumns(
     ...(metricFirst ? restMetricColumns : metricColumns),
     ...(isNarrow ? [] : [recordColumn]),
     winRateColumn,
+    eventCountColumn,
   ]);
+
+  const hidden = rosterOnly ? ["rank", "record", WIN_RATE_SORT_KEY] : [EVENT_COUNT_SORT_KEY];
+  return all.filter((column) => {
+    const def = column as { id?: string; accessorKey?: string };
+    return !hidden.includes(def.id ?? def.accessorKey ?? "");
+  });
 }

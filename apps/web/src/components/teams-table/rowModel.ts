@@ -22,6 +22,8 @@ export interface TeamRow {
     /** State or province code, else country. */
   region?: string;
   record: TeamRecord;
+  /** Events the team is in this season. */
+  eventCount?: number;
     /** 0 to 1, or `null` with no matches. */
   winRate: number | null;
     /** As published; a missing key stays missing. */
@@ -48,6 +50,9 @@ function byTeamNumberAscending(a: { teamNumber: number }, b: { teamNumber: numbe
 /** Sort key for win rate, which is not in `metrics`. */
 export const WIN_RATE_SORT_KEY = "winRate";
 
+/** Sort key for the event count, which is not in `metrics`. */
+export const EVENT_COUNT_SORT_KEY = "eventCount";
+
 function deriveSigmaTier(entry: { tier?: "rare" | "epic" | "legendary" } | undefined): Tier | undefined {
   if (entry === undefined) return undefined;
   return entry.tier ?? "common";
@@ -56,6 +61,9 @@ function deriveSigmaTier(entry: { tier?: "rare" | "epic" | "legendary" } | undef
 function sortValueFor(row: TeamRow, key: string): number | undefined {
   if (key === WIN_RATE_SORT_KEY) {
     return row.winRate ?? undefined;
+  }
+  if (key === EVENT_COUNT_SORT_KEY) {
+    return row.eventCount;
   }
   return row.metrics[key]?.value;
 }
@@ -70,6 +78,7 @@ export function buildTeamRows(artifact: TeamsArtifact, algorithmId: string): Tea
         // `stateProv` also holds numbers and long names; only a two letter code fits.
     region: team.stateProv !== undefined && /^[A-Za-z]{2}$/.test(team.stateProv) ? team.stateProv : team.country,
     record: team.record,
+    eventCount: team.eventCount,
     winRate: winRate(team.record),
         // A present `sigma` entry with no tier means Common. With no entry (a live
         // row has no percentiles) both stay undefined; do not default to Common.

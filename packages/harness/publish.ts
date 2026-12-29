@@ -40,6 +40,8 @@ import { isRpEligibleEventType } from "../core/rankingPoints/constants.js";
 import {
   openCorpusReadOnly,
   selectCorpusSeasons,
+  selectDistrictRankings,
+  selectDistrictsForYear,
   selectEventAlliancesForSeason,
   selectEventRankingsForSeason,
   selectEventTeamsForEvents,
@@ -71,7 +73,12 @@ import {
   preScheduleKey,
   PublishedPreScheduleArtifactSchema,
   publishedTierForPercentile,
+  TeamsArtifactSchema,
   TeamsArtifactWireSchema,
+  districtRosterKey,
+  districtsIndexKey,
+  DistrictsIndexArtifactSchema,
+  type TeamsArtifact,
   TeamSeasonArtifactSchema,
   type CompareArtifact,
   type CompareRpCalibration,
@@ -121,7 +128,8 @@ import {
   type TeamMetricsWithPercentile,
 } from "./percentiles.js";
 import { buildAlgorithmsManifest, buildLiveWindowsManifest, probeWindowFor, PUBLISHED_ALGORITHM_IDS, PUBLISHED_ALGORITHM_MODULES } from "./manifests.js";
-import { isRosterOnlySeason, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { buildDistrictRosterArtifact, carriedMetrics, fetchPublishedTeams, priorSeasonRatingsFrom, rosterSeasonSlots, type PriorSeasonRatings } from "./rosterSeasonPages.js";
 import { emitSeedSql, emitCursorSeedSql, writeSeedCommandsFile } from "./seedSql.js";
 import {
   serializeState,
@@ -334,6 +342,8 @@ export interface BuildEventArtifactParams {
   readonly season: number;
   readonly algorithmId: string;
   readonly algorithmVersion: string;
+  /** Roster only seasons: the season the ratings come from. */
+  readonly ratingsSeason?: number;
   readonly predictions: readonly PredictionRecord[];
   /** Defaults to `[]`. */
   readonly upcoming?: readonly UpcomingPredictionRecord[];
@@ -573,6 +583,7 @@ export function buildEventArtifact(params: BuildEventArtifactParams): EventArtif
     algorithmVersion: params.algorithmVersion,
     eventKey: params.eventKey,
     season: params.season,
+    ...(params.ratingsSeason !== undefined ? { ratingsSeason: params.ratingsSeason } : {}),
     ...identityFields,
     ...(params.eventType !== undefined ? { eventType: params.eventType } : {}),
     matches,
@@ -665,6 +676,8 @@ export interface BuildTeamsArtifactParams {
   readonly teams: readonly TeamsArtifactTeamInput[];
   readonly generation: string;
   readonly computedAt?: string;
+  /** Roster only seasons: the season the ratings come from. */
+  readonly ratingsSeason?: number;
 }
 
 /**
@@ -693,6 +706,7 @@ export function buildTeamsArtifact(params: BuildTeamsArtifactParams): TeamsArtif
     algorithmId: params.algorithmId,
     algorithmVersion: params.algorithmVersion,
     season: params.season,
+    ...(params.ratingsSeason !== undefined ? { ratingsSeason: params.ratingsSeason } : {}),
     metricKeys,
     teams: roundedTeams.map((t) => ({ ...t, metrics: encodeTeamsRowMetrics(t.metrics, metricKeys) })),
   };
@@ -759,6 +773,8 @@ export interface BuildTeamSeasonArtifactParams {
    * without fetching an event artifact.
    */
   readonly tierCuts?: SeasonTierCuts;
+  /** Roster only seasons: the season the ratings come from. */
+  readonly ratingsSeason?: number;
 }
 
 /** Parses through `TeamSeasonArtifactSchema`. */
@@ -802,6 +818,7 @@ export function buildTeamSeasonArtifact(params: BuildTeamSeasonArtifactParams): 
     teamNumber: params.teamNumber,
     nickname: params.nickname,
     season: params.season,
+    ...(params.ratingsSeason !== undefined ? { ratingsSeason: params.ratingsSeason } : {}),
     seasonStats: {
       record: params.seasonStats.record,
       metrics: roundTeamMetricRecord(params.seasonStats.metrics),
@@ -1042,6 +1059,9 @@ const UPLOAD_HEADERS = { contentType: "application/json", cacheControl: "public,
  */
 export type ArtifactSink = (pageKind: PageKind, key: string, body: string) => void;
 
+/** `ArtifactSink` for a roster only season's district files. */
+export type DistrictFileSink = (key: string, body: string) => void;
+
 /** `ArtifactSink` for the as-of objects. */
 export type AsOfSink = (family: AsOfFamily, key: string, body: string) => void;
 
@@ -1063,7 +1083,8 @@ class BoundedUploader {
     concurrency: number,
     private readonly dryRun: boolean,
     private readonly artifactSink?: ArtifactSink,
-    private readonly asOfSink?: AsOfSink
+    private readonly asOfSink?: AsOfSink,
+    private readonly districtSink?: DistrictFileSink
   ) {
     this.#queue = new UploadQueue({ concurrency });
   }
@@ -1106,6 +1127,13 @@ class BoundedUploader {
       await this.#put(sidecarKey, sidecarBody);
       await this.#put(eventKey, eventBody);
     });
+  }
+
+  /** A district file: not a `PageKind`, so no ceiling and no size record. */
+  publishDistrictFile(key: string, body: string): Promise<void> {
+    this.districtSink?.(key, body);
+    if (this.dryRun) return Promise.resolve();
+    return this.#queue.enqueue(() => this.#put(key, body));
   }
 
   /** Waits for every queued put; rejects with the first put failure. */
@@ -1409,7 +1437,16 @@ export interface PublishSeasonsOptions {
   readonly asOfCapture?: boolean;
   /** See `AsOfSink`. No CLI flag. */
   readonly asOfSink?: AsOfSink;
+  /** See `DistrictFileSink`. No CLI flag. */
+  readonly districtSink?: DistrictFileSink;
+  /**
+   * Reads the last game season's published teams list, for a run that does not replay that season
+   * itself. Without it (and without that season in the run) roster only pages carry no ratings.
+   */
+  readonly loadPriorTeams?: PriorTeamsLoader;
 }
+
+export type PriorTeamsLoader = (params: { season: number; algorithmId: string; version: string }) => Promise<TeamsArtifact>;
 
 export interface PublishSummary {
   readonly generation: string;
@@ -1544,9 +1581,10 @@ export function buildProbeStubArtifact(params: {
 }
 
 /**
- * Publishes a roster only season (`rosterOnlySeason.ts`): empty teams list, events list, and one
- * roster event artifact per event, per algorithm. It never touches the season loop's cross season
- * variables, so the D1 seed stays the last game season's.
+ * Publishes a roster only season (`rosterOnlySeason.ts`): per algorithm a teams list, an events list,
+ * a roster event page per event and a team page per signed up team, then the district rosters. Every
+ * rating is the team's final one from the last game season (`rosterSeasonPages.ts`). It never touches
+ * the season loop's cross season variables, so the D1 seed stays the last game season's.
  */
 async function publishRosterOnlySeason(params: {
   readonly db: Corpus;
@@ -1557,6 +1595,10 @@ async function publishRosterOnlySeason(params: {
   readonly computedAt: string;
   readonly teamInfo: ReadonlyMap<string, TeamInfo>;
   readonly cancelledEventKeys: ReadonlySet<string>;
+  /** `undefined` publishes that algorithm's pages without ratings. */
+  readonly priorRatings: (algorithm: AlgorithmModule<any>) => Promise<PriorSeasonRatings | undefined>;
+  /** Absent when the run is too narrow to know a team's seasons. */
+  readonly activeYearsByTeam?: ReadonlyMap<string, readonly number[]>;
 }): Promise<void> {
   const { db, season, algorithms, uploader, generation, computedAt, teamInfo, cancelledEventKeys } = params;
   const eventMeta = selectEventMeta(db, season).filter((e) => !cancelledEventKeys.has(e.event_key));
@@ -1565,17 +1607,25 @@ async function publishRosterOnlySeason(params: {
     db,
     eventMeta.map((e) => e.event_key)
   );
-  const rosterByEvent = new Map<string, EventTeamStandingInput[]>();
-  for (const e of eventMeta) {
-    const roster = (registeredTeamsByEvent.get(e.event_key) ?? [])
-      .filter((teamKey) => !isDemoTeamKey(teamKey))
-      .map((teamKey) => {
-        const info = teamInfoOrFallback(teamInfo, teamKey);
-        return { teamKey, teamNumber: info.teamNumber, nickname: info.nickname, metrics: {} };
-      })
-      .sort((a, b) => a.teamNumber - b.teamNumber || a.teamKey.localeCompare(b.teamKey));
-    rosterByEvent.set(e.event_key, roster);
+  const rosterKeysByEvent = new Map<string, string[]>();
+  /** Each team's events in date order, for its team page. */
+  const eventsByTeam = new Map<string, EventMetaRow[]>();
+  for (const e of [...eventMeta].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.event_key.localeCompare(b.event_key))) {
+    const keys = (registeredTeamsByEvent.get(e.event_key) ?? []).filter((teamKey) => !isDemoTeamKey(teamKey));
+    rosterKeysByEvent.set(e.event_key, keys);
+    for (const teamKey of keys) {
+      const list = eventsByTeam.get(teamKey) ?? [];
+      list.push(e);
+      eventsByTeam.set(teamKey, list);
+    }
   }
+  const byTeamNumber = (a: { teamNumber: number; teamKey: string }, b: { teamNumber: number; teamKey: string }): number =>
+    a.teamNumber - b.teamNumber || a.teamKey.localeCompare(b.teamKey);
+  const identity = (teamKey: string): { teamKey: string; teamNumber: number; nickname: string } => {
+    const info = teamInfoOrFallback(teamInfo, teamKey);
+    return { teamKey, teamNumber: info.teamNumber, nickname: info.nickname };
+  };
+
   // The same row shape as the general path.
   const eventsRows: EventsArtifactEventInput[] = eventMeta.map((e) => ({
     eventKey: e.event_key,
@@ -1584,7 +1634,7 @@ async function publishRosterOnlySeason(params: {
     isOffseason: e.is_offseason === 1,
     startDate: e.start_date,
     week: e.week,
-    teamCount: rosterByEvent.get(e.event_key)?.length ?? 0,
+    teamCount: rosterKeysByEvent.get(e.event_key)?.length ?? 0,
     matchCount: 0,
     playedMatchCount: 0,
     country: e.country,
@@ -1592,9 +1642,29 @@ async function publishRosterOnlySeason(params: {
     districtKey: e.district_key,
   }));
 
+  const priorByAlgorithm = new Map<string, PriorSeasonRatings>();
   for (const algorithm of algorithms) {
     const version = algorithm.version;
-    const teamsArtifact = buildTeamsArtifact({ season, algorithmId: algorithm.id, algorithmVersion: version, teams: [], generation, computedAt });
+    const prior = await params.priorRatings(algorithm);
+    if (prior !== undefined) priorByAlgorithm.set(algorithm.id, prior);
+    const ratingsSeason = prior?.season;
+
+    const teamsRows: TeamsArtifactTeamInput[] = [...eventsByTeam.entries()]
+      .map(([teamKey, events]) => {
+        const priorRow = prior?.byTeam.get(teamKey);
+        return {
+          ...identity(teamKey),
+          record: { wins: 0, losses: 0, ties: 0 },
+          metrics: carriedMetrics(priorRow),
+          eventCount: events.filter((e) => e.is_offseason !== 1).length,
+          matchCount: 0,
+          ...(priorRow?.country !== undefined ? { country: priorRow.country } : {}),
+          ...(priorRow?.stateProv !== undefined ? { stateProv: priorRow.stateProv } : {}),
+          ...(priorRow?.districtKey !== undefined ? { districtKey: priorRow.districtKey } : {}),
+        };
+      })
+      .sort(byTeamNumber);
+    const teamsArtifact = buildTeamsArtifact({ season, algorithmId: algorithm.id, algorithmVersion: version, teams: teamsRows, generation, computedAt, ratingsSeason });
     await uploader.publish("teams", artifactKey({ page: "teams", year: season, algorithmId: algorithm.id, version }), JSON.stringify(teamsArtifact));
     const eventsArtifact = buildEventsArtifact({ season, algorithmId: algorithm.id, algorithmVersion: version, events: eventsRows, generation, computedAt });
     await uploader.publish("events", artifactKey({ page: "events", year: season, algorithmId: algorithm.id, version }), JSON.stringify(eventsArtifact));
@@ -1604,9 +1674,10 @@ async function publishRosterOnlySeason(params: {
         season,
         algorithmId: algorithm.id,
         algorithmVersion: version,
+        ratingsSeason,
         predictions: [],
         upcoming: [],
-        teams: rosterByEvent.get(e.event_key) ?? [],
+        teams: (rosterKeysByEvent.get(e.event_key) ?? []).map((teamKey) => ({ ...identity(teamKey), metrics: carriedMetrics(prior?.byTeam.get(teamKey)) })).sort(byTeamNumber),
         allianceTeams: [],
         generation,
         computedAt,
@@ -1616,12 +1687,74 @@ async function publishRosterOnlySeason(params: {
       });
       await uploader.publish("event", artifactKey({ page: "event", eventKey: e.event_key, algorithmId: algorithm.id, version }), JSON.stringify(eventArtifact));
     }
+    for (const [teamKey, events] of eventsByTeam) {
+      const activeYears = params.activeYearsByTeam?.get(teamKey);
+      const teamArtifact = buildTeamSeasonArtifact({
+        ...identity(teamKey),
+        season,
+        algorithmId: algorithm.id,
+        algorithmVersion: version,
+        ratingsSeason,
+        seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: carriedMetrics(prior?.byTeam.get(teamKey)), metricsBasis: "season-final" },
+        events: events.map((e) => ({ eventKey: e.event_key, eventName: e.name ?? e.event_key, startDate: e.start_date, matches: [] })),
+        metricHistory: [],
+        generation,
+        computedAt,
+        ...(activeYears !== undefined ? { activeYears } : {}),
+      });
+      await uploader.publish("team", artifactKey({ page: "team", teamKey, year: season, algorithmId: algorithm.id, version }), JSON.stringify(teamArtifact));
+    }
   }
+
+  // District files are not algorithm scoped, so they are written once.
+  const districts = selectDistrictsForYear(db, season).sort((a, b) => a.districtKey.localeCompare(b.districtKey));
+  const indexRows = [];
+  for (const district of districts) {
+    const slots = rosterSeasonSlots(district.districtKey, district);
+    const events = eventMeta.filter((e) => e.district_key === district.abbreviation && e.is_offseason !== 1);
+    const teams = selectDistrictRankings(db, district.districtKey).map((row) => identity(row.teamKey));
+    const roster = buildDistrictRosterArtifact({
+      districtKey: district.districtKey,
+      year: season,
+      abbreviation: district.abbreviation,
+      displayName: district.displayName,
+      ...slots,
+      events: events.map((e) => ({ eventKey: e.event_key, name: e.name ?? e.event_key, startDate: e.start_date, week: e.week, eventType: e.event_type })),
+      teams,
+      registeredTeamsByEvent: rosterKeysByEvent,
+      priorByAlgorithm,
+      generation,
+      computedAt,
+    });
+    await uploader.publishDistrictFile(districtRosterKey(district.districtKey), JSON.stringify(roster));
+    indexRows.push({
+      districtKey: district.districtKey,
+      abbreviation: district.abbreviation,
+      displayName: district.displayName,
+      ...slots,
+      teamCount: teams.length,
+      eventCount: events.length,
+    });
+  }
+  if (districts.length > 0) {
+    const index = DistrictsIndexArtifactSchema.parse({ schemaVersion: PAGE_ARTIFACT_SCHEMA_VERSION, generation, computedAt, year: season, districts: indexRows });
+    await uploader.publishDistrictFile(districtsIndexKey(season), JSON.stringify(index));
+  }
+
   const rosteredEvents = eventMeta.filter((e) => registeredTeamsByEvent.has(e.event_key)).length;
+  const ratingSeasons = [...new Set([...priorByAlgorithm.values()].map((prior) => prior.season))];
   console.log(
     `publish: season ${season} is roster-only (no registered game rules): ${eventMeta.length} event(s), ${rosteredEvents} with a registered roster, ` +
-      `${algorithms.length} algorithm(s); no replay, carry, sidecars, as-of, compare, team pages or seed.`
+      `${eventsByTeam.size} team page(s) and ${districts.length} district roster(s), ${algorithms.length} algorithm(s), ` +
+      `${ratingSeasons.length > 0 ? `ratings from ${ratingSeasons.join(", ")}` : "no ratings"}; no replay, carry, sidecars, as-of, compare or seed.`
   );
+}
+
+function selectRegisteredTeamKeysForYear(db: Corpus, season: number, cancelledEventKeys: ReadonlySet<string>): string[] {
+  const rows = db
+    .prepare(`SELECT DISTINCT et.event_key AS event_key, et.team_key AS team_key FROM event_teams et JOIN events e ON e.event_key = et.event_key WHERE e.year = ?`)
+    .all(season) as { event_key: string; team_key: string }[];
+  return [...new Set(rows.filter((row) => !cancelledEventKeys.has(row.event_key) && !isDemoTeamKey(row.team_key)).map((row) => row.team_key))];
 }
 
 function selectEventMeta(db: Corpus, season: number): EventMetaRow[] {
@@ -1740,7 +1873,7 @@ function sortTeamSeasonMatches(
  * states.
  */
 export async function publishSeasons(db: Corpus, options: PublishSeasonsOptions): Promise<PublishSummary> {
-  const uploader = new BoundedUploader(options.bucket, options.concurrency ?? DEFAULT_CONCURRENCY, options.dryRun ?? false, options.artifactSink, options.asOfSink);
+  const uploader = new BoundedUploader(options.bucket, options.concurrency ?? DEFAULT_CONCURRENCY, options.dryRun ?? false, options.artifactSink, options.asOfSink, options.districtSink);
   try {
     return await publishSeasonsWith(db, options, uploader);
   } catch (err) {
@@ -1802,10 +1935,13 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
   // A narrower run under reports activeYears, which hides years from the dropdown, so it is logged.
   const activeYearsByTeam = new Map<string, number[]>();
   for (const activeYearsSeason of seasonsSorted) {
-    const teamKeysThisSeason = selectTeamKeysForYear(db, activeYearsSeason, {
-      excludeOffseason: !includeOffseason,
-      excludeEventKeys: cancelledBySeason.get(activeYearsSeason),
-    });
+    // A roster only season has no matches, so its teams are the ones signed up for an event.
+    const teamKeysThisSeason = isRosterOnlySeason(activeYearsSeason)
+      ? selectRegisteredTeamKeysForYear(db, activeYearsSeason, cancelledBySeason.get(activeYearsSeason) ?? new Set<string>())
+      : selectTeamKeysForYear(db, activeYearsSeason, {
+          excludeOffseason: !includeOffseason,
+          excludeEventKeys: cancelledBySeason.get(activeYearsSeason),
+        });
     for (const teamKey of teamKeysThisSeason) {
       const years = activeYearsByTeam.get(teamKey) ?? [];
       years.push(activeYearsSeason);
@@ -1839,6 +1975,8 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
   let finalSeasonLastFoldedByEvent = new Map<string, string>();
   /** The cursor set covers this season's windows only. */
   let finalSeasonNumber: number | undefined;
+  /** Each algorithm's teams list from the newest game season replayed so far, for a roster only season's ratings. */
+  const lastGameSeasonTeams = new Map<string, TeamsArtifactWire>();
 
   for (const [seasonIdx, season] of seasonsSorted.entries()) {
     // Short path that never reaches the carry or any cross season variable. Roster only seasons are
@@ -1854,6 +1992,13 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
           computedAt,
           teamInfo,
           cancelledEventKeys: cancelledBySeason.get(season) ?? new Set<string>(),
+          priorRatings: async (algorithm) => {
+            const replayed = lastGameSeasonTeams.get(algorithm.id);
+            if (replayed !== undefined) return priorSeasonRatingsFrom(TeamsArtifactSchema.parse(replayed));
+            if (options.loadPriorTeams === undefined) return undefined;
+            return priorSeasonRatingsFrom(await options.loadPriorTeams({ season: NEWEST_GAME_SEASON, algorithmId: algorithm.id, version: algorithm.version }));
+          },
+          ...(seasonsSorted.length >= 5 ? { activeYearsByTeam } : {}),
         })
       );
       continue;
@@ -2282,6 +2427,7 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
         generation,
         computedAt,
       });
+      lastGameSeasonTeams.set(algorithm.id, teamsArtifact);
       const teamsKey = artifactKey({ page: "teams", year: season, algorithmId: algorithm.id, version });
       let uploadWaitMs = 0;
       /** Books the wait as upload time, not build time. */
@@ -2735,7 +2881,7 @@ async function runSeasonsCliMode(
   const startedAt = new Date();
   let summary: PublishSummary;
   try {
-    summary = await publishSeasons(db, { seasons, algorithms, bucket, concurrency, dryRun, skipState, includeOffseason, preScheduleFromSeason, rpCalibration });
+    summary = await publishSeasons(db, { seasons, algorithms, bucket, concurrency, dryRun, skipState, includeOffseason, preScheduleFromSeason, rpCalibration, loadPriorTeams: fetchPublishedTeams });
   } finally {
     db.close();
   }

@@ -8,8 +8,8 @@ import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { GROUP_METRIC_KEYS, hasGroupedTeamsView, TOTAL_KEY } from "../lib/metricKeys.js";
 import { SIGMA_METRIC_KEY } from "../../../../packages/harness/sigmaScore.js";
 import { resolveSortKey } from "../lib/resolveSortKey.js";
-import { buildTeamRows, sortTeamRows, WIN_RATE_SORT_KEY } from "../components/teams-table/rowModel.js";
-import { displayedMetricKeys, type TeamsTableView } from "../components/teams-table/columns.js";
+import { buildTeamRows, sortTeamRows } from "../components/teams-table/rowModel.js";
+import { sortableColumnIds, type TeamsTableView } from "../components/teams-table/columns.js";
 import { TeamsTable, type TeamsTableStatus } from "../components/teams-table/TeamsTable.js";
 import { TeamsFilters } from "../components/teams-table/TeamsFilters.js";
 import { applyTeamFilters, type TeamFilters as TeamFiltersModel } from "../components/teams-table/teamFilterModel.js";
@@ -19,7 +19,7 @@ import { useIsMobile } from "@/lib/breakpoints";
 import { TeamsPhoneList } from "../components/teams-table/TeamsPhoneList.js";
 import { isRealTeamKey } from "../lib/teamKey.js";
 import { TierKeyRow } from "../components/team/TierKeyRow.js";
-import { GameNotOutState } from "../components/StateViews.js";
+import { GameNotOutState, RosterRatingsNote } from "../components/StateViews.js";
 import { gameNotOutTeamsBody, isRosterOnlySeason } from "../lib/seasonGame.js";
 import type { BubbleColorBy, BubblePoint } from "../components/teams-table/teamsBubbleModel.js";
 
@@ -33,7 +33,11 @@ function TeamsPage() {
   const navigate = Route.useNavigate();
   const isMobile = useIsMobile();
 
-  const isChart = chart === "bubble";
+  // A roster-only season lists who is signed up, with last season's ratings.
+  // It has no matches, so no chart and no scoring parts.
+  const rosterOnly = isRosterOnlySeason(year);
+
+  const isChart = chart === "bubble" && !rosterOnly;
 
   const colorBy: BubbleColorBy = tint === "sigma" ? "sigma" : "total";
 
@@ -43,16 +47,19 @@ function TeamsPage() {
   // Stay disabled until the manifest gives a real version.
   const version = useAlgorithmVersion(algorithm);
 
-  // A roster only season has no ratings, so the query stays off.
-  const rosterOnly = isRosterOnlySeason(year);
-
   // Keep the old rows during a year or algorithm switch: a skeleton would
   // collapse the virtualized list and reset the scroll position.
-  const { data, isPending, error, refetch } = useQuery({
+  const query = useQuery({
     ...teamsQueryOptions({ year, algorithmId: algorithm, version: version ?? "" }),
-    enabled: version !== undefined && !rosterOnly,
+    enabled: version !== undefined,
     placeholderData: keepPreviousData,
   });
+  const { error, refetch } = query;
+  // Another season's rows held over a year switch would read as signed up
+  // teams, so a roster-only season waits for its own file.
+  const heldOver = rosterOnly && query.data !== undefined && query.data.season !== year;
+  const data = heldOver ? undefined : query.data;
+  const isPending = query.isPending || heldOver;
 
   // SPR publishes no single scoring parts, so offer that view only when the file
   // has some.
@@ -60,12 +67,12 @@ function TeamsPage() {
     () => data?.teams.slice(0, 50).some((team) => Object.keys(team.metrics).some((key) => key !== TOTAL_KEY && key !== SIGMA_METRIC_KEY && !GROUP_METRIC_KEYS.includes(key))) ?? false,
     [data],
   );
-  const canToggleView = hasGroupedTeamsView(algorithm) && hasComponents;
+  const canToggleView = hasGroupedTeamsView(algorithm) && hasComponents && !rosterOnly;
   // OPR has no phases; `displayedMetricKeys` falls back by itself.
   const view: TeamsTableView = cols === "components" && (hasComponents || data === undefined) ? "components" : "grouped";
 
   // A sort on a column the current view hides falls back to Total.
-  const validSortKeys = useMemo(() => [...displayedMetricKeys(algorithm, year, view), WIN_RATE_SORT_KEY], [algorithm, year, view]);
+  const validSortKeys = useMemo(() => sortableColumnIds(algorithm, year, view), [algorithm, year, view]);
   const effectiveSortKey = resolveSortKey(sort, validSortKeys);
 
   // Fix a stale `sort` in the URL. An absent one is left alone to avoid a redirect on every visit.
@@ -166,9 +173,12 @@ function TeamsPage() {
       <PageHeader
         title={`Teams ${year}`}
         meta={
-          !rosterOnly &&
           total !== undefined &&
-          (hasActiveFilter ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} teams` : `${total.toLocaleString()} teams, ranked by rating`)
+          (hasActiveFilter
+            ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} teams`
+            : rosterOnly
+              ? `${total.toLocaleString()} teams signed up`
+              : `${total.toLocaleString()} teams, ranked by rating`)
         }
         aside={
           !rosterOnly && (
@@ -195,11 +205,11 @@ function TeamsPage() {
         }
       />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
-        {/* Checked first: a disabled query can still hand back last year's file. */}
-        {rosterOnly ? (
+        {rosterOnly && data !== undefined && data.teams.length === 0 ? (
           <GameNotOutState season={year} body={gameNotOutTeamsBody(year)} />
         ) : (
           <>
+            {rosterOnly && data !== undefined && <RosterRatingsNote season={year} ratingsSeason={data.ratingsSeason} />}
             {/* Stays when a filter leaves no rows, so it can be undone. Options come from the unfiltered list. */}
             {data && <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
             {data && !isChart && (
@@ -216,7 +226,7 @@ function TeamsPage() {
             {isChart && status === "success" ? (
               <TeamsBubbleChart rows={rows} onSelectTeam={handleSelectTeam} colorBy={colorBy} onColorByChange={handleColorByChange} />
             ) : isMobile && status === "success" ? (
-              <TeamsPhoneList rows={rows} season={year} algorithm={algorithm} sortKey={effectiveSortKey} sortKeys={validSortKeys} onSortChange={(key) => navigate({ search: (prev) => ({ ...prev, sort: key, sortDir: "desc" }) })} />
+              <TeamsPhoneList rows={rows} season={year} algorithm={algorithm} sortKey={effectiveSortKey} sortKeys={validSortKeys} onSortChange={(key) => navigate({ search: (prev) => ({ ...prev, sort: key, sortDir: "desc" }) })} ratingsSeason={rosterOnly ? data?.ratingsSeason : undefined} />
             ) : (
               <TeamsTable
                 status={status}
@@ -230,6 +240,7 @@ function TeamsPage() {
                 onRetry={() => void refetch()}
                 hasActiveFilter={hasActiveFilter}
                 onClearFilters={handleClearFilters}
+                ratingsSeason={rosterOnly ? data?.ratingsSeason : undefined}
               />
             )}
           </>

@@ -150,12 +150,14 @@ export function compareRosterSeason(expected: ExpectedRosterSeason, observed: Ob
     }
   }
 
-  // A plain field read: the wire form packs metrics, and only the row count matters.
+  // A plain field read: the wire form packs metrics, and only the row count matters. The list holds
+  // every team signed up for any of the season's events.
   const teamsRaw = parseBody(observed.teamsList, problems);
   if (teamsRaw !== undefined) {
     const teams = (teamsRaw as { teams?: unknown }).teams;
+    const signedUp = new Set(expected.events.flatMap((e) => e.teamKeys)).size;
     if (!Array.isArray(teams)) problems.push(`${observed.teamsList.key} carries no "teams" array`);
-    else if (teams.length !== 0) problems.push(`${observed.teamsList.key} holds ${teams.length} team(s), expected 0 for a roster-only season`);
+    else if (teams.length !== signedUp) problems.push(`${observed.teamsList.key} holds ${teams.length} team(s), the corpus has ${signedUp} signed up`);
   }
 
   const target = largestRosterEvent(expected);

@@ -30,7 +30,7 @@ import {
   gameNotOutHeading,
   NO_TEAMS_SIGNED_UP_HEADING,
   noTeamsSignedUpBody,
-  rosterOnlyTeamsBanner,
+  rosterRatingsNote,
 } from "../lib/seasonGame.js";
 
 const EPA_MANIFEST_ENTRY = { id: "epa", version: "7.0.0+baseline", codeVersion: "7.0.0", paramSetName: "baseline" };
@@ -604,12 +604,12 @@ describe("/event/$eventKey route — a roster-only season (2027)", () => {
     return (global.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((call) => String(call[0]));
   }
 
-  it("the Teams tab lists the signed up teams by number under a plain no ratings banner, with no rating columns, no tier key, and team links that open the default season", async () => {
+  it("the Teams tab of a file with no ratings lists the signed up teams by number under a plain no ratings banner, with no rating columns and no tier key", async () => {
     stubFetch(() => rosterArtifact());
     renderEventRoute("/event/2027abca?algorithm=spr");
 
     const banner = await screen.findByTestId("teams-roster-only-banner");
-    expect(banner.textContent).toBe(rosterOnlyTeamsBanner(2027));
+    expect(banner.textContent).toBe(rosterRatingsNote(2027, undefined));
     expect(screen.getByRole("heading", { name: ROSTER_EVENT_NAME })).toBeTruthy();
 
     const rows = screen.getAllByTestId("teams-row");
@@ -622,11 +622,45 @@ describe("/event/$eventKey route — a roster-only season (2027)", () => {
     expect(screen.queryByText("Endgame")).toBeNull();
     expect(screen.queryByTestId("tier-key-row")).toBeNull();
     expect(screen.queryByTestId("teams-pending-banner")).toBeNull();
+  });
 
-    const teamLinks = screen.getAllByTestId("teams-cell-teamNumber").map((cell) => cell.querySelector("a"));
-    expect(teamLinks).toHaveLength(3);
-    for (const link of teamLinks) {
-      expect(link?.getAttribute("href")).toContain(`year=${DEFAULT_SEASON}`);
+  it("the Teams tab shows the earlier season's rating in a column named for that season, highest first with unrated teams last, and links to the roster season's team pages", async () => {
+    stubFetch(() =>
+      eventArtifactResponse({
+        eventKey: "2027abca",
+        season: 2027,
+        ratingsSeason: 2026,
+        name: ROSTER_EVENT_NAME,
+        startDate: "2027-03-04",
+        matches: [],
+        upcoming: [],
+        teams: [
+          { teamKey: "frc11000", teamNumber: 11000, nickname: "New Team", metrics: {} },
+          { teamKey: "frc4414", teamNumber: 4414, nickname: "HighTide", metrics: { total: { value: 150.2 }, sigma: { value: 21.4 } } },
+          { teamKey: "frc254", teamNumber: 254, nickname: "The Cheesy Poofs", metrics: { total: { value: 260.7, tier: "legendary" }, sigma: { value: 33.3 } } },
+        ],
+      }),
+    );
+    renderEventRoute("/event/2027abca?algorithm=spr");
+
+    const banner = await screen.findByTestId("teams-roster-only-banner");
+    expect(banner.textContent).toBe(rosterRatingsNote(2027, 2026));
+
+    const rows = screen.getAllByTestId("teams-row");
+    expect(rows.map((row) => row.getAttribute("data-team-number"))).toEqual(["254", "4414", "11000"]);
+    expect(screen.getByTestId("teams-header-total").textContent).toContain("2026 SPR");
+    const cells = screen.getAllByTestId("teams-cell-total");
+    expect(cells[0]!.textContent).toBe("261±33");
+    expect(cells[0]!.innerHTML).toContain("metric-tier--legendary");
+    expect(cells[2]!.querySelector("[data-testid='total-sigma-pill']")).toBeNull();
+
+    for (const hidden of ["rank", "record", "rp", "phaseAuto"]) {
+      expect(screen.queryByTestId(`teams-header-${hidden}`)).toBeNull();
+    }
+    expect(screen.queryByTestId("teams-pending-banner")).toBeNull();
+
+    for (const cell of screen.getAllByTestId("teams-cell-teamNumber")) {
+      expect(cell.querySelector("a")?.getAttribute("href")).toContain("year=2027");
     }
   });
 

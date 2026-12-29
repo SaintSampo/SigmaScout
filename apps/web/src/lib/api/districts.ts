@@ -4,10 +4,13 @@
  */
 import {
   districtDetailKey,
+  districtRosterKey,
   districtsIndexKey,
   DistrictArtifactSchema,
+  DistrictRosterArtifactSchema,
   DistrictsIndexArtifactSchema,
   type DistrictArtifact,
+  type DistrictRosterArtifact,
   type DistrictsIndexArtifact,
 } from "../../../../../packages/harness/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
@@ -72,5 +75,29 @@ export function districtQueryOptions(params: FetchDistrictArtifactParams) {
     queryFn: () => fetchDistrictArtifact(params),
     refetchInterval: (query: Query<DistrictArtifact, Error, DistrictArtifact, readonly ["district", string]>): number | false =>
       shouldPollDistrictArtifact(query.state.data) ? EVENT_POLL_INTERVAL_MS : false,
+  };
+}
+
+/** A district before its game is out: teams, their events and the slot counts. Nothing in it changes by the minute, so no polling. */
+export async function fetchDistrictRosterArtifact({ districtKey, year }: FetchDistrictArtifactParams): Promise<DistrictRosterArtifact> {
+  const key = districtRosterKey(districtKey);
+  const res = await fetch(artifactUrl(key));
+  if (!res.ok) {
+    throw new ArtifactFetchError(`district ${districtKey}`, year, res.status);
+  }
+  const body: unknown = await res.json();
+  try {
+    const parsed = DistrictRosterArtifactSchema.parse(body);
+    markArtifactParsed();
+    return parsed;
+  } catch (err) {
+    throw new ArtifactValidationError(`district ${districtKey}`, year, err);
+  }
+}
+
+export function districtRosterQueryOptions(params: FetchDistrictArtifactParams) {
+  return {
+    queryKey: ["district-roster", params.districtKey] as const,
+    queryFn: () => fetchDistrictRosterArtifact(params),
   };
 }

@@ -10,7 +10,9 @@ import { toTeamKey } from "../lib/teamKey.js";
 import { teamQueryOptions } from "../lib/api/team.js";
 import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
-import { ErrorState } from "../components/StateViews.js";
+import { EmptyState, ErrorState, RosterRatingsNote } from "../components/StateViews.js";
+import { RosterEventList } from "../components/team/RosterEventList.js";
+import { isRosterOnlySeason, NOT_SIGNED_UP_BODY, notSignedUpHeading } from "../lib/seasonGame.js";
 import { EventSectionSkeleton } from "../components/Skeletons.js";
 import { EventSectionList } from "../components/team/EventSectionList.js";
 import { MetricHistoryTab } from "../components/team/MetricHistoryTab.js";
@@ -53,7 +55,8 @@ function TeamPage() {
   // header labels its numbers as season final.
   const eventsQuery = useQuery({
     ...eventsQueryOptions({ year, algorithmId: algorithm, version: version ?? "" }),
-    enabled: isValidTeamNumber && version !== undefined,
+    // A roster-only season has no official matches to look for.
+    enabled: isValidTeamNumber && version !== undefined && !isRosterOnlySeason(year),
   });
   const officialMetrics = data !== undefined && eventsQuery.data !== undefined ? officialSnapshotRow(data.metricHistory, eventsQuery.data.events)?.metrics : undefined;
 
@@ -68,6 +71,33 @@ function TeamPage() {
   // 404 means no file for this team and year: the team did not play.
   const is404 = error instanceof ArtifactFetchError && error.status === 404;
   const loaded = data !== undefined && !is404 && !error ? data : undefined;
+
+  // A roster-only season has no matches and no rating history, so no tabs:
+  // the header with last season's rating, then the events signed up for.
+  if (isRosterOnlySeason(year)) {
+    // Another season's file held over a year switch must not show as this one.
+    const roster = loaded !== undefined && loaded.season === year ? loaded : undefined;
+    return (
+      <>
+        {roster !== undefined ? <TeamHeader artifact={roster} algorithmId={algorithm} season={year} teamNumber={teamNumber} /> : <PageHeader title={`Team ${teamNumber}`} />}
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
+          {/* No file means the team is on no roster yet. */}
+          {is404 || (roster !== undefined && roster.events.length === 0) ? (
+            <EmptyState heading={notSignedUpHeading(teamNumber, year)} body={NOT_SIGNED_UP_BODY} />
+          ) : error ? (
+            <ErrorState resource={`team ${teamNumber}`} year={year} onRetry={() => void refetch()} />
+          ) : roster === undefined ? (
+            <EventSectionSkeleton />
+          ) : (
+            <>
+              <RosterRatingsNote season={year} ratingsSeason={roster.ratingsSeason} />
+              <RosterEventList events={roster.events} season={year} algorithmId={algorithm} />
+            </>
+          )}
+        </div>
+      </>
+    );
+  }
 
   // Tabs show from first paint.
   const tabs = (

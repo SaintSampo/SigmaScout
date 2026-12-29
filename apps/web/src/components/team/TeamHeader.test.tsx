@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { NEWEST_GAME_SEASON } from "../../../../../packages/harness/rosterOnlySeason.js";
 import { TeamHeader, type TeamHeaderProps } from "./TeamHeader.js";
 
 const ARTIFACT = {
@@ -75,6 +76,15 @@ describe("TeamHeader", () => {
     expect(screen.getByText("400")).toBeDefined();
     expect(screen.getByText("± 63")).toBeDefined();
     expect(screen.queryByText("± 12")).toBeNull();
+  });
+
+  it("labels a roster-only season's rating with the season it comes from, and shows no record or parts", async () => {
+    const season = NEWEST_GAME_SEASON + 1;
+    await renderHeader({ season, artifact: { ...ARTIFACT, season, ratingsSeason: NEWEST_GAME_SEASON } });
+    expect(screen.getByTestId("team-rating-basis").textContent).toBe(`Rating at end of ${NEWEST_GAME_SEASON}`);
+    expect(screen.getByText("410")).toBeDefined();
+    expect(screen.queryByTestId("team-record")).toBeNull();
+    expect(screen.queryByTestId("team-rating-parts")).toBeNull();
   });
 
   it("colours each part by its own tier", async () => {

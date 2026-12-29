@@ -112,11 +112,15 @@ export function moreWords(group: TeamGroup, left: number, next: number): string 
   return MORE_WORDS[group](left, next);
 }
 
+/** The zone runs from the 10th to the 90th percentile of the simulated line, so 8 in 10 runs land inside it. */
+export const ZONE_CHANCE_PERCENT = 80;
+
 /** The words on the dashed band that marks the cutoff zone among the open teams. It never names one total as enough. */
 export function ZoneWords({ zone }: { zone: NonNullable<CutoffZone> }) {
   return (
     <>
-      <span className="font-semibold">The line will land somewhere around here.</span> {zone.low === zone.high ? "" : `Our guess is ${zone.low} to ${zone.high} points. `}It can move, so no point total is safe until a team shows Locked.
+      <span className="font-semibold">The line will land around here.</span>
+      {zone.low === zone.high ? "" : ` Landing between ${zone.low} and ${zone.high} points is ${ZONE_CHANCE_PERCENT}% likely.`}
     </>
   );
 }
@@ -199,7 +203,7 @@ export function LocksStats({
   );
 }
 
-/** What the plain numbers, the blue numbers and the green edge mean, in one line. */
+/** What the plain numbers and the blue numbers mean, in one line. */
 export function LocksKey() {
   return (
     <div data-testid="locks-key" className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)] text-[13px] text-[var(--color-text-muted)]">
@@ -208,9 +212,6 @@ export function LocksKey() {
       </span>
       <span>
         <span className="rounded-md bg-[var(--tier-rare-bg)] px-1.5 py-px font-semibold text-[var(--tier-rare-fg)]">66 to 97</span> A blue number is our guess: the range 8 of 10 runs land in. Click it to see how it could turn out.
-      </span>
-      <span>
-        <span aria-hidden="true" className="mr-1 inline-block h-3.5 w-1 bg-[var(--lock-status-locked-fg)] align-[-2px]" />A green edge marks a locked team.
       </span>
     </div>
   );

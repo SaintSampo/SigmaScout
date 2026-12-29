@@ -1,22 +1,31 @@
 /**
- * The Teams, Locks and Events pages under the REVEALED state (quick task 261024-lfa): `CURRENT_SEASON`
- * moved one past the newest game season, so a roster-only season (2027 today) is listed. The committed
- * `CURRENT_SEASON` stays on the newest game season until the roster season is verified live; this file
- * mocks `../lib/seasons.js` exactly as `lib/seasonReveal.test.ts` does, so the reveal is proven safe
- * without being made.
+ * The Teams, Team, Locks and Events pages for a listed roster-only season. `../lib/seasons.js` is
+ * mocked one season past the newest game season, as `lib/seasonReveal.test.ts` does, so these
+ * tests hold whichever season `CURRENT_SEASON` names.
  *
- * - Teams and Locks show the plain "game is not out yet" state and request no artifact for that season.
- *   The publisher writes an empty teams list and no district file for it, and neither would say anything.
- * - The default season's Teams and Locks pages still request their artifacts (non-vacuity).
+ * - Teams lists the signed up teams with the earlier season's ratings, highest first.
+ * - A team page shows that rating, labelled with its season, and the events signed up for.
  * - The Events page lists the roster season's events with their roster team counts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
 import { CURRENT_SEASON, DEFAULT_SEASON } from "../lib/seasons.js";
-import { GAME_NOT_OUT_LOCKS_BODY, gameNotOutHeading, gameNotOutTeamsBody, isRosterOnlySeason } from "../lib/seasonGame.js";
+import {
+  GAME_NOT_OUT_LOCKS_BODY,
+  gameNotOutHeading,
+  gameNotOutTeamsBody,
+  isRosterOnlySeason,
+  NOT_SIGNED_UP_BODY,
+  notSignedUpHeading,
+  rosterRatingBasis,
+  rosterRatingsNote,
+  signedUpEventsHeading,
+} from "../lib/seasonGame.js";
+import { mockNarrowViewport } from "../test/helpers.js";
+import { Route as TeamRouteImport } from "./team.$teamNumber.js";
 import { Route as TeamsRouteImport } from "./teams.js";
 import { Route as DistrictsRouteImport } from "./districts.js";
 import { Route as EventsRouteImport } from "./events.js";
@@ -89,6 +98,85 @@ function districtsIndexResponse(season: number) {
   );
 }
 
+function districtRosterResponse(season: number) {
+  return new Response(
+    JSON.stringify({
+      schemaVersion: 1,
+      generation: "gen-1",
+      computedAt: "2026-10-24T00:00:00.000Z",
+      districtKey: `${season}fnc`,
+      year: season,
+      abbreviation: "fnc",
+      displayName: "FIRST North Carolina",
+      dcmpSlots: 54,
+      cmpSlots: 19,
+      ratingsSeason: season - 1,
+      events: [{ eventKey: `${season}ncash`, name: "FNC District Asheville Event", startDate: `${season}-03-05`, week: 0, tier: "district" }],
+      teams: [{ teamKey: "frc900", teamNumber: 900, nickname: "Zebracorns", eventKeys: [`${season}ncash`], ratings: { spr: { value: 301.4 } } }],
+    }),
+    { status: 200 }
+  );
+}
+
+const RATINGS_SEASON = ROSTER_SEASON - 1;
+
+/** Shaped like the roster-only publisher's teams list: last season's Total and Sigma, none for a rookie. */
+function rosterTeamsResponse(teams?: readonly unknown[]) {
+  const row = (teamNumber: number, nickname: string, eventCount: number, metrics: Record<string, unknown>, country: string) => ({
+    teamKey: `frc${teamNumber}`,
+    teamNumber,
+    nickname,
+    eventCount,
+    matchCount: 0,
+    record: { wins: 0, losses: 0, ties: 0 },
+    metrics,
+    country,
+  });
+  return new Response(
+    JSON.stringify({
+      schemaVersion: 1,
+      generation: "gen-1",
+      computedAt: "2026-12-29T00:00:00.000Z",
+      algorithmId: "spr",
+      algorithmVersion: VERSION,
+      season: ROSTER_SEASON,
+      ratingsSeason: RATINGS_SEASON,
+      teams: teams ?? [
+        row(11000, "New Team", 1, {}, "USA"),
+        row(118, "Robonauts", 2, { total: { value: 180.4, tier: "epic" }, sigma: { value: 20.2 } }, "USA"),
+        row(1114, "Simbotics", 3, { total: { value: 240.6, tier: "legendary" }, sigma: { value: 30.4 } }, "Canada"),
+      ],
+    }),
+    { status: 200 }
+  );
+}
+
+function rosterTeamResponse(overrides: Record<string, unknown> = {}) {
+  return new Response(
+    JSON.stringify({
+      schemaVersion: 1,
+      generation: "gen-1",
+      computedAt: "2026-12-29T00:00:00.000Z",
+      algorithmId: "spr",
+      algorithmVersion: VERSION,
+      teamKey: "frc1114",
+      teamNumber: 1114,
+      nickname: "Simbotics",
+      season: ROSTER_SEASON,
+      ratingsSeason: RATINGS_SEASON,
+      seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: { total: { value: 240.6, percentile: 99 }, sigma: { value: 30.4 } } },
+      events: [
+        { eventKey: `${ROSTER_SEASON}oncmp`, eventName: "Ontario Championship", startDate: `${ROSTER_SEASON}-04-01`, matches: [] },
+        { eventKey: `${ROSTER_SEASON}onham`, eventName: "Hamilton Event", startDate: `${ROSTER_SEASON}-03-05`, matches: [] },
+      ],
+      metricHistory: [],
+      activeYears: [RATINGS_SEASON, ROSTER_SEASON],
+      ...overrides,
+    }),
+    { status: 200 }
+  );
+}
+
 /** Two rows shaped like the roster-only publisher's output: roster team counts, no matches, future dates. */
 function rosterEventsResponse(season: number) {
   const row = (eventKey: string, name: string, startDate: string, teamCount: number, districtKey: string | null, eventType: number) => ({
@@ -141,9 +229,9 @@ function renderRoute(initialEntry: string) {
   const teamsRoute = TeamsRouteImport.update({ id: "/teams", path: "/teams", getParentRoute: () => rootRoute } as never);
   const districtsRoute = DistrictsRouteImport.update({ id: "/districts", path: "/districts", getParentRoute: () => rootRoute } as never);
   const eventsRoute = EventsRouteImport.update({ id: "/events", path: "/events", getParentRoute: () => rootRoute } as never);
-  // Stubs so the rows' links resolve somewhere.
+  // A stub so event links resolve somewhere.
   const eventRoute = createRoute({ getParentRoute: () => rootRoute, path: "/event/$eventKey", component: () => <div /> });
-  const teamRoute = createRoute({ getParentRoute: () => rootRoute, path: "/team/$teamNumber", component: () => <div /> });
+  const teamRoute = TeamRouteImport.update({ id: "/team/$teamNumber", path: "/team/$teamNumber", getParentRoute: () => rootRoute } as never);
   const routeTree = rootRoute.addChildren([teamsRoute, districtsRoute, eventsRoute, eventRoute, teamRoute]);
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [initialEntry] }) });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -175,32 +263,145 @@ describe("roster-only season pages (revealed state)", () => {
     expect(isRosterOnlySeason(DEFAULT_SEASON)).toBe(false);
   });
 
-  it("Teams shows the plain game not out state and requests no teams artifact for the roster season", async () => {
-    const urls = fetchSpy((url) => (url.includes("/v1/teams/") ? teamsArtifactResponse(DEFAULT_SEASON) : undefined));
+  it("Teams lists the signed up teams by the earlier season's rating, unrated teams last, with the event count and no match columns", async () => {
+    // jsdom reports no layout, and the virtualized table renders no rows into a zero height box.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(640);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(960);
+    const urls = fetchSpy((url) => (url.includes(`/v1/teams/${ROSTER_SEASON}/`) ? rosterTeamsResponse() : undefined));
+    renderRoute(`/teams?year=${ROSTER_SEASON}&algorithm=spr&chart=bubble&cols=components`);
+
+    await waitFor(() => expect(screen.getAllByTestId("teams-row")).toHaveLength(3));
+    expect(urls.some((u) => u.includes(`/v1/teams/${ROSTER_SEASON}/spr@${VERSION}.json`))).toBe(true);
+    expect(screen.getByRole("heading", { level: 1, name: `Teams ${ROSTER_SEASON}` })).toBeDefined();
+    expect(screen.getByText("3 teams signed up")).toBeDefined();
+    expect(screen.getByTestId("teams-roster-only-banner").textContent).toBe(rosterRatingsNote(ROSTER_SEASON, RATINGS_SEASON));
+
+    const rows = screen.getAllByTestId("teams-row");
+    expect(rows.map((row) => row.getAttribute("data-team-number"))).toEqual(["1114", "118", "11000"]);
+    expect(screen.getByTestId("teams-header-total").textContent).toContain(`${RATINGS_SEASON} SPR`);
+    expect(within(rows[0]!).getByTestId("teams-cell-total").textContent).toBe("241±30");
+    expect(within(rows[0]!).getByTestId("teams-cell-eventCount").textContent).toBe("3");
+    expect(within(rows[2]!).queryByTestId("total-sigma-pill")).toBeNull();
+    expect(within(rows[0]!).getByTestId("teams-cell-teamNumber").querySelector("a")?.getAttribute("href")).toContain(`year=${ROSTER_SEASON}`);
+
+    for (const hidden of ["rank", "record", "winRate", "phaseAuto"]) {
+      expect(screen.queryByTestId(`teams-header-${hidden}`)).toBeNull();
+    }
+    expect(screen.queryByTestId("teams-chart-toggle")).toBeNull();
+    expect(screen.queryByTestId("teams-view-toggle")).toBeNull();
+    expect(screen.getByTestId("teams-filter-row")).toBeDefined();
+  });
+
+  it("Teams on a phone lists the same order with the event count under each team", async () => {
+    const restore = mockNarrowViewport();
+    try {
+      fetchSpy((url) => (url.includes(`/v1/teams/${ROSTER_SEASON}/`) ? rosterTeamsResponse() : undefined));
+      renderRoute(`/teams?year=${ROSTER_SEASON}&algorithm=spr`);
+
+      await waitFor(() => expect(screen.getAllByTestId("teams-phone-row")).toHaveLength(3));
+      const rows = screen.getAllByTestId("teams-phone-row");
+      expect(rows.map((row) => row.textContent)).toEqual(["1114 Simbotics3 events241 ± 30", "118 Robonauts2 events180 ± 20", "11000 New Team1 event"]);
+      const list = screen.getByTestId("teams-phone-list");
+      expect(list.textContent).toContain(`${RATINGS_SEASON} rating`);
+      expect(list.textContent).not.toContain("record");
+    } finally {
+      restore();
+    }
+  });
+
+  it("Teams shows the plain game not out state when no team is signed up yet", async () => {
+    fetchSpy((url) => (url.includes(`/v1/teams/${ROSTER_SEASON}/`) ? rosterTeamsResponse([]) : undefined));
     renderRoute(`/teams?year=${ROSTER_SEASON}&algorithm=spr`);
 
     await waitFor(() => expect(screen.getByText(gameNotOutHeading(ROSTER_SEASON))).toBeDefined());
-    expect(screen.getByRole("heading", { level: 1, name: `Teams ${ROSTER_SEASON}` })).toBeDefined();
     expect(screen.getByText(gameNotOutTeamsBody(ROSTER_SEASON))).toBeDefined();
-    await settle(urls);
-    expect(urls.filter((u) => u.includes(`/teams/${ROSTER_SEASON}/`))).toEqual([]);
     expect(screen.queryByTestId("teams-table-scroll")).toBeNull();
-    expect(screen.queryByTestId("teams-chart-toggle")).toBeNull();
-    expect(screen.queryByTestId("teams-view-toggle")).toBeNull();
-    expect(screen.queryByTestId("teams-filter-row")).toBeNull();
+    expect(screen.queryByTestId("teams-roster-only-banner")).toBeNull();
   });
 
-  it("Locks shows the plain game not out state and requests no district index or district file for the roster season", async () => {
-    const urls = fetchSpy((url) => (url.includes("/v1/districts/") ? districtsIndexResponse(ROSTER_SEASON) : undefined));
-    renderRoute(`/districts?year=${ROSTER_SEASON}&algorithm=spr&district=${ROSTER_SEASON}fim`);
+  it("a team page shows the earlier season's rating under its own label and the events signed up for, with no record, tabs or plot", async () => {
+    const urls = fetchSpy((url) => (url.includes(`/v1/team/frc1114/${ROSTER_SEASON}/`) ? rosterTeamResponse() : undefined));
+    renderRoute(`/team/1114?year=${ROSTER_SEASON}&algorithm=spr&tab=history`);
+
+    const list = await screen.findByTestId("roster-event-list");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1114 Simbotics");
+    expect(screen.getByTestId("team-rating-basis").textContent).toBe(rosterRatingBasis(RATINGS_SEASON));
+    expect(screen.getByText("241")).toBeDefined();
+    expect(screen.getByText("± 30")).toBeDefined();
+    expect(screen.getByTestId("teams-roster-only-banner").textContent).toBe(rosterRatingsNote(ROSTER_SEASON, RATINGS_SEASON));
+
+    expect(within(list).getByText(signedUpEventsHeading(ROSTER_SEASON))).toBeDefined();
+    const links = within(list).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Hamilton EventMar 5", "Ontario ChampionshipApr 1"]);
+    expect(links[0]!.getAttribute("href")).toContain(`/event/${ROSTER_SEASON}onham`);
+
+    expect(screen.queryByTestId("team-record")).toBeNull();
+    expect(screen.queryByTestId("team-rating-parts")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByTestId("metric-history-panel")).toBeNull();
+    expect(urls.filter((u) => u.includes("/v1/events/"))).toEqual([]);
+  });
+
+  it("a new team's page shows its events and no rating", async () => {
+    fetchSpy((url) =>
+      url.includes(`/v1/team/frc1114/${ROSTER_SEASON}/`) ? rosterTeamResponse({ seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: {} } }) : undefined
+    );
+    renderRoute(`/team/1114?year=${ROSTER_SEASON}&algorithm=spr`);
+
+    await screen.findByTestId("roster-event-list");
+    expect(screen.queryByTestId("team-rating-basis")).toBeNull();
+  });
+
+  it("a team with no file for the roster season gets a plain not signed up state, not an error", async () => {
+    fetchSpy((url) => (url.includes("/v1/team/") ? new Response("", { status: 404 }) : undefined));
+    renderRoute(`/team/9999?year=${ROSTER_SEASON}&algorithm=spr`);
+
+    await waitFor(() => expect(screen.getByText(notSignedUpHeading(9999, ROSTER_SEASON))).toBeDefined());
+    expect(screen.getByText(NOT_SIGNED_UP_BODY)).toBeDefined();
+    expect(screen.queryByText(/couldn.t load/i)).toBeNull();
+    expect(screen.queryByText(/didn.t compete/i)).toBeNull();
+  });
+
+  it("Locks shows the picked district's roster for the roster season, with no Locks tabs and no points file", async () => {
+    const urls = fetchSpy((url) => {
+      if (url.includes("/v1/districts/")) return districtsIndexResponse(ROSTER_SEASON);
+      if (url.includes("/v1/district-roster/")) return districtRosterResponse(ROSTER_SEASON);
+      return undefined;
+    });
+    renderRoute(`/districts?year=${ROSTER_SEASON}&algorithm=spr&district=${ROSTER_SEASON}fnc`);
+
+    await waitFor(() => expect(screen.getByTestId("district-roster-view")).toBeDefined());
+    expect(screen.getByRole("heading", { level: 1, name: "Locks" })).toBeDefined();
+    expect((screen.getByRole("combobox", { name: "District" }) as HTMLSelectElement).value).toBe(`${ROSTER_SEASON}fnc`);
+    expect(screen.getByTestId("district-roster-dcmp-slots").textContent).toContain("54");
+    expect(screen.getAllByTestId("district-roster-row")).toHaveLength(1);
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+    expect(urls.some((u) => u.includes(`/v1/district-roster/${ROSTER_SEASON}fnc.json`))).toBe(true);
+    expect(urls.filter((u) => u.includes("/v1/district/"))).toEqual([]);
+  });
+
+  it("Locks asks for a district first, and carries another year's district key to the roster season", async () => {
+    const urls = fetchSpy((url) => {
+      if (url.includes("/v1/districts/")) return districtsIndexResponse(ROSTER_SEASON);
+      if (url.includes("/v1/district-roster/")) return districtRosterResponse(ROSTER_SEASON);
+      return undefined;
+    });
+    renderRoute(`/districts?year=${ROSTER_SEASON}&algorithm=spr`);
+    await waitFor(() => expect(screen.getByText("Pick a district")).toBeDefined());
+    expect(urls.filter((u) => u.includes("/v1/district-roster/"))).toEqual([]);
+    cleanup();
+
+    const router = renderRoute(`/districts?year=${ROSTER_SEASON}&algorithm=spr&district=${DEFAULT_SEASON}fnc`);
+    await waitFor(() => expect((router.state.location.search as Record<string, unknown>).district).toBe(`${ROSTER_SEASON}fnc`));
+    await waitFor(() => expect(screen.getByTestId("district-roster-view")).toBeDefined());
+  });
+
+  it("Locks falls back to the plain game not out state while the roster season has no district list", async () => {
+    fetchSpy((url) => (url.includes("/v1/districts/") ? new Response("", { status: 404 }) : undefined));
+    renderRoute(`/districts?year=${ROSTER_SEASON}&algorithm=spr`);
 
     await waitFor(() => expect(screen.getByText(gameNotOutHeading(ROSTER_SEASON))).toBeDefined());
-    expect(screen.getByRole("heading", { level: 1, name: "Locks" })).toBeDefined();
     expect(screen.getByText(GAME_NOT_OUT_LOCKS_BODY)).toBeDefined();
-    // The Locks page reads no algorithm version, so there is no manifest to wait for: give any query a moment to fire.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(urls.filter((u) => u.includes(`/v1/districts/${ROSTER_SEASON}`) || u.includes(`/v1/district/${ROSTER_SEASON}`))).toEqual([]);
-    expect(screen.queryByRole("combobox", { name: "District" })).toBeNull();
     expect(screen.queryByText("No published district data yet")).toBeNull();
   });
 

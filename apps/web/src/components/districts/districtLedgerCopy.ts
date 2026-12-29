@@ -172,9 +172,8 @@ export function locksPickerGroupLabel(group: { readonly week: number | null; rea
   return `${head} · ${LOCKS_PICKER_GROUP_STATUS_WORDS[status]}`;
 }
 
-/** The timeline card's title and its one line of help. */
+/** The timeline card's title. */
 export const LOCKS_PICKER_TITLE = "Timeline";
-export const LOCKS_PICKER_HINT = "Pick any moment in the season. Every number below is what the page would have said then.";
 export const LOCKS_PICKER_WEEK_LABEL = "Week";
 /** An event whose awards are done, in the Event row. */
 export const LOCKS_PICKER_FINISHED = "finished";

@@ -1,7 +1,8 @@
 /**
- * A roster only season is listed for its events and rosters before its game rules exist. It has no
+ * A roster only season is listed for its events, rosters and signed up teams before its game rules
+ * exist, with ratings borrowed from the last game season (`rosterSeasonPages.ts`). It has no
  * component map, RP rules or matches, so it gets no replay, carry, presim, as-of object, compare
- * file, team page or D1 seed. The registries still throw for it; call sites use this predicate to
+ * file or D1 seed. The registries still throw for it; call sites use this predicate to
  * avoid reaching them.
  *
  * It lifts itself once the season's component map is registered. From then on a rebaseline must seed

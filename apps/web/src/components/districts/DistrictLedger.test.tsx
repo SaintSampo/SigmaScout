@@ -749,7 +749,7 @@ describe("DistrictLedger — the full table", () => {
     expect(teamCell.querySelector(".district-ledger-team-meta")?.textContent).toBe("24 points earned");
   });
 
-  it("says in one line what a plain number, a blue number and a green edge mean", async () => {
+  it("says in one line what a plain number and a blue number mean", async () => {
     installFetch();
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf([districtTeam("frc100")]));
@@ -757,7 +757,7 @@ describe("DistrictLedger — the full table", () => {
     const key = await screen.findByTestId("locks-key");
     expect(key.textContent).toContain("A plain number is earned and final.");
     expect(key.textContent).toContain("A blue number is our guess: the range 8 of 10 runs land in.");
-    expect(key.textContent).toContain("A green edge marks a locked team.");
+    expect(key.textContent).not.toContain("green edge");
   });
 
   it("filters rows by a team-number prefix and shows an honest empty message when nothing matches", async () => {

@@ -90,7 +90,7 @@ describe("YearSelect — constrained year dropdown", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("on a team route with a resolved 3-year activeYears, lists exactly those 3 years descending", async () => {
+  it("on a team route with a resolved 3-year activeYears, lists those 3 years descending, after the season whose game is not out", async () => {
     mockPathname = "/team/1114";
     mockSearch = { year: 2024, algorithm: "spr" };
     const fetchSpy = vi.fn();
@@ -101,7 +101,7 @@ describe("YearSelect — constrained year dropdown", () => {
 
     render(<YearSelect />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 
-    expect(await openAndListOptions()).toEqual(["2026", "2024", "2022"]);
+    expect(await openAndListOptions()).toEqual(["2027", "2026", "2024", "2022"]);
     // Reads the already-cached artifact; never fetches it itself.
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -126,7 +126,7 @@ describe("YearSelect — constrained year dropdown", () => {
       client.setQueryData(teamKeyFor(2024), teamArtifact({ activeYears: [2023, 2024] }));
     });
 
-    await waitFor(() => expect(result.current).toEqual([2024, 2023]));
+    await waitFor(() => expect(result.current).toEqual([2027, 2024, 2023]));
   });
 
   it("the trigger's displayed value never changes and the Select is never remounted while activeYears resolves", async () => {
@@ -180,10 +180,10 @@ describe("YearSelect — constrained year dropdown", () => {
     render(<YearSelect />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 
     expect(screen.getByRole("combobox", { name: "Year" }).textContent).toBe("2026");
-    expect(await openAndListOptions()).toEqual(["2024"]);
+    expect(await openAndListOptions()).toEqual(["2027", "2024"]);
   });
 
-  it("a rookie team with a one-entry activeYears renders one enabled option, not a disabled control", async () => {
+  it("a rookie team with a one-entry activeYears renders its year and the season whose game is not out, not a disabled control", async () => {
     mockPathname = "/team/1114";
     mockSearch = { year: 2024, algorithm: "spr" };
     const client = makeQueryClient();
@@ -195,7 +195,7 @@ describe("YearSelect — constrained year dropdown", () => {
     const trigger = screen.getByRole("combobox", { name: "Year" });
     expect(trigger.getAttribute("aria-disabled")).not.toBe("true");
     expect(trigger.hasAttribute("disabled")).toBe(false);
-    expect(await openAndListOptions()).toEqual(["2024"]);
+    expect(await openAndListOptions()).toEqual(["2027", "2024"]);
   });
 });
 

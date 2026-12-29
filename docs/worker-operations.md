@@ -806,9 +806,17 @@ no RP rule module and no matches. The registries are not loosened: `componentMap
 throws, and the call sites check the predicate first.
 
 **What the publisher writes for it.** Per algorithm: one events list (team counts come from the
-registered rosters, demo keys dropped, zero matches), one empty teams list, and one roster event page
-per event. It writes no carry, no replay, no presim sidecar, no as-of object, no compare file and no
-team page. A roster-only season with any played match refuses to publish.
+registered rosters, demo keys dropped, zero matches), one teams list of every signed up team, one
+roster event page per event, and one team page per signed up team listing its events. Every rating on
+these pages is the team's final Total (and Sigma) from the last game season, and each file says so in
+`ratingsSeason`. A full run takes those ratings from its own replay; a roster-only run reads the live
+2026 teams lists from `data.sigmascout.org` and fails if this checkout's versions are not the live
+ones. Once, not per algorithm, it also writes `v1/districts/2027.json` and one
+`v1/district-roster/{districtKey}.json` per district: teams, events and slot counts, no points. TBA
+reports 0 slots until FIRST's numbers reach it, so the Championship counts come from FIRST's
+eligibility page (`packages/harness/rosterSeasonPages.ts`) and District Championship sizes stay
+unpublished. It writes no carry, no replay, no presim sidecar, no as-of object and no compare file. A
+roster-only season with any played match refuses to publish.
 
 **What it never touches.**
 
@@ -820,16 +828,17 @@ team page. A roster-only season with any played match refuses to publish.
   folds or probes a 2027 event. No Worker code changed for this.
 
 **The release command: `pnpm publish:roster-seasons`.** Run it from the repo root. It ingests 2027 (the
-season pass, then the event-teams pass; both are ETag cached, so a rerun is cheap), publishes only 2027
-with `--roster-seasons-only`, then runs `scripts/verifyRosterSeason.ts`, which reads the objects back
-from `data.sigmascout.org` by content. It takes minutes and writes about 650 objects. It writes no
+season pass, the event-teams pass, then the districts pass; all are ETag cached, so a rerun is cheap),
+publishes only 2027 with `--roster-seasons-only`, then runs `scripts/verifyRosterSeason.ts`, which reads
+the objects back from `data.sigmascout.org` by content. It takes minutes and writes about 12,400
+objects, most of them small team pages. It writes no
 manifest, no seed and no 2026 object, so it is safe while live events fold. Rerunning it is also how
 the 2027 rosters get refreshed until January.
 
 The read-back is credential-free. It checks, in order: that the live algorithms manifest names the
 exact versions this checkout publishes (a mismatch means the run wrote keys the site does not read);
 that each events list holds exactly the corpus's 2027 events with the roster team counts; that each
-teams list is empty; and that the largest roster event's page carries that roster. It prints VERIFIED
+teams list holds every signed up team; and that the largest roster event's page carries that roster. It prints VERIFIED
 or names every problem and exits 1. `pnpm publish:seasons` also lists 2027, and a full run writes the
 same 2027 objects as part of every published season.
 

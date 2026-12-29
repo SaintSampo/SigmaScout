@@ -26,7 +26,6 @@ import {
   locksPickerStopLabel,
   locksPickerUpCaption,
   LOCKS_PICKER_FINISHED,
-  LOCKS_PICKER_HINT,
   LOCKS_PICKER_READOUT_LIVE,
   LOCKS_PICKER_READOUT_START,
   LOCKS_PICKER_TITLE,
@@ -183,7 +182,6 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
     <div className="locks-picker" data-testid="district-ledger-rewind" onKeyDown={handleKeyDown}>
       <div className="locks-picker-row">
         <span className="font-semibold">{LOCKS_PICKER_TITLE}</span>
-        <span className="hidden text-[13px] text-[var(--color-text-muted)] md:inline">{LOCKS_PICKER_HINT}</span>
         <span className="locks-picker-spacer" />
         <button
           type="button"

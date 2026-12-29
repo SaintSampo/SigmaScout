@@ -36,13 +36,15 @@ export interface TeamsTableProps {
     /** A filtered to nothing list gets copy that blames the filters, not the year. */
   hasActiveFilter?: boolean;
   onClearFilters?: () => void;
+  /** The season a roster-only list's ratings come from, for the rating header. */
+  ratingsSeason?: number;
 }
 
 function cellClassName(columnId: string): string {
   return columnId === "nickname" ? "truncate text-role-body" : "numeric-cell text-role-body";
 }
 
-export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, sortDirection, onSortChange, onRetry, hasActiveFilter, onClearFilters }: TeamsTableProps) {
+export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, sortDirection, onSortChange, onRetry, hasActiveFilter, onClearFilters, ratingsSeason }: TeamsTableProps) {
   const parentRef = useRef<HTMLDivElement>(null);
 
     // Narrow screens pin less and tighten columns.
@@ -51,8 +53,8 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
 
   const metricFirst = isNarrow && isF3Width;
   const columns = useMemo(
-    () => buildColumns(algorithmId, season, isNarrow, metricFirst, view),
-    [algorithmId, season, isNarrow, metricFirst, view],
+    () => buildColumns(algorithmId, season, isNarrow, metricFirst, view, ratingsSeason),
+    [algorithmId, season, isNarrow, metricFirst, view, ratingsSeason],
   );
   const sortableIds = useMemo(() => new Set(sortableColumnIds(algorithmId, season, view)), [algorithmId, season, view]);
   const columnPinning = useMemo(
