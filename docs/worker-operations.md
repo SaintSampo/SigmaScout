@@ -1021,37 +1021,6 @@ it if the generation markers disagree. That rule is documented under "Re-baselin
 
 ---
 
-## Pre-event probe — DELETED 2026-09-23 (quick task 260923-3w4)
-
-A separate read-only Worker (`apps/worker/src/stateProbe.ts`, `wrangler.probe.toml`, deployed with
-`pnpm --filter worker run deploy:probe`) used to answer two pre-event questions by hand: can the
-deployed bundle deserialize the rows now in D1, and what does a folding tick cost in real Workers
-CPU time. Its ablation arms (`rp=`, `rpSkip=`, `phaseB=`, `normalize=`, `teams=`, `event=`) existed
-to attribute milliseconds against a 10 ms per-invocation CPU budget.
-
-**That budget no longer exists.** The account moved to Workers Paid on 2026-09-22: 30 s of CPU per
-cron tick, 10,000 subrequests per invocation. The probe measured a ceiling three orders of magnitude
-below the current one, so every number it produced is about a retired regime, and the standing rule
-since the plan change is that no CPU-ms bar is proposed again. The whole instrument — source, tests
-and its own wrangler config — was deleted under quick task 260923-3w4 on Jacob's decision
-(`.planning/quick/260923-1tu-workers-paid-rearchitecture-audit-find-c/260923-1tu-FINDINGS.md`,
-item C2).
-
-Its second job, proving the deployed bundle can read live D1 rows, is already covered on the live
-path: `STATE_SNAPSHOT_SHAPE_VERSION` makes a shape disagreement a loud `LeagueRowShapeVersionError`,
-the generation-mismatch suspension above makes an unseeded generation a `state-generation-mismatch`
-line rather than a bad fold, and the seed-first-deploy-second order in
-["Seed first, deploy second"](#seed-first-deploy-second--and-the-reverse-hazard-is-just-as-bad) is
-what keeps the two sides matched. There is nothing to redeploy after a seed any more, and no
-`deploy:probe` script.
-
-The probe's own measurement records are not reproduced here. They are in git history (the file was
-present through `08384620`) and in
-`.planning/todos/completed/rp-fold-exceeds-worker-cpu-budget.md`, which the 2026-09-22 plan change
-closed.
-
----
-
 ## The district refresh pass (phase 10, plan 10-05, added 2026-09-25; rewritten by quick task 261009-tx6, 2026-10-09; the finality rule, the awards flag and the winner hold by quick task 261009-vp9, 2026-10-10; a championship whose rows arrive one event at a time by quick task 261010-66y, 2026-10-10)
 
 **Quick task 261009-vp9 changes the verdict pass and the awards flag, both inside the Worker

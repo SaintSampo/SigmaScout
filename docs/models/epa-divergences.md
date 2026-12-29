@@ -1,5 +1,7 @@
 # EPA divergences from Statbotics (D-13)
 
+> **Note:** `scripts/measureEpaDeviations.ts` and `scripts/statboticsComponentMaps.ts`, named below, are no longer in the repo. `scripts/epaVsStatbotics.ts` is the live comparison. Figures measured with the removed scripts stand as measured.
+
 D-13 (`.planning/phases/02-prediction-models-epa-sigma1/02-CONTEXT.md`): "Faithful core, our plumbing. Match the algorithm that matters ... using our own component extraction, skip Statbotics' per-season post-processing quirks ... Every deliberate divergence must be documented with its reasoning." This file is that record — every point at which SigmaScout's `epa.ts` reimplementation deliberately produces a different number than Statbotics' own `EPARating`/`EPA` classes would, and why.
 
 Statbotics' source, verified verbatim against `github.com/avgupta456/statbotics` during this phase's research (`.planning/phases/02-prediction-models-epa-sigma1/02-RESEARCH.md`, fetched 2026-08-13): `backend/src/models/epa/{math,main,init,constants,breakdown}.py`, `backend/src/breakdown.py`.

@@ -1,5 +1,7 @@
 # F3 mean-deficit re-measurement, restricted to fully-warm 3/3 rosters (09-03, 2026-09-11)
 
+> **Note:** the script that produced this record, `scripts/measureRpMeanDeficit.ts`, is no longer in the repo. The figures stand as measured and cannot be re-run.
+
 This is the ROADMAP's second hard sequencing constraint for Phase 9: "Re-measure F3's mean deficit
 restricted to fully-warm 3/3 rosters before committing to the marginal swap — the probe that found
 predicted means low in 33 of 34 season-variables included partially-cold rosters, which the

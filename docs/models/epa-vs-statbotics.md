@@ -1,5 +1,7 @@
 # EPA vs. Statbotics — SC-2 verdict (quick task 260904-4aa)
 
+> **Note:** `packages/harness/cli.ts` and `scripts/measureRewindGap.ts`, named below, are no longer in the repo. Figures measured with them stand as measured.
+
 **SC-2** (Phase 2's success criteria): "EPA runs walk-forward at any point in a season, and
 spot-checked teams land within a documented tolerance of published Statbotics numbers."
 

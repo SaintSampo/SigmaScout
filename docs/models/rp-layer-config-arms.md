@@ -1,5 +1,7 @@
 # RP layer config arms — the three switches 09-05 made selectable (2026-09-11)
 
+> **Note:** the inertness golden this record describes (`scripts/rpLayerInertnessGolden.ts`, `pnpm rp:inertness-golden`, `rpLayerInertness.json`) is no longer in the repo. The figures stand as measured and cannot be re-run.
+
 This document is 09-05's deliverable to 09-06: what each of the three new `RpLayerConfig` branches
 is, exactly how it is formulated, what evidence supports the 34 flipped `marginalFamily`
 declarations, how to read the resolved-family observability this plan added, and the recorded (not

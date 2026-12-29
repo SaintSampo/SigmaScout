@@ -1,5 +1,7 @@
 # Statbotics' EPA model — verbatim reference
 
+> **Note:** `scripts/measureEpaDeviations.ts` and `scripts/statboticsComponentMaps.ts`, named below, are no longer in the repo. `scripts/epaVsStatbotics.ts` is the live comparison. Figures measured with the removed scripts stand as measured.
+
 > **License.** The Python quoted in this file is Statbotics' source,
 > Copyright (c) 2020 Abhijit Gupta, used under the MIT License. The full license text is in
 > [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

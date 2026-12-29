@@ -1,5 +1,7 @@
 # SigmaScout EPA versus Statbotics EPA — the per-season gap record
 
+> **Note:** `scripts/measureEpaDeviations.ts` and `scripts/statboticsComponentMaps.ts`, named below, are no longer in the repo. `scripts/epaVsStatbotics.ts` is the live comparison. Figures measured with the removed scripts stand as measured.
+
 **What this file is for.** The developer's requirement is explicit and locked: *"I NEED to be able
 to reproduce statbotics EPA perfectly."* Whether SigmaScout's EPA gets better or worse as a result
 is deliberately not a consideration — a faithful reproduction is what makes the project's headline

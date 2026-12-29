@@ -1,5 +1,7 @@
 # OPR baseline change: season-pooled to event-scoped (Phase 3.2)
 
+> **Note:** `packages/harness/eventScopeDiagnostic.ts`, named below, is no longer in the repo. Figures measured with it stand as measured.
+
 OPR stopped meaning "one ridge-regularized fit per team per season, pooled across every event
 that team attended" and started meaning what TBA and Statbotics actually publish: a fit over one
 event's qualification matches only. This document is the single narrative home for that change

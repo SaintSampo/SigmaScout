@@ -1,5 +1,7 @@
 # TBA / Statbotics Field Reconnaissance
 
+> **Note:** the script that produced this record, `scripts/recon-tba-fields.ts` (`pnpm recon:tba`), is no longer in the repo. `scripts/recon-breakdown-fields.ts` is the live survey of TBA breakdown fields.
+
 **Generated:** 2026-08-13T04:01:26.393Z
 **Produced by:** `scripts/recon-tba-fields.ts` (`pnpm recon:tba`) — answers RESEARCH.md Open Questions 1 and 2 for Plans 03 and 05.
 

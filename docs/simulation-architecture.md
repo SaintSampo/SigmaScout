@@ -170,8 +170,7 @@ Seeds are FNV-1a — no platform RNG anywhere, so a republish is byte-identical.
 `schedules` block in memory: 1,000 synthetic schedules, each `{ seed, matches: [{ r:[3], b:[3],
 rp:number[], bp:number[] }] }`. `r`/`b` are roster indices, not team keys, and `rp`/`bp` are the
 same physical quantity, encoding and `ROUNDING_RULE.pmf` precision as a real match's
-`redRpPmf`/`blueRpPmf`. This block exists only inside the pipeline process, read directly by
-`scripts/measureFieldAveragedRanks.ts`. It never reaches R2.
+`redRpPmf`/`blueRpPmf`. This block exists only inside the pipeline process. It never reaches R2.
 
 `buildPreScheduleSidecarForEvent` (`packages/harness/publish.ts:1259`) writes
 `v1/presim/{eventKey}/{algorithmId}@{version}.json` through the WIRE shape,
@@ -378,8 +377,7 @@ was considered, not as a live recommendation.
   smallest possible payload, a few KB per event, but needs a new, less exact approximation judged
   honest enough to publish under. `FieldAveragedPreScheduleArtifactSchema` in
   `packages/harness/pageArtifacts.ts` explores this shape, `perTeamPmf`, no `baked` block, no
-  `schedules`, but it is not wired into `pnpm publish:seasons`. Only
-  `scripts/measureFieldAveragedRanks.ts` and its own test exercise it. Not adopted.
+  `schedules`, but it is not wired into `pnpm publish:seasons`. Only its own test exercises it. Not adopted.
 
 Both settle-first items this section once listed as open are resolved. The sidecars were re-keyed
 under the correct algorithm ids in the 2026-09-12 publish, section 4. The cold-start wide-fallback
@@ -417,10 +415,7 @@ variance fix shipped under quick task 260910-kco.
 | `apps/web/src/components/districts/DistrictLedger.tsx` | the District Locks tab |
 | `apps/web/src/lib/api/districtLedger.ts` | the baked district sidecar fetch; 404 → `null` |
 
-Every row above was checked against HEAD with Glob on 2026-09-23. One file named in the prior
-version of this map, `scripts/measureRewindGap.ts`, no longer exists and its row is dropped;
-`scripts/measureFieldAveragedRanks.ts` is the current offline consumer of `simulateRanks` outside
-the pipeline itself, referenced in section 5's Option C entry above.
+Every row above names a file that exists.
 
 **Re-checked 2026-09-25** (phase 10, plan 10-08, a code read against HEAD). Every row above still
 resolves, and the district rows below were added in the same pass.

@@ -1,5 +1,7 @@
 # SC-3 re-measured under the offseason-inclusive, demo-excluded, DQ-fixed model (2026-08-30)
 
+> **Note:** the harness CLI and fingerprint tool this record was made with (`packages/harness/cli.ts`, `packages/harness/baselineFingerprint.ts`) are no longer in the repo. The figures stand as measured and cannot be re-run.
+
 This is the single narrative home for
 `.planning/todos/pending/remeasure-accuracy-record-offseason-inclusion.md` — the accuracy record's
 first re-run since `docs/models/sigma1-tuning-results.md` and `docs/models/opr-baseline-change.md`
