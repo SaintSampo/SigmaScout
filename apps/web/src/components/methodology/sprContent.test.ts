@@ -1,26 +1,28 @@
 /**
- * Content coverage for `sprContent.ts` (rewritten 2026-09-17 with sketch 018,
- * the "What is SPR?" page).
+ * Content coverage for `sprContent.ts`, the "What is SPR?" page.
  *
- * STRUCTURE is pinned BY EQUALITY against a hand-typed literal array, never by
- * iterating the exported constant — this repo's recorded iteration list trap:
- * a test that only iterates a list silently absorbs an added or removed
- * entry.
+ * Structure is pinned by equality against a hand typed array, never by
+ * iterating the exported constant, which would silently absorb a changed entry.
  *
- * VOICE, FACTS and LIABILITIES are asserted at RUNTIME over the exported
- * string VALUES, never grepped from this file's source text — this module's
- * own header comment (and this file's) legitimately discuss the retired
- * 78.05% figure and use dashes in prose, so a whole-file grep would
- * false-positive on them.
+ * Voice and facts are asserted over the exported string values, never grepped
+ * from source, because comments may use dashes and name retired figures.
  *
- * The DERIVATION gate recomputes SPR's rank weights independently, from
- * `SPR_PARAMS` directly, rather than importing `sprContent.ts`'s own derived
- * constants — importing them back would let a broken derivation formula pass
+ * The derivation gate recomputes the rank weights from `SPR_PARAMS` directly.
+ * Importing the module's own derived constants would let a broken formula pass
  * against itself.
  */
 import { describe, expect, it } from "vitest";
 import { SPR_PARAMS } from "../../../../../packages/core/algorithms/spr.js";
-import { SPR_PAGE_TITLE, SPR_LEAD, SPR_SECTION_IDS, SPR_SECTIONS } from "./sprContent.js";
+import {
+  SPR_LEAD,
+  SPR_MATCH_BANDS,
+  SPR_PAGE_TITLE,
+  SPR_RANGE_EXAMPLE,
+  SPR_RANGE_LABEL,
+  SPR_SECTION_IDS,
+  SPR_SECTIONS,
+  SPR_WEIGHT_CHART,
+} from "./sprContent.js";
 
 /**
  * The four section ids, hand-typed. Changing `SPR_SECTIONS` without changing
@@ -59,6 +61,10 @@ function collectStrings(): StringRecord[] {
       records.push({ where: `section "${section.id}" paragraph ${index}`, text: paragraph });
     }
   }
+  records.push({ where: "SPR_WEIGHT_CHART caption", text: SPR_WEIGHT_CHART.caption });
+  for (const bar of SPR_WEIGHT_CHART.bars) records.push({ where: "SPR_WEIGHT_CHART bar", text: `${bar.label} ${bar.display}` });
+  records.push({ where: "SPR_RANGE_LABEL", text: SPR_RANGE_LABEL });
+  for (const [key, text] of Object.entries(SPR_MATCH_BANDS)) records.push({ where: `SPR_MATCH_BANDS.${key}`, text });
   return records;
 }
 
@@ -143,7 +149,7 @@ describe("liability gate over every exported string value", () => {
 });
 
 describe("derivation gate", () => {
-  it("the rank-weight sentence states the weights recomputed independently from SPR_PARAMS", () => {
+  it("the page states the weights recomputed independently from SPR_PARAMS", () => {
     // Recomputed here, from SPR_PARAMS directly, never by importing
     // sprContent.ts's own derived constants back into this test.
     const base = [1, SPR_PARAMS.w2, SPR_PARAMS.w3];
@@ -155,5 +161,23 @@ describe("derivation gate", () => {
     expect(prose, "the strongest-robot weight is missing or stale").toContain((w1 as number).toFixed(2));
     expect(prose, "the middle-robot weight is missing or stale").toContain((w2 as number).toFixed(2));
     expect(prose, "the weakest-robot weight is missing or stale").toContain((w3 as number).toFixed(2));
+  });
+
+  it("draws each weight bar at the weight it prints, strongest first and leading, inside the chart's scale", () => {
+    const base = [1, SPR_PARAMS.w2, SPR_PARAMS.w3];
+    const norm = 3 / base.reduce((total, weight) => total + weight, 0);
+    expect(SPR_WEIGHT_CHART.bars.map((bar) => bar.label)).toEqual(["Strongest robot", "Middle robot", "Last robot"]);
+    expect(SPR_WEIGHT_CHART.bars.map((bar) => bar.display)).toEqual(base.map((weight) => (weight * norm).toFixed(2)));
+    expect(SPR_WEIGHT_CHART.bars.map((bar) => bar.lead)).toEqual([true, false, false]);
+    for (const bar of SPR_WEIGHT_CHART.bars) {
+      expect(bar.value.toFixed(2)).toBe(bar.display);
+      expect(bar.value).toBeLessThanOrEqual(SPR_WEIGHT_CHART.max);
+    }
+  });
+
+  it("writes the ± example in whole numbers, and draws the same band it describes", () => {
+    expect(SPR_RANGE_EXAMPLE).toEqual({ rating: 60, sigma: 8 });
+    expect(joinedProse()).toContain("A team shown as 60 ± 8 lands within 8 points of its usual level");
+    expect(SPR_RANGE_LABEL).toBe("A band from 52 to 68 points with a line at 60");
   });
 });

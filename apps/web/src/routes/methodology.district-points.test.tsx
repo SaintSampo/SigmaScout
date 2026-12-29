@@ -1,22 +1,26 @@
 /**
- * Route level coverage for `/methodology/district-points` (phase 10 plan 08).
- * Builds a small, self contained route tree the same way
- * `methodology.awards.test.tsx` does, so the REAL exported `Route` object from
- * `methodology.district-points.tsx` is under test.
+ * `/methodology/district-points` through its real exported `Route`.
  *
- * The rendered DOM dash and plus minus gate is the second, independent voice
- * check: `districtLedgerContent.test.ts` gates the exported string VALUES, and
- * this one still holds if someone later adds a label, a caption or a table
- * cell in JSX rather than in the content module.
+ * The rendered dash check is a second voice gate: the content test checks the
+ * exported strings, and this one still holds for a label written in JSX.
  */
 import { describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
 import {
+  BRACKET_CHART,
+  CUTOFF_COVERAGE_CHART,
+  CUTOFF_MISS_CHARTS,
+  DISTRICT_LEDGER_HEADINGS,
   DISTRICT_LEDGER_LEAD,
+  DISTRICT_LEDGER_LIMITS,
   DISTRICT_LEDGER_PAGE_TITLE,
-  DISTRICT_LEDGER_SECTIONS,
+  DISTRICT_LEDGER_SECTION_IDS,
+  PAYOUT_CARDS,
+  PREDICTION_STEPS,
+  SELECTION_CHART,
+  STATUS_ROWS,
 } from "../components/methodology/districtLedgerContent.js";
 import { Route as MethodologyDistrictPointsRouteImport } from "./methodology.district-points.js";
 
@@ -42,46 +46,51 @@ async function renderMethodologyDistrictPoints() {
 }
 
 describe("/methodology/district-points", () => {
-  it("renders an h1 carrying the page title", async () => {
+  it("renders the title and the lead", async () => {
     await renderMethodologyDistrictPoints();
     expect(screen.getByRole("heading", { level: 1, name: DISTRICT_LEDGER_PAGE_TITLE })).toBeDefined();
-  });
-
-  it("renders the lead paragraph", async () => {
-    await renderMethodologyDistrictPoints();
     expect(document.body.textContent ?? "").toContain(DISTRICT_LEDGER_LEAD);
   });
 
-  // Iterates the exported constant; the id set itself is pinned by equality in
-  // `districtLedgerContent.test.ts`, which is what stops a silently added
-  // section here.
-  it("renders a level 2 heading and every paragraph for every section", async () => {
+  it("renders every section in order, each with a heading and an anchor", async () => {
+    await renderMethodologyDistrictPoints();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(DISTRICT_LEDGER_SECTION_IDS.map((id) => DISTRICT_LEDGER_HEADINGS[id]));
+    for (const id of DISTRICT_LEDGER_SECTION_IDS) expect(document.getElementById(id), `no element with id ${id}`).not.toBeNull();
+  });
+
+  it("prints every chart's labels and numbers as text, so no figure lives in a bar alone", async () => {
     await renderMethodologyDistrictPoints();
     const bodyText = document.body.textContent ?? "";
-    for (const section of DISTRICT_LEDGER_SECTIONS) {
-      expect(screen.getByRole("heading", { level: 2, name: section.heading })).toBeDefined();
-      for (const paragraph of section.paragraphs) {
-        expect(bodyText, `${section.id} paragraph missing from the page`).toContain(paragraph);
+    for (const chart of [...CUTOFF_MISS_CHARTS, CUTOFF_COVERAGE_CHART, SELECTION_CHART, BRACKET_CHART]) {
+      if (chart.caption !== undefined) expect(bodyText).toContain(chart.caption);
+      for (const group of chart.groups) {
+        if (group.heading !== undefined) expect(bodyText).toContain(group.heading);
+        for (const bar of group.bars) {
+          expect(bodyText, `bar label "${bar.label}" missing`).toContain(bar.label);
+          expect(bodyText, `bar value "${bar.display}" missing`).toContain(bar.display);
+        }
       }
     }
   });
 
-  it("gives each section an anchor id so a reader can link straight to it", async () => {
+  it("renders the four payout cards, the four steps, the four statuses and every limit", async () => {
     await renderMethodologyDistrictPoints();
-    for (const section of DISTRICT_LEDGER_SECTIONS) {
-      expect(document.getElementById(section.id), `no element with id ${section.id}`).not.toBeNull();
+    const bodyText = document.body.textContent ?? "";
+    for (const card of PAYOUT_CARDS) {
+      expect(bodyText).toContain(card.title);
+      expect(bodyText).toContain(card.checked);
     }
+    expect(screen.getByTestId("district-points-flow").querySelectorAll("li").length).toBe(PREDICTION_STEPS.length);
+    const statuses = screen.getByTestId("district-points-statuses").textContent ?? "";
+    for (const row of STATUS_ROWS) expect(statuses).toContain(row.label);
+    expect(screen.getByTestId("district-points-limits").querySelectorAll("li").length).toBe(DISTRICT_LEDGER_LIMITS.length);
   });
 
-  it("renders every table: its caption, its column headers and every cell", async () => {
+  it("links to the alliance picks and awards pages for the detail it leaves out", async () => {
     await renderMethodologyDistrictPoints();
-    const tables = DISTRICT_LEDGER_SECTIONS.map((section) => section.table).filter((table) => table !== undefined);
-    expect(screen.getAllByRole("table").length).toBe(tables.length);
-    const bodyText = document.body.textContent ?? "";
-    for (const table of tables) {
-      if (table.caption !== undefined) expect(bodyText).toContain(table.caption);
-      for (const cell of [...table.head, ...table.rows.flat()]) expect(bodyText, `cell "${cell}" missing`).toContain(cell);
-    }
+    expect(screen.getByRole("link", { name: "Predicting alliance picks" }).getAttribute("href")).toContain("/methodology/alliance-picks");
+    expect(screen.getByRole("link", { name: "Predicting awards" }).getAttribute("href")).toContain("/methodology/awards");
   });
 
   it("renders no hyphen minus, en dash, em dash or plus minus anywhere in the page text", async () => {

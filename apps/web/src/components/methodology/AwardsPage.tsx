@@ -1,5 +1,14 @@
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AWARDS_LEAD, AWARDS_SECTIONS, type AwardsTable } from "./awardsContent.js";
+import {
+  AWARDS_DISTRICT_NOTES,
+  AWARDS_DISTRICT_STEPS,
+  AWARDS_LEAD,
+  AWARDS_SECTIONS,
+  AWARDS_SLOTS_TABLE,
+  AWARDS_WEIGHTS_TABLE,
+  type AwardsTable,
+} from "./awardsContent.js";
+import { BarChart, Flow } from "./methodologyGraphics.js";
 
 const PARAGRAPH_CLASS = "max-w-[72ch] text-role-body text-[var(--color-text-primary)]";
 
@@ -22,7 +31,7 @@ function AwardsTableBlock({ table }: { table: AwardsTable }) {
         </TableHeader>
         <TableBody>
           {table.rows.map((row) => (
-            <TableRow key={row[0]}>
+            <TableRow key={`${row[0]} ${row[1]}`}>
               {row.map((cell, index) => (
                 <TableCell key={index} className={index > 0 && /\d/.test(cell) ? "numeric-cell" : "whitespace-normal"}>
                   {cell}
@@ -42,28 +51,40 @@ export function AwardsPage() {
     <div className="flex flex-col gap-[var(--spacing-lg)]">
       <p className={PARAGRAPH_CLASS}>{AWARDS_LEAD}</p>
       {AWARDS_SECTIONS.map((section) => (
-        <section key={section.id} id={section.id} className="flex flex-col gap-[var(--spacing-xs)]">
+        <section key={section.id} id={section.id} className="flex flex-col gap-[var(--spacing-sm)]">
           <h2 className="text-role-heading text-[var(--color-text-primary)]">{section.heading}</h2>
           {section.paragraphs.map((paragraph, index) => (
             <p key={index} className={PARAGRAPH_CLASS}>
               {paragraph}
             </p>
           ))}
-          {section.table !== undefined && <AwardsTableBlock table={section.table} />}
           {section.subsections !== undefined && (
-            <div className="flex flex-col gap-[var(--spacing-md)]">
+            // Two charts side by side on a wide screen keep the results above the fold.
+            <div className="grid grid-cols-1 gap-[var(--spacing-lg)] md:grid-cols-2">
               {section.subsections.map((subsection) => (
-                <section key={subsection.id} id={subsection.id} className="flex flex-col gap-[var(--spacing-xs)]">
+                <section key={subsection.id} id={subsection.id} className="flex min-w-0 flex-col gap-[var(--spacing-xs)]">
                   <h3 className="text-role-body font-semibold text-[var(--color-text-primary)]">{subsection.heading}</h3>
                   {subsection.paragraphs.map((paragraph, index) => (
                     <p key={index} className={PARAGRAPH_CLASS}>
                       {paragraph}
                     </p>
                   ))}
-                  {subsection.table !== undefined && <AwardsTableBlock table={subsection.table} />}
+                  <BarChart testId={`awards-chart-${subsection.id}`} groups={subsection.chart.groups} max={subsection.chart.max} caption={subsection.chart.caption} />
                 </section>
               ))}
             </div>
+          )}
+          {section.id === "district-award-base-rates" && (
+            <>
+              <Flow testId="awards-district-flow" steps={AWARDS_DISTRICT_STEPS} />
+              <AwardsTableBlock table={AWARDS_SLOTS_TABLE} />
+              <AwardsTableBlock table={AWARDS_WEIGHTS_TABLE} />
+              {AWARDS_DISTRICT_NOTES.map((note, index) => (
+                <p key={index} className={PARAGRAPH_CLASS}>
+                  {note}
+                </p>
+              ))}
+            </>
           )}
         </section>
       ))}

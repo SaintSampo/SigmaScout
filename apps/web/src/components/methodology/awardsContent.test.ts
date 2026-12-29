@@ -1,30 +1,27 @@
 /**
- * Content coverage for `awardsContent.ts` (quick task 260912-tm8).
+ * Content coverage for `awardsContent.ts`.
  *
- * Same two jobs, in the same deliberately different styles, as
- * `sprContent.test.ts`.
+ * Structure is pinned by equality against hand typed literals, never by
+ * iterating the exported constant, which would silently absorb a new entry.
  *
- * STRUCTURE is pinned BY EQUALITY against a hand typed literal array, never by
- * iterating the exported constant. This repo has a recorded iteration list
- * trap: a test that iterates a list silently absorbs a newly added entry.
+ * Voice is asserted over the exported string values, not grepped from source,
+ * because comments may use dashes. Failures name the string.
  *
- * VOICE is asserted at RUNTIME over the exported string VALUES, never grepped
- * from source, because this file's comments legitimately use dashes. The
- * collector builds `{ where, text }` records so a failure names the string.
- *
- * NUMBERS are pinned as substrings. Every figure the page states was measured
- * by committed code (see the content module's header). Pinning them means a
- * prose rewrite cannot quietly drop a sample size or drift a percentage away
- * from what the scripts print. If a script is rerun and a number changes, this
- * test failing is the correct outcome: update the prose and this list together.
+ * Every figure was measured by committed code (see the content module's
+ * header). Pinning them means a rewrite cannot drop or drift one. If a script
+ * is rerun and a number changes, update the page and this file together.
  */
 import { describe, expect, it } from "vitest";
 import {
+  AWARDS_DISTRICT_NOTES,
+  AWARDS_DISTRICT_STEPS,
   AWARDS_LEAD,
   AWARDS_PAGE_TITLE,
   AWARDS_SECTION_IDS,
   AWARDS_SECTIONS,
+  AWARDS_SLOTS_TABLE,
   AWARDS_SUBSECTION_IDS,
+  AWARDS_WEIGHTS_TABLE,
   type AwardsTable,
 } from "./awardsContent.js";
 
@@ -32,8 +29,8 @@ const HYPHEN_MINUS = "-";
 const EN_DASH = "–";
 const EM_DASH = "—";
 
-/** The four section ids, hand typed. Changing `AWARDS_SECTIONS` without this is the failure caught here. */
-const EXPECTED_SECTION_IDS = ["the-goal", "the-model", "our-results", "district-award-base-rates"];
+/** The three section ids, hand typed. Changing `AWARDS_SECTIONS` without this is the failure caught here. */
+const EXPECTED_SECTION_IDS = ["our-results", "the-test", "district-award-base-rates"];
 
 /** The four result subsection ids under `our-results`, hand typed for the same reason. */
 const EXPECTED_SUBSECTION_IDS = [
@@ -43,71 +40,54 @@ const EXPECTED_SUBSECTION_IDS = [
   "one-winner-or-a-short-list",
 ];
 
+/** Figures stated in prose. The chart and table figures are pinned by equality below. */
+const REQUIRED_FIGURES = ["41,869", "about 3%", "about 40 teams", "61.4%", "19 of the 24", "third out of about 39", "measured on 2019 to 2025"];
+
 /**
- * Every measured number the page states, as it appears in the prose. They are
- * a fixed record of one measurement, so this list is what keeps them from
- * drifting.
+ * The top pick results, by equality: [award or list, first bar, second bar].
+ * A fixed record of one walk forward run.
  */
-const REQUIRED_FIGURES = [
-  // Corpus and the random guess yardstick.
-  "41,869",
-  "about 3%",
-  // Repeat rate.
-  "61.4%",
-  // Simple rule (B1) against the fitted model, top pick.
-  "24.5%",
-  "22.1%",
-  "12.1%",
-  "9.6%",
-  "28.2%",
-  "22.8%",
-  "14.3%",
-  "18.9%",
-  // SPR alone (B2) against the simple rule, top pick.
-  "17.7%",
-  "13.1%",
-  "9.7%",
-  "11.8%",
-  "8.9%",
-  "10.7%",
-  "8.7%",
-  "9.3%",
-  // Team age.
-  "21.6%",
-  "19 of the 24",
-  // Ranked list.
-  "51.1%",
-  "84.9%",
-  "9.1%",
-  "28.5%",
-  // --- The one award slate (quick task 261014-qje) -------------------------
-  // `pnpm measure:award-slate` (`npx tsx scripts/measureAwardSlate.ts`, run
-  // 2026-10-14, saved as `261014-qje-measure.txt`), cross checked against the
-  // committed `AWARD_SLATE_TABLES` literal in
-  // `packages/core/districts/awardSlate.ts`. DISTRICT TIER 2026 block: counts
-  // impact 0.9709, engineeringInspiration 0.9806, rookieAllStar 0.9091 (over
-  // events with a rookie), judged 11.7087; training seasons 2019, 2020, 2022,
-  // 2023, 2024, 2025. DCMP TIER 2026 block: single and division judged 12.
-  "0.97 Impact awards",
-  "0.98 Engineering Inspiration awards",
-  "11.71 other team awards",
-  "0.91 Rookie All Star awards",
-  "measured on 2019 to 2025",
-  "2023 to 2026", // the registered seasons at both tiers
-  "expected to give 12 other team awards",
+const EXPECTED_CHARTS: Record<string, (string | undefined)[][]> = {
+  "past-winners-win-again": [
+    ["Impact", "Simple rule 24.5%", "Model 22.1%"],
+    ["Engineering Inspiration", "Simple rule 12.1%", "Model 9.6%"],
+    ["Safety", "Simple rule 28.2%", "Model 22.8%"],
+    ["Excellence in Engineering", "Simple rule 12.1%", "Model 14.3%"],
+    ["Autonomous", "Simple rule 14.3%", "Model 18.9%"],
+  ],
+  "spr-only-helped-on-autonomous": [
+    ["Autonomous", "SPR alone 17.7%", "Simple rule 14.3%"],
+    ["Excellence in Engineering", "SPR alone 13.1%", "Simple rule 12.1%"],
+    ["Innovation in Control", "SPR alone 9.7%", "Simple rule 11.8%"],
+    ["Industrial Design", "SPR alone 8.9%", "Simple rule 10.7%"],
+    ["Quality", "SPR alone 8.7%", "Simple rule 9.3%"],
+  ],
+  "team-age": [[undefined, "Without team age 22.1%", "With team age 21.6%"]],
+  "one-winner-or-a-short-list": [
+    ["Top pick", "Simple rule 24.5%", "Random about 3%"],
+    ["Top 3", "Simple rule 51.1%", "Random 9.1%"],
+    ["Top 10", "Simple rule 84.9%", "Random 28.5%"],
+  ],
+};
+
+/**
+ * The award slots with their 2026 expected counts, by equality: [award,
+ * points, who can win, per event]. The counts are the 2026 district block of
+ * `pnpm measure:award-slate` rounded to two places: Impact 0.9709, Engineering
+ * Inspiration 0.9806, Rookie All Star 0.9091 (over events with a rookie),
+ * other team awards 11.7087.
+ */
+const EXPECTED_SLOT_ROWS = [
+  ["Impact", "10", "Every team", "0.97"],
+  ["Engineering Inspiration", "8", "Veterans only", "0.98"],
+  ["Rookie All Star", "8", "Rookies only", "0.91"],
+  ["Other team awards", "5", "Every team", "11.71"],
 ];
 
 /**
  * The 2026 district class weights, by equality: [award, earlier awards,
- * weight, team events]. Each weight is the DISTRICT TIER 2026 block's lift by
- * cell rounded to two places, and each count is that cell's n. Impact
- * none|none 0.0082 (4301), none|one-or-two 0.1226 (4542), none|three-or-more
- * 0.6857 (6172), one-or-two|three-or-more 4.0130 (1331),
- * three-or-more|three-or-more 7.5323 (897); Engineering Inspiration
- * none|veteran 0.0204 (3107), one-or-two|veteran 0.2921 (4529),
- * three-or-more|veteran 1.7645 (7985); Rookie All Star none|rookie 1.0000
- * (1013); judged none|rookie 0.3053 (579), none|veteran 0.3534 (3069),
- * one-or-two|veteran 0.5911 (4503), three-or-more|veteran 1.5374 (7690).
+ * weight, team events]. Each weight is the same block's lift by cell rounded
+ * to two places, and each count is that cell's n.
  */
 const EXPECTED_WEIGHT_ROWS = [
   ["Impact", "No Impact win, no other award", "0.01", "4,301"],
@@ -125,35 +105,48 @@ const EXPECTED_WEIGHT_ROWS = [
   ["Other team awards", "Three or more", "1.54", "7,690"],
 ];
 
-function tableStrings(where: string, table: AwardsTable | undefined): { where: string; text: string }[] {
-  if (table === undefined) return [];
-  const out: { where: string; text: string }[] = [];
-  if (table.caption !== undefined) out.push({ where: `${where}.table.caption`, text: table.caption });
-  table.head.forEach((text, i) => out.push({ where: `${where}.table.head[${i}]`, text }));
-  table.rows.forEach((row, r) => row.forEach((text, c) => out.push({ where: `${where}.table.rows[${r}][${c}]`, text })));
+type Tagged = { where: string; text: string };
+
+function tableStrings(where: string, table: AwardsTable): Tagged[] {
+  const out: Tagged[] = [];
+  if (table.caption !== undefined) out.push({ where: `${where}.caption`, text: table.caption });
+  table.head.forEach((text, i) => out.push({ where: `${where}.head[${i}]`, text }));
+  table.rows.forEach((row, r) => row.forEach((text, c) => out.push({ where: `${where}.rows[${r}][${c}]`, text })));
   return out;
 }
 
-function allStrings(): { where: string; text: string }[] {
-  const out: { where: string; text: string }[] = [
+const SUBSECTIONS = AWARDS_SECTIONS.flatMap((section) => section.subsections ?? []);
+
+function districtStrings(): Tagged[] {
+  return [
+    ...AWARDS_DISTRICT_STEPS.map((step, i) => ({ where: `AWARDS_DISTRICT_STEPS[${i}]`, text: `${step.title} ${step.body}` })),
+    ...tableStrings("AWARDS_SLOTS_TABLE", AWARDS_SLOTS_TABLE),
+    ...tableStrings("AWARDS_WEIGHTS_TABLE", AWARDS_WEIGHTS_TABLE),
+    ...AWARDS_DISTRICT_NOTES.map((text, i) => ({ where: `AWARDS_DISTRICT_NOTES[${i}]`, text })),
+  ];
+}
+
+function allStrings(): Tagged[] {
+  const out: Tagged[] = [
     { where: "AWARDS_PAGE_TITLE", text: AWARDS_PAGE_TITLE },
     { where: "AWARDS_LEAD", text: AWARDS_LEAD },
   ];
-  for (const section of AWARDS_SECTIONS) {
-    out.push({ where: `${section.id}.heading`, text: section.heading });
-    section.paragraphs.forEach((text, i) => out.push({ where: `${section.id}.paragraphs[${i}]`, text }));
-    out.push(...tableStrings(section.id, section.table));
-    for (const subsection of section.subsections ?? []) {
-      out.push({ where: `${subsection.id}.heading`, text: subsection.heading });
-      subsection.paragraphs.forEach((text, i) => out.push({ where: `${subsection.id}.paragraphs[${i}]`, text }));
-      out.push(...tableStrings(subsection.id, subsection.table));
+  for (const block of [...AWARDS_SECTIONS, ...SUBSECTIONS]) {
+    out.push({ where: `${block.id}.heading`, text: block.heading });
+    block.paragraphs.forEach((text, i) => out.push({ where: `${block.id}.paragraphs[${i}]`, text }));
+  }
+  for (const subsection of SUBSECTIONS) {
+    out.push({ where: `${subsection.id}.chart.caption`, text: subsection.chart.caption });
+    for (const group of subsection.chart.groups) {
+      if (group.heading !== undefined) out.push({ where: `${subsection.id}.chart group`, text: group.heading });
+      for (const bar of group.bars) out.push({ where: `${subsection.id}.chart bar`, text: `${bar.label} ${bar.display}` });
     }
   }
-  return out;
+  return [...out, ...districtStrings()];
 }
 
 describe("awardsContent structure", () => {
-  it("exports the four section ids in order, by equality", () => {
+  it("exports the three section ids in order, by equality", () => {
     expect([...AWARDS_SECTION_IDS]).toEqual(EXPECTED_SECTION_IDS);
   });
 
@@ -169,30 +162,12 @@ describe("awardsContent structure", () => {
     expect(others.every((section) => section.subsections === undefined)).toBe(true);
   });
 
-  it("gives every section a non blank heading and some body: a paragraph, or subsections that each carry one", () => {
-    for (const section of AWARDS_SECTIONS) {
-      expect(section.heading.trim().length, `${section.id} has a blank heading`).toBeGreaterThan(0);
-      const subsections = section.subsections ?? [];
-      expect(section.paragraphs.length + subsections.length, `${section.id} has no body`).toBeGreaterThan(0);
-      for (const block of [section, ...subsections]) {
-        expect(block.heading.trim().length, `${block.id} has a blank heading`).toBeGreaterThan(0);
-        for (const paragraph of block.paragraphs) {
-          expect(paragraph.trim().length, `${block.id} has a blank paragraph`).toBeGreaterThan(0);
-        }
-      }
-      for (const subsection of subsections) {
-        expect(subsection.paragraphs.length, `${subsection.id} has no paragraphs`).toBeGreaterThan(0);
-      }
-    }
-  });
-
-  it("keeps every table rectangular: each row as wide as the head, no blank cell", () => {
-    const tables = AWARDS_SECTIONS.flatMap((section) => [section.table, ...(section.subsections ?? []).map((s) => s.table)]);
-    for (const table of tables) {
-      if (table === undefined) continue;
-      for (const row of table.rows) {
-        expect(row.length, `row "${row[0]}" width`).toBe(table.head.length);
-        for (const cell of row) expect(cell.trim().length).toBeGreaterThan(0);
+  it("gives every section and subsection a non blank heading and at least one non blank paragraph", () => {
+    for (const block of [...AWARDS_SECTIONS, ...SUBSECTIONS]) {
+      expect(block.heading.trim().length, `${block.id} has a blank heading`).toBeGreaterThan(0);
+      expect(block.paragraphs.length, `${block.id} has no paragraphs`).toBeGreaterThan(0);
+      for (const paragraph of block.paragraphs) {
+        expect(paragraph.trim().length, `${block.id} has a blank paragraph`).toBeGreaterThan(0);
       }
     }
   });
@@ -216,10 +191,16 @@ describe("awardsContent voice", () => {
       expect(text, `${where} names BPR`).not.toMatch(/\bBPR\b/);
     }
   });
+
+  it("never states a chance of 100%", () => {
+    for (const { where, text } of allStrings()) {
+      expect(text, `${where} states 100%`).not.toMatch(/\b100(\.0+)?%/);
+    }
+  });
 });
 
 describe("awardsContent figures", () => {
-  it("states every measured figure the scripts produced", () => {
+  it("states every measured figure the prose carries", () => {
     const pageText = allStrings()
       .map((entry) => entry.text)
       .join("\n");
@@ -228,62 +209,57 @@ describe("awardsContent figures", () => {
     }
   });
 
-  /**
-   * REPLACES, rather than deletes, the assertion that pinned the claim phase 10
-   * retired: the lead's second sentence used to tell a reader the site showed
-   * no award prediction anywhere yet. The District Locks ledger prints
-   * a chance of award points per team per event, so that sentence became false
-   * when the tab shipped. A deleted assertion would leave the lead unguarded;
-   * this one keeps the page pinned in the other direction, so a later edit
-   * cannot quietly drop the one place a reader is told where award predictions
-   * do appear.
-   *
-   * The negative guard matches the retired sentence's own tail rather than
-   * re-quoting the phrase, so this file does not carry the wording the phase
-   * removed.
-   */
-  it("names where award predictions appear, and says the rest of the site shows none", () => {
-    expect(AWARDS_LEAD).toContain("The District Locks ledger prices a team's award points");
-    expect(AWARDS_LEAD).toContain("the Champ Locks tab draws the District Championship's Impact");
-    expect(AWARDS_LEAD).toContain("no other page on the site shows an award prediction");
-    expect(AWARDS_LEAD).not.toMatch(/anywhere yet/);
-    expect(AWARDS_LEAD).toContain("The Champ Locks tab prices a team's award points at a District Championship from earlier championships.");
+  it("pairs each chart figure with its award and method, by equality", () => {
+    const charts = Object.fromEntries(
+      SUBSECTIONS.map((subsection) => [
+        subsection.id,
+        subsection.chart.groups.map((group) => [group.heading, ...group.bars.map((bar) => `${bar.label} ${bar.display}`)]),
+      ]),
+    );
+    expect(charts).toEqual(EXPECTED_CHARTS);
   });
 
-  it("says how a District Championship award is priced: eligibility first, divisions and finals, and 0% for a team that cannot win (quick task 261014-i8i)", () => {
-    const section = AWARDS_SECTIONS.find((entry) => entry.id === "district-award-base-rates")!;
-    const text = section.paragraphs.join("\n");
-    expect(text).toContain("Impact, Engineering Inspiration and Rookie All Star go only to teams that won the same award at a district event that season.");
-    expect(text).toContain("A team that cannot win one of them reads 0% for it.");
-    expect(text).toContain("A championship played in divisions gives those three awards at its finals and its other team awards in each division.");
-    expect(text).toContain("measured from earlier seasons only");
-    // The paragraphs sit after the district paragraphs and before the closing guarantee.
-    const dcmpAt = section.paragraphs.findIndex((paragraph) => paragraph.startsWith("A District Championship is priced"));
-    expect(dcmpAt).toBeGreaterThan(section.paragraphs.findIndex((paragraph) => paragraph.startsWith("The prediction gives a team at most one award")));
-    expect(section.paragraphs[section.paragraphs.length - 1]).toBe("No award prediction moves a team's status on the ledger. A Locked verdict stays a guarantee.");
+  it("draws every bar at the length of its printed figure, inside its chart's scale, with at most one lead bar per group", () => {
+    for (const subsection of SUBSECTIONS) {
+      for (const group of subsection.chart.groups) {
+        expect(group.bars.filter((bar) => bar.lead === true).length, `${subsection.id} lead bars`).toBeLessThanOrEqual(1);
+        for (const bar of group.bars) {
+          expect([`${bar.value}%`, `about ${bar.value}%`], `${subsection.id} "${bar.label}" draws a different number than it prints`).toContain(bar.display);
+          expect(bar.value).toBeGreaterThan(0);
+          expect(bar.value).toBeLessThanOrEqual(subsection.chart.max);
+        }
+      }
+    }
   });
 
-  it("describes the one award slate: slots, the season list, the award record and the no repeat rule (quick task 261014-qje)", () => {
+  it("says award predictions appear only on the Locks pages", () => {
+    expect(AWARDS_LEAD).toContain("Award predictions appear only on the Locks pages.");
+  });
+
+  it("describes the one award model: the four steps, the slots and the weights", () => {
     const section = AWARDS_SECTIONS.find((entry) => entry.id === "district-award-base-rates")!;
     expect(section.heading).toBe("How district awards are predicted");
-    expect(section.paragraphs.slice(0, 8)).toEqual([
-      "The District Locks ledger and the Champ Locks tab price awards with one model, at district events and District Championships alike. Each event gives a known number of each award, and those awards are shared among the teams that can win them.",
-      "The model sorts the team awards that pay district points into slots. Impact pays 10 points and is open to every team. Engineering Inspiration pays 8 and goes only to veterans, and Rookie All Star pays 8 and goes only to rookies. Rookie Inspiration paid 5 and went only to rookies until FIRST dropped it after 2024. Every other team award that pays points is worth 5 and is open to every team.",
-      "The number of each award is how many an event gave on average in the most recent earlier season. Only the awards on FIRST's list for the season count, so an award FIRST dropped adds nothing. A new award is given the average of the other awards worth the same points until it has a season of its own.",
-      "In 2026 a district event was expected to give 0.97 Impact awards, 0.98 Engineering Inspiration awards and 11.71 other team awards. An event with a rookie was expected to give 0.91 Rookie All Star awards.",
-      "A team that won Impact, Engineering Inspiration or Rookie All Star at an earlier district event that season cannot win the same award at a later one.",
-      "A team's award record counts every team award that pays district points, won at any event in an earlier season. Dean's List, Woodie Flowers, Volunteer of the Year, Wildcard and Impact Finalist do not count.",
-      "A team's share of an award is set by a weight for teams with the same record, measured on earlier seasons only. A weight of 1 is an average team, and a weight of 2 wins twice as often. For Impact, earlier Impact wins count first and other earlier awards second. A record held by fewer than 100 team events uses a wider record instead.",
-      "The prediction gives a team at most one award at an event, its highest. The model covers the seasons 2023 to 2026.",
-    ]);
-    expect(section.table?.caption).toBe("Weights for 2026 district events, measured on 2019 to 2025");
-    expect(section.table?.head).toEqual(["Award", "Earlier awards", "Weight", "Team events"]);
-    expect(section.table?.rows).toEqual(EXPECTED_WEIGHT_ROWS);
+    expect(AWARDS_DISTRICT_STEPS.map((step) => step.title)).toEqual(["Count the awards", "Find who can win", "Weigh the award record", "One award per team"]);
+    expect(AWARDS_SLOTS_TABLE.head).toEqual(["Award", "Points", "Who can win", "Per event"]);
+    expect(AWARDS_SLOTS_TABLE.rows).toEqual(EXPECTED_SLOT_ROWS);
+    // The counts are expectations for one season, and the rookie count is conditional.
+    expect(AWARDS_SLOTS_TABLE.caption).toContain("a district event was expected to give in 2026");
+    expect(AWARDS_SLOTS_TABLE.caption).toContain("The Rookie All Star number is for an event with a rookie.");
+    expect(AWARDS_WEIGHTS_TABLE.caption).toBe("Weights for 2026 district events, measured on 2019 to 2025");
+    expect(AWARDS_WEIGHTS_TABLE.head).toEqual(["Award", "Earlier awards", "Weight", "Team events"]);
+    expect(AWARDS_WEIGHTS_TABLE.rows).toEqual(EXPECTED_WEIGHT_ROWS);
+  });
+
+  it("says a District Championship uses the same model, and ends on the guarantee", () => {
+    const text = AWARDS_DISTRICT_NOTES.join("\n");
+    expect(text).toContain("A District Championship uses the same model with its own numbers, measured on earlier championships.");
+    expect(text).toContain("Impact, Engineering Inspiration and Rookie All Star go only to teams that won the same award at a district event that season.");
+    expect(AWARDS_DISTRICT_NOTES[AWARDS_DISTRICT_NOTES.length - 1]).toBe("No award prediction moves a team's status. A Locked verdict stays a guarantee.");
   });
 
   it("names no part of the retired per team award model in the district section", () => {
     const section = AWARDS_SECTIONS.find((entry) => entry.id === "district-award-base-rates")!;
-    const text = [section.heading, ...section.paragraphs, ...tableStrings(section.id, section.table).map((entry) => entry.text)].join("\n");
+    const text = [section.heading, ...section.paragraphs, ...districtStrings().map((entry) => entry.text)].join("\n");
     expect(text).not.toMatch(/base rate/i);
     expect(text).not.toMatch(/judged award/i);
     expect(text).not.toMatch(/ordering|order of/i);

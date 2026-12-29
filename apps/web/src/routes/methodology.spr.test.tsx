@@ -1,14 +1,20 @@
 /**
- * Route-level coverage for `/methodology/spr`, the "What is SPR?" page
- * (rewritten 2026-09-17, sketch 018). Builds a small, self-contained route
- * tree — the REAL exported `Route` object from `methodology.spr.tsx` is
+ * Route level coverage for `/methodology/spr`, the "What is SPR?" page. Builds
+ * a small, self contained route tree so the real exported `Route` object is
  * under test.
  */
 import { describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
-import { SPR_LEAD, SPR_PAGE_TITLE, SPR_SECTIONS } from "../components/methodology/sprContent.js";
+import {
+  SPR_LEAD,
+  SPR_MATCH_BANDS,
+  SPR_PAGE_TITLE,
+  SPR_RANGE_LABEL,
+  SPR_SECTIONS,
+  SPR_WEIGHT_CHART,
+} from "../components/methodology/sprContent.js";
 import { Route as MethodologySprRouteImport } from "./methodology.spr.js";
 
 async function renderMethodologySpr() {
@@ -46,6 +52,26 @@ describe("/methodology/spr", () => {
         expect(bodyText, `section "${section.id}" paragraph ${index} is not rendered`).toContain(paragraph);
       }
     }
+  });
+
+  it("draws the three weights as bars, each with its label and number as text", async () => {
+    await renderMethodologySpr();
+    const chartText = screen.getByTestId("spr-weights").textContent ?? "";
+    expect(chartText).toContain(SPR_WEIGHT_CHART.caption);
+    expect(SPR_WEIGHT_CHART.bars.length).toBe(3);
+    for (const bar of SPR_WEIGHT_CHART.bars) expect(chartText).toContain(`${bar.label}${bar.display}`);
+  });
+
+  it("draws the ± example as a band from 52 to 68 with 60 marked", async () => {
+    await renderMethodologySpr();
+    expect(screen.getByRole("img", { name: SPR_RANGE_LABEL })).toBeDefined();
+    expect(screen.getByTestId("spr-range").textContent).toBe("526068");
+  });
+
+  it("draws the two alliance bands with no number on them", async () => {
+    await renderMethodologySpr();
+    expect(screen.getByRole("img", { name: SPR_MATCH_BANDS.label })).toBeDefined();
+    expect(screen.getByTestId("spr-match-bands").textContent ?? "").not.toMatch(/\d/);
   });
 
   it("never states the retired 78.05% figure or the retired display label in rendered text", async () => {
