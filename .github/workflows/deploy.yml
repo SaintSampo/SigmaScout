@@ -66,7 +66,7 @@ jobs:
 
       # A deploy can leave index.html cached under an asset URL and blank the
       # site for every browser while plain curl reports it healthy (live
-      # outage 2026-09-17, .planning/todos/completed/pages-deploy-can-poison-
+      # outage 2026-09-17, docs/records/pages-deploy-can-poison-
       # asset-cache.md). Pages serves the SPA fallback, status 200, for any
       # path that matches no file, and `_headers` marks /assets/* immutable.
       #

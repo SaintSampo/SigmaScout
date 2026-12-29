@@ -11,7 +11,7 @@ npm dependencies carry their own license files in their packages and are not rep
 - **What SigmaScout uses:**
   - Excerpts of Statbotics' Python source, quoted word for word as reference material, mainly in
     `docs/models/statbotics-breakdown-reference.md`, with shorter quotes in other files under
-    `docs/models/`, `.planning/`, and code comments.
+    `docs/` and code comments.
   - SigmaScout's EPA algorithm (`packages/core/algorithms/epa.ts` and the files it uses under
     `packages/core/algorithms/`), a TypeScript reimplementation of Statbotics' EPA model.
 

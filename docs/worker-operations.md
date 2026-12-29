@@ -617,14 +617,14 @@ several idle hours now cold-starts consistently over the 10 ms budget, where the
 baseline measured only an occasional 13–14 ms cold start (itself already close to the limit, and
 already flagged there as an open question whether the platform enforces it uniformly). **Routed
 forward as a new, high-priority tracked finding** — see
-`.planning/todos/pending/worker-tick-exceeds-cpu-budget.md` — rather than fixed or investigated
+`docs/records/worker-tick-exceeds-cpu-budget.md` — rather than fixed or investigated
 further here.
 
 ### Diagnosed, 2026-08-29 — the two paragraphs above are superseded
 
 The cold-start hypothesis offered above is **wrong**, and so is the premise it rested on. Both are
 left in place because the way they misled is itself the lesson. Full investigation:
-`.planning/debug/worker-tick-exceeds-cpu-budget.md`.
+`docs/records/worker-tick-exceeds-cpu-budget.md`.
 
 - **"No event was live during either observation window" was FALSE.** The operator judged liveness
   by "is a real competition happening". The Worker judges it by the live-windows manifest, and the
@@ -779,7 +779,7 @@ before 260923-3x0 carries no block, parses fine, and renders a live-folded row u
 season and algorithm are republished. Since quick task 260927-uen, the team page header's Total tile,
 phase tiles and World rank card tier from that same block too, not only the event page's tiles. The
 percentile NUMBER is a separate question, accepted rather than open —
-`.planning/todos/completed/live-merges-drop-percentiles.md`.
+`docs/records/live-merges-drop-percentiles.md`.
 
 - **New events on the calendar:** nothing to run. Once an hour the Worker asks TBA for the season's
   events (`apps/worker/src/calendar.ts`). An event with no window gets a probe window, a stub page
@@ -846,7 +846,7 @@ filter at the same moment. From then on `buildLiveWindowsManifest` lists 2027 wi
 would try to fold 2027 events against a D1 seed that holds no 2027 state. So rebaseline with 2027 as
 the final season (carry from 2026, seed from 2027) before the
 first 2027 event, 2027-02-20, whose probe window would open the day before. The checklist lives in
-`.planning/todos/pending/2027-season-before-the-game.md`.
+`docs/todo/2027-season-before-the-game.md`.
 
 ## PRE-SEASON GATE (LIFTED 2026-09-22): historical record — do not open a live window until the RP fold fits the CPU budget
 
@@ -2140,7 +2140,7 @@ an `Origin` header**. Browsers always send `Origin` for those files, because Vit
 rendered nothing, while every plain `curl` of the same URL seconds later returned the correct file.
 `public/_headers` marks `/assets/*` `immutable`, so the bad object stuck. Full reproduction, and why
 the routing-level fixes (`_redirects` 404, a top-level `404.html`, Pages Functions middleware) were
-all rejected, in `.planning/todos/pending/pages-deploy-can-poison-asset-cache.md`.
+all rejected, in `docs/records/pages-deploy-can-poison-asset-cache.md`.
 
 **Where it fits.** Run it as the LAST step of any push that deploys the web app, before the live
 Playwright suite — it takes seconds and it names the remedy, where a mass e2e failure only tells you

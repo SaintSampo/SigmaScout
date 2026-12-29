@@ -129,7 +129,7 @@ export class LiveWindowShapeError extends ManifestValidationError {
  * DO NOT replace this with `liveEventsAt(await loadLiveWindowsManifest(env),
  * epochMs)` — that composed form runs full Zod validation over every window
  * before asking whether any is live, and that is what took the deployed
- * Worker down (`.planning/debug/resolved/worker-tick-exceeds-cpu-budget.md`,
+ * Worker down (`docs/records/worker-tick-exceeds-cpu-budget.md`,
  * cause A): with ~1,581 windows across all covered seasons, the "nothing is
  * live, exit immediately" tick was measured spending 50-90% of the entire
  * 10ms CPU budget (the free plan's cap at the time; the account moved to

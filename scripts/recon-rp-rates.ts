@@ -1,7 +1,7 @@
 /**
  * Read-only, season-parameterized probe measuring BONUS-RP BASE RATES across
  * a full requested season, for the corpus backfill
- * (`.planning/todos/pending/extend-corpus-2018-2017-2016.md`).
+ * (`docs/records/extend-corpus-2018-2017-2016.md`).
  *
  * Supersedes `recon-rp-rates-2019-2020.ts`, whose committed output
  * (`docs/data/tba-rp-rates-2019-2020.md`) remains the FROZEN record of that

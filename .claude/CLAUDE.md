@@ -60,6 +60,10 @@ data a number is reported on.
 - Write user facing copy in very plain words and short sentences.
 - No code or values from before the v3 rebuild (git tag `v2-poc`) may be consulted or ported.
 
+**Records.** `docs/models`, `docs/data` and `docs/records` hold dated measurement records.
+Some cite files under `.planning/`. That folder is gone from the tree. It is kept at git tag
+`planning-archive`. Open work is listed in `docs/todo`.
+
 **Code.** Keep it small. Comments explain why the code is the way it is, never its history,
 and never cite task or phase ids.
 

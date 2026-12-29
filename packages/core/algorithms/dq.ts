@@ -20,7 +20,7 @@
  * their own team identity; a mixed real+demo alliance is deliberately NOT
  * caught here — an unmeasured population outside what the originating todo
  * measured. Full corpus counts and match keys:
- * `.planning/todos/pending/exclude-whole-alliance-dq-zero-scores.md`.
+ * `docs/records/exclude-whole-alliance-dq-zero-scores.md`.
  */
 
 /**

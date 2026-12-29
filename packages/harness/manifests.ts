@@ -120,7 +120,7 @@ export interface BuildLiveWindowsManifestOptions {
  * `[start_date 00:00 UTC - PROBE_WINDOW_LEAD_MS, + PROBE_WINDOW_SPAN_MS)`,
  * marked `inferred: true`. This is the same field, and the same VALUE, that
  * caused the 2026-08-29 outage's cause B
- * (`.planning/debug/resolved/worker-tick-exceeds-cpu-budget.md`) — what makes
+ * (`docs/records/worker-tick-exceeds-cpu-budget.md`) — what makes
  * reintroducing it safe is that `inferred: true` is now a CONTRACT both sides
  * read (see `manifestSchemas.ts`'s doc comment on the field): the Worker
  * never treats a probe entry as foldable on the window alone. It answers

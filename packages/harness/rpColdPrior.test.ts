@@ -1,6 +1,6 @@
 /**
  * The RP cold-team prior (`rpColdPrior`,
- * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`),
+ * `docs/models/rp-cold-prior-prereg.md`),
  * the production model since SPR 9.0.0, through the real `SigmaScoutLayer` and `publishSeasons`.
  *
  *   - ABSENT IS PRODUCTION: a layer built with no options and one built with

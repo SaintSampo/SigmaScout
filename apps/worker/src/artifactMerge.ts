@@ -629,7 +629,7 @@ export function mergeTeamSeasonArtifact(params: MergeTeamSeasonArtifactParams): 
     // a published "last-official-match" through an offseason tick would
     // mislabel the value. The missing percentiles and the unscoped offseason
     // write are recorded, accepted rather than fixed, in
-    // `.planning/todos/completed/live-merges-drop-percentiles.md` (closed
+    // `docs/records/live-merges-drop-percentiles.md` (closed
     // 2026-09-27, quick task 260927-uen) — the team page header tiers this
     // live value through `tierCuts` regardless of the missing percentile.
     seasonStats: {
@@ -669,7 +669,7 @@ type PublishedEventTeamMetric = { value: number; spread?: number; percentile?: n
  * Workers Paid), and shipping a compact pool for one more read per touched
  * tick was weighed against the tier alone already being correct on every
  * surface and closed accepted, not built — see
- * `.planning/todos/completed/live-merges-drop-percentiles.md` (closed
+ * `docs/records/live-merges-drop-percentiles.md` (closed
  * 2026-09-27, quick task 260927-uen) for the full account.
  *
  * What no longer disappears with the percentile is the TIER: the client

@@ -851,7 +851,7 @@ describe("opr — disqualification policy (Open Question 3): opposite of surroga
   });
 });
 
-describe("opr — whole-alliance DQ zero-score exclusion (.planning/todos/pending/exclude-whole-alliance-dq-zero-scores.md)", () => {
+describe("opr — whole-alliance DQ zero-score exclusion (docs/records/exclude-whole-alliance-dq-zero-scores.md)", () => {
   it("a fully-DQ'd, zero-score alliance contributes NO observation — byte-identical to an all-surrogate alliance's existing no-op treatment, and the opposing alliance's real score still updates", () => {
     let viaDq: OprState = opr.initState([]);
     viaDq = opr.update(

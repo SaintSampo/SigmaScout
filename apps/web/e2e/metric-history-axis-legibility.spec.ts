@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * `frc4788`/2026 is the reproduction case named in the gap report — its
  * published `total` ran deeply negative (a modelling/cold-start artifact,
- * NOT fixed here — see `.planning/todos/pending/exclude-whole-alliance-dq-zero-scores.md`).
+ * NOT fixed here — see `docs/records/exclude-whole-alliance-dq-zero-scores.md`).
  * `frc254`/2026 is the normal-range control: this fix must not regress
  * the common case (short labels, no clipping risk) while fixing the extreme
  * one.

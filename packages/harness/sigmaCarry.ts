@@ -49,9 +49,9 @@
  * parameters and the online scale at the pricing instant.
  *
  * The acceptance bar it passed is pre-registered in
- * `.planning/debug/presim-bake-rp-filler-refuses.md` ("Pre-registered
+ * `docs/records/presim-bake-rp-filler-refuses.md` ("Pre-registered
  * Acceptance Bar (Decision 1)"), and the retry with the RP cold-team prior in
- * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`.
+ * `docs/models/rp-cold-prior-prereg.md`.
  * It shipped as SPR 9.0.0 (quick task 260928-p8i).
  */
 import type { SigmaBelief, SigmaPopulation } from "./sigmaScore.js";

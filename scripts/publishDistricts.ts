@@ -41,7 +41,7 @@
  * code path. `--no-bake` skips the replay entirely and says so. The bake
  * prices with the production SPR 9.0.0 model, the Sigma carry
  * (`packages/harness/sigmaCarry.ts`) and the RP cold-team prior
- * (`.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`)
+ * (`docs/models/rp-cold-prior-prereg.md`)
  * both on. `--no-sigma-carry` and `--no-rp-cold-prior` (each refused without
  * `--dry-run`, combinable) rebuild the pre-9.0.0 model for verification only,
  * so a bake priced that way can never reach R2.
@@ -1694,7 +1694,7 @@ export interface CliOptions {
   readonly sigmaCarry?: boolean;
   /**
    * `false` under `--no-rp-cold-prior`: price the bake WITHOUT the RP cold-team prior (`rpColdPrior`,
-   * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`), the
+   * `docs/models/rp-cold-prior-prereg.md`), the
    * pre-9.0.0 model. A verification opt-out, refused without `--dry-run` so a bake priced that way can
    * never reach R2. Absent: the production path, prior on.
    */

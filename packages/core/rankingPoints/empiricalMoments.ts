@@ -29,7 +29,7 @@
  * needs the explicit opt-in (its own unit tests measure the pre-9.0.0 model);
  * `SigmaScoutLayer` is the policy point that turns it on by default. The bar it
  * passed is pre-registered in
- * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`.
+ * `docs/models/rp-cold-prior-prereg.md`.
  */
 
 import type { AllianceRpMoments } from "./moments.js";

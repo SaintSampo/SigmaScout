@@ -26,7 +26,7 @@
  * carrying that team's newly-played rows AND its priced upcoming rows for the
  * event. The write is unconditional; only the `teams/{year}` feed is gated on
  * officialness. Known accepted limitation, recorded in
- * `.planning/todos/completed/live-merges-drop-percentiles.md`: a live-merged row
+ * `docs/records/live-merges-drop-percentiles.md`: a live-merged row
  * carries no percentile number. That file closed 2026-09-27 (quick task
  * 260927-uen) — the tier box still resolves from `tierCuts`, on the team
  * page header too, and the missing percentile NUMBER is accepted rather than
@@ -1137,7 +1137,7 @@ interface ProbePassResult {
  * algorithms-manifest read, no `buildAlgorithmModules`, no D1 batch, no artifact
  * write. Called from `runTick` BEFORE all three of those, and THAT ORDERING IS
  * LOAD-BEARING: moving this pass below them would restore exactly the condition
- * `.planning/debug/resolved/worker-tick-exceeds-cpu-budget.md` cause B
+ * `docs/records/worker-tick-exceeds-cpu-budget.md` cause B
  * describes, where a phantom `inferred: true` window kept the tick on the
  * full, expensive live path.
  *
@@ -1230,7 +1230,7 @@ async function runProbes(env: Env, counter: SubrequestCounter, tbaCtx: TbaClient
  * ACCEPTED CONSEQUENCE, STATED UP FRONT: the team-artifact write puts every
  * scheduled team through `touchedEventTeamMetrics`, which drops `percentile` from
  * `seasonStats.metrics`. That is the accepted
- * `.planning/todos/completed/live-merges-drop-percentiles.md` limitation (closed
+ * `docs/records/live-merges-drop-percentiles.md` limitation (closed
  * 2026-09-27, quick task 260927-uen); this path makes it bite when the schedule
  * is POSTED rather than at the team's first folded match. The tier box still
  * resolves from `tierCuts`, on the team page header too, and there is
@@ -2808,7 +2808,7 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
   // HERE, BEFORE the algorithms-manifest read, `buildAlgorithmModules` and the
   // tick-meta read — deliberately. Moving it below any of those three would
   // restore exactly the condition
-  // `.planning/debug/resolved/worker-tick-exceeds-cpu-budget.md` cause B
+  // `docs/records/worker-tick-exceeds-cpu-budget.md` cause B
   // describes: a tick that pays the full expensive prefix for a window that
   // was never proven live. `loadLiveEventsAt`'s prefilter and the
   // `openWindows.length === 0` early exit above are unchanged.

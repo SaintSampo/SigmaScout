@@ -7,7 +7,7 @@
  * `recon-rp-rates-2019-2020.ts`, `recon-rp-thresholds-2019-2020.ts`) — no new
  * behaviour, just one home for it instead of three drifting copies. That is
  * what makes extending recon to a new season (2018, then 2017, then 2016 —
- * see `.planning/todos/pending/extend-corpus-2018-2017-2016.md`) a
+ * see `docs/records/extend-corpus-2018-2017-2016.md`) a
  * `--seasons` argument rather than a new script file.
  *
  * Carries NO season literal anywhere in executable code. Year mentions in

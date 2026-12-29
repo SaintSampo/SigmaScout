@@ -1,7 +1,7 @@
 /**
  * Read-only, season-parameterized probe that DERIVES bonus-RP thresholds
  * from the data rather than from a game manual, for the corpus backfill
- * (`.planning/todos/pending/extend-corpus-2018-2017-2016.md`).
+ * (`docs/records/extend-corpus-2018-2017-2016.md`).
  *
  * Supersedes `recon-rp-thresholds-2019-2020.ts`, whose committed output
  * (`docs/data/tba-rp-thresholds-2019-2020.md`) remains the FROZEN record of

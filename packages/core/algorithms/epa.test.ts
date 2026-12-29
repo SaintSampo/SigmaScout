@@ -1011,7 +1011,7 @@ describe("epa — off-season demo team exclusion (frc9970-frc9999, demoTeams.ts)
   });
 });
 
-describe("epa — whole-alliance DQ zero-score exclusion (.planning/todos/pending/exclude-whole-alliance-dq-zero-scores.md)", () => {
+describe("epa — whole-alliance DQ zero-score exclusion (docs/records/exclude-whole-alliance-dq-zero-scores.md)", () => {
   it("a fully-DQ'd, zero-score alliance gets NO component update — its teamComponents stay at the pre-match cold-start record, while the opposing alliance's real fold is completely unaffected by the DQ", () => {
     const initial = epa.initState(["frc1", "frc2", "frc3", "D1", "D2", "D3"]);
     const afterDq = epa.update(

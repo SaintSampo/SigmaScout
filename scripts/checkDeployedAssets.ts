@@ -10,7 +10,7 @@
  * `<script type="module" crossorigin>`; a plain `curl` of the very same URL
  * seconds later returned the correct file. Every naive check passed while the
  * site was down. See
- * `.planning/todos/pending/pages-deploy-can-poison-asset-cache.md` for the
+ * `docs/records/pages-deploy-can-poison-asset-cache.md` for the
  * reproduction, and for why the routing-level fixes were all rejected.
  *
  * So this script requests every asset TWICE — once bare, once shaped like a

@@ -287,7 +287,7 @@ describe("RpMomentsAccumulator — beliefsByTeam/fromBeliefs, the live Worker's 
 // ──────── RP cold-team prior candidate ─────────────────────
 
 /**
- * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`,
+ * `docs/models/rp-cold-prior-prereg.md`,
  * Candidate R items 1 to 4. Every expected value is computed here from the
  * observation lists, never by calling into the module under test.
  */

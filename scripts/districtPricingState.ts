@@ -35,7 +35,7 @@
  * definition; the bar it passed is pre-registered in debug session
  * `presim-bake-rp-filler-refuses`. The RP cold-team prior builds the target
  * season's layer with its RP accumulator's prior on
- * (`.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`).
+ * (`docs/models/rp-cold-prior-prereg.md`).
  * `sigmaCarry: false` and `rpColdPrior: false` rebuild the pre-9.0.0 model for
  * verification only (`publishDistricts --no-sigma-carry` and
  * `--no-rp-cold-prior`, which refuse to run without `--dry-run`).
@@ -249,7 +249,7 @@ export interface BuildDistrictPricingStateOptions {
    * production model since SPR 9.0.0 and ON unless `false`. On: the target season's layer is built with
    * `rpColdPrior` on. `false`: the pre-9.0.0 path, a verification opt-out only
    * (`publishDistricts --no-rp-cold-prior`, which refuses to run without `--dry-run`). Pre-registered in
-   * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`.
+   * `docs/models/rp-cold-prior-prereg.md`.
    */
   readonly rpColdPrior?: boolean;
 }

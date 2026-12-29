@@ -31,7 +31,7 @@
  * accuracy over 69,511 matches (78.37% over qualification matches alone). The
  * research harness, the pre-committed selection rule and that 2023-2026 run
  * live in `packages/spr/` and
- * `.planning/quick/260908-b4t-fresh-2023-blind-model/`. 2023-2026 was released
+ * `docs/models/spr-frozen-params-decision.md`. 2023-2026 was released
  * for use on 2026-09-14 (quick task 260914-ndu).
  *
  * QUICK TASK 260910-4bf (2026-09-10) changed the scoring target AFTER that
@@ -147,8 +147,7 @@ export interface SprParams {
  * The benign explanation was tested and FAILED: `corr(z_red, z_blue) = 0.011`,
  * so the independence assumption is fine and only the level is wrong.
  *
- * Fitted by weighted least squares over design-era deciles
- * (`.planning/quick/260910-2pt-.../fit-output.txt`):
+ * Fitted by weighted least squares over design-era deciles:
  *
  *   sd(z) = 0.7058 + 0.0844 * (mu - 3)
  *
@@ -182,7 +181,7 @@ function displaySdFactor(mu: number): number {
 
 /**
  * Frozen 2026-09-08. Chosen on 2016-2022 alone by the pre-committed rule in
- * `.planning/quick/260908-b4t-fresh-2023-blind-model/DECISION.md`. Design-era
+ * `docs/models/spr-frozen-params-decision.md`. Design-era
  * accuracy 73.081%; 2023-2026 accuracy 78.05% (measured 2026-09-08).
  */
 export const SPR_PARAMS: SprParams = {
@@ -311,7 +310,7 @@ export const SPR_PARAMS: SprParams = {
  * the match band and every page body are untouched (a full publisher dry run
  * found all 36,392 page bodies identical once the version string is
  * normalized). Cause and measurements: the debug session
- * event-presim-rp-season-final-leak in .planning/debug/resolved.
+ * event-presim-rp-season-final-leak in docs/records.
  *
  * Bumped 8.0.0 to 9.0.0+baseline. Changelog entry, in the methodology voice:
  *
@@ -497,8 +496,7 @@ export interface SprState {
    * Why this is display-only and not a prediction input: a component split has
    * to read per-season `score_breakdown` field names, and for 2023-2026 those
    * were unseen at design time. Feeding them into `predict` would have made the
-   * 78.05% figure stop describing the shipped predictor. See this task's PLAN.md
-   * (`.planning/quick/260908-pcm-bpr-display-only-phase-components/`).
+   * 78.05% figure stop describing the shipped predictor.
    */
   readonly phaseTeams: SprPhaseRecord<ReadonlyMap<string, SprPhaseTeamState>>;
   /** Each phase's own online point scale — auto and endgame are worth far fewer points than teleop, so they cannot share the total's. */

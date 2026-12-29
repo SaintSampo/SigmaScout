@@ -1689,7 +1689,7 @@ export interface PublishSeasonsOptions {
   readonly sigmaCarry?: boolean;
   /**
    * The RP cold-team prior (`empiricalMoments.ts`,
-   * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`), the
+   * `docs/models/rp-cold-prior-prereg.md`), the
    * production model since SPR 9.0.0 and ON unless `false`. On: every layer's RP accumulator runs the
    * prior. `false` builds the pre-9.0.0 incumbent, for tests only. No CLI flag on `publish:seasons`.
    */

@@ -80,7 +80,7 @@ export interface SigmaScoutLayerOptions {
    * Nothing else in the layer changes: Sigma, the win odds, the match band and
    * the mean shift are the same either way. `false` builds the pre-9.0.0 model,
    * kept for instruments that measure against it. Pre-registered in
-   * `.planning/quick/260928-n6i-fix-the-early-season-rp-bonus-cold-start/260928-n6i-PREREG.md`.
+   * `docs/models/rp-cold-prior-prereg.md`.
    */
   readonly rpColdPrior?: boolean;
 }

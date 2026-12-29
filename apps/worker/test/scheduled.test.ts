@@ -2295,7 +2295,7 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
 // window's liveness is unproven -- the tick must answer it with one cheap
 // conditional TBA request and stop, never the full expensive live path, or
 // the 2026-08-29 outage's cause B recurs
-// (`.planning/debug/resolved/worker-tick-exceeds-cpu-budget.md`).
+// (`docs/records/worker-tick-exceeds-cpu-budget.md`).
 // ---------------------------------------------------------------------------
 
 describe("runTick — the tick probes a probe window", () => {
