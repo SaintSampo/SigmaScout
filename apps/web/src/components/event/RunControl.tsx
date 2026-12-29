@@ -28,7 +28,7 @@ import type { SimulationRunState } from "./useSimulationRun.js";
  * selected start point.
  */
 export const RUN_LABEL_UPDATE = "Update simulation";
-export const RUN_ERROR_BODY = "Simulation failed to run.";
+export const RUN_ERROR_BODY = "The simulation did not run.";
 export const RUN_RETRY_LABEL = "Retry";
 
 /**
@@ -40,7 +40,7 @@ export const RUN_RETRY_LABEL = "Retry";
  * `SIMULATION_DRAWS` (not a retyped literal) is what the sentence and the
  * counter both derive from, so they can never drift apart.
  */
-export const RUN_COMPLETE_PREFIX = `Simulated ${SIMULATION_DRAWS} draws in`;
+export const RUN_COMPLETE_PREFIX = `Played it out ${SIMULATION_DRAWS.toLocaleString("en-US")} times in`;
 
 /**
  * A run whose elapsed time rounds below one tenth of a second renders a
@@ -84,7 +84,7 @@ export interface RunControlProps {
 export function RunControl({ state, isResultCurrent, canRun, onRun }: RunControlProps) {
   if (state.status === "running") {
     const fraction = state.totalDraws > 0 ? state.completedDraws / state.totalDraws : 0;
-    const counterText = `${state.completedDraws} / ${state.totalDraws} draws`;
+    const counterText = `${state.completedDraws} of ${state.totalDraws} runs`;
     const timerText = `${formatElapsedSeconds(state.elapsedMs)}s elapsed`;
     return (
       <div data-testid={RUN_CONTROL_TESTID} className="flex flex-col gap-[var(--spacing-sm)]">

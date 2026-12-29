@@ -1,10 +1,4 @@
-/**
- * 08-14-PLAN.md Task 3's render contract for `RankDistributionTable`. Every
- * render goes through the same self-contained router `TestHarness` technique
- * every event tab test uses (TanStack Router resolves its first
- * match asynchronously, so every assertion follows the `await waitFor(...)`
- * convention), because the Team # and Nickname cells are real router links.
- */
+/** Render tests for `RankDistributionTable`. The team cell is a router link, so every render goes through a small router. */
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -13,7 +7,7 @@ import { RootSearchSchema, TeamSearchSchema } from "@/lib/searchParams";
 import { PLOT_W, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, x } from "@/lib/simAxis";
 import { mockNarrowViewport } from "@/test/helpers";
 import { buildRankDistributionRows, rankBandLabel, type RankDistributionRow } from "./rankRows.js";
-import { RANK_TABLE_HEADERS, RankDistributionTable } from "./RankDistributionTable.js";
+import { RANK_TABLE_CAPTION, RANK_TABLE_HEADERS, RANK_TABLE_NARROW_RANK_HEADER, RankDistributionTable } from "./RankDistributionTable.js";
 import type { SimResult } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
 
 const ChildrenContext = createContext<ReactNode>(null);
@@ -74,26 +68,28 @@ async function renderTable(rows: readonly RankDistributionRow[], teamCount: numb
   await waitFor(() => expect(screen.getByTestId("rank-distribution-table-scroll")).toBeDefined());
 }
 
-describe("RankDistributionTable — exactly four columns", () => {
-  it("renders exactly the four headers, in order, plus the trailing filler", async () => {
+describe("RankDistributionTable — headings", () => {
+  it("names the team and the likely rank, and reads out a name for the plot", async () => {
     await renderTable([row({ teamKey: "frc1", teamCount: 5 })], 5);
-    const headerCells = screen.getAllByTestId(/^rank-header-/);
-    expect(headerCells).toHaveLength(4);
-    // First three headers are plain text; the fourth (Distribution) also
-    // carries the drawn axis, so its own accessible name is checked via the
-    // visually-hidden label rather than a raw textContent equality (which
-    // would also pick up the axis's own tick-label text).
-    expect(headerCells[0]!.textContent).toBe(RANK_TABLE_HEADERS[0]);
-    expect(headerCells[1]!.textContent).toBe(RANK_TABLE_HEADERS[1]);
-    expect(headerCells[2]!.textContent).toBe(RANK_TABLE_HEADERS[2]);
-    expect(within(headerCells[3]!).getByText(RANK_TABLE_HEADERS[3])).toBeDefined();
-    const headerRow = headerCells[0]!.closest("tr")!;
-    // Exactly 4 header cells and nothing else: the trailing sizeless filler
-    // was removed 2026-09-01 when the table moved to `width: max-content`,
-    // which leaves no slack for a filler to absorb — and the filler was what
-    // left a dead strip to the right of the rank axis.
-    expect(within(headerRow).getAllByRole("columnheader").length).toBe(4);
-    expect(headerRow.querySelectorAll("th").length).toBe(4);
+    const header = screen.getByTestId("rank-header");
+    for (const heading of RANK_TABLE_HEADERS) expect(within(header).getByText(heading)).toBeDefined();
+  });
+
+  it("shortens the rank heading on a phone", async () => {
+    const restoreMatchMedia = mockNarrowViewport();
+    try {
+      await renderTable([row({ teamKey: "frc1", teamCount: 5 })], 5);
+      const header = screen.getByTestId("rank-header");
+      expect(within(header).getByText(RANK_TABLE_NARROW_RANK_HEADER)).toBeDefined();
+      expect(within(header).queryByText(RANK_TABLE_HEADERS[1])).toBeNull();
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
+  it("explains the plot in one caption", async () => {
+    await renderTable([row({ teamKey: "frc1", teamCount: 5 })], 5);
+    expect(screen.getByText(RANK_TABLE_CAPTION)).toBeDefined();
   });
 });
 
@@ -104,7 +100,7 @@ describe("RankDistributionTable — the shared axis is drawn exactly once", () =
     await renderTable(rows, teamCount);
     const containers = screen.getAllByTestId("rank-axis-ticks");
     expect(containers).toHaveLength(1);
-    const headerRow = screen.getByTestId(`rank-header-distribution`);
+    const headerRow = screen.getByTestId("rank-header");
     expect(headerRow.contains(containers[0]!)).toBe(true);
   });
 
@@ -235,7 +231,7 @@ describe("RankDistributionTable — per-row plot layers", () => {
       maxBinCount: 500,
     });
     await renderTable([fixture], teamCount);
-    const medianCell = screen.getByTestId(`rank-cell-medianDisplay`);
+    const medianCell = screen.getByTestId("rank-median");
     expect(medianCell.textContent).toBe("4");
   });
 });
@@ -254,73 +250,38 @@ describe("RankDistributionTable — sort order (integration through the shipped 
   });
 });
 
-describe("RankDistributionTable — sticky title row, no sticky columns", () => {
-  it("wide layout: headers sticky top-only, body cells never sticky", async () => {
-    await renderTable([row({ teamKey: "frc1", teamCount: 5, teamNumber: 254 })], 5);
-
-    const headerIds = ["teamNumber", "nickname", "medianDisplay", "distribution"];
-    for (const id of headerIds) {
-      const header = screen.getByTestId(`rank-header-${id}`);
-      expect(header.style.position).toBe("sticky");
-      expect(header.style.top).toBe("0px");
-      expect(header.style.left).toBe("");
-      expect(header.getAttribute("data-pinned")).toBeNull();
-    }
-    const orderedIds = headerIds.map((id) => screen.getByTestId(`rank-header-${id}`).getAttribute("data-testid"));
-    expect(orderedIds).toEqual(["rank-header-teamNumber", "rank-header-nickname", "rank-header-medianDisplay", "rank-header-distribution"]);
-
-    for (const id of ["teamNumber", "nickname", "medianDisplay", "distribution"]) {
-      const cell = screen.getByTestId(`rank-cell-${id}`);
-      expect(cell.style.position).not.toBe("sticky");
-      expect(cell.style.left).toBe("");
-      expect(cell.getAttribute("data-pinned")).toBeNull();
-    }
+describe("RankDistributionTable — scrolling", () => {
+  it("a wide screen scrolls inside the card with the axis pinned", async () => {
+    await renderTable([row({ teamKey: "frc1", teamCount: 5 })], 5);
+    expect(screen.getByTestId("rank-distribution-table-scroll").className).toContain("overflow-y-auto");
+    expect(screen.getByTestId("rank-header").className).toContain("sticky");
   });
 
-  it("narrow layout: headers sticky top-only, body cells never sticky", async () => {
+  it("a phone scrolls the page, not a box inside it", async () => {
     const restoreMatchMedia = mockNarrowViewport();
     try {
-      await renderTable([row({ teamKey: "frc1", teamCount: 5, teamNumber: 254 })], 5);
-
-      const headerIds = ["teamNumber", "nickname", "medianDisplay", "distribution"];
-      for (const id of headerIds) {
-        const header = screen.getByTestId(`rank-header-${id}`);
-        expect(header.style.position).toBe("sticky");
-        expect(header.style.top).toBe("0px");
-        expect(header.style.left).toBe("");
-        expect(header.getAttribute("data-pinned")).toBeNull();
-      }
-
-      for (const id of ["teamNumber", "nickname", "medianDisplay", "distribution"]) {
-        const cell = screen.getByTestId(`rank-cell-${id}`);
-        expect(cell.style.position).not.toBe("sticky");
-        expect(cell.style.left).toBe("");
-        expect(cell.getAttribute("data-pinned")).toBeNull();
-      }
+      await renderTable([row({ teamKey: "frc1", teamCount: 5 })], 5);
+      expect(screen.getByTestId("rank-distribution-table-scroll").className).not.toContain("overflow-y-auto");
+      expect(screen.getByTestId("rank-header").className).not.toContain("sticky");
     } finally {
       restoreMatchMedia();
     }
   });
 });
 
-describe("RankDistributionTable — links and truncation", () => {
-  it("the Team # cell is a router link to /team/$teamNumber; the Nickname cell is a link with the full nickname as its title and includes truncate", async () => {
+describe("RankDistributionTable — the team link", () => {
+  it("links the number and the name to the team page, with the full name as its title", async () => {
     await renderTable([row({ teamKey: "frc254", teamCount: 5, teamNumber: 254, nickname: "The Cheesy Poofs" })], 5);
-    const teamLink = within(screen.getByTestId("rank-cell-teamNumber")).getByRole("link");
-    expect(teamLink.getAttribute("href")).toContain("/team/254");
-    const nicknameLink = within(screen.getByTestId("rank-cell-nickname")).getByRole("link");
-    expect(nicknameLink.getAttribute("title")).toBe("The Cheesy Poofs");
-    expect(nicknameLink.classList.contains("truncate")).toBe(true);
+    const link = within(screen.getByTestId("rank-distribution-row")).getByRole("link");
+    expect(link.getAttribute("href")).toContain("/team/254");
+    expect(link.getAttribute("title")).toBe("The Cheesy Poofs");
+    expect(link.textContent).toBe("254The Cheesy Poofs");
   });
-});
 
-describe("RankDistributionTable — the absent-roster-entry row (assumption A2)", () => {
-  it("a team with a recovered number and no nickname renders an em-dash, with the plot cell fully rendered", async () => {
-    const teamCount = 5;
-    const fixture = row({ teamKey: "frc1114", teamCount, teamNumber: 1114, nickname: undefined });
-    await renderTable([fixture], teamCount);
-    const nicknameCell = screen.getByTestId("rank-cell-nickname");
-    expect(nicknameCell.textContent).toBe("");
+  it("a team with no name still gets its number and its plot", async () => {
+    const fixture = row({ teamKey: "frc1114", teamCount: 5, teamNumber: 1114, nickname: undefined });
+    await renderTable([fixture], 5);
+    expect(within(screen.getByTestId("rank-distribution-row")).getByRole("link").textContent).toBe("1114");
     expect(screen.getByTestId(`rank-plot-${fixture.teamKey}`)).toBeDefined();
   });
 });

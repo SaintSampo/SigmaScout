@@ -454,7 +454,7 @@ function PickCell({
       className="flex items-center gap-[var(--spacing-sm)]"
     >
       <span className="numeric-cell">{pick.teamNumber}</span>
-      <TotalSigmaValue
+      <TotalSigmaValue whole
         total={pick.total}
         totalTier={resolveMetricTier(pick.total, TOTAL_KEY, tierCuts)}
         // sigma keeps tierForPercentile alone — no sigma cut is ever
@@ -508,7 +508,7 @@ function BackupCell({
           className="flex items-center gap-[var(--spacing-sm)]"
         >
           <span className="numeric-cell">{pick.teamNumber}</span>
-          <TotalSigmaValue
+          <TotalSigmaValue whole
             total={pick.total}
             totalTier={resolveMetricTier(pick.total, TOTAL_KEY, tierCuts)}
             // sigma keeps tierForPercentile alone — no sigma cut is ever
@@ -561,7 +561,7 @@ function CombinedCell({ metric, approx, sigma }: { metric: DisplayMetric | undef
       title={boxed ? ALLIANCE_APPROX_TIER_DISCLOSURE : undefined}
       aria-label={boxed ? ALLIANCE_APPROX_TIER_DISCLOSURE : undefined}
     >
-      <TotalSigmaValue total={metric} totalTier={approx} sigma={sigma !== undefined ? { value: sigma, neutral: true } : undefined} />
+      <TotalSigmaValue whole total={metric} totalTier={approx} sigma={sigma !== undefined ? { value: sigma, neutral: true } : undefined} />
     </span>
   );
 }

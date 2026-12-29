@@ -58,14 +58,14 @@ describe("RunControl", () => {
     expect(bar.getAttribute("aria-valuenow")).toBe("350");
     expect(bar.getAttribute("aria-valuemax")).toBe(String(SIMULATION_DRAWS));
     expect((bar as HTMLElement).style.height).toBe(`${PROGRESS_BAR_H_PX}px`);
-    expect(screen.getByText("350 / 1000 draws")).toBeDefined();
+    expect(screen.getByText("350 of 1000 runs")).toBeDefined();
     expect(screen.getByText(/s elapsed$/)).toBeDefined();
     expect(screen.queryByRole("button", { name: RUN_LABEL_UPDATE })).toBeNull();
   });
 
   it("R4: complete — the whole sentence, the four measurement attributes, no progressbar, and the UPDATE label", () => {
     render(<RunControl state={completeState} isResultCurrent={true} canRun={true} onRun={vi.fn()} />);
-    const sentence = screen.getByText("Simulated 1000 draws in 2.8s");
+    const sentence = screen.getByText("Played it out 1,000 times in 2.8s");
     expect(sentence.getAttribute("data-elapsed-ms")).toBe("2837");
     expect(sentence.getAttribute("data-compute-ms")).toBe("12.5");
     expect(sentence.getAttribute("data-team-count")).toBe("6");
@@ -76,7 +76,7 @@ describe("RunControl", () => {
 
   it("R5: complete but superseded — no completion line at all; the button reads RUN_LABEL_UPDATE in every state (C-03)", () => {
     render(<RunControl state={completeState} isResultCurrent={false} canRun={true} onRun={vi.fn()} />);
-    expect(screen.queryByText(/Simulated \d+ draws in/)).toBeNull();
+    expect(screen.queryByText(/Played it out [\d,]+ times in/)).toBeNull();
     // Before C-03 this pair asserted "the IDLE label, not the RERUN label".
     // With one label for every state, the surviving distinction between a
     // current and a superseded result is the completion line above — which
@@ -122,7 +122,7 @@ describe("RunControl", () => {
       const { unmount } = render(<RunControl state={state} isResultCurrent={false} canRun={false} onRun={vi.fn()} />);
       const bar = screen.getByRole("progressbar");
       expect(bar.getAttribute("aria-valuenow")).toBe(String(completedDraws));
-      expect(screen.getByText(`${completedDraws} / ${SIMULATION_DRAWS} draws`)).toBeDefined();
+      expect(screen.getByText(`${completedDraws} of ${SIMULATION_DRAWS} runs`)).toBeDefined();
       unmount();
     }
   });

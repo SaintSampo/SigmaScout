@@ -1,59 +1,38 @@
 /**
- * The rank-distribution table — the Simulation tab's central visualization.
- * Four columns: Team #, Nickname (both leading, the same
- * identity-column lead the other event tables use), Median (a plain display integer) and
- * Distribution (the three-layer plot cell on a shared 1..N rank axis drawn
- * exactly once in the column header). No column is frozen horizontally.
+ * The Simulation tab's rank list: one row per team with its likely rank and a
+ * small plot of where it finished across the runs, on a 1..N rank axis drawn
+ * once in the header.
  *
- * Every position in this file comes from `simAxis.ts` (`x`, `histBarExtent`,
- * `rankBandExtent`, `medianTickLeft`, `rankAxisTicks`, `PLOT_W`,
- * `SIM_GEOMETRY`) or `rankRows.ts` (`histBarHeight`, `rankBandLabel`) — no
- * second, hand-tuned position is computed here. The row order this table
- * renders is whatever `buildRankDistributionRows` produced; this component
- * re-sorts nothing, computes no quantile and no median of its own.
+ * Every position comes from `simAxis.ts` or `rankRows.ts`. The row order is
+ * whatever `buildRankDistributionRows` produced; nothing is re-sorted here.
  *
- * This file deliberately does not add a probability-of-finishing-top-8 or
- * alliance-captain column — the cutoff is not universally 8 across the
- * corpus's events, so such a column would have had to derive its threshold
- * per event. It renders no caption claiming the ranking method replicates
- * official tie-breaking, because only TBA's position-0 sort order is ever
- * ingested and no data-backed secondary sort exists anywhere in this
- * pipeline.
+ * There is no chance-of-top-8 column: the captain cutoff is not 8 at every
+ * event. Nothing here claims official tie-breaking either, because only TBA's
+ * first sort order is ingested.
  */
-import { columnSizingFeature, createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
+import { cn } from "@/lib/utils";
 import { PLOT_W, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, x } from "@/lib/simAxis";
 import { histBarHeight, rankBandLabel, type RankDistributionRow } from "./rankRows.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 
-/**
- * The exact four header labels, in order — shared by the header render so
- * the header list and the column count can never disagree, and the
- * structural gate that forbids a probability-of-top-8 or captain column
- * being added back without failing a test.
- */
-export const RANK_TABLE_HEADERS = ["Team #", "Team Name", "Median", "Distribution"] as const;
+/** Column headings, in order. The third is read out only; the axis ticks stand in for it on screen. */
+export const RANK_TABLE_HEADERS = ["Team", "Likely rank", "Rank spread"] as const;
+/** The middle heading where there is no room for two words. */
+export const RANK_TABLE_NARROW_RANK_HEADER = "Rank";
 
-/**
- * The shared 1..N rank axis, drawn exactly once inside the Distribution
- * column's own header cell — mirroring `EventMatchTable.tsx`'s
- * `EventAxisHeader` generalized from a score axis to a rank axis. This axis
- * is deliberately never clipped to the union of occupied ranks: every one of
- * the 1000 draws assigns every team to exactly one of the N ranks, so every
- * rank is occupied by somebody across the table. The visually-hidden
- * "Distribution" span keeps this cell's accessible name and
- * `RANK_TABLE_HEADERS`'s own text in agreement without competing with the
- * axis for the reader's attention.
- */
+export const RANK_TABLE_CAPTION =
+  "Bars show how often a team finished at each rank. The shaded part holds 8 in 10 runs. The line is the middle run.";
+
 function RankAxisHeader({ teamCount, plotW }: { teamCount: number; plotW: number }) {
   const ticks = rankAxisTicks(teamCount, plotW);
   return (
     <>
-      <span className="sr-only">{RANK_TABLE_HEADERS[3]}</span>
-      <div data-testid="rank-axis-ticks" className="relative" style={{ width: plotW }}>
+      <span className="sr-only">{RANK_TABLE_HEADERS[2]}</span>
+      <div data-testid="rank-axis-ticks" className="relative h-4" style={{ width: plotW }}>
         {ticks.map((tick) => (
           <span
             key={tick}
@@ -143,71 +122,6 @@ function RankDistributionPlotCell({ row, teamCount, plotW }: { row: RankDistribu
  * typed against this module's own `RankDistributionRow`, so it is declared
  * locally rather than imported across a module boundary.
  */
-const features = tableFeatures({ columnSizingFeature });
-const columnHelper = createColumnHelper<typeof features, RankDistributionRow>();
-
-/**
- * The four columns, in `RANK_TABLE_HEADERS` order. `teamCount`, `season` and
- * `algorithmId` are closed over so the Distribution column's shared axis and
- * every row's team-page links share the same values the caller passed to the
- * table. `algorithmId` is typed as plain `string` here and cast to
- * `PublishedAlgorithmId` at the one call site that needs it — the same
- * loose-cast escape hatch `TeamsTab.tsx` already uses for
- * a value the type system widened crossing a component-prop boundary (it was
- * already validated upstream through `RootSearchSchema.algorithm` before this
- * table ever rendered).
- */
-function buildRankTableColumns(teamCount: number, season: number, algorithmId: string, isNarrow: boolean, plotColumnW: number) {
-  const algorithm = algorithmId as PublishedAlgorithmId;
-  return columnHelper.columns([
-    columnHelper.accessor("teamNumber", {
-      header: RANK_TABLE_HEADERS[0],
-      // Same derivation TeamsTab.tsx sizes its own Team # column at; the
-      // narrow width is the shared exported constant, never a new literal.
-      size: isNarrow ? RANK_COLUMN_WIDTHS.narrow.teamNumber : RANK_COLUMN_WIDTHS.wide.teamNumber,
-      cell: (info) => (
-        <Link to="/team/$teamNumber" params={{ teamNumber: String(info.getValue()) }} search={{ year: season, algorithm, tab: "overview" }}>
-          {info.getValue()}
-        </Link>
-      ),
-    }),
-    columnHelper.accessor("nickname", {
-      header: RANK_TABLE_HEADERS[1],
-      size: isNarrow ? RANK_COLUMN_WIDTHS.narrow.nickname : RANK_COLUMN_WIDTHS.wide.nickname,
-      cell: (info) => {
-        const nickname = info.getValue();
-        return (
-          <Link
-            to="/team/$teamNumber"
-            params={{ teamNumber: String(info.row.original.teamNumber) }}
-            search={{ year: season, algorithm, tab: "overview" }}
-            title={nickname}
-            // `truncate` on the anchor, not the cell — the anchor is the box
-            // that actually overflows.
-            className="block max-w-full truncate"
-          >
-            {nickname ?? ""}
-          </Link>
-        );
-      },
-    }),
-    columnHelper.accessor("medianDisplay", {
-      header: RANK_TABLE_HEADERS[2],
-      size: isNarrow ? RANK_COLUMN_WIDTHS.narrow.median : RANK_COLUMN_WIDTHS.wide.median,
-      // A plain numeric-cell integer — no tier box, no colour, no weight
-      // change. This is the display rounding of the continuous median the
-      // tick draws, never a second computation.
-      cell: (info) => <span className="numeric-cell text-role-body">{info.getValue()}</span>,
-    }),
-    columnHelper.accessor((row) => row, {
-      id: "distribution",
-      header: () => <RankAxisHeader teamCount={teamCount} plotW={plotColumnW - CELL_PADDING_X_PX} />,
-      size: plotColumnW,
-      cell: (info) => <RankDistributionPlotCell row={info.getValue()} teamCount={teamCount} plotW={plotColumnW - CELL_PADDING_X_PX} />,
-    }),
-  ]);
-}
-
 export interface RankDistributionTableProps {
   rows: readonly RankDistributionRow[];
   teamCount: number;
@@ -215,157 +129,92 @@ export interface RankDistributionTableProps {
   algorithmId: string;
 }
 
-/**
- * The rank-distribution table. `tableLayout: "fixed"`: an `auto` layout lets
- * the browser resize columns past their declared `size`, and the
- * leftover-width computation below (`fixedColumnsWidth`) depends on every
- * column actually rendering at its declared width. The table is sized to
- * `max-content` so there is no slack to redistribute and no trailing filler
- * cell is needed.
- */
-/**
- * The three non-plot columns' declared widths, per breakpoint — the one
- * source both `buildRankTableColumns` and the leftover-width computation
- * read, so the columns' declared sizes and the space left for the plot can
- * never disagree. A team number is at most five digits and a median at most
- * three, so both carry only what their content needs; the nickname keeps
- * enough room for a typical FRC name and ellipsises the rest (every cell
- * already carries `truncate` and a `title` with the full name).
- *
- * These widths include each cell's own horizontal padding, because
- * Tailwind's preflight sets `box-sizing: border-box`.
- */
+/** Fixed column widths in px. The plot takes whatever the card has left. */
 const RANK_COLUMN_WIDTHS = {
-  wide: { teamNumber: 72, nickname: 176, median: 78 },
-  narrow: { teamNumber: 64, nickname: 72, median: 44 },
+  wide: { team: 264, rank: 88, gap: 16 },
+  narrow: { team: 104, rank: 36, gap: 8 },
 } as const;
 
-function fixedColumnsWidth(isNarrow: boolean): number {
-  const w = isNarrow ? RANK_COLUMN_WIDTHS.narrow : RANK_COLUMN_WIDTHS.wide;
-  return w.teamNumber + w.nickname + w.median;
-}
+const ROW_PADDING_X_PX = 16;
 
-/** `TableCell`/`TableHead`'s own `px-2` — 8px each side, on the plot's own cell. */
-const CELL_PADDING_X_PX = 16;
-
-/**
- * The plot column's floor, chosen so it is never actually reached at any
- * supported width. The narrowest device this project targets is 320px, whose
- * card measures 255px; the narrow fixed columns take 180, leaving 75 — above
- * this floor, so the table fits exactly rather than clipping.
- */
-const MIN_PLOT_COLUMN_W = 72;
+/** Below this the bars stop being readable, so the plot never shrinks further. */
+const MIN_PLOT_W = 72;
 
 export function RankDistributionTable({ rows, teamCount, season, algorithmId }: RankDistributionTableProps) {
   const isNarrow = useIsMobile();
+  const widths = isNarrow ? RANK_COLUMN_WIDTHS.narrow : RANK_COLUMN_WIDTHS.wide;
+  const algorithm = algorithmId as PublishedAlgorithmId;
 
-  /*
-   * The plot stretches to fill whatever width the card actually has, rather
-   * than every row being a fixed-width island inside a card that hugged it.
-   *
-   * Measured rather than assumed, using the same measure-with-a-sane-fallback
-   * pattern `MetricHistoryChart.tsx` established: jsdom always measures 0, so
-   * tests and the first paint fall back to `PLOT_W` and render the geometry
-   * this table shipped with. `PLOT_W` is also the floor — on a viewport too
-   * narrow to grant more, the plot keeps its original width and the card
-   * scrolls horizontally.
-   */
+  // The plot is drawn in px, so its width is measured from the card. Measured
+  // in a layout effect so the first painted frame already fits.
   const containerRef = useRef<HTMLDivElement>(null);
-  const [plotColumnW, setPlotColumnW] = useState<number>(PLOT_W + CELL_PADDING_X_PX);
+  const [plotW, setPlotW] = useState<number>(PLOT_W);
   useLayoutEffect(() => {
     const measure = (): void => {
-      const el = containerRef.current;
-      if (!el) return;
-      // A zero measurement means "not laid out" — jsdom always reports 0, and
-      // so does a real browser before first layout. Keep the fallback rather
-      // than clamping to the floor, which would silently render every plot at
-      // its minimum width under test.
-      const measured = el.clientWidth;
+      const measured = containerRef.current?.clientWidth ?? 0;
       if (measured <= 0) return;
-      const available = measured - fixedColumnsWidth(isNarrow);
-      setPlotColumnW(Math.max(MIN_PLOT_COLUMN_W, Math.floor(available)));
+      const fixed = widths.team + widths.rank + 2 * widths.gap + 2 * ROW_PADDING_X_PX;
+      setPlotW(Math.max(MIN_PLOT_W, Math.floor(measured - fixed)));
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [isNarrow]);
-  const columns = useMemo(
-    () => buildRankTableColumns(teamCount, season, algorithmId, isNarrow, plotColumnW),
-    [teamCount, season, algorithmId, isNarrow, plotColumnW]
-  );
+  }, [widths]);
 
-  const table = useTable({ features, columns, data: rows as RankDistributionRow[] });
+  const grid = {
+    gridTemplateColumns: `${widths.team}px ${widths.rank}px ${plotW}px`,
+    columnGap: widths.gap,
+    paddingInline: ROW_PADDING_X_PX,
+  };
 
   return (
-    // `max-h-[70vh]` + `overflow-y-auto` for a sticky title row. This element
-    // is already a vertical scroll container — `overflow-x: auto` forces
-    // `overflow-y`'s used value to `auto` per the CSS Overflow spec — but with
-    // an unbounded height it never actually scrolled, so a `position: sticky`
-    // header inside it would have had nothing to stick against. Bounding the
-    // height is what gives the sticky header a scrollport; a large division
-    // renders well over 5000px tall, so this table genuinely wants its own
-    // scrollport rather than the page's.
-    <div
-      ref={containerRef}
-      data-testid="rank-distribution-table-scroll"
-      // Full width, not hug-the-content: the card spans the same width as the
-      // run summary and the picker above it, and the plot grows to fill it.
-      className="data-card max-h-[70vh] w-full min-w-0 touch-pan-xy overflow-x-hidden overflow-y-auto overscroll-contain"
-    >
-      <table
-        style={{
-          tableLayout: "fixed",
-          // Exactly the card's width, never more. The declared column sizes
-          // are computed to sum to this width — the three fixed columns plus
-          // the measured leftover — so `100%` neither leaves a dead strip nor
-          // overflows, and there is no `minWidth` to force a scrollbar back.
-          width: "100%",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-        }}
+    <div className="flex flex-col gap-[var(--spacing-sm)]">
+      {/* A phone scrolls the page, since a scroll box inside a scrolling page traps the thumb. A wide screen keeps the box so the axis stays in view. */}
+      <Surface
+        ref={containerRef}
+        data-testid="rank-distribution-table-scroll"
+        className={cn("w-full min-w-0 overflow-x-hidden", isNarrow ? "overflow-y-hidden" : "max-h-[70vh] overflow-y-auto overscroll-contain")}
       >
-        <TableHeader>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <TableRow key={headerGroup.id}>
-              {headerGroup.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  data-testid={`rank-header-${header.column.id}`}
-                  className="text-role-label truncate"
-                  style={{
-                    width: header.getSize(),
-                    // `top: 0` keeps the title row visible inside this
-                    // table's own scrollport while the reader scrolls; no
-                    // column is frozen horizontally.
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 4,
-                    background: "var(--color-bg-surface)",
-                  }}
-                >
-                  <table.FlexRender header={header} />
-                </TableHead>
-              ))}
-            </TableRow>
+        <div
+          data-testid="rank-header"
+          className={cn(
+            "grid items-end bg-[var(--color-bg-inset)] py-[var(--spacing-sm)] text-role-label text-[var(--color-text-muted)]",
+            !isNarrow && "sticky top-0 z-[4]"
+          )}
+          style={grid}
+        >
+          <span>{RANK_TABLE_HEADERS[0]}</span>
+          <span>{isNarrow ? RANK_TABLE_NARROW_RANK_HEADER : RANK_TABLE_HEADERS[1]}</span>
+          <RankAxisHeader teamCount={teamCount} plotW={plotW} />
+        </div>
+        <ul>
+          {rows.map((row) => (
+            <li
+              key={row.teamKey}
+              data-testid="rank-distribution-row"
+              data-team-number={row.teamNumber}
+              className="grid items-center border-t border-[var(--color-border)] py-[var(--spacing-sm)]"
+              style={grid}
+            >
+              <Link
+                to="/team/$teamNumber"
+                params={{ teamNumber: String(row.teamNumber) }}
+                search={{ year: season, algorithm, tab: "overview" }}
+                title={row.nickname}
+                className={cn("flex min-w-0 text-role-body", isNarrow ? "flex-col" : "items-baseline gap-[var(--spacing-sm)]")}
+              >
+                <span className="numeric-cell font-semibold text-[var(--color-text-primary)]">{row.teamNumber}</span>
+                <span className="truncate text-[var(--color-text-muted)]">{row.nickname ?? ""}</span>
+              </Link>
+              <span data-testid="rank-median" className="numeric-cell text-role-body font-semibold">
+                {row.medianDisplay}
+              </span>
+              <RankDistributionPlotCell row={row} teamCount={teamCount} plotW={plotW} />
+            </li>
           ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.id} data-testid="rank-distribution-row" data-team-number={row.original.teamNumber}>
-              {row.getAllCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
-                  data-testid={`rank-cell-${cell.column.id}`}
-                  className={cell.column.id === "nickname" ? "truncate text-role-body" : "text-role-body"}
-                  style={{ width: cell.column.getSize() }}
-                >
-                  <table.FlexRender cell={cell} />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </table>
+        </ul>
+      </Surface>
+      <p className="text-role-label text-[var(--color-text-muted)]">{RANK_TABLE_CAPTION}</p>
     </div>
   );
 }

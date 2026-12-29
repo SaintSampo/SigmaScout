@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { mockNarrowViewport } from "@/test/helpers";
 import { afterEach } from "vitest";
 import {
   AccuracyTable,
@@ -9,6 +10,9 @@ import {
   BRIER_HEADER_LABEL,
   WINNER_ACCURACY_HEADER_LABEL,
   COMPARE_ACCURACY_SCROLL_TESTID,
+  COMPARE_ACCURACY_PHONE_TESTID,
+  PHONE_BRIER_NOTE,
+  PHONE_METRIC_OPTIONS,
   type AccuracyCell,
   type AccuracyRow,
 } from "./AccuracyTable.js";
@@ -509,5 +513,26 @@ describe("AccuracyTableSkeleton", () => {
     const bodyRows = within(table).getAllByRole("row").slice(2);
     expect(bodyRows).toHaveLength(5);
     expect(within(bodyRows[0]!).getAllByRole("cell")).toHaveLength(1 + PUBLISHED_ALGORITHM_IDS.length * 2);
+  });
+});
+
+describe("AccuracyTable — phone layout", () => {
+  it("shows one measure at a time with all three algorithms, and no table to scroll sideways", () => {
+    const restoreMatchMedia = mockNarrowViewport();
+    try {
+      render(<AccuracyTable artifactsByYear={fullArtifactsByYear()} compLevelView="combined" />);
+      const phone = screen.getByTestId(COMPARE_ACCURACY_PHONE_TESTID);
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(within(phone).getAllByRole("listitem")).toHaveLength(COMPARE_SEASONS.length);
+      const firstRow = within(phone).getAllByRole("listitem")[0]!;
+      expect(firstRow.textContent).toMatch(/%/);
+      expect(screen.queryByText(PHONE_BRIER_NOTE)).toBeNull();
+
+      fireEvent.click(screen.getByRole("radio", { name: PHONE_METRIC_OPTIONS[1].label }));
+      expect(within(phone).getAllByRole("listitem")[0]!.textContent).not.toMatch(/%/);
+      expect(screen.getByText(PHONE_BRIER_NOTE)).toBeDefined();
+    } finally {
+      restoreMatchMedia();
+    }
   });
 });

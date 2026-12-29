@@ -368,7 +368,7 @@ describe("AlliancesTab — seven-column anatomy", () => {
     ];
     renderAlliances(makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3"] })]));
     const captainCell = await screen.findByTestId("alliances-cell-pick0");
-    expect(captainCell.textContent).toContain("74.76");
+    expect(captainCell.textContent).toContain("75");
     // The pick's published `spread` (3.47) must NOT render — it is the
     // algorithm's own confidence. The tier box, which is a percentile
     // claim rather than an uncertainty one, is unaffected.
@@ -377,7 +377,7 @@ describe("AlliancesTab — seven-column anatomy", () => {
     expect(captainCell.querySelector(".metric-tier--legendary")).not.toBeNull();
 
     const pick2Cell = screen.getByTestId("alliances-cell-pick2");
-    expect(pick2Cell.textContent).toContain("50.37");
+    expect(pick2Cell.textContent).toContain("50");
     expect(pick2Cell.querySelector(".metric-tier--epic")).not.toBeNull();
   });
 });
@@ -578,7 +578,7 @@ describe("AlliancesTab — the all-or-nothing rule, both measured causes", () =>
     ];
     renderAlliances(makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3"] })]));
     const cell = await screen.findByTestId("alliances-cell-combined");
-    expect(cell.textContent).toContain("6.00");
+    expect(cell.textContent).toContain("6");
     expect(cell.textContent).not.toContain("±");
   });
 });
@@ -792,8 +792,8 @@ describe("AlliancesTab — each pick's own Sigma Score pill", () => {
     renderAlliances(makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3"] })]));
     const captainCell = await screen.findByTestId("alliances-cell-pick0");
     const pill = within(captainCell).getByTestId("total-sigma-pill");
-    expect(pill.textContent).toContain("74.76");
-    expect(pill.textContent).toContain("±8.42");
+    expect(pill.textContent).toContain("75");
+    expect(pill.textContent).toContain("±8");
     expect(pill.querySelector(".metric-tier--legendary")).not.toBeNull();
   });
 
@@ -820,8 +820,8 @@ describe("AlliancesTab — each pick's own Sigma Score pill", () => {
     renderAlliances(makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3", "frc4"] })]));
     const backupCell = await screen.findByTestId("alliances-cell-pickBackup");
     const pill = within(backupCell).getByTestId("total-sigma-pill");
-    expect(pill.textContent).toContain("30.00");
-    expect(pill.textContent).toContain("±12.00");
+    expect(pill.textContent).toContain("30");
+    expect(pill.textContent).toContain("±12");
     expect(backupCell.textContent).toContain("(backup)");
   });
 });
@@ -846,8 +846,8 @@ describe("AlliancesTab — Combined Total's neutral Sigma band", () => {
     const cell = await screen.findByTestId("alliances-cell-combined");
     const pill = within(cell).getByTestId("total-sigma-pill");
     const expected = expectedBand([6, 6, 18]);
-    expect(pill.textContent).toContain("30.00"); // 10 + 10 + 10
-    expect(pill.textContent).toContain(`±${expected.toFixed(2)}`);
+    expect(pill.textContent).toContain("30"); // 10 + 10 + 10
+    expect(pill.textContent).toContain(`±${Math.round(expected)}`);
     // Neutral, not tiered: no metric-tier class on the sigma half.
     const sigmaHalf = pill.querySelector(".metric-pill__sigma");
     expect(sigmaHalf?.className).toContain("metric-pill__sigma--neutral");
@@ -863,7 +863,7 @@ describe("AlliancesTab — Combined Total's neutral Sigma band", () => {
     renderAlliances(makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3"] })]));
     const cell = await screen.findByTestId("alliances-cell-combined");
     expect(within(cell).queryByTestId("total-sigma-pill")).toBeNull();
-    expect(cell.textContent).toContain("30.00");
+    expect(cell.textContent).toContain("30");
   });
 
   it("a fourth (backup) pick's Sigma never enters the band — only the first three picks count", async () => {
@@ -877,8 +877,8 @@ describe("AlliancesTab — Combined Total's neutral Sigma band", () => {
     const cell = await screen.findByTestId("alliances-cell-combined");
     const pill = within(cell).getByTestId("total-sigma-pill");
     const expectedAllSteady = expectedBand([6, 6, 6]);
-    expect(pill.textContent).toContain(`±${expectedAllSteady.toFixed(2)}`);
-    expect(pill.textContent).not.toContain("999.00");
+    expect(pill.textContent).toContain(`±${Math.round(expectedAllSteady)}`);
+    expect(pill.textContent).not.toContain("999");
   });
 
   it("under opr, the Combined Total never renders a band — opr's own artifacts never carry a sigma entry at all", async () => {
@@ -915,9 +915,9 @@ describe("AlliancesTab — the allianceTeams fallback for a pick with no teams r
     const artifact = makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3"] })], { allianceTeams });
     renderAlliances(artifact);
     const pick2Cell = await screen.findByTestId("alliances-cell-pick2");
-    expect(pick2Cell.textContent).toContain("10.00");
+    expect(pick2Cell.textContent).toContain("10");
     const pill = within(pick2Cell).getByTestId("total-sigma-pill");
-    expect(pill.textContent).toContain("±4.00");
+    expect(pill.textContent).toContain("±4");
     expect((await screen.findByTestId("alliances-cell-combined")).textContent).not.toBe("");
     expect(screen.queryByTestId("alliances-incomplete-notice")).toBeNull();
   });
@@ -927,7 +927,7 @@ describe("AlliancesTab — the allianceTeams fallback for a pick with no teams r
     const artifact = makeArtifact(FOUR_TEAMS, [alliance({ picks: ["frc1", "frc2", "frc3"] })], { allianceTeams });
     renderAlliances(artifact);
     const pick2Cell = await screen.findByTestId("alliances-cell-pick2");
-    expect(pick2Cell.textContent).toContain("10.00"); // FOUR_TEAMS' own frc3 row, not the allianceTeams override
+    expect(pick2Cell.textContent).toContain("10"); // FOUR_TEAMS' own frc3 row, not the allianceTeams override
     expect(pick2Cell.textContent).not.toContain("999");
   });
 
@@ -946,11 +946,11 @@ describe("AlliancesTab — the allianceTeams fallback for a pick with no teams r
     const artifact = makeArtifact(teams, [alliance({ picks: ["frc1", "frc2", "frc3", "frc4"] })], { allianceTeams });
     renderAlliances(artifact);
     const combinedCell = await screen.findByTestId("alliances-cell-combined");
-    expect(combinedCell.textContent).toContain("30.00");
+    expect(combinedCell.textContent).toContain("30");
     expect(combinedCell.textContent).not.toContain("999");
     const backupCell = await screen.findByTestId("alliances-cell-pickBackup");
     expect(backupCell.textContent).toContain("4");
-    expect(within(backupCell).getByTestId("total-sigma-pill").textContent).toContain("999.00");
+    expect(within(backupCell).getByTestId("total-sigma-pill").textContent).toContain("999");
   });
 });
 

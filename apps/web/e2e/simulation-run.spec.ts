@@ -65,7 +65,7 @@ test.describe("Simulation round-trip measurement — 2023cur, real Worker, real 
     // Shape only: the fixed prefix, a numeric or bound elapsed figure, one
     // decimal or the "<0.1" bound, and the trailing "s" (PD-04's recorded
     // one-word Copywriting Contract deviation — "draws", not "matches").
-    expect(completionText).toMatch(/^Simulated \d+ draws in (<0\.1|\d+\.\d)s$/);
+    expect(completionText).toMatch(/^Played it out [\d,]+ times in (<0\.1|\d+\.\d)s$/);
 
     const elapsedMsAttr = await completionLine.getAttribute("data-elapsed-ms");
     const computeMsAttr = await completionLine.getAttribute("data-compute-ms");

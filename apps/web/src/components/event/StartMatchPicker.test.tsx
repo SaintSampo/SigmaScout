@@ -241,8 +241,8 @@ describe("hint versus scope line", () => {
 });
 
 describe("the hint and the draw count cannot drift", () => {
-  it("START_MATCH_PICKER_HINT contains String(SIMULATION_DRAWS)", () => {
-    expect(START_MATCH_PICKER_HINT).toContain(String(SIMULATION_DRAWS));
+  it("START_MATCH_PICKER_HINT names the run count", () => {
+    expect(START_MATCH_PICKER_HINT).toContain(SIMULATION_DRAWS.toLocaleString("en-US"));
   });
 });
 
@@ -254,25 +254,25 @@ describe("simulationScopeText discloses both counts", () => {
     const text = simulationScopeText(inputs, 1);
     // The user-authored wording (2026-09-01), pinned verbatim: the old
     // "from Qual 1 onward" left the inclusive/exclusive boundary ambiguous.
-    expect(text).toBe(`Simulating qualification match 1 and every Qual after it ${SIMULATION_DRAWS} times.`);
+    expect(text).toBe(`Starts at Qual 1. That match and every one after it are played out ${SIMULATION_DRAWS.toLocaleString("en-US")} times.`);
     expect(text).not.toContain("carry no predicted");
-    expect(text).not.toContain("have an earlier match");
+    expect(text).not.toContain("missing ranking points");
   });
 
   it("names whichever match is selected, not always the first", () => {
-    expect(simulationScopeText(baseInputs(), 47)).toContain("qualification match 47 and every Qual after it");
+    expect(simulationScopeText(baseInputs(), 47)).toContain("Starts at Qual 47.");
   });
 
   it("with one excluded match, additionally names that count", () => {
     const inputs = baseInputs({ excludedMatchKeys: ["2024test_qm5"] });
     const text = simulationScopeText(inputs, 1);
-    expect(text).toContain("1 further qualification match(es) carry no predicted ranking-point distribution");
+    expect(text).toContain("1 later match(es) have no ranking point odds");
   });
 
   it("with two incomplete-baseline teams, additionally names that count", () => {
     const inputs = baseInputs({ incompleteBaselineTeamKeys: ["frc111", "frc222"] });
     const text = simulationScopeText(inputs, 1);
-    expect(text).toContain("2 team(s) have an earlier match with no recorded ranking points");
+    expect(text).toContain("2 team(s) are missing ranking points from an earlier match");
   });
 });
 
@@ -305,7 +305,7 @@ describe("one-row and empty lists (S1 zero-one-many)", () => {
 
 describe("the two contract strings are shipped verbatim", () => {
   it("START_MATCH_PICKER_HINT, START_MATCH_STATUS_PLAYED and START_MATCH_STATUS_UPCOMING match their contract copy exactly", () => {
-    expect(START_MATCH_PICKER_HINT).toBe(`Pick a match to simulate from. Matches after it are simulated ${SIMULATION_DRAWS}×.`);
+    expect(START_MATCH_PICKER_HINT).toBe(`Pick a match to start from. Every match after it is played out ${SIMULATION_DRAWS.toLocaleString("en-US")} times.`);
     expect(START_MATCH_STATUS_PLAYED).toBe("Played");
     expect(START_MATCH_STATUS_UPCOMING).toBe("Upcoming");
   });

@@ -430,7 +430,7 @@ function buildTeamsColumns(
       const entry = info.getValue();
       const sigmaEntry = info.row.original.metrics[SIGMA_METRIC_KEY];
       return (
-        <TotalSigmaValue
+        <TotalSigmaValue whole
           total={entry}
           totalTier={resolveMetricTier(entry, TOTAL_KEY, tierCuts)}
           // sigma keeps tierForPercentile alone: the merge carries its
@@ -453,7 +453,7 @@ function buildTeamsColumns(
       // for one rule and more colour.
       cell: (info) => {
         const entry = info.getValue();
-        return <MetricValue metric={entry} tier={resolveMetricTier(entry, group.metricKey, tierCuts)} />;
+        return <MetricValue whole metric={entry} tier={resolveMetricTier(entry, group.metricKey, tierCuts)} />;
       },
     }),
   )];

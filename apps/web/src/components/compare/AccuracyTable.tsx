@@ -1,6 +1,9 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SkeletonRows } from "@/components/Skeletons";
+import { FilterChips } from "@/components/kit/FilterChips";
+import { Surface } from "@/components/kit/Surface";
+import { useIsMobile } from "@/lib/breakpoints";
 import {
   formatBrierDisplay,
   formatWinnerAccuracyDisplay,
@@ -187,8 +190,71 @@ export interface AccuracyTableProps {
   compLevelView: CompareCompLevelView;
 }
 
+export const COMPARE_ACCURACY_PHONE_TESTID = "compare-accuracy-phone";
+
+type PhoneMetric = "accuracy" | "brier";
+export const PHONE_METRIC_OPTIONS = [
+  { value: "accuracy", label: "Winner accuracy" },
+  { value: "brier", label: "Brier score" },
+] as const;
+export const PHONE_BRIER_NOTE = "Brier score measures how good the win odds were. Lower is better.";
+
+/**
+ * Seven columns do not fit a phone, and a table that scrolls sideways hides
+ * SPR, the column most readers came for. So a phone shows one measure at a
+ * time, with all three algorithms side by side.
+ */
+function AccuracyPhoneTable({ rows }: { rows: readonly AccuracyRow[] }) {
+  const [metric, setMetric] = useState<PhoneMetric>("accuracy");
+  const columns = "grid grid-cols-[3.5rem_repeat(3,minmax(0,1fr))] items-center px-[var(--spacing-md)] py-[var(--spacing-sm)]";
+  return (
+    <div data-testid={COMPARE_ACCURACY_PHONE_TESTID} className="flex flex-col gap-[var(--spacing-sm)]">
+      <FilterChips label="Measure" options={PHONE_METRIC_OPTIONS} value={metric} onChange={setMetric} />
+      <Surface className="overflow-hidden">
+        <div className={`${columns} bg-[var(--color-bg-inset)] text-role-label text-[var(--color-text-muted)]`}>
+          <span>Year</span>
+          {PUBLISHED_ALGORITHM_IDS.map((algorithmId) => (
+            <span key={algorithmId} className="text-right">
+              {algorithmDisplayLabel(algorithmId)}
+            </span>
+          ))}
+        </div>
+        <ul>
+          {rows.map((row) => {
+            const emphasis = buildRowEmphasis(row);
+            const leaders = metric === "accuracy" ? emphasis.winnerAccuracyLeaders : emphasis.brierLeaders;
+            return (
+              <li key={row.season} className={`${columns} border-t border-[var(--color-border)] text-role-body`}>
+                <span className="numeric-cell">{row.season}</span>
+                {PUBLISHED_ALGORITHM_IDS.map((algorithmId) => {
+                  const cell = row.cells[algorithmId];
+                  const text = metric === "accuracy" ? formatWinnerAccuracy(cell.winnerAccuracy) : formatBrier(cell.brierScore);
+                  return (
+                    <span key={algorithmId} className="numeric-cell text-right">
+                      {leaders.includes(algorithmId) ? (
+                        <span className="compare-leader-pill" data-emphasis="true">
+                          {text}
+                        </span>
+                      ) : (
+                        text
+                      )}
+                    </span>
+                  );
+                })}
+              </li>
+            );
+          })}
+        </ul>
+      </Surface>
+      {metric === "brier" && <p className="text-role-label text-[var(--color-text-muted)]">{PHONE_BRIER_NOTE}</p>}
+    </div>
+  );
+}
+
 export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableProps) {
   const rows = buildAccuracyRows(artifactsByYear, compLevelView);
+  const isNarrow = useIsMobile();
+  if (isNarrow) return <AccuracyPhoneTable rows={rows} />;
 
   return (
     <div

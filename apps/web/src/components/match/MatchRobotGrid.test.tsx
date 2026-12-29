@@ -142,7 +142,7 @@ describe("MatchRobotGrid", () => {
     expect(card.textContent).toContain("Teleop");
     expect(card.textContent).toContain("Endgame");
     expect(card.textContent).toContain("Total");
-    expect(card.textContent).toContain("42.50");
+    expect(card.textContent).toContain("43");
     // phaseEndgame's percentile (96) lands in the Legendary tier band.
     expect(card.querySelector(".metric-tier--legendary")).not.toBeNull();
     // phaseAuto's percentile (40) lands in the Common tier band (outline-only, still boxed).
@@ -170,7 +170,7 @@ describe("MatchRobotGrid", () => {
   it("given a metric carrying both a value and a spread, the rendered card contains the value and no ± character anywhere (spread-leak guard)", () => {
     renderWithRouter(<MatchRobotGrid redTeams={RED_TEAMS} blueTeams={BLUE_TEAMS} byTeamKey={allResolved("before-this-match")} season={SEASON} algorithm={ALGORITHM} />);
     const card = screen.getByTestId("robot-card-frc254");
-    expect(card.textContent).toContain("42.50");
+    expect(card.textContent).toContain("43");
     expect(card.textContent).not.toContain("±");
   });
 
@@ -251,15 +251,15 @@ describe("MatchRobotGrid", () => {
       const cell = totalCell(screen.getByTestId("robot-card-frc254"));
       const pill = cell.querySelector('[data-testid="total-sigma-pill"]');
       expect(pill).not.toBeNull();
-      expect(pill!.querySelector(".metric-pill__total")!.textContent).toBe("42.50");
-      expect(pill!.querySelector(".metric-pill__sigma")!.textContent).toBe("±4.25");
+      expect(pill!.querySelector(".metric-pill__total")!.textContent).toBe("43");
+      expect(pill!.querySelector(".metric-pill__sigma")!.textContent).toBe("±4");
     });
 
     it("the Sigma half is the row's own sigma, never the Total's spread (spread must never reach the screen)", () => {
       // The fixture's total carries `spread: 3.1`; the pill's ± is 4.25.
       renderWithSigma(4.25);
       const card = screen.getByTestId("robot-card-frc254");
-      expect(card.textContent).toContain("±4.25");
+      expect(card.textContent).toContain("±4");
       expect(card.textContent).not.toContain("3.10");
     });
 
@@ -288,7 +288,7 @@ describe("MatchRobotGrid", () => {
     });
 
     it("a row with NO sigma entry renders the Total value byte-identically to plain MetricValue", () => {
-      const reference = render(<MetricValue metric={{ value: 42.5, spread: 3.1 }} tier={tierForPercentile(82)} />);
+      const reference = render(<MetricValue whole metric={{ value: 42.5, spread: 3.1 }} tier={tierForPercentile(82)} />);
       const referenceHtml = reference.container.innerHTML;
       reference.unmount();
 

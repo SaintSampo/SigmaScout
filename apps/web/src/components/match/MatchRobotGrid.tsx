@@ -152,14 +152,14 @@ function RobotMetricCells({
             {isTotal ? (
               /* `sigma` carries NO tier and NO `neutral` — see this
                  component's header for why the right half stays untiered. */
-              <TotalSigmaValue
+              <TotalSigmaValue whole
                 total={entry}
                 totalTier={resolveMetricTier(entry, cell.key, tierCuts)}
                 sigma={sigmaEntry === undefined ? undefined : { value: sigmaEntry.value }}
               />
             ) : (
               /* `metric` and `tier` ONLY. MetricValue renders no plus-minus of any kind. */
-              <MetricValue metric={entry} tier={resolveMetricTier(entry, cell.key, tierCuts)} />
+              <MetricValue whole metric={entry} tier={resolveMetricTier(entry, cell.key, tierCuts)} />
             )}
           </div>
         );

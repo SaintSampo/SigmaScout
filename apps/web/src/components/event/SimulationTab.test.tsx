@@ -396,7 +396,7 @@ describe("the run control", () => {
       fireEvent.click(screen.getByTestId(`${START_MATCH_ROW_TESTID_PREFIX}2024test_qm2`));
       fireEvent.click(screen.getByRole("button", { name: RUN_LABEL_UPDATE }));
 
-      await waitFor(() => expect(screen.getByText(/^Simulated \d+ draws in/)).toBeDefined());
+      await waitFor(() => expect(screen.getByText(/^Played it out [\d,]+ times in/)).toBeDefined());
       expect(handle.instances).toHaveLength(1);
       expect(handle.instances[0]!.received).toHaveLength(1);
       expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined();
@@ -521,12 +521,12 @@ describe("the run control", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined());
 
       fireEvent.click(screen.getByRole("button", { name: RUN_LABEL_UPDATE }));
-      await waitFor(() => expect(screen.getByText(/^Simulated \d+ draws in/)).toBeDefined());
+      await waitFor(() => expect(screen.getByText(/^Played it out [\d,]+ times in/)).toBeDefined());
       expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined();
 
       fireEvent.change(screen.getByTestId(START_MATCH_NUMBER_INPUT_TESTID), { target: { value: "3" } });
 
-      expect(screen.queryByText(/^Simulated \d+ draws in/)).toBeNull();
+      expect(screen.queryByText(/^Played it out [\d,]+ times in/)).toBeNull();
       expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined();
       expect(screen.getByTestId(SIMULATION_PRE_RUN_TESTID).textContent).toBe(SIMULATION_PRE_RUN_BODY);
     } finally {
@@ -663,8 +663,8 @@ describe("the baked pre-schedule result", () => {
     expect(expectedCount).toBe(17);
     expect(expectedCount).not.toBe(0);
     const disclosure = screen.getByTestId("start-match-scope");
-    expect(disclosure.textContent).toContain(`across ${expectedCount} randomly generated schedules`);
-    expect(disclosure.textContent).toContain("100 draws in total");
+    expect(disclosure.textContent).toContain(`we tried ${expectedCount} random schedules`);
+    expect(disclosure.textContent).toContain("100 runs in total");
   });
 
   it("an offseason-shaped event with NO sidecar still renders the unavailable state — the widened guard did not swallow it", () => {

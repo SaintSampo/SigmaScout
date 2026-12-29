@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { touchDrag } from "./support/touchDrag.js";
-import { assertNoIntermediateScroller, assertNoPagePan, assertOverflows } from "./support/scrollRegions.js";
+import { assertNoPagePan } from "./support/scrollRegions.js";
 
 /**
  * C1's 390px pan-and-re-render evidence for the accuracy table and C3's
@@ -31,7 +30,7 @@ import { assertNoIntermediateScroller, assertNoPagePan, assertOverflows } from "
  */
 
 const COMPARE_URL = "/methodology/compare";
-const ACCURACY_SCROLL_TESTID = "compare-accuracy-scroll";
+const ACCURACY_PHONE_TESTID = "compare-accuracy-phone";
 const SWITCHER_SEGMENT_TESTIDS = {
   combined: "compare-comp-level-switcher-segment-combined",
   qualification: "compare-comp-level-switcher-segment-qualification",
@@ -42,74 +41,27 @@ const CALIBRATION_SECTION_TESTID = "compare-calibration-section";
 async function openComparePage(page: import("@playwright/test").Page): Promise<void> {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(COMPARE_URL, { waitUntil: "networkidle" });
-  // Five per-year artifact fetches fan out — wait on the POPULATED table
-  // rather than a fixed delay. [Rule 1 - Bug, found live running this task's
-  // own required e2e pass] `AccuracyTableSkeleton` renders the identical
-  // 5-row `tbody tr` shape the populated table does (`SkeletonRows`'s own
-  // footprint-matching design), so a `tbody tr` count check alone is
-  // satisfied by the SKELETON and races ahead of the real data — measuring
-  // scrollWidth against generic-width skeleton cells produced a false
-  // "never overflows" premise failure. Waiting for a real season year's
-  // text (present only once real artifact data has landed) is what actually
-  // waits on the populated state.
-  const region = page.locator(`[data-testid="${ACCURACY_SCROLL_TESTID}"]`);
+  // Wait on a real season year, not a fixed delay: the skeleton has the same shape as the table.
+  const region = page.locator(`[data-testid="${ACCURACY_PHONE_TESTID}"]`);
   await region.waitFor({ state: "visible", timeout: 15_000 });
   await expect(region.getByText("2022", { exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
-test.describe("C1 — the Compare accuracy table at 390px: pans inside its own region, re-renders identically across all three compLevel views", () => {
-  test("the table's scroll region overflows, passes the ancestor walk, and a full-width drag advances only that region while the document never pans", async ({ page }) => {
+test.describe("C1 — the Compare accuracy table at 390px fits the screen", () => {
+  test("all three algorithms are on screen with nothing to scroll sideways, in every view and for both measures", async ({ page }) => {
     await openComparePage(page);
-    const region = page.locator(`[data-testid="${ACCURACY_SCROLL_TESTID}"]`);
-
-    // The routed deferred-items.md finding this comment used to describe is
-    // FIXED (2026-08-31): `AccuracyTable.tsx` now renders a raw `<table>`
-    // inside its own scroll region — matching every sibling table in the
-    // app — so `compare-accuracy-scroll` IS the literal scrolling element
-    // and this evidence targets it directly, no inner-wrapper workaround.
-    const scroller = region;
-
-    await assertOverflows(scroller);
-    await assertNoIntermediateScroller(scroller);
-    await assertNoPagePan(page);
-
-    const box = await scroller.boundingBox();
-    if (box === null) throw new Error("accuracy table scroll region has no bounding box");
-    const scrollLeftBefore = await scroller.evaluate((el) => el.scrollLeft);
-
-    await touchDrag(page, { x: box.x + box.width - 20, y: box.y + box.height / 2 }, { x: box.x + 20, y: box.y + box.height / 2 });
-
-    const scrollLeftAfter = await scroller.evaluate((el) => el.scrollLeft);
-    expect(scrollLeftAfter, "the drag must have advanced the region's own scrollLeft somewhere").toBeGreaterThan(scrollLeftBefore);
-    await assertNoPagePan(page);
-  });
-
-  test("switching Combined -> Qualification -> Elimination never changes the table's scrollWidth or header-cell count, and never pans the page", async ({ page }) => {
-    await openComparePage(page);
-    const region = page.locator(`[data-testid="${ACCURACY_SCROLL_TESTID}"]`);
-    // AccuracyTable owns its scroller since 2026-08-31 — the region IS it.
-    const scroller = region;
-
-    const combinedScrollWidth = await scroller.evaluate((el) => el.scrollWidth);
-    const combinedHeaderCount = await region.locator("thead th").count();
-
-    for (const view of ["qualification", "elimination"] as const) {
-      await page.getByTestId(SWITCHER_SEGMENT_TESTIDS[view]).click();
+    const region = page.locator(`[data-testid="${ACCURACY_PHONE_TESTID}"]`);
+    const fits = async (): Promise<void> => {
       await assertNoPagePan(page);
-
-      const scrollWidth = await scroller.evaluate((el) => el.scrollWidth);
-      const headerCount = await region.locator("thead th").count();
-      expect(scrollWidth, `${view} view's scrollWidth ${scrollWidth} must equal the Combined view's ${combinedScrollWidth} — the switcher changes cell contents and emphasis only`).toBe(
-        combinedScrollWidth,
-      );
-      expect(headerCount, `${view} view's header-cell count ${headerCount} must equal the Combined view's ${combinedHeaderCount}`).toBe(combinedHeaderCount);
+      for (const label of ["OPR", "EPA", "SPR"]) await expect(region.getByText(label, { exact: true })).toBeInViewport();
+    };
+    await fits();
+    for (const view of ["qualification", "elimination", "combined"] as const) {
+      await page.getByTestId(SWITCHER_SEGMENT_TESTIDS[view]).click();
+      await fits();
     }
-
-    // Return to Combined and confirm the identity holds both ways.
-    await page.getByTestId(SWITCHER_SEGMENT_TESTIDS.combined).click();
-    await assertNoPagePan(page);
-    expect(await scroller.evaluate((el) => el.scrollWidth)).toBe(combinedScrollWidth);
-    expect(await region.locator("thead th").count()).toBe(combinedHeaderCount);
+    await region.getByRole("radio", { name: "Brier score" }).click();
+    await fits();
   });
 });
 

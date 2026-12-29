@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/StateViews";
+import { Surface } from "@/components/kit/Surface";
 import { StartMatchPicker, type StartSelection } from "./StartMatchPicker.js";
 import { RunControl } from "./RunControl.js";
 import { useSimulationRun } from "./useSimulationRun.js";
@@ -95,10 +96,13 @@ export const SIMULATION_EMPTY_STATE_PLAYED_BODY = "This event had no qualificati
  */
 export const SIMULATION_UNAVAILABLE_HEADING = "Rank simulation isn't available for this event";
 export const SIMULATION_UNAVAILABLE_BODY =
-  "This event's matches don't carry the predicted ranking-point distributions the simulation needs. Not every rating publishes them, and offseason events never carry them, since they sit outside the ranking-point model.";
+  "This event's matches have no ranking point odds, and the simulation needs them. Not every rating has them.";
 
 /** The pre-run placeholder: nothing failed, nothing returned zero rows, there is simply no simulation output yet. */
-export const SIMULATION_PRE_RUN_BODY = "Pick a start match and run the simulation to see predicted ranks.";
+export const SIMULATION_PRE_RUN_BODY = "Pick a match to start from, then update the simulation to see likely ranks.";
+
+/** The heading on the card that holds the start picker and the run button. */
+export const SIMULATION_START_HEADING = "Start from";
 
 /** The layout stack's testid — the mount point the picker, run control and rank table each add a child to. */
 export const SIMULATION_STACK_TESTID = "simulation-stack";
@@ -407,7 +411,8 @@ export function SimulationTab({ artifact, algorithmId, season, preSchedule = nul
       data-simulation-source={rankResult !== null && !isPreScheduleSelected && runState.status === "complete" ? runState.source : undefined}
       className="flex flex-col gap-[var(--spacing-lg)]"
     >
-      {/* Mounts the start-match picker here (max-height: 320px, internal overflow-y-auto). */}
+      <Surface className="flex flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)]">
+      <h2 className="text-role-heading">{SIMULATION_START_HEADING}</h2>
       <StartMatchPicker
         rows={qualRows}
         selection={resolvedSelection}
@@ -422,6 +427,7 @@ export function SimulationTab({ artifact, algorithmId, season, preSchedule = nul
         disabled={isRunning}
       />
       <RunControl state={runState} isResultCurrent={isResultCurrent} canRun={canRun} onRun={handleRun} />
+      </Surface>
       {/*
         The pre-run placeholder holds for the WHOLE run (no-streaming
         decision) — a running or errored state never reaches

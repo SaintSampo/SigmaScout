@@ -19,7 +19,7 @@ import type { EventMatchRow } from "./eventMatchAxis.js";
  */
 
 /** Verbatim copy — never paraphrased. The literal draw count is guarded against `SIMULATION_DRAWS` by a test so the two cannot drift apart. One imprecision is shipped knowingly: the copy says "matches after it," while the simulation includes the chosen match and everything after it; `simulationScopeText` below states the scope exactly once a match is chosen. */
-export const START_MATCH_PICKER_HINT = `Pick a match to simulate from. Matches after it are simulated ${SIMULATION_DRAWS}×.`;
+export const START_MATCH_PICKER_HINT = `Pick a match to start from. Every match after it is played out ${SIMULATION_DRAWS.toLocaleString("en-US")} times.`;
 
 /** Verbatim copy. */
 export const START_MATCH_STATUS_PLAYED = "Played";
@@ -46,7 +46,7 @@ export const START_MATCH_PRE_SCHEDULE_TESTID = "start-match-pre-schedule";
 export type StartSelection = { readonly kind: "preSchedule" } | { readonly kind: "match"; readonly matchKey: string };
 
 /** The leftmost stop's label — not paraphrased anywhere it appears. */
-export const PRE_SCHEDULE_STOP_LABEL = "Before schedule release";
+export const PRE_SCHEDULE_STOP_LABEL = "Before the schedule is out";
 
 /**
  * The pre-schedule stop's scope line — the counterpart to
@@ -60,7 +60,7 @@ export const PRE_SCHEDULE_STOP_LABEL = "Before schedule release";
  * they read the table.
  */
 export function preScheduleScopeText(scheduleCount: number, draws: number): string {
-  return `Before the schedule is released: how the field is likely to rank when nobody yet knows who plays whom. Computed ahead of time across ${scheduleCount} randomly generated schedules, ${draws} draws in total.`;
+  return `Before the schedule is out, nobody knows who plays whom. So we tried ${scheduleCount.toLocaleString("en-US")} random schedules, ${draws.toLocaleString("en-US")} runs in total, and ranked the field in each.`;
 }
 
 /**
@@ -78,14 +78,14 @@ export function preScheduleScopeText(scheduleCount: number, draws: number): stri
  * words.
  */
 export function simulationScopeText(inputs: SimulationInputs, startMatchNumber: number): string {
-  let text = `Simulating qualification match ${startMatchNumber} and every Qual after it ${SIMULATION_DRAWS} times.`;
+  let text = `Starts at Qual ${startMatchNumber}. That match and every one after it are played out ${SIMULATION_DRAWS.toLocaleString("en-US")} times.`;
 
   if (inputs.excludedMatchKeys.length > 0) {
-    text += ` ${inputs.excludedMatchKeys.length} further qualification match(es) carry no predicted ranking-point distribution and are not simulated.`;
+    text += ` ${inputs.excludedMatchKeys.length} later match(es) have no ranking point odds and are left out.`;
   }
 
   if (inputs.incompleteBaselineTeamKeys.length > 0) {
-    text += ` ${inputs.incompleteBaselineTeamKeys.length} team(s) have an earlier match with no recorded ranking points, so their starting totals are incomplete.`;
+    text += ` ${inputs.incompleteBaselineTeamKeys.length} team(s) are missing ranking points from an earlier match, so their starting totals are short.`;
   }
 
   return text;
@@ -134,7 +134,7 @@ function StartMatchSummary({ row, selected }: { row: EventMatchRow; selected: bo
       data-testid={`${START_MATCH_ROW_TESTID_PREFIX}${row.matchKey}`}
       data-selected={selected}
       className={cn(
-        "flex items-center justify-between gap-[var(--spacing-sm)] border-l-[3px] px-[var(--spacing-sm)] py-[var(--spacing-xs)]",
+        "flex items-center justify-between gap-[var(--spacing-sm)] rounded-lg border-l-[3px] px-[var(--spacing-sm)] py-[var(--spacing-xs)]",
         selected ? "border-l-[var(--color-accent)] bg-[var(--sim-picker-selected-bg)]" : "border-l-transparent",
       )}
     >
@@ -183,7 +183,7 @@ function PreScheduleSummary() {
     <div
       data-testid={START_MATCH_PRE_SCHEDULE_TESTID}
       data-selected={true}
-      className="flex items-center justify-between gap-[var(--spacing-sm)] border-l-[3px] border-l-[var(--color-accent)] bg-[var(--sim-picker-selected-bg)] px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
+      className="flex items-center justify-between gap-[var(--spacing-sm)] rounded-lg border-l-[3px] border-l-[var(--color-accent)] bg-[var(--sim-picker-selected-bg)] px-[var(--spacing-sm)] py-[var(--spacing-xs)]"
     >
       <span className="text-role-label text-[var(--color-text-primary)]">{PRE_SCHEDULE_STOP_LABEL}</span>
     </div>
@@ -308,7 +308,7 @@ export function StartMatchPicker({
                 className="min-w-0 flex-1 accent-[var(--color-accent)]"
               />
               <label className="text-role-label flex shrink-0 items-center gap-[var(--spacing-xs)] text-[var(--color-text-muted)]">
-                Match
+                Qual
                 <input
                   type="number"
                   data-testid={START_MATCH_NUMBER_INPUT_TESTID}
@@ -317,7 +317,7 @@ export function StartMatchPicker({
                   disabled={disabled}
                   onChange={(event) => typeMatchNumber(event.target.value)}
                   onBlur={() => setDraft(null)}
-                  className="numeric-cell text-role-body w-[5rem] rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-xs)] py-[2px] text-[var(--color-text-primary)]"
+                  className="numeric-cell text-role-body w-[4.5rem] rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--color-text-primary)]"
                 />
               </label>
             </div>

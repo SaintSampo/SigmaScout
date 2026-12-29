@@ -380,7 +380,7 @@ describe("TeamsTab — Total ± Sigma pill", () => {
     const totalCell = await screen.findByTestId("teams-cell-total");
     const pill = totalCell.querySelector("[data-testid='total-sigma-pill']");
     expect(pill).not.toBeNull();
-    expect(totalCell.textContent).toBe("10.00±92.00");
+    expect(totalCell.textContent).toBe("10±92");
   });
 
   it("a live Sigma (a value with no percentile, as a tick writes it) renders the pill with that Sigma and no tier class on the Sigma half", async () => {
@@ -388,7 +388,7 @@ describe("TeamsTab — Total ± Sigma pill", () => {
 
     const totalCell = await screen.findByTestId("teams-cell-total");
     expect(totalCell.querySelector("[data-testid='total-sigma-pill']")).not.toBeNull();
-    expect(totalCell.textContent).toBe("10.00±18.35");
+    expect(totalCell.textContent).toBe("10±18");
     const sigmaHalf = totalCell.querySelector(".metric-pill__sigma")!;
     expect(sigmaHalf.className).not.toMatch(/metric-tier--/);
     expect(sigmaHalf.className).not.toMatch(/metric-pill__sigma--neutral/);
@@ -400,7 +400,7 @@ describe("TeamsTab — Total ± Sigma pill", () => {
     const totalCell = await screen.findByTestId("teams-cell-total");
     expect(totalCell.querySelector("[data-testid='total-sigma-pill']")).toBeNull();
     expect(totalCell.querySelectorAll(".numeric-cell").length).toBe(1);
-    expect(totalCell.textContent).toBe("10.00");
+    expect(totalCell.textContent).toBe("10");
   });
 
   it("opr renders header 'Total' and no pill", async () => {
@@ -997,7 +997,7 @@ describe("TeamsTab — EPA derived group columns, with the stale-artifact fallba
     renderTeams(artifact, "spr", 2024);
 
     const cell = await screen.findByTestId("teams-cell-phaseAuto");
-    expect(cell.textContent).toContain("22.50");
+    expect(cell.textContent).toContain("23");
     // The published phase spread is the algorithm's own confidence — never rendered.
     expect(cell.textContent).not.toContain("±");
     expect(cell.querySelector(".metric-tier--legendary")).not.toBeNull();
@@ -1027,7 +1027,7 @@ describe("TeamsTab — EPA derived group columns, with the stale-artifact fallba
     renderTeams(artifact, "epa", 2026);
 
     const cell = await screen.findByTestId("teams-cell-phaseEndgame");
-    expect(cell.textContent).toContain("4.50");
+    expect(cell.textContent).toContain("5");
     expect(cell.textContent?.includes("±")).toBe(false);
     expect(cell.querySelector(".metric-tier--legendary")).not.toBeNull();
   });
