@@ -150,12 +150,18 @@ describe("event_rankings — full-corpus census after the forced 2022-2026 pass"
     expect(row.n).toBe(0);
   });
 
+  // An event that starts after the last played match in the corpus has not
+  // happened yet, so it cannot have rankings and says nothing about the ingest.
+  // A listed season with no results would otherwise add its whole event count.
+  const EVENTS_WITHOUT_RANKINGS_SQL = `SELECT COUNT(*) AS n
+         FROM events e
+         WHERE NOT EXISTS (SELECT 1 FROM event_rankings er WHERE er.event_key = e.event_key)
+           AND e.start_date <= (SELECT date(MAX(sort_time) / 1000, 'unixepoch') FROM matches WHERE winner IS NOT NULL)`;
+
   it("the count of corpus events with no event_rankings row at all is greater than 150", () => {
     const row = db
       .prepare(
-        `SELECT COUNT(*) AS n
-         FROM events e
-         WHERE NOT EXISTS (SELECT 1 FROM event_rankings er WHERE er.event_key = e.event_key)`
+        EVENTS_WITHOUT_RANKINGS_SQL
       )
       .get() as { n: number };
     expect(row.n).toBeGreaterThan(150);
@@ -180,9 +186,7 @@ describe("event_rankings — full-corpus census after the forced 2022-2026 pass"
   it("the count of corpus events with no event_rankings row at all is less than 634", () => {
     const row = db
       .prepare(
-        `SELECT COUNT(*) AS n
-         FROM events e
-         WHERE NOT EXISTS (SELECT 1 FROM event_rankings er WHERE er.event_key = e.event_key)`
+        EVENTS_WITHOUT_RANKINGS_SQL
       )
       .get() as { n: number };
     expect(row.n).toBeLessThan(634);
