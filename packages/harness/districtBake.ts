@@ -1,53 +1,10 @@
 /**
- * The district bake: one unstarted district event's five per-team point
- * distributions, pooled across synthetic qualification schedules and encoded
- * into the wire's own pmf shape.
+ * Bakes one unstarted district event's per team point distributions, pooled across synthetic
+ * qualification schedules. Pure (no I/O, clock or env), so a republish is byte identical.
  *
- * PURITY CONTRACT, in `preSchedule.ts`'s own voice: no corpus read, no R2
- * call, no filesystem access, no wall-clock read and no `process.env`. Every
- * value that varies between runs is passed in or derived from a pure hash, so
- * republishing the same corpus twice produces byte-identical baked pmfs.
- *
- * THE WEIGHTED PICK DRAFT (quick task 261014-ol6). Every schedule's simulation
- * input carries `pickPositionPmfForSeason(season)`, set HERE rather than passed
- * in, so the publisher, the as-of GENERATED runner and the Champ Locks
- * simulated DCMP bake cannot diverge. The pmf is committed data
- * (`pickPositionTables.ts`), so the purity contract above still holds: a
- * republish of the same corpus is still byte identical.
- *
- * THE PER RUN RECORD (quick task 261014-qv2). With `recordEventTotalByRun`,
- * every schedule's run records each team's event total per run and the bake
- * pools all of them, in schedule order, into `eventTotalByRun` for the
- * browser's joint advancement draw; the rows are unchanged. The publisher
- * never passes the flag, so its output stays byte identical.
- *
- * THIS MODULE HOLDS NO PRICING MATH AND NO POINT FORMULA. It calls the
- * caller's bound `predict` (already bound to the right walk-forward state) and
- * `packages/core/districts/ledgerSimulation.ts`'s `simulateDistrictEvent`, and
- * it owns exactly three things:
- *
- *   1. the pooling of per-team category histograms ACROSS schedules,
- *   2. the encode-round-trim order at the publish boundary, and
- *   3. the all-or-nothing roster decision.
- *
- * SHORT ROSTERS BAKE (quick task 261007-il9). An eight alliance event under 24
- * teams bakes under the core's short roster rule (`draftedAllianceCount`:
- * whole real alliances from the top seed down, the rest filler that forfeits).
- * The up front alliance refusal is the simulation's own predicate,
- * `insufficientRosterReason`, so a roster this module accepts is a roster
- * `simulateDistrictEvent` accepts.
- *
- * Everything else is somebody else's: 10-01 owns the formulas, 10-02 the
- * alliance pricer and the award base rates, 10-03 the schemas, 10-04 the
- * simulation and the event-level encoder, and `preSchedule.ts` the one
- * priced-synthetic-schedule builder both this module and the presim rank
- * sidecar call.
- *
- * NO GRAND TOTAL. `convolveDistrictGrandTotal` is deliberately not imported:
- * a season `point_total` reaches 445 in the corpus while
- * `DistrictPointPmfSchema` caps `p` at 256 entries, and the grand total is a
- * browser-side quantity with no published field at all (10-04 Fact 5). The
- * five values this module produces are all EVENT-level.
+ * The weighted pick draft pmf is set here, so the publisher, the as of runner and the Champ
+ * Locks DCMP bake cannot diverge. Only event level values are produced: a season grand total
+ * can exceed the 256 entries `DistrictPointPmfSchema` allows.
  */
 import {
   allocateEventTotalByRun,
@@ -73,38 +30,17 @@ import { DistrictPointPmfSchema, type DistrictPointPmf } from "./pageArtifacts.j
 import { roundPmf } from "./rounding.js";
 
 /**
- * How many distinct synthetic qualification schedules one district event is
- * baked over, and how many joint draws each of them contributes.
- *
- * THE TRADE, stated at the constants rather than left implicit. The presim
- * RANK sidecar uses 1,000 schedules by 50 draws because its support is
- * roster-wide: every team's distribution spans every rank, so the number of
- * cells it has to resolve grows with the square of the roster. A district
- * bake's support is four coarse point categories plus their sum — tens of
- * cells per team, not thousands. 4,000 pooled draws put the sampling error on
- * a probability near one half at roughly eight thousandths
- * (`sqrt(0.25 / 4000)`), which is the real resolution of a number the wire
- * stores at `ROUNDING_RULE.pmf`'s five decimals anyway.
- *
- * That figure is MEASURED and recorded, never asserted against a bar:
- * `project_worker_cputime_not_reproducible` and ordinary sampling noise both
- * manufacture flakes out of absolute bars, so `districtBake.test.ts` prints
- * the seed-to-seed spread and asserts only schema validity.
+ * Synthetic schedules per event and joint draws per schedule. A district bake has few support
+ * points per team, so 4,000 pooled draws are enough. `districtBake.test.ts` prints the seed
+ * to seed spread and asserts only schema validity, to avoid flaky bars.
  */
 export const DISTRICT_BAKE_SCHEDULE_COUNT = 40;
 /** See `DISTRICT_BAKE_SCHEDULE_COUNT`. */
 export const DISTRICT_BAKE_DRAWS_PER_SCHEDULE = 100;
 
 /**
- * XORed into each schedule's own shuffle seed to build that schedule's district
- * draw seed, in `LEDGER_STREAM_SALT`'s style.
- *
- * WHY A SALT AT ALL: `preSchedule.ts` derives its shuffle stream from
- * `...|shuffle|{k}` and its baked rank stream from `...|baked|{k}`. Reusing a
- * schedule's shuffle seed directly here would alias the district draw stream
- * onto the shuffle stream, so the draft order and the point draws would share
- * a generator. Changing this salt changes EVERY baked number this module has
- * ever produced.
+ * XORed into each schedule's shuffle seed, so the point draws never share a random stream
+ * with the shuffle. Changing it changes every baked number.
  */
 export const DISTRICT_BAKE_DRAW_SALT = 0x44_15_7c_a7;
 
@@ -127,24 +63,20 @@ export interface DistrictBakeRow {
   readonly total: DistrictPointPmf;
 }
 
-/** A baked event: the sorted roster that indexes every row, the pooled draw count, and the per-team award-lookup rung. */
+/** A baked event. `roster` indexes every row. */
 export interface DistrictBakeBaked {
   readonly status: "baked";
   readonly eventKey: string;
-  /** Ascending and duplicate-free — the index space for every row's `t`. */
+  /** Ascending, no duplicates: the index space for every row's `t`. */
   readonly roster: readonly string[];
   /** `scheduleCount * drawsPerSchedule`, the pooled total. */
   readonly draws: number;
   readonly rows: readonly DistrictBakeRow[];
-  /** Team key -> which rung of `awardBaseRate`'s fallback hierarchy that team's award cell rests on, so 10-07's drawer can say so. */
+  /** Team key to the `awardBaseRate` fallback rung behind that team's award cell. */
   readonly awardSources: ReadonlyMap<string, AwardBaseRateSource>;
   /** Roster teams that carried no award profile and were priced with `ZERO_AWARD_PROFILE`, ascending. Empty for a fully profiled roster. */
   readonly zeroProfileTeams: readonly string[];
-  /**
-   * PRESENT ONLY with `recordEventTotalByRun` (quick task 261014-qv2): every
-   * schedule's runs pooled in schedule order, schedule `k` at runs
-   * `k * drawsPerSchedule` onward, columns in `roster` order. Never published.
-   */
+  /** Only with `recordEventTotalByRun`: all runs pooled in schedule order, columns in `roster` order. Never published. */
   readonly eventTotalByRun?: DistrictEventTotalByRun;
 }
 
@@ -174,18 +106,18 @@ export interface DistrictBakeParams {
   readonly eventKey: string;
   readonly season: number;
   readonly tier: DistrictTier;
-  /** TBA `event_type`, carried through to every synthetic `UpcomingMatch` — load-bearing: the RP fold gates pmf production on it. */
+  /** TBA `event_type`. The RP fold gates pmf production on it. */
   readonly eventType: number;
-  /** The real event's TBA week, 0-indexed as the corpus stores it, or `null`. Never defaulted to `0`, which is a real week. */
+  /** TBA week, 0 indexed, or `null`. Never default to 0, which is a real week. */
   readonly week: number | null;
   /** The event's registered roster. Sorted internally; row order in is irrelevant. */
   readonly roster: readonly string[];
   readonly allianceCount: number;
-  /** The qualification field size the point formula divides by — the CALLER's decision, see `DistrictLedgerEventInput.fieldSize`. */
+  /** The field size the point formula divides by; the caller decides. */
   readonly fieldSize: number;
-  /** Team key -> the published SPR pair, typed by the PRICER's own input type so no second shape can drift from it. */
+  /** Team key to published SPR pair. */
   readonly ratings: ReadonlyMap<string, AllianceMemberRating>;
-  /** Team key -> 10-02's own two award-lookup keys, typed by 10-04's re-export of them. */
+  /** Team key to award lookup keys. */
   readonly awardProfiles: ReadonlyMap<string, DistrictAwardProfile>;
   readonly algorithmId: string;
   readonly algorithmVersion: string;
@@ -197,36 +129,17 @@ export interface DistrictBakeParams {
   /** Already bound to the right walk-forward state by the caller; pure, so calling it is side-effect-free. */
   readonly predict: (match: UpcomingMatch) => Prediction;
   /**
-   * THE EVENT'S AWARD SLATE (quick task 261014-i8i for the DCMP tier, quick
-   * task 261014-qje for the district tier, Q-01), handed to every schedule's
-   * simulation input. A district role slate is fitted to the roster, the bake's
-   * award field (`districtEligibilityForField`). Required at either tier:
-   * without one the simulation throws `MissingAwardSlateError`, which
-   * propagates like any other simulation refusal. A role that does not match
-   * the tier is refused (`DcmpAwardSlateOnDistrictTierError`,
-   * `DistrictAwardSlateOnDcmpTierError`).
+   * The event's award slate. The simulation requires one at either tier and refuses a role that
+   * does not match the tier. A district slate is fitted to the roster.
    */
   readonly awardSlate?: AwardSlateInput;
-  /**
-   * Record and pool every schedule's per run event totals (quick task
-   * 261014-qv2) for the browser's joint advancement draw. The publisher never
-   * sets it; absent, the outcome is exactly the shipped one.
-   */
+  /** Pool every schedule's per run totals, for the browser's joint advancement draw. */
   readonly recordEventTotalByRun?: true;
 }
 
 /**
- * Encodes one pooled histogram at the publish boundary.
- *
- * THE ORDER IS ENCODE, ROUND, THEN TRIM, and it is that order on purpose.
- * `roundPmf` RENORMALISES — it pushes the residual onto the largest entry — so
- * trimming exact zeros AFTER it removes only entries that are exactly zero and
- * cannot disturb the sum. Trimming first and rounding second can reintroduce a
- * leading exact zero (an entry rounded down to zero at the low end), which the
- * schema tolerates but which no reader should have to explain.
- *
- * The leading trimmed count folds into the offset, so `p[0]` is always the
- * lowest point value carrying mass.
+ * Encode, round, then trim, in that order. `roundPmf` renormalises, so trimming exact zeros
+ * after it cannot disturb the sum, while trimming first could leave a leading zero.
  */
 function encodeAndRound(histogram: ArrayLike<number>, draws: number): DistrictPointPmf {
   const encoded = encodeDistrictPointPmf(histogram, draws);
@@ -240,7 +153,7 @@ function encodeAndRound(histogram: ArrayLike<number>, draws: number): DistrictPo
   return DistrictPointPmfSchema.parse({ o: encoded.offset + first, p: rounded.slice(first, last + 1) });
 }
 
-/** Accumulates `source` into `into`, entry by entry. Lengths are the declared ceilings', so they always agree. */
+/** Adds `source` into `into`. */
 function accumulate(into: Float64Array, source: ArrayLike<number>, eventKey: string, label: string): void {
   if (source.length !== into.length) {
     throw new DistrictBakeError(
@@ -251,24 +164,13 @@ function accumulate(into: Float64Array, source: ArrayLike<number>, eventKey: str
 }
 
 /**
- * Bakes one district event's five per-team point distributions, or returns a
- * typed skip naming every offender.
+ * Bakes one event, or returns a typed skip naming every offender.
  *
- * THE ROSTER DECISION IS MADE ONCE, FOR THE WHOLE EVENT, which is
- * `makeRankingPointFiller`'s own stated rule and its own stated reason:
- * schedules shuffle alliances, so deciding per match lets a later unpriceable
- * match throw as corruption and take the whole publish down. A partial result
- * would be worse still — a complete, plausible-looking, WRONG distribution.
+ * The roster decision is made once for the whole event: deciding per match would let a later
+ * unpriceable match abort the publish, and a partial result would look valid but be wrong.
  *
- * AN ERROR FROM `simulateDistrictEvent` PROPAGATES UNTOUCHED. It is never
- * caught and downgraded into a `skipped` outcome: the up-front validation makes
- * the simulation's own refusals unreachable through this entry point, so one
- * arriving anyway is corruption, and a caught-and-downgraded simulation error
- * is how a publish silently loses a whole district's predictions. Since quick
- * task 261007-il9 the roster refusal holds that by construction: the skip below
- * reads `insufficientRosterReason`, the predicate the simulation throws on, so
- * an eight alliance event under 24 teams bakes under the short roster rule
- * (`draftedAllianceCount`) instead of being refused.
+ * Errors from `simulateDistrictEvent` propagate. Never downgrade them to a skip, or a publish
+ * could silently lose a district's predictions.
  */
 export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutcome {
   const { eventKey, season, tier, allianceCount } = params;
@@ -283,11 +185,7 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
 
   const sortedRoster = [...new Set(params.roster)].sort();
 
-  // ---------------------------------------------------------------------
-  // The all-or-nothing roster check, every offender named rather than the
-  // first. Ordered cheapest-shape-first so a structurally impossible roster
-  // never reaches the per-team scan.
-  // ---------------------------------------------------------------------
+  // All or nothing roster check, cheapest first.
   if (sortedRoster.length < MIN_SCHEDULE_TEAMS || sortedRoster.length > MAX_SCHEDULE_TEAMS) {
     return {
       status: "skipped",
@@ -314,9 +212,7 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
     const rating = params.ratings.get(teamKey);
     const total = rating?.total;
     const sigma = rating?.sigma;
-    // A ZERO-SPREAD ROSTER IS AN ABSENCE OF INFORMATION ABOUT SPREAD, NOT A
-    // CERTAINTY — `UnratedTeamError`'s own rule, reproduced here so the refusal
-    // is a typed skip the publisher can log rather than a throw mid-bake.
+    // A zero spread is missing information, not certainty, so it counts as unrated.
     if (
       typeof total !== "number" ||
       !Number.isFinite(total) ||
@@ -337,11 +233,8 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
       offenders: unrated,
     };
   }
-  // A TEAM WITH NO AWARD PROFILE COUNTS AS HAVING NO DECORATIONS (Jacob,
-  // 2026-09-27, quick task 260927-syh). It reads core's `ZERO_AWARD_PROFILE`,
-  // the same constant the browser's event input builder reads, rather than
-  // refusing the whole event. The team is named on the outcome so the
-  // publisher can log it.
+  // A team with no award profile counts as having no decorations (`ZERO_AWARD_PROFILE`,
+  // as the browser does).
   let awardProfiles: ReadonlyMap<string, DistrictAwardProfile> = params.awardProfiles;
   if (unprofiled.length > 0) {
     const filled = new Map(params.awardProfiles);
@@ -349,11 +242,8 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
     awardProfiles = filled;
   }
 
-  // ---------------------------------------------------------------------
-  // The one priced-synthetic-schedule builder, shared with the presim rank
-  // sidecar. `null` is the ordinary "this algorithm models no ranking points"
-  // answer, not an error.
-  // ---------------------------------------------------------------------
+  // The schedule builder shared with the presim rank sidecar. `null` means this algorithm
+  // models no ranking points.
   const priced = buildPricedSyntheticSchedules({
     eventKey,
     season,
@@ -363,15 +253,11 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
     algorithmVersion: params.algorithmVersion,
     roster: sortedRoster,
     matchesPerTeam: params.matchesPerTeam,
-    // A district bake only ever runs for an event nobody has played, so its
-    // pricing source is the current walk-forward state — the same value
-    // `buildPreScheduleSidecarForEvent` stamps for an event with no completed
-    // matches. It is carried on the artifact, not decided here.
+    // Only unplayed events are baked, so pricing uses the current state.
     pricedFrom: "current-state",
     scheduleCount,
     drawsPerSchedule,
-    // Never read by the schedule builder; present because the params type is
-    // shared verbatim rather than restated.
+    // Unused by the builder; the params type is shared.
     generation: "",
     computedAt: "",
     predict: params.predict,
@@ -386,12 +272,7 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
     };
   }
 
-  // ---------------------------------------------------------------------
-  // Pooling. Every accumulator is allocated ONCE, outside the schedule loop,
-  // at the length 10-04's result shape declares: `maxEventPoints(season, tier)`
-  // per category plus one, and the sum of all four plus one for the event
-  // total. No numeric ceiling literal appears anywhere in this module.
-  // ---------------------------------------------------------------------
+  // Pooling across schedules.
   const ceilings = maxEventPoints(season, tier);
   const totalCeiling = ceilings.qual + ceilings.alliance + ceilings.elim + ceilings.award;
   const alloc = (length: number): Float64Array[] => sortedRoster.map(() => new Float64Array(length));
@@ -405,14 +286,13 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
 
   const baselines: SimTeamBaseline[] = sortedRoster.map((teamKey) => ({ teamKey, earnedRpSum: 0, matchesPlayed: 0 }));
   let awardSources: ReadonlyMap<string, AwardBaseRateSource> = new Map();
-  // The season's weighted pick draft (quick task 261014-ol6), read once.
+
   const pickPositionPmf = pickPositionPmfForSeason(season);
-  // THE POOLED PER RUN RECORD (quick task 261014-qv2), allocated once and only
-  // with the flag, by the simulation's own allocation rule.
+
   const record = params.recordEventTotalByRun === true;
   const pooledByRun = record ? allocateEventTotalByRun(scheduleCount * drawsPerSchedule, sortedRoster.length, totalCeiling) : undefined;
 
-  // The slate, fitted to the bake's award field (the roster) once.
+  // Fit the slate to the roster once.
   const awardSlate: AwardSlateInput | undefined =
     params.awardSlate === undefined
       ? undefined
@@ -435,9 +315,7 @@ export function bakeDistrictEvent(params: DistrictBakeParams): DistrictBakeOutco
       ...(pickPositionPmf === undefined ? {} : { pickPositionPmf }),
       ...(record ? { recordEventTotalByRun: true as const } : {}),
     };
-    // This schedule's own published seed XORed with the district salt: the
-    // district draw stream can never alias the shuffle stream or the presim
-    // baked rank stream.
+    // Salted so the draw stream never aliases the shuffle or presim rank streams.
     const seed = (priced.schedules[k]!.seed ^ DISTRICT_BAKE_DRAW_SALT) >>> 0;
     const result: DistrictLedgerResult = simulateDistrictEvent(input, drawsPerSchedule, seed);
     if (k === 0) awardSources = result.awardSources;

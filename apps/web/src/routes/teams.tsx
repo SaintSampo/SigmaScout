@@ -33,75 +33,49 @@ function TeamsPage() {
   const navigate = Route.useNavigate();
   const isMobile = useIsMobile();
 
-  // The bubble-chart toggle's state lives entirely in `chart` — no local
-  // view state to hold or fall out of sync.
   const isChart = chart === "bubble";
 
-  // The "Colour by" control's state lives entirely in `tint` — same
-  // discipline as `isChart` above.
   const colorBy: BubbleColorBy = tint === "sigma" ? "sigma" : "total";
 
-  // The three region filter dimensions, read from the URL exactly like
-  // every other search-param-backed piece of state on this route.
   const filters: TeamFiltersModel = { country, state, district };
   const hasActiveFilter = country !== undefined || state !== undefined || district !== undefined;
 
-  // Until the algorithms manifest resolves a real version, the artifact
-  // query below stays DISABLED rather than firing with a placeholder
-  // version.
+  // Stay disabled until the manifest gives a real version.
   const version = useAlgorithmVersion(algorithm);
 
-  // A ROSTER-ONLY season (2027 until its game is out, quick task 261024-lfa) has no ratings, and the
-  // teams list the publisher writes for it is empty. The query stays off and the page shows the plain
-  // game not out state instead. The ribbon search box still loads that empty list on its own.
+  // A roster only season has no ratings, so the query stays off.
   const rosterOnly = isRosterOnlySeason(year);
 
-  // `placeholderData: keepPreviousData` keeps the PREVIOUS artifact on
-  // screen while a year/algorithm switch's new query resolves, rather than
-  // dropping to the loading skeleton (which collapses the virtualized
-  // container's height and, verified against the deployed page, resets
-  // scroll position to the top) — a real UX regression this plan's own
-  // "keeps the scroll position" requirement rules out. A row whose stale
-  // metrics don't match the new column set simply renders an em-dash
-  // (`MetricValue`'s own absent-metric case) until fresh data lands.
+  // Keep the old rows during a year or algorithm switch: a skeleton would
+  // collapse the virtualized list and reset the scroll position.
   const { data, isPending, error, refetch } = useQuery({
     ...teamsQueryOptions({ year, algorithmId: algorithm, version: version ?? "" }),
     enabled: version !== undefined && !rosterOnly,
     placeholderData: keepPreviousData,
   });
 
-  // Whether this file carries single scoring parts at all. SPR publishes only
-  // the rating and its three phases, so "every scoring part" would be a row
-  // of empty columns there: the switch is offered only where it shows numbers.
+  // SPR publishes no single scoring parts, so offer that view only when the file
+  // has some.
   const hasComponents = useMemo(
     () => data?.teams.slice(0, 50).some((team) => Object.keys(team.metrics).some((key) => key !== TOTAL_KEY && key !== SIGMA_METRIC_KEY && !GROUP_METRIC_KEYS.includes(key))) ?? false,
     [data],
   );
   const canToggleView = hasGroupedTeamsView(algorithm) && hasComponents;
-  // An algorithm with no phase metrics (OPR) resolves to the components view by itself; `displayedMetricKeys` handles that.
+  // OPR has no phases; `displayedMetricKeys` falls back by itself.
   const view: TeamsTableView = cols === "components" && (hasComponents || data === undefined) ? "components" : "grouped";
 
-  // The DISPLAYED metric key set PLUS the reserved win-rate sentinel — the
-  // valid sort keys for the current view. A sort naming a column the other
-  // view shows (e.g. `phaseAuto` while components are expanded) resolves to
-  // Total via the same `resolveSortKey` fallback as any stale key.
+  // A sort on a column the current view hides falls back to Total.
   const validSortKeys = useMemo(() => [...displayedMetricKeys(algorithm, year, view), WIN_RATE_SORT_KEY], [algorithm, year, view]);
   const effectiveSortKey = resolveSortKey(sort, validSortKeys);
 
-  // The URL never claims a sort the table is not showing — fires only when
-  // an EXPLICIT, stale `sort` param needs correcting (a hand-edited URL, or
-  // a key valid for a different year/algo pair). A plain ABSENT `sort` (the
-  // common first-visit case) resolves to the total key locally without
-  // forcing a redirect on every load.
+  // Fix a stale `sort` in the URL. An absent one is left alone to avoid a redirect on every visit.
   useEffect(() => {
     if (sort !== undefined && sort !== effectiveSortKey) {
       navigate({ search: (prev) => ({ ...prev, sort: effectiveSortKey }), replace: true });
     }
   }, [sort, effectiveSortKey, navigate]);
 
-  // The render side of the parse-to-paint measurement split. Fires once per
-  // artifact load (guarded on the specific `data` reference, not a
-  // boolean), never on the skeleton render.
+  // Once per artifact, never on the skeleton.
   const markedDataRef = useRef<typeof data>(undefined);
   useEffect(() => {
     if (!data || markedDataRef.current === data) return;
@@ -111,11 +85,7 @@ function TeamsPage() {
     console.log(JSON.stringify({ event: "teams-parse-to-paint", season: data.season, durationMs }));
   }, [data]);
 
-  // Clicking a sortable header writes the new key/direction back to the URL
-  // with the updater form so year/algorithm survive. Re-clicking the ACTIVE
-  // column toggles direction; clicking a different column starts it at
-  // descending (the common "biggest first" reading for this project's
-  // metrics).
+  // Clicking the active column flips direction; a new column starts descending.
   function handleSortChange(columnId: string) {
     navigate({
       search: (prev) => {
@@ -127,11 +97,7 @@ function TeamsPage() {
 
   const rows = useMemo(() => {
     if (!data) return [];
-    // Rows are filtered BEFORE buildTeamRows, so the rank column is the rank
-    // WITHIN the active filter, not the World rank filtered down after the
-    // fact — a District rank card reading "#3 of 60" must land on a table
-    // where the team shows "#3", not its World rank. It is also what a
-    // reader coming from Statbotics expects a filtered ranking to mean.
+    // Filter before `buildTeamRows`, so rank means rank within the filter.
     const filteredTeams = applyTeamFilters(data.teams, filters);
     return sortTeamRows(buildTeamRows({ ...data, teams: filteredTeams }, algorithm), effectiveSortKey, sortDir);
   }, [data, algorithm, effectiveSortKey, sortDir, filters]);
@@ -148,27 +114,20 @@ function TeamsPage() {
     });
   }
 
-  // Mirrors `handleViewToggle`'s updater form exactly so year, algorithm,
-  // sort and the three region filters all survive a chart-view toggle.
   function handleChartToggle() {
     navigate({
       search: (prev) => ({ ...prev, chart: prev.chart === "bubble" ? undefined : "bubble" }),
     });
   }
 
-  // Mirrors `handleChartToggle`'s updater form exactly. Writing `undefined`
-  // rather than `"total"` is what keeps the default colour state out of the
-  // URL, same discipline as `chart`'s own toggle above.
+  // `undefined` keeps the default colour out of the URL.
   function handleColorByChange(next: BubbleColorBy) {
     navigate({
       search: (prev) => ({ ...prev, tint: next === "sigma" ? "sigma" : undefined }),
     });
   }
 
-  // `columns.tsx`'s link shape verbatim — a team opened from a bubble-chart
-  // dot lands in exactly the state a team opened from a table row lands in.
-  // `navigate` rather than a `<Link>` deliberately; see
-  // `TeamsBubbleChart.tsx`'s header comment for the full tradeoff.
+  // Same search as a table row link. See `TeamsBubbleChart.tsx` for why not `<Link>`.
   function handleSelectTeam(point: BubblePoint) {
     void navigate({
       to: "/team/$teamNumber",
@@ -177,8 +136,6 @@ function TeamsPage() {
     });
   }
 
-  // The updater form so year/algorithm/sort/cols all survive, mirroring
-  // `events.tsx`'s `handleFiltersChange`/`handleClearFilters`.
   function handleFiltersChange(nextFilters: TeamFiltersModel) {
     navigate({
       search: (prev) => ({
@@ -201,7 +158,7 @@ function TeamsPage() {
     });
   }
 
-  // Teams the list can show: a second robot's key at an offseason event is not a team.
+  // Excludes keys that are not real teams.
   const total = data?.teams.filter((team) => isRealTeamKey(team.teamKey)).length;
 
   return (
@@ -216,7 +173,6 @@ function TeamsPage() {
         aside={
           !rosterOnly && (
             <>
-              {/* Table or chart, as one switch. Always shown, whatever the algorithm. */}
               <div role="group" aria-label="View" className="flex rounded-lg bg-[var(--color-bg-inset)] p-[3px]">
                 {(["table", "chart"] as const).map((mode) => {
                   const on = (mode === "chart") === isChart;
@@ -239,18 +195,17 @@ function TeamsPage() {
         }
       />
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-[var(--spacing-md)] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
-        {/* Decided before anything reads `data`: with the query off, `keepPreviousData` can still hand back last year's file. */}
+        {/* Checked first: a disabled query can still hand back last year's file. */}
         {rosterOnly ? (
           <GameNotOutState season={year} body={gameNotOutTeamsBody(year)} />
         ) : (
           <>
-            {/* Shown whenever the file loaded, even when a filter leaves no rows, so the reader can undo the filter. Options come from the unfiltered list. */}
+            {/* Stays when a filter leaves no rows, so it can be undone. Options come from the unfiltered list. */}
             {data && <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
-            {/* The bubble chart carries its own tier legend. */}
             {data && !isChart && (
               <div className="flex flex-wrap items-center justify-between gap-[var(--spacing-sm)]">
                 <TierKeyRow />
-                {/* It changes table columns only, so a phone, which has no table, does not get it. */}
+                {/* Table only, so phones do not get it. */}
                 {canToggleView && !isMobile && (
                   <button type="button" data-testid="teams-view-toggle" onClick={handleViewToggle} className="font-semibold text-[var(--color-accent)] hover:underline">
                     {view === "components" ? "Show the three parts only" : "Show every scoring part"}
@@ -258,7 +213,6 @@ function TeamsPage() {
                 )}
               </div>
             )}
-            {/* Loading, error and empty all fall through to `TeamsTable`, which owns those three states. */}
             {isChart && status === "success" ? (
               <TeamsBubbleChart rows={rows} onSelectTeam={handleSelectTeam} colorBy={colorBy} onColorByChange={handleColorByChange} />
             ) : isMobile && status === "success" ? (

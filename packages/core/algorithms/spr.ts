@@ -1,73 +1,20 @@
 /**
- * BPR - Bayesian Power Rating.
+ * SPR: a per team scoring rating tracked by a Gaussian filter in scale free
+ * units. A rating of 1.0 is a league average team (average alliance output / 3).
+ * The point scale is estimated online from the current season and cancels out of
+ * the win probability, so one parameter set works for a new game. `r` is only
+ * comparable between teams after multiplying by the unit: never rank, tier or
+ * publish the bare rating.
  *
- * A per-team latent scoring contribution tracked by a Gaussian filter in
- * SCALE-FREE units: a rating of 1.0 is a league-average team, measured in
- * multiples of (average alliance output / 3). The point scale is estimated
- * online and cancels out of the win probability, which is what lets one
- * parameter set apply to a season whose scoring level was never observed
- * when the parameters were chosen.
+ * Besides alliance scores it reads each robot's own points (`soloPoints.ts`) and
+ * the order teams are picked at alliance selection (`pickMoves`).
  *
- * `scale` is the running mean alliance output of the season so far. It
- * restarts at every season boundary (`carrySeason`), so a new game's scoring
- * level comes from its own first matches. Early in a season it still moves
- * quickly, and `r` is fit against the same reference `teamMetrics` multiplies
- * back in, so only `r * unit` is comparable between teams: the scale-free
- * rating on its own must never be ranked, tiered or published.
+ * The base parameters were chosen on 2016-2022 only
+ * (`docs/models/spr-frozen-params-decision.md`, `packages/spr/`); the later
+ * additions are measured in `packages/nova/RESULT.md`. SPR tuning is closed.
  *
- * WHAT 12.0.0 READS BEYOND THE ALLIANCE SCORE. Two things no other public
- * model uses. Each robot's own points (`soloPoints.ts`: climbs, start line
- * crossings) are a reading of that one robot, so the three way split of an
- * alliance score is a guess about less of it (`foldTotal`). And the order
- * teams are picked in at alliance selection moves the picked teams
- * (`pickMoves`). These and the season scale were chosen on 2016-2022 in
- * `packages/nova/` and then scored once on 2023-2026 against 11.0.0: 78.79%
- * winner accuracy against 78.08%, Brier 0.1443 against 0.1484, better in all
- * four seasons on both (`packages/nova/RESULT.md`). Every 11.0.0 parameter is
- * untouched. 2023-2026 is spent as a test for this model.
- *
- * PROVENANCE. Structure and hyperparameters were selected using ONLY seasons
- * 2016-2022, then evaluated on 2023-2026 on 2026-09-08: 78.05% winner
- * accuracy over 69,511 matches (78.37% over qualification matches alone). The
- * research harness, the pre-committed selection rule and that 2023-2026 run
- * live in `packages/spr/` and
- * `docs/models/spr-frozen-params-decision.md`. 2023-2026 was released
- * for use on 2026-09-14 (quick task 260914-ndu).
- *
- * QUICK TASK 260910-4bf (2026-09-10) changed the scoring target AFTER that
- * evaluation ran: the target now also subtracts TBA's `adjustPoints` — a
- * manual scorekeeper correction — alongside `foulPoints` (see
- * `correctionsOf` below). The 78.05% figure above therefore describes the
- * revision of this file that predates this change, not this one. Measured
- * deltas were +0.087pp accuracy / -0.00036 Brier on 2023 (design-adjacent)
- * and +0.003pp / -0.00009 on the 2024-25 slice — BOTH accuracy
- * intervals spanned zero. The change is justified by attribution — a
- * scorekeeper correction is not robot performance — not by measured
- * accuracy.
- *
- * Four components earned their place on design-year evidence, each beating a
- * two-standard-error bar (0.31pp on 82,946 matches):
- *
- *   season carryover        +1.80pp
- *   two-timescale state     +1.05pp
- *   anti-additivity         +0.53pp
- *   foul-adjusted signal    +0.30pp
- *   online link calibration  0.00pp accuracy, log loss 0.557 -> 0.529
- *
- * Five further ideas were tried and REJECTED as inside noise, and are
- * deliberately absent here rather than present-but-disabled: a per-team
- * foul-conceded submodel, elimination down-weighting, defensive suppression,
- * Huber robustness, and a learned red-side bias. `packages/bpr/model.ts`
- * retains them behind inert defaults for future research.
- *
- * Like `opr.ts` and `epa.ts`, and unlike `vpr`, BPR carries no ranking-point
- * model, so it emits no `redRpPmf`/`blueRpPmf` and cannot drive the rank
- * simulation. That is a deliberate scope boundary, not an omission.
- *
- * DISPLAYED UNCERTAINTY IS CALIBRATED SEPARATELY from the filter's internal
- * variance, because the two are not the same number — see `displaySdFactor`.
- * The filter's own variance is ~2x its realized variance, which `tau` hides in
- * the win probability but which used to ship straight to the screen.
+ * The DISPLAYED uncertainty is calibrated separately from the filter's own
+ * variance (`displaySdFactor`).
  */
 import { TOTAL_METRIC_KEY, type AlgorithmModule, type MatchResult, type Prediction, type SeasonBoundary, type TeamMetric, type TeamMetrics, type UpcomingMatch } from "./types.js";
 import { foldsIntoRatings } from "./eventTypes.js";
@@ -109,9 +56,8 @@ export interface SprParams {
   readonly w3: number;
   /**
    * Allocate an alliance's surprise by EXPECTED rank rather than by sorted
-   * point estimate. Mirrors `packages/bpr/model.ts`'s `softCredit` exactly —
-   * see that file for the measurement and the reasoning. `false` reproduces
-   * the sorted-rank assignment, so the knob is inert at its default.
+   * point estimate (see `packages/spr/model.ts`). `false` gives the sorted rank
+   * assignment.
    */
   readonly softCredit: boolean;
   /**
@@ -127,49 +73,21 @@ export interface SprParams {
 }
 
 /**
- * DISPLAY-TIME variance calibration.
+ * DISPLAY ONLY variance calibration. `obsSd` sets both the Kalman gain and the
+ * stated uncertainty, and it was chosen for the gain, so the raw interval is
+ * much too wide, by an amount that depends on alliance strength. This fit
+ * (design seasons 2016-2022 only) corrects the published interval:
  *
- * The filter does not believe its own variance. Quick task 260910-25c formed
- * the standardized innovation `z = (observed - mu) / sqrt(pv + obsSd^2)` over
- * the design era (166,188 alliance-observations) and measured `sd(z) = 0.7062`
- * against an honest 1.0, with the learned link temperature converging to
- * 0.45-0.63 in every season and never near 1.0.
+ *   factor = 0.7058 + 0.0844 * (mu - 3)
  *
- * The cause is that `obsSd` does two contradictory jobs: it sets the Kalman
- * gain (`k = w*p / (pv + obsSd^2)`) AND the stated uncertainty. It was selected
- * for winner accuracy, i.e. for the gain, and the online `tau` then repairs the
- * consequence in `pRedWin`. Nothing repaired it in the variance this module
- * EMITS — which is published (`pageArtifacts.ts`) and rendered directly as the
- * displayed `X +/- Y` (`EventMatchTable.tsx`). The interval shipped ~1.42x too
- * wide, and wrongly so by a strength-dependent amount (2022 quintiles ran
- * sd(z) 0.551 -> 1.001, i.e. 1.8x too wide for weak alliances).
- *
- * The benign explanation was tested and FAILED: `corr(z_red, z_blue) = 0.011`,
- * so the independence assumption is fine and only the level is wrong.
- *
- * Fitted by weighted least squares over design-era deciles:
- *
- *   sd(z) = 0.7058 + 0.0844 * (mu - 3)
- *
- * Applying it lands overall sd(z) at 1.0001 and tightens the strength quintiles
- * from 0.551-1.001 to 0.961-1.022.
- *
- * WHY THIS DOES NOT MOVE WINNER ACCURACY. The factor is applied ONLY to the
- * emitted variance fields. It never enters `z`, never enters `pRedWin`, and
- * never enters a Kalman gain, so every winner call and every probability this
- * module produces is bit-identical to the frozen model's. The 78.05% figure is
- * a statement about winner accuracy and is untouched. `bpr.test.ts` pins that
- * invariance directly.
- *
- * DESIGN-ERA ONLY. The fit reads 2016-2022 only.
+ * It must only touch the emitted variance fields, never `z`, `pRedWin` or a
+ * gain, so winner calls and probabilities stay unchanged.
  */
 const DISPLAY_SD_A = 0.7058;
 const DISPLAY_SD_B = 0.0844;
 /**
- * Safety rails for alliance strengths outside the fitted range. Neither binds
- * anywhere in 2016-2022 (observed mu spans 0.283 to 8.099, giving c in
- * 0.477..1.136); they exist so a future season with an extreme rating cannot
- * produce a non-positive or absurd interval.
+ * Safety rails for alliance strengths outside the fitted range, so an extreme
+ * rating cannot produce a non positive or absurd interval.
  */
 const DISPLAY_SD_MIN = 0.4;
 const DISPLAY_SD_MAX = 1.3;
@@ -180,9 +98,8 @@ function displaySdFactor(mu: number): number {
 }
 
 /**
- * Frozen 2026-09-08. Chosen on 2016-2022 alone by the pre-committed rule in
- * `docs/models/spr-frozen-params-decision.md`. Design-era
- * accuracy 73.081%; 2023-2026 accuracy 78.05% (measured 2026-09-08).
+ * Frozen. Chosen on 2016-2022 alone by the rule in
+ * `docs/models/spr-frozen-params-decision.md`.
  */
 export const SPR_PARAMS: SprParams = {
   obsSd: 1,
@@ -205,223 +122,33 @@ export const SPR_PARAMS: SprParams = {
 };
 
 /**
- * D-13 requires a `{codeVersion}+{paramSetName}` shape, because the paramSetName
- * half becomes part of every published artifact key. `baseline` is the same
- * suffix `opr` (4.0.0+baseline) and `epa` (5.0.0+baseline) carry, and it is the
- * honest one here: BPR has no tuned parameter file and was never touched by
- * the retired Sigma1 core's promoted-version override (deleted by quick task
- * 260913-it4). Its constants were frozen once, on 2016-2022
- * evidence, and are not re-tuned per season.
- *
- * Bumped 1.0.0 -> 2.0.0 (quick task 260910-2pt): `predict()`'s observable output
- * changed. `variance`, `redScoreVarianceOwn` and `blueScoreVarianceOwn` are now
- * multiplied by `displaySdFactor(mu)^2`, so every interval this module has ever
- * published moves (~1.42x narrower overall, more at low alliance strength).
- * MAJOR under D-13's rule that no artifact key may stand for two structurally
- * different outputs.
- *
- * Bumped 2.0.0 -> 3.0.0: `pRedWin` and `winner` now change too, for two
- * independent reasons landed back to back.
- *
- *  1. The scoring target dropped TBA's `adjustPoints` (commit 7c88e234). That
- *     commit altered every prediction this module makes but left the version at
- *     2.0.0, which under D-13 would leave one artifact key standing for two
- *     structurally different outputs. This bump covers it.
- *  2. `softCredit` allocates an alliance's surprise by EXPECTED rank instead of
- *     sorted point estimate, so ratings — and therefore predictions — move.
- *
- * The 78.05% 2023-2026 accuracy no longer describes this module. It
- * describes the revision that predates both changes. Neither change is an
- * accuracy claim: the adjust drop measured +0.003pp on 2024-25 with the
- * interval spanning zero, and softCredit measured +0.014pp likewise. Both are
- * correctness arguments, not performance ones.
- *
- * The paramSetName stays `baseline`: no promoted-version override ever
- * touched BPR, and `softCredit` is a structural correction rather than a tuned
- * value.
- *
- * Bumped 3.0.0 -> 4.0.0 (2026-09-13, todo stray-team-scope-keys-in-live-d1):
- * the Off-Season Demo Team exclusion OPR and EPA have carried since 2026-08-29,
- * which this module predated. A fully-demo alliance skips the match, and every
- * demo or placeholder slot reads and trains one shared pseudo entity (see
- * `update`). It moves `pRedWin` on nearly every official match from 2018 on,
- * through the shared scale and link temperature, and flips 88 official picks.
- * Walk-forward A/B on the publish path (10 seasons, offseason included, the
- * published scorer): pooled accuracy 0.753673 -> 0.753793 (+0.012pp) and
- * pooled Brier 0.163091 -> 0.163076, both strict improvements, so Rule A
- * passes. Per season it is mixed and tiny (2023 accuracy -0.043pp; 2019, 2025
- * and 2026 Brier up by at most 0.00003). Like the two changes above, this is a
- * correctness argument, not a performance claim.
- *
- * Bumped 4.0.0 -> 5.0.0+baseline (quick task 260917-jzh): the published Sigma
- * rarity tier is now the within-window detrended mid-rank of Sigma on the
- * last-official-match Total axis, replacing the difference against a
- * rating-neighbour median (`packages/harness/sigmaMetric.ts`'s file header
- * carries the scheme). MAJOR because every SPR teams and team-season
- * artifact's Sigma tier moves, and D-13's rule holds again: one artifact key
- * may not stand for two structurally different outputs. Measured reason:
- * published Legendary ran 1.9 percent in the bottom decile against 11.4
- * percent in decile 7, and the top decile published 76.5 percent Common
- * against a 50 percent target. `predict()`, `pRedWin`, `variance` and the
- * match band are all untouched -- this is a published-display correction,
- * not an accuracy claim.
- *
- * Bumped 5.0.0 -> 6.0.0+baseline (quick task 260919-368): a preseason Week 0
- * match (TBA event type 100) is predicted and never folded
- * (`foldsIntoRatings`). Until then every season's 11 to 52 Week 0 matches
- * stepped the ratings, the league scale and the link temperature that official
- * week 1 was predicted from. MAJOR because official predictions move.
- * Measured with the published scorer on the identical 125,422 official
- * qualification matches of 2016-2020 and 2022-2026: pooled winner accuracy
- * 0.75580 to 0.75631 and Brier 0.16176 to 0.16144, accuracy better in 7
- * seasons and worse in 3 (2016, 2017, 2022), Brier better in 9 and worse in
- * 1 (2016). Accepted by Jacob 2026-09-19 as a correctness rule, not a tune.
- *
- * Bumped 6.0.0 -> 7.0.0+baseline (quick task 260920-qgg): TBA omits
- * `adjustPoints` entirely at many offseason events, which used to fail every
- * season's `SideBreakdownSchema` and degrade the whole breakdown to
- * `kind: "malformed"`. It now defaults to 0 on absence only (still fails
- * loudly if present as null/a string/non-finite) — see
- * `packages/core/algorithms/breakdown/constants.ts`'s `ADJUST_POINTS_SCHEMA`.
- * This is a DATA-SHAPE correction, not an accuracy claim: `predict`,
- * `pRedWin`, `redScore`, `blueScore`, `variance` and the match band are
- * untouched everywhere, including on 2026 official play (a full two-arm
- * replay diffed 0 / 18,372 official and 0 / 2,502 non-official values). The
- * published PHASE metrics DO move — this module's own `foldPhases` no longer
- * skips a match whose only defect was the absent field: 5,066 offseason
- * matches across all ten seasons flip from frozen to folding, plus 208
- * official 2026 rows via the league-scoped `phaseScale`, because the one
- * offseason event that precedes official play in its own season
- * (`2026wima`) now steps that shared scale for every subsequent match.
- * MAJOR because a published number moves, even though it is display-only.
- *
- * Bumped 7.0.0 to 8.0.0+baseline. Changelog entry, in the methodology voice:
- *
- *   The rank distributions in the Simulation tab's Before schedule release
- *   view are now computed only from what was known before the event. Before
- *   this version a played event's view also drew on that event's own results
- *   and later ones. An event where any team had no earlier result that season
- *   no longer gets one. An event with no qualification matches, such as a
- *   championship's finals, no longer gets one. Ratings, match predictions and
- *   every other published page are unchanged.
- *
- * MAJOR because published numbers move: the 2026 presim sidecars go from 214
- * to 41, and the 41 that remain change. `predict()`, `pRedWin`, `variance`,
- * the match band and every page body are untouched (a full publisher dry run
- * found all 36,392 page bodies identical once the version string is
- * normalized). Cause and measurements: the debug session
- * event-presim-rp-season-final-leak in docs/records.
- *
- * Bumped 8.0.0 to 9.0.0+baseline. Changelog entry, in the methodology voice:
- *
- *   Ranking point odds for a team with no earlier result this season now
- *   start from the season's average for each bonus measure instead of from
- *   zero, and a team with one result takes the season's variation. Sigma now
- *   continues from a team's previous season instead of starting over, so
- *   Sigma, match bands and ranking point odds early in a season rest on more
- *   than a few matches. The Before schedule release view and the district
- *   point predictions rate a team with no Sigma yet from what SPR predicts for
- *   a team it has not seen, so events with first time teams now get a
- *   forecast. Ratings, win probabilities and winner accuracy are unchanged.
- *
- * MAJOR because published numbers move. Both changes earned promotion on
- * bars pre-registered in quick task 260928-n6i (260928-n6i-RUNLOG.md): the
- * RP cold-team prior's played-row bonus Brier went 0.136178 to 0.134220 (R1);
- * with both on, newly covered pre-event rows scored bonus Brier 0.132851
- * against a season-to-date climatology's 0.140040 (G4b); the district bake
- * priced 135 / 135 / 108 / 82 / 20 events at the five registered instants
- * against 0 / 0 / 1 / 1 / 14 (G5); and every published winner accuracy and
- * Brier figure was exactly equal (G1). `predict()` is untouched, so the
- * level-1 digest reproduces bitwise. STATE_SNAPSHOT_SHAPE_VERSION moved to 17
- * in this same change: the spr league row now carries the RP population
- * summary the live Worker resumes.
- *
- * Bumped 9.0.0 to 10.0.0+baseline (quick task 261004-uyc). Changelog entry, in
- * the methodology voice:
- *
- *   Ranking points are now predicted and learned at offseason events under
- *   the same rules as a regional, so offseason events show ranking point odds
- *   and run the rank simulation. Ratings, win probabilities and scores are
- *   unchanged.
- *
- * MAJOR because published numbers move: offseason rows gain ranking point
- * distributions and per bonus odds they never had, and the ranking point odds
- * of official 2026 events played after the 2026 Israel Team Practice offseason
- * event move a little, because that event now folds into the 2026 ranking point
- * beliefs. `predict()` is untouched, so the level-1 digest reproduces bitwise.
- * No ranking point state crosses a season boundary, so no other season moves.
- * The RP calibration was re-measured as data/baselines/rp-calibration-2026-10a.json.
- *
- * Bumped 10.0.0 to 11.0.0+baseline (quick task 261007-il9). Changelog entry,
- * in the methodology voice:
- *
- *   The Before schedule release view ranks only teams that play or are
- *   scheduled for a qualification match, the field The Blue Alliance ranks. A
- *   demo robot that played only in the playoffs is no longer ranked, and
- *   matches per team follow the real field. A district event registered with
- *   fewer than 24 teams is priced before it starts, with whole alliances
- *   seated from the top seed down and the rest forfeiting. Ratings, win
- *   probabilities and scores are unchanged.
- *
- * MAJOR because published numbers move: the SPR sidecars at the 13 events the
- * todo presim-roster-demo-robots names (261006-2mg) change roster and matches
- * per team (`qualificationRosterKeys` in packages/harness/publish.ts). The
- * bake's short roster rule (`insufficientRosterReason`, the same task) moves no
- * published bake today, because no district event is unstarted at the
- * republish; it reaches 2027 events and rewound Locks stops. `predict()` is
- * untouched, so the level-1 digest reproduces bitwise and only its version
- * string moved.
- *
- * Bumped 11.0.0 to 12.0.0+baseline. Changelog entry, in the methodology voice:
- *
- *   SPR now reads three more things. Each robot's own points, such as climbs
- *   and leaving the start line, count as evidence about that robot alone.
- *   The order teams are picked in at alliance selection moves the picked
- *   teams before the playoffs. The point scale starts fresh each season.
- *   Across 2023 to 2026 winner accuracy rose from 78.08% to 78.79%.
- *
- * MAJOR because every published SPR number moves. STATE_SNAPSHOT_SHAPE_VERSION
- * moved to 19 in this same change: team rows carry the own points offset and
- * the league row carries the season's own points statistics and the picks
- * bookkeeping.
+ * `{codeVersion}+{paramSetName}`. It is part of every published artifact key, so
+ * bump the major number whenever any published number changes: one key must
+ * never stand for two different outputs.
  */
 export const SPR_VERSION = "12.0.0+baseline";
 
 /**
- * The two-timescale state, described by what the FROZEN PARAMETERS actually do
- * rather than by the talent-versus-form story it was designed around. Quick
- * task 260910-25c simulated the filter's own variance recursions under
- * `SPR_PARAMS` and found `qSlow = 0.00002` (the floor of its search grid)
- * against `qFast = 0.015`, a 750x ratio:
- *
- *   at steady state pL = 0.0051 and pS = 0.0624, so 92.5% of every rating
- *   update lands in the FAST component — which decays 10% per match
- *   (half-life 6.6 matches) and is then ZEROED at each season boundary.
- *   Over a fresh 60-match season only 22.2% of the evidence the filter
- *   absorbs ever reaches the mean that carries forward.
- *
- * So this is not "underlying quality plus current form". It is an annual
- * re-baseline (`muL`, re-opened each winter by `seasonVar`) plus a ~6.6-match
- * exponential form rating (`muS`) that is discarded every winter. The mechanism
- * is real and earned its +1.05pp; only the names were wrong.
+ * The two part state. With the frozen parameters `muL` is nearly fixed within a
+ * season and reopens a little each winter (`seasonVar`). `muS` is a form rating
+ * with a half life of about 6.6 matches that takes most of each update and is
+ * zeroed at each season boundary.
  */
 export interface SprPhaseTeamState {
-  /** Near-frozen per-team offset; re-opened for a short window each season. */
+  /** Slow per team offset. */
   readonly muL: number;
   readonly pL: number;
-  /** Fast mean-reverting component; carries ~92% of each update, reset yearly. */
+  /** Fast mean reverting part, reset each season. */
   readonly muS: number;
   readonly pS: number;
 }
 
 /**
- * A team's total rating state. On top of the slow and fast parts it keeps
- * `muE`, the team's own offset in the points its robot scores alone: how far
- * above or below a robot of its rating it runs on climbs, start line
- * crossings and the like. `predict` never reads the offset; it exists so a
- * robot's own points can be read as evidence about its rating without a team
- * that is simply good or bad at climbing being mistaken for a strong or weak
- * robot overall.
+ * A team's total rating state. `muE` is the team's own offset in the points its
+ * robot scores alone (climbs, start line crossings): how far it runs above or
+ * below a robot of its rating. It lets own points count as evidence about the
+ * rating without mistaking a good climber for a strong robot overall. `predict`
+ * never reads it.
  */
 export interface SprTeamState extends SprPhaseTeamState {
   readonly muE: number;
@@ -437,11 +164,10 @@ export interface SprTeamState extends SprPhaseTeamState {
 }
 
 /**
- * What a season's own point readings look like so far, across all robots:
- * sums of the reading `a` and of the rating `t` of the robot that produced
- * it. From these come the typical reading, how steeply readings rise with
- * rating, and how noisy one reading is. Learned inside the season, so a new
- * game needs no setup.
+ * This season's sums, across all robots, of the own point reading `a` and the
+ * rating `t` of the robot that produced it. They give the typical reading, how
+ * fast readings rise with rating, and how noisy one reading is. Learned inside
+ * the season, so a new game needs no setup.
  */
 export interface SprSoloStats {
   readonly n: number;
@@ -477,29 +203,21 @@ export interface SprState {
   /** Events whose alliance picks have already been read, so they are never read twice. */
   readonly pickedEvents: ReadonlySet<string>;
   /**
-   * Rating moves that picks have earned a team but that its row does not hold
-   * yet. A pick moves a team that may not be on the field in the match that
-   * reveals it, and a team's row changes only when that team plays, which is
-   * what lets the live Worker and the rewind files store one row per team per
-   * match. So the move waits here and lands the next time the team plays.
-   * `predict` counts it from the moment it exists.
+   * Rating moves that picks have earned a team but its row does not hold yet. A
+   * pick can move a team that is not in the match that reveals it, and a team's
+   * row changes only when that team plays (the live Worker and the rewind files
+   * store one row per team per match). The move lands the next time the team
+   * plays. `predict` counts it at once.
    */
   readonly pendingPicks: ReadonlyMap<string, number>;
   /**
-   * DISPLAY ONLY. Three independent filters per team -- auto, teleop, endgame --
-   * kept in their OWN map, deliberately not inside `teams`. `predict` reads
-   * `teams` and never touches anything below this line, so the structural
-   * isolation is visible in the type rather than resting on a convention;
-   * `bpr.test.ts` pins it with a bit-identity check against the pre-component
-   * model.
-   *
-   * Why this is display-only and not a prediction input: a component split has
-   * to read per-season `score_breakdown` field names, and for 2023-2026 those
-   * were unseen at design time. Feeding them into `predict` would have made the
-   * 78.05% figure stop describing the shipped predictor.
+   * DISPLAY ONLY. Separate auto, teleop and endgame filters, kept out of `teams`
+   * so `predict` cannot read them. They must stay out of predictions: they rest
+   * on `score_breakdown` field names that were unseen when the model was
+   * designed.
    */
   readonly phaseTeams: SprPhaseRecord<ReadonlyMap<string, SprPhaseTeamState>>;
-  /** Each phase's own online point scale — auto and endgame are worth far fewer points than teleop, so they cannot share the total's. */
+  /** Each phase has its own point scale: auto and endgame are worth far fewer points than teleop. */
   readonly phaseScale: SprPhaseRecord<number>;
   readonly phaseScaleCount: SprPhaseRecord<number>;
 }
@@ -521,16 +239,8 @@ function erf(x: number): number {
   return s * y;
 }
 /**
- * Exact at z=0 by symmetry, special-cased because the A-S approximation above
- * returns +1.0e-9 rather than 0 there, making `normCdf(0)` come out as
- * 0.5000000005. That residual is numerically irrelevant to Brier or accuracy
- * (the `pRedWin >= 0.5` tiebreak already resolves an even matchup to red), but
- * it is NOT irrelevant to reporting: `packages/core/scoring/brier.ts` detects a
- * no-call by exact equality with 0.5, so without this line a genuinely even
- * prediction is silently recorded as a confident red pick. That hid all 275 of
- * BPR's dead-even cold-start matches (274 in 2016, 1 in 2017) from the
- * published no-call count. Mirrors the same guard the retired Sigma1 core's
- * link functions applied to their own erf-based CDF.
+ * Exactly 0.5 at z=0. The approximation above is off by 1e-9 there, and
+ * `scoring/brier.ts` detects a no call by exact equality with 0.5.
  */
 const normCdf = (z: number): number => (z === 0 ? 0.5 : 0.5 * (1 + erf(z / Math.SQRT2)));
 
@@ -551,32 +261,15 @@ function freshTeam(p: SprParams): SprTeamState {
 }
 
 /**
- * Foul points awarded TO an alliance are earned by the OPPONENT's fouls, so
- * they are opponent-attributable and are removed from the skill signal rather
- * than credited to the alliance that received them. `adjustPoints` is a
- * manual scorekeeper correction, attributable to no robot, and is removed for
- * the same reason (quick task 260910-4bf). `totalPoints`, `foulPoints` and
- * `adjustPoints` were verified present under those exact keys in all ten
- * registered seasons 2016-2026 (every season module's Zod schema declares
- * `adjustPoints: z.number().finite()`); no other breakdown field is touched,
- * deliberately, because field names are not stable across seasons (2026
- * renamed `autoPoints` to `totalAutoPoints`).
+ * Foul points an alliance receives come from the OPPONENT's fouls, and
+ * `adjustPoints` is a manual scorekeeper correction. Neither is robot skill, so
+ * both are removed from the score.
  *
- * This reads the raw fields directly rather than through the season
- * component map (`ADJUST_COMPONENT` / `tryParseBreakdownPair`), even though
- * both route to the identical value in every registered season. Two reasons,
- * verified against HEAD before this change landed: `state.season` is `null`
- * for the whole first replayed season (`initState` sets it null, and
- * `carrySeason` only runs when a prior state exists), so a component-map read
- * would make `adjust` invisible for a whole season here while
- * `packages/bpr/data.ts` (which always has `meta.year`) subtracted it —
- * exactly the cross-module divergence this rule must not have. And
- * `componentMapForSeason` throws for an unregistered season, which would turn
- * a future unregistered season into a hard failure of the live update path
- * rather than a degrade-to-zero. The shallow read is numerically identical to
- * the component-map read on every successfully parsed payload. See
- * `packages/bpr/scoringTarget.test.ts` — the only thing holding this
- * implementation and `packages/bpr/data.ts`'s in sync.
+ * Read the raw fields directly, not through the season component map:
+ * `state.season` is null for the whole first replayed season, and
+ * `componentMapForSeason` throws for an unregistered season, which would break
+ * the live update. `packages/spr/data.ts` has a twin `correctionsOf`;
+ * `packages/spr/scoringTarget.test.ts` keeps them in step.
  */
 export interface ScoreCorrections {
   readonly redFoul: number;
@@ -621,19 +314,19 @@ interface AllianceView<T extends SprPhaseTeamState = SprPhaseTeamState> {
   pv: number;
   keys: string[];
   states: T[];
-  /** Weights defining the alliance's predicted output. Always hard-ranked. */
+  /** Weights for the alliance's predicted output. Always hard ranked. */
   weights: number[];
   /**
-   * Weights allocating the innovation across teams in `foldRatings`. Identical
-   * to `weights` unless `softCredit` is on.
+   * Weights that split the surprise across teams in `foldRatings`. Same as
+   * `weights` unless `softCredit` is on.
    */
   creditWeights: number[];
 }
 
 /**
- * `base` = [1, w2, w3] evaluated at a fractional, 1-indexed rank. At integer
- * ranks this returns the base entry exactly, which is what makes softCredit
- * collapse onto the hard assignment whenever the ordering is certain.
+ * [1, w2, w3] at a fractional, 1 indexed rank. At whole ranks it returns the
+ * entry exactly, so softCredit matches the hard assignment when the order is
+ * certain.
  */
 function interpolateWeight(base: readonly number[], rank: number): number {
   const last = base.length - 1;
@@ -645,35 +338,15 @@ function interpolateWeight(base: readonly number[], rank: number): number {
 }
 
 /**
- * Rank weighting. Teams are ranked within their alliance and contribute with
- * weights (1, w2, w3), renormalized to sum to 3 so the scale-free property
- * survives any alliance size.
+ * Rank weighting. Teams are ranked within their alliance and get weights
+ * (1, w2, w3), rescaled to sum to 3 so ratings stay scale free.
  *
- * WHAT THIS ACTUALLY DOES, corrected by quick task 260910-25c. The docstring
- * here used to call this "anti-additivity" and justify it as field congestion —
- * "three elite scorers do not add linearly". The renormalization inverts that.
- * With w2=0.7, w3=0.5 the live weights are (1.3636, 0.9545, 0.6818), and the
- * LARGEST weight is matched to the LARGEST rating, so by Chebyshev's sum
- * inequality the weighted sum is >= the plain sum for EVERY alliance, with
- * equality only when all three ratings are identical:
+ * Because the largest weight goes to the largest rating, this AMPLIFIES spread:
+ * a star with two weak partners is predicted above three average robots with the
+ * same total rating.
  *
- *   (1.00, 1.00, 1.00) -> 3.000 vs 3.000 plain   (1.000x)
- *   (1.20, 1.00, 0.80) -> 3.136 vs 3.000 plain   (1.046x)
- *   (2.00, 1.00, 0.50) -> 4.023 vs 3.500 plain   (1.149x)
- *   (3.00, 0.60, 0.40) -> 4.936 vs 4.000 plain   (1.234x)
- *
- * So this is a SPREAD AMPLIFIER, not a suppressor: it says a star-plus-two-weak
- * alliance outscores three mediocre robots of the same total rating. That is a
- * real empirical claim the design era endorsed at +0.53pp — it is simply the
- * opposite of the mechanism this comment used to assert.
- *
- * Two known artifacts, documented rather than fixed (fixing either needs a
- * re-tune, and BPR tuning is closed):
- *   - the weights are a STEP function of a noisy ordering, so teammates whose
- *     ratings differ by 1e-9 receive weights differing by 43%;
- *   - exact ties fall through to the ascending-index tiebreak below, so three
- *     equally-rated teams (any all-rookie alliance) give driver station 1 twice
- *     the Kalman credit of station 3 on identical evidence.
+ * Known quirks, left alone because tuning is closed: the weights step with a
+ * noisy order, and exact ties favour the lower driver station.
  */
 function viewOfMap<T extends SprPhaseTeamState>(
   teams: { get(key: string): T | undefined },
@@ -772,14 +445,11 @@ function predict(state: SprState, match: UpcomingMatch): Prediction {
   const z = d / (tau * Math.sqrt(Math.max(v, 1e-9)));
   const pRedWin = Math.min(1 - 1e-6, Math.max(1e-6, normCdf(z)));
 
-  // Ratings are scale-free; multiply back into points for display. Before any
-  // match has been folded the scale is unknown, and 0 is the honest answer -
-  // never a guessed constant.
+  // Back into points for display. Before any match the scale is unknown and the
+  // answer is 0, never a guessed constant.
   const unit = state.scale / 3;
 
-  // Display-time variance calibration. `z` and `pRedWin` above are computed
-  // from the RAW `v` and are untouched by this; only what we emit is rescaled.
-  // See `displaySdFactor`'s doc comment for the measurement and the reasoning.
+  // Display only rescale. `z` and `pRedWin` use the raw `v`.
   const cRed = displaySdFactor(red.mu);
   const cBlue = displaySdFactor(blue.mu);
   const redOwn = (red.pv + p.obsSd ** 2) * cRed * cRed;
@@ -790,20 +460,14 @@ function predict(state: SprState, match: UpcomingMatch): Prediction {
     pRedWin,
     redScore: red.mu * unit,
     blueScore: blue.mu * unit,
-    // The margin variance is the sum of the two calibrated alliance variances.
-    // Summing them is what the model already assumed, and 260910-25c confirmed
-    // the assumption holds: corr(z_red, z_blue) = 0.011.
+    // Red and blue errors are close to independent, so the variances add.
     variance: (redOwn + blueOwn) * unit * unit,
     redScoreVarianceOwn: redOwn * unit * unit,
     blueScoreVarianceOwn: blueOwn * unit * unit,
   };
 }
 
-/**
- * One step of the online point-scale estimate. Extracted verbatim from the
- * total path so the phase filters use the SAME rule rather than a second
- * transcription of it.
- */
+/** One step of the online point scale. The total and the phase filters share it. */
 function stepScale(
   prevScale: number,
   prevCount: number,
@@ -817,13 +481,8 @@ function stepScale(
 }
 
 /**
- * The rank-weighted Kalman fold for ONE match, over one team map. Both
- * alliances are scored against the PRE-match state, so the two observations
- * within a match cannot inform each other.
- *
- * Shared by the total filter and the three phase filters. Extracted rather
- * than copied specifically so a phase can never drift onto slightly different
- * math than the quantity it decomposes.
+ * The rank weighted Kalman fold for one match over one team map. Both alliances
+ * are scored against the state before the match.
  */
 function foldRatings(
   teams: ReadonlyMap<string, SprPhaseTeamState>,
@@ -849,11 +508,9 @@ function foldRatings(
       const w = side.creditWeights[i];
       const key = side.keys[i];
       if (s === undefined || w === undefined || key === undefined) continue;
-      // Observation row is H_i = w, so the gain carries the same weight: a
-      // team the model believes contributes less also absorbs less surprise.
-      // Under softCredit this is the EXPECTED-rank weight rather than the
-      // sorted one, deliberately breaking strict Kalman consistency with
-      // `side.mu` above — see packages/bpr/model.ts's softCredit doc.
+      // The gain carries the team's weight: a team believed to add less also
+      // absorbs less surprise. Under softCredit this is the expected rank weight,
+      // which on purpose is not strictly Kalman consistent with `side.mu`.
       const kL = (w * s.pL) / sTot;
       const kS = (w * s.pS) / sTot;
       const prior = corrections.get(key) ?? s;
@@ -866,7 +523,7 @@ function foldRatings(
     }
   }
 
-  // --- process noise, per match played ---
+  // Process noise, per match played.
   for (const [key, s] of corrections) {
     next.set(key, {
       muL: s.muL,
@@ -887,29 +544,12 @@ function phaseOutput(components: Readonly<Record<string, number>>, season: numbe
 
 /**
  * DISPLAY ONLY (see `SprState.phaseTeams`). Folds this match into the three
- * phase filters and returns the replacement phase state.
+ * phase filters.
  *
- * Returns the state UNCHANGED, rather than folding zeros, whenever the phase
- * observation is not genuinely available: no season yet, no breakdown on the
- * match, or a breakdown that fails its season schema (measured at ~21% of
- * offseason matches carrying one, before quick task 260920-qgg; the absent-
- * `adjustPoints` slice of that population now parses instead of skipping —
- * see `SPR_VERSION`'s 7.0.0 paragraph).
- *
- * Q-6 (260920-qgg): should the remaining skipped population get an
- * EPA-style residual fallback (`distributeResidual`) instead of being
- * skipped outright? NO, and this stays out of scope. EPA's fallback exists
- * because EPA's components ARE its rating and a dropped match is a dropped
- * observation it cannot afford to lose; SPR's phases are display-only, and
- * an absent key already renders as "not measured" — the honest claim. After
- * 260920-qgg the surviving skipped matches are missing real SCORING
- * components (2022's cargo/foul/taxi/endgame, 2023's charge-station triple,
- * 2024's note/stage/park fields), so a proportional split would publish an
- * IMPUTED auto/teleop/endgame value as though it had been observed — a worse
- * defect than the frozen value this fix corrects. It would also add a
- * noise/weighting knob of exactly the kind this project has repeatedly
- * declined for SPR (see `feedback_never_tune_bpr` — a residual-fallback
- * weight is tuning-shaped even if never literally searched).
+ * Leaves the phases unchanged, rather than folding zeros, when there is no
+ * season yet, no breakdown, or a breakdown that fails its season schema. No
+ * residual fallback: splitting the total would publish a guessed phase value as
+ * if it had been seen.
  */
 function foldPhases(
   state: SprState,
@@ -940,9 +580,7 @@ function foldPhases(
     counts[phase] = stepped.count;
 
     const current = teams[phase];
-    // Ranked WITHIN the phase, deliberately: the best auto robot on an
-    // alliance is not necessarily its best robot overall, so reusing the
-    // total's ordering here would misattribute a specialist.
+    // Rank within the phase: the best auto robot may not be the best overall.
     const red = viewOfMap(current, result.redTeams, p, freshPhaseTeam);
     const blue = viewOfMap(current, result.blueTeams, p, freshPhaseTeam);
     teams[phase] = foldRatings(current, red, blue, redOut, blueOut, Math.max(stepped.scale, 1e-6), p);
@@ -952,16 +590,11 @@ function foldPhases(
 }
 
 function update(state: SprState, rawResult: MatchResult): SprState {
-  // Preseason Week 0 is predicted, never folded (`foldsIntoRatings`): no
-  // rating, no scale and no link-temperature step.
+  // Preseason Week 0 is predicted, never folded.
   if (!foldsIntoRatings(rawResult.eventType)) return state;
-  // The Off-Season Demo Team exclusion OPR and EPA have applied since
-  // 2026-08-29 (`demoTeams.ts`), which this module predated. A fully-demo
-  // alliance, placeholder slots included, is a non-contest, so the whole match
-  // is skipped: no rating, no scale and no link-temperature step. Otherwise
-  // every demo or placeholder slot reads and folds the one shared pseudo
-  // entity, so 30 fictional keys never become 30 learned teams. `predict`
-  // applies the same remap, so a demo slot is priced by the entity it trains.
+  // A fully demo alliance is not a contest, so skip the whole match. Otherwise
+  // every demo or placeholder slot shares one pseudo team (`demoTeams.ts`).
+  // `predict` applies the same remap.
   if (isFullyDemoAlliance(rawResult.redTeams) || isFullyDemoAlliance(rawResult.blueTeams)) return state;
   const result: MatchResult = {
     ...rawResult,
@@ -974,9 +607,7 @@ function update(state: SprState, rawResult: MatchResult): SprState {
   const redOut = result.redScore - redFoul - redAdjust;
   const blueOut = result.blueScore - blueFoul - blueAdjust;
 
-  // --- point scale: this season's running mean alliance output. `carrySeason`
-  // restarts the count, so a new game's scoring level is learned from its own
-  // first matches and never dragged toward last year's. ---
+  // Point scale: this season's running mean alliance output.
   const { scale, count: scaleCount } = stepScale(state.scale, state.scaleCount, (redOut + blueOut) / 2, 0);
   const sc = Math.max(scale, 1e-6);
 
@@ -986,7 +617,7 @@ function update(state: SprState, rawResult: MatchResult): SprState {
   const red = viewOfMap(lookup, result.redTeams, p, freshTeam);
   const blue = viewOfMap(lookup, result.blueTeams, p, freshTeam);
 
-  // --- link temperature: online gradient descent on log loss ---
+  // Link temperature: online gradient descent on log loss.
   const d = red.mu - blue.mu;
   const v = red.pv + blue.pv + 2 * p.obsSd ** 2;
   const tau = Math.exp(state.logTau);
@@ -1019,24 +650,21 @@ function update(state: SprState, rawResult: MatchResult): SprState {
     solo: folded.solo,
     pickedEvents: moves === null ? state.pickedEvents : new Set([...state.pickedEvents, result.eventKey]),
     pendingPicks,
-    // Display-only, and deliberately last: nothing above reads a phase.
+    // Display only. Nothing above reads a phase.
     ...foldPhases(state, result, p),
   };
 }
 
 /**
- * Alliance selection as evidence. The picking teams have scouting data no
- * score sheet holds, so the order they pick in says something the model does
- * not know. Within each round of picks, every picked team moves part of the
- * way toward the rating the model itself holds at that pick's place in the
- * order: the first team picked toward the best rating among that round's
- * picks, and so on down. A team the model is unsure of moves more. Captains
- * are seeded by rank, not picked, so they are left alone.
+ * Alliance selection as evidence: teams that pick have scouting data no score
+ * sheet holds. Within each round, every picked team moves part of the way toward
+ * the rating the model holds at that place in the pick order (first pick toward
+ * the best rating among that round's picks, and so on). A less certain team
+ * moves more. Captains are seeded by rank, not picked, so they are left alone.
  *
  * Returns each picked team's move in its slow rating, an empty map when the
- * picks hold nothing to read, and `null` when this match carries no picks or
- * its event's picks were already read. Pure: `update` is what records that an
- * event was read.
+ * picks hold nothing to read, or `null` when the match carries no picks or the
+ * event's picks were already read. Pure: `update` records that it was read.
  */
 function pickMoves(state: SprState, match: UpcomingMatch, p: SprParams): Map<string, number> | null {
   const picks = match.alliancePicks;
@@ -1167,15 +795,11 @@ function soloShape(stats: SprSoloStats, p: SprParams): { phi: number; mT: number
 /**
  * The total filter's fold for one match.
  *
- * Where each robot's own points are known, the alliance score is read in two
- * steps. First each robot's own points are a reading of that one robot: a
- * robot of rating t is expected to score `phi + slope * (t - mT)` plus its own
- * offset. Then what is left of the alliance score once those points are taken
- * out, the shared part, is split by credit as the whole score used to be.
- * Where they are not known the whole score is split by credit.
- *
- * Both alliances are scored against the pre-match state, so the two
- * observations within one match cannot inform each other.
+ * Where own points are known, the alliance score is read in two steps. First
+ * each robot's own points are a reading of that one robot, expected to be
+ * `phi + slope * (t - mT)` plus its offset. Then the rest of the alliance score
+ * is split by credit. Where they are not known, the whole score is split by
+ * credit. Both alliances are scored against the state before the match.
  */
 function foldTotal(
   red: AllianceView<SprTeamState>,
@@ -1291,12 +915,9 @@ function foldTotal(
 }
 
 /**
- * Season carryover, the single largest component of the model (+1.80pp on
- * design years). Measured persistence of team strength across a season
- * boundary is r = 0.62-0.81, and it did NOT decay across the two-year COVID
- * gap (2020->2022, r = 0.739, higher than any single-year transition before
- * it) - team strength in FRC behaves like a property of the program rather
- * than of the current student roster.
+ * Season carryover, the largest single part of the model. Team strength persists
+ * across seasons much like a property of the program, not of the current roster,
+ * including over the 2020 to 2022 gap.
  */
 function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
   const p = SPR_PARAMS;
@@ -1316,7 +937,7 @@ function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
     };
   }
   const carryPhase = (s: SprPhaseTeamState): SprPhaseTeamState => ({
-    // The slow mean carries untouched; only its uncertainty reopens.
+    // The slow mean carries as is; only its uncertainty reopens.
     muL: s.muL,
     pL: s.pL + p.seasonVar,
     muS: 0,
@@ -1330,9 +951,8 @@ function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
     for (const [key, s] of teams) out.set(key, carryPhase(s));
     return out;
   };
-  // The scale's value carries only so a rating can still be shown in points
-  // before the new season's first match. Its count restarts, so that first
-  // match replaces it outright.
+  // The scale carries only so ratings show in points before the first match.
+  // Its count restarts, so that match replaces it outright.
   return {
     season: boundary.toSeason,
     teams: carried,
@@ -1342,18 +962,14 @@ function carrySeason(state: SprState, boundary: SeasonBoundary): SprState {
     solo: NO_SOLO_STATS,
     pickedEvents: new Set(),
     pendingPicks: new Map(),
-    // The display-only phases keep their own trailing scales and counts.
+    // The display only phases keep their scales and counts.
     phaseTeams: phaseRecord((phase) => carryPhaseTeams(state.phaseTeams[phase])),
     phaseScale: state.phaseScale,
     phaseScaleCount: state.phaseScaleCount,
   };
 }
 
-/**
- * One team's published TOTAL at `unit` points per rating unit. The one
- * transcription of that formula: `teamMetrics` and `unseenTeamMetrics` both
- * call it, so the rookie rating below cannot drift from a published total.
- */
+/** One team's published total at `unit` points per rating unit. Shared so the two callers cannot drift. */
 function totalMetricOf(s: SprPhaseTeamState, unit: number): TeamMetric {
   return {
     value: (s.muL + s.muS) * unit,
@@ -1362,31 +978,17 @@ function totalMetricOf(s: SprPhaseTeamState, unit: number): TeamMetric {
 }
 
 /**
- * What `predict` assigns a team the state has never seen, as a TOTAL at this
- * instant: `viewOfMap` reads an absent team as `freshTeam(SPR_PARAMS)`, so its
- * rating is `rookieMean` and its spread `sqrt(priorVar + fastPriorVar)`, times
- * the same contemporaneous `unit` `teamMetrics` uses. Walk-forward by
- * construction: `rookieMean`, `priorVar` and `fastPriorVar` are the frozen
- * 2026-09-08 parameters (chosen on 2016-2022 only) and `unit` is the online
- * scale, which has seen only folded matches.
- *
- * Publishes nothing (`AlgorithmModule.unseenTeamMetrics`); `teamMetrics` is
- * unchanged and still omits every team the state does not hold. Phase keys are
- * absent: they are display-only and nothing prices from them.
+ * What `predict` assumes for a team the state has never seen, as a total.
+ * Publishes nothing: `teamMetrics` still omits unseen teams. No phase keys,
+ * because nothing prices from them.
  */
 function unseenTeamMetrics(state: SprState): TeamMetrics[string] {
   return { [TOTAL_METRIC_KEY]: totalMetricOf(freshTeam(SPR_PARAMS), state.scale / 3) };
 }
 
 function teamMetrics(state: SprState, teams?: readonly string[]): TeamMetrics {
-  // Points per league-average robot AS OF THIS CALL — a point sample of the
-  // rolling global EWMA described in this file's header, not an event-local
-  // or season-level constant. Publish calls this per match and keeps each
-  // team's value from their own last official match, so every published
-  // `value` pairs a team's `r` with the `unit` contemporaneous to it. Those
-  // two must stay contemporaneous: pairing one team's `r` with another
-  // instant's `unit` produces a number that is neither absolute points nor
-  // field-relative (measured 2026-09-10: doing that inverted the NC top 10).
+  // Each team's `r` must be paired with the `unit` of the same instant. Mixing
+  // instants gives a number that is neither points nor field relative.
   const unit = state.scale / 3;
   const keys = teams ?? [...state.teams.keys()];
   const out: TeamMetrics = {};
@@ -1397,10 +999,8 @@ function teamMetrics(state: SprState, teams?: readonly string[]): TeamMetrics {
       [TOTAL_METRIC_KEY]: totalMetricOf(s, unit),
     };
 
-    // Display-only phase roll-ups. A phase is emitted only once its own scale
-    // has been established by at least one parsed breakdown; before that the
-    // key is ABSENT, never 0 -- "not measured" and "scores nothing in auto"
-    // are different claims and the client renders them differently.
+    // A phase key is left ABSENT, never 0, until that phase has a scale: "not
+    // measured" and "scores nothing" are different.
     for (const phase of COMPONENT_GROUP_IDS) {
       if (state.phaseScaleCount[phase] === 0) continue;
       const ps = state.phaseTeams[phase].get(key);
@@ -1427,18 +1027,9 @@ export const spr: AlgorithmModule<SprState> = {
   unseenTeamMetrics,
   carrySeason,
   /**
-   * Quick task 260910-kco (2026-09-10, ships inside the same 2.0.0 bump as
-   * 260910-2pt, before any 2.0.0 artifact was published): season boundaries
-   * carry the state as of the season's last OFFICIAL match, so offseason and
-   * preseason exhibition play cannot seed the next season's prior — EPA's
-   * 260908-615 mechanism. Design-era paired contrast on the production path:
-   * accuracy delta −0.0145pp, 95% event-blocked CI [−0.113, +0.079] — a
-   * statistical zero, adopted on principle: the frozen research model
-   * (`packages/spr/data.ts`) has never loaded an offseason match, so this
-   * narrows production's unvalidated deviation from the frozen
-   * configuration. Within-season offseason FOLDING is unchanged; only the
-   * boundary crossing moves. Rule pre-registered at 0d9c402d before any
-   * number existed; full contrast in the 260910-kco planning dir.
+   * Carry the state as of the last OFFICIAL match, so offseason and preseason
+   * play cannot seed the next season's prior. Offseason matches still fold
+   * within their own season.
    */
   carryFrom: "last-official-match",
 };

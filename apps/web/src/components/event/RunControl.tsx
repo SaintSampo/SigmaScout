@@ -3,54 +3,20 @@ import { SIMULATION_DRAWS } from "../../lib/simulationInputs.js";
 import type { SimulationRunState } from "./useSimulationRun.js";
 
 /**
- * The run control: four rendered states — idle, running, complete, error —
- * as a PURE function of props. Holds no React state, runs no timer and
- * constructs nothing; every stateful concern (the Worker, the ticking
- * timer, the run-id guard) lives in `useSimulationRun.ts`. This is what
- * lets this component's own test file install no `Worker` mock of any kind.
- *
- * `isResultCurrent` and `state.status === "complete"` are two SEPARATE
- * questions: a `state.status === "complete"` result whose inputs have since
- * changed (`isResultCurrent === false`) renders NO completion line — the
- * caller (`SimulationTab.tsx`) derives `isResultCurrent` at render time
- * from a signature comparison, never from an effect, so this component
- * never has to reconcile a stale result on its own.
+ * The run control, a pure function of props; the Worker and timer live in
+ * `useSimulationRun.ts`. A complete result that is no longer current shows no
+ * completion line.
  */
 
-/**
- * A DELIBERATE deviation from two separate labels ("Run simulation" idle /
- * "Re-run simulation" once a result exists): the tab now opens showing the
- * pipeline's baked pre-schedule result for every covered event, so there is
- * never a moment when nothing is on screen. "Run" would promise a first
- * result that already exists, and an idle/re-run split would flip the label
- * based on a distinction the reader can no longer see. One label for one
- * action — replace what is shown with a simulation from the currently
- * selected start point.
- */
+/** One label for both first and later runs: a baked result is already on screen. */
 export const RUN_LABEL_UPDATE = "Update simulation";
 export const RUN_ERROR_BODY = "The simulation did not run.";
 export const RUN_RETRY_LABEL = "Retry";
 
-/**
- * A one-word deviation from a template reading "Simulated 1000 matches in
- * {elapsed}s": the run performs `SIMULATION_DRAWS` DRAWS over however many
- * qualification matches remain (often 40, sometimes 135, never 1000), and
- * the counter above already calls the same quantity "draws" — a completion
- * line that contradicted the counter above it would not be honest.
- * `SIMULATION_DRAWS` (not a retyped literal) is what the sentence and the
- * counter both derive from, so they can never drift apart.
- */
+/** Says draws, not matches, and reads `SIMULATION_DRAWS` so it matches the counter. */
 export const RUN_COMPLETE_PREFIX = `Played it out ${SIMULATION_DRAWS.toLocaleString("en-US")} times in`;
 
-/**
- * A run whose elapsed time rounds below one tenth of a second renders a
- * BOUND (`<0.1`) rather than a zero. `0.0` asserts the run took no time,
- * which is false; `<0.1` asserts only what one decimal place can resolve,
- * which is true. The threshold is on the raw millisecond value (`ms < 100`),
- * not on the rounded display string. The exact millisecond figure survives
- * unrounded in the completion element's `data-elapsed-ms` attribute — only
- * the DISPLAY is bounded.
- */
+/** Under 100 ms reads "<0.1", since "0.0" would claim the run took no time. */
 export function formatElapsedSeconds(ms: number): string {
   if (ms < 100) return "<0.1";
   return (ms / 1000).toFixed(1);
@@ -60,23 +26,16 @@ function formatCompletionSentence(elapsedMs: number): string {
   return `${RUN_COMPLETE_PREFIX} ${formatElapsedSeconds(elapsedMs)}s`;
 }
 
-/**
- * 8px, matching the app's existing `BAND_H = 8` "soft/thin bar" vocabulary
- * (`apps/web/src/components/team/matchAxis.ts`'s `MATCH_GEOMETRY.BAND_H`).
- * Declared here rather than imported: a progress bar and a prediction band
- * are different visual elements that happen to share a height today, and
- * importing `BAND_H` would silently resize this bar the next time the
- * match plot's own geometry changes.
- */
+/** Its own value, so a change to the match plot's `BAND_H` does not resize this bar. */
 export const PROGRESS_BAR_H_PX = 8;
 
 export const RUN_CONTROL_TESTID = "run-control";
 
 export interface RunControlProps {
   state: SimulationRunState;
-  /** Whether `state`'s completed result (if any) still matches the CURRENT selection and artifact — a render-time comparison `SimulationTab.tsx` performs, never re-derived here. */
+  /** Whether a completed result still matches the current selection and artifact. */
   isResultCurrent: boolean;
-  /** A start match is selected and the assembled inputs are non-empty. */
+  /** A start match is selected and the inputs are not empty. */
   canRun: boolean;
   onRun: () => void;
 }
@@ -112,7 +71,7 @@ export function RunControl({ state, isResultCurrent, canRun, onRun }: RunControl
   if (state.status === "error") {
     return (
       <div data-testid={RUN_CONTROL_TESTID} className="flex flex-col gap-[var(--spacing-sm)]" role="status">
-        {/* The thrown error's `name`/`message` never reach the DOM — this component has no prop that could carry them; this line is a fixed string only. */}
+        {/* A fixed string: the thrown error's text never reaches the DOM. */}
         <p className="text-role-body text-destructive">{RUN_ERROR_BODY}</p>
         <Button type="button" variant="outline" onClick={onRun} className="tap-target w-fit border-destructive text-destructive">
           {RUN_RETRY_LABEL}
@@ -140,12 +99,7 @@ export function RunControl({ state, isResultCurrent, canRun, onRun }: RunControl
     );
   }
 
-  // Idle — covers `state.status === "idle"` and a SUPERSEDED
-  // `state.status === "complete"` result (`isResultCurrent === false`): a
-  // result whose inputs have changed has no rendered form at all. The label
-  // no longer varies with `isResultCurrent`; that flag still governs
-  // whether the COMPLETION LINE renders above, which is where the
-  // current/superseded distinction is genuinely visible.
+  // Idle, or a completed result whose inputs have since changed.
   return (
     <div data-testid={RUN_CONTROL_TESTID} className="flex flex-col gap-[var(--spacing-sm)]">
       <Button type="button" variant="default" disabled={!canRun} onClick={onRun} className="tap-target w-fit">

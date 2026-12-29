@@ -1,27 +1,8 @@
 /**
- * Measures the SigmaScout RP layer's published bonus probabilities against
- * what actually happened.
+ * Scores the SigmaScout layer's published ranking point odds against what happened, walk forward,
+ * with the same layer the publisher runs.
  *
- * Per season it reports reliability per bonus (mean predicted vs observed,
- * Brier, a bucketed table), how often predictions below 0.05 or above 0.95 come
- * true (a too-narrow distribution is wrong more often than its confidence), and
- * observed P(A and B) against P(A)*P(B), the dependence the model's
- * independent thresholds drop (see `empiricalMoments.ts`'s simplifications).
- *
- * Walk-forward through the same `SigmaScoutLayer` the publisher runs, built
- * with the same two arguments (rule module and algorithm id); the id selects the
- * band-variance source, so omitting it silently scores from the wrong variance.
- *
- * `data/baselines/rp-calibration-2026-09.json` predates the closed-form engine;
- * a comparison against it measures the engine swap and must be labelled
- * cross-generation.
- *
- * `--attribution-out`'s reader half (schema and digest builder) is pure over
- * committed JSON, so its drift guard is independent of the scoring code.
- *
- * `--marginal-arm` scores a measurement-only second layer whose eligible
- * threshold variables declare `"negative-binomial"` instead of the season
- * module's family. It runs on whatever `--seasons` names.
+ * `--marginal-arm` also scores a second layer whose eligible variables are negative binomial.
  *
  * Usage:
  *   npx tsx scripts/measureRpCalibration.ts [--seasons 2024-2026] [--algorithm spr] [--emit-artifact <path>] [--marginal-arm]
@@ -95,14 +76,8 @@ function meanPredicted(observations: readonly Observation[]): number {
   return observations.reduce((sum, o) => sum + o.predicted, 0) / observations.length;
 }
 
-// ---------------------------------------------------------------------------
-// The measurement-only negative-binomial arm
-// ---------------------------------------------------------------------------
-//
-// No production surface: the arm is a variant rule module handed to a second
-// `SigmaScoutLayer` with the publisher's two-argument construction. The arms
-// multiply layers, never replays (one stream and one simulator run per season),
-// and share the control path's `brier`/`rate`/`meanPredicted` helpers.
+// The negative binomial arm. Measurement only: a variant rule module in a second
+// layer, folded from the same replay as control.
 
 /** Why a threshold variable cannot carry a negative-binomial declaration. */
 export interface PoisonedVariable {
@@ -124,12 +99,7 @@ export interface MarginalArmEligibility {
   readonly bonusReach: readonly BonusReach[];
 }
 
-/**
- * Every clause a predicate contains. The `never` default makes a new predicate
- * kind a compile error. `nestedSameVariable` is exactly a single-term clause
- * (interval enumeration calls `probAtLeast` on the fitted marginal);
- * `constant` has no clauses.
- */
+/** Every clause a predicate contains. The `never` default makes a new predicate kind a compile error. */
 function clausesOf(predicate: BonusPredicate): readonly RpThresholdClause[] {
   switch (predicate.kind) {
     case "singleThreshold":
@@ -158,18 +128,11 @@ function isSingleUnscaled(clause: RpThresholdClause): boolean {
 }
 
 /**
- * Derives the negative-binomial eligibility partition from
- * `ruleModule.bonusPredicates` at runtime, so it tracks the season modules.
+ * Which variables and bonuses can take a negative binomial family.
  *
- * Negative binomial is not closed under scaled addition, so `analyticPmf.ts`'s
- * `familyForClauseSum` throws on an NB clause sum (a Gaussian fallback there
- * would make the measurement meaningless). A variable is eligible only if every
- * clause it appears in is a single unscaled term; any multi-term or divided
- * appearance poisons it, since a mixed clause also throws.
- *
- * A bonus can move when at least ONE of its clauses is a single unscaled term
- * over an eligible variable (2016 `capture` is partially reachable this way).
- * A `constant` predicate ties with control by construction.
+ * Negative binomial is not closed under scaled addition, so `analyticPmf.ts` throws on a clause
+ * sum. A variable is eligible only if every clause it appears in is a single unscaled term.
+ * A bonus can move when at least one of its clauses is such a term over an eligible variable.
  */
 export function deriveMarginalArmEligibility(ruleModule: RpRuleModule): MarginalArmEligibility {
   const poisonReasonByVariable = new Map<string, string>();
@@ -191,8 +154,7 @@ export function deriveMarginalArmEligibility(ruleModule: RpRuleModule): Marginal
     }
   }
 
-  // Declared variables that no predicate reads are eligible vacuously; they
-  // are also unreachable, so the distinction never shows up in a figure.
+  // A variable that no predicate reads is eligible too. It cannot change any figure.
   const eligible = ruleModule.thresholdVariables.map((v) => v.name).filter((name) => !poisonReasonByVariable.has(name));
   const poisoned = ruleModule.thresholdVariables
     .map((v) => v.name)
@@ -236,11 +198,8 @@ export function deriveMarginalArmEligibility(ruleModule: RpRuleModule): Marginal
 }
 
 /**
- * Builds the NB arm's variant rule module: a spread copy with `marginalFamily`
- * flipped on eligible variables only; poisoned variables keep their production
- * family and the original is never mutated. The spread drops the prototype,
- * which is safe while no season module's `parse` or `evaluateBonuses` uses
- * `this`.
+ * A copy of the rule module with eligible variables set to negative binomial. The spread drops the
+ * prototype, which is safe while no season module's `parse` or `evaluateBonuses` uses `this`.
  */
 export function ruleModuleWithMarginalArm(ruleModule: RpRuleModule, eligible: readonly string[]): RpRuleModule {
   const eligibleSet = new Set(eligible);
@@ -253,21 +212,15 @@ export function ruleModuleWithMarginalArm(ruleModule: RpRuleModule, eligible: re
   };
 }
 
-// ---------------------------------------------------------------------------
-// The outcome-arm acceptance bar
-// ---------------------------------------------------------------------------
-//
-// Applied mechanically, with no override. An arm is accepted only if its pooled
-// total-RP RPS AND its pooled outcome Brier are both strictly lower than
-// control's. Among accepted arms the lowest pooled RPS ships, then lower pooled
-// Brier, then the fixed order WIN, TIE, WIN+TIE (never input order). A combined
-// arm must be accepted on its own. When nothing is accepted, `control` ships.
+// The outcome arm bar, applied with no override. An arm is accepted only if pooled total RP RPS
+// and pooled outcome Brier are both strictly lower than control's. Lowest RPS ships, then lowest
+// Brier, then WIN, TIE, WIN+TIE. Otherwise control ships.
 export type ArmName = "control" | "win" | "tie" | "win+tie";
 
-/** Preference order for an exact RPS-and-Brier tie between accepted arms; `control` is never a candidate. */
+/** Order for an exact tie between accepted arms. */
 const ARM_TIE_BREAK_ORDER: readonly ArmName[] = ["win", "tie", "win+tie"];
 
-/** One arm's figures pooled over every observation on the selection slice; the bar never reads per-season figures. */
+/** One arm's figures pooled over the whole selection slice. */
 export interface ArmPooledFigures {
   readonly arm: ArmName;
   readonly totalRpCount: number;
@@ -276,7 +229,7 @@ export interface ArmPooledFigures {
   readonly outcomeBrier: number;
 }
 
-/** One arm's verdict and signed deltas (arm minus control; negative is better). Control's own verdict is always `accepted: false`. */
+/** One arm's verdict and deltas (arm minus control, negative is better). Control is never accepted. */
 export interface ArmVerdict {
   readonly arm: ArmName;
   readonly accepted: boolean;
@@ -284,17 +237,14 @@ export interface ArmVerdict {
   readonly brierDelta: number;
 }
 
-/** The bar's full output: every arm's verdict, and the mechanical ship choice. */
 export interface RpOutcomeArmBarResult {
   readonly verdicts: readonly ArmVerdict[];
   readonly ship: ArmName;
 }
 
 /**
- * Applies the outcome-arm bar. `pooled` must contain exactly one `"control"`
- * entry. Throws when an arm's `totalRpCount` or `outcomeCount` differs from
- * control's (the comparison is then void), or when any figure is non-finite (a
- * NaN would read as an honest rejection).
+ * `pooled` must hold one `"control"` entry. Throws on a non-finite figure (NaN would read as a
+ * rejection) or when an arm saw a different number of observations than control.
  */
 export function applyRpOutcomeArmBar(pooled: readonly ArmPooledFigures[]): RpOutcomeArmBarResult {
   const control = pooled.find((p) => p.arm === "control");
@@ -338,22 +288,15 @@ export function applyRpOutcomeArmBar(pooled: readonly ArmPooledFigures[]): RpOut
   return { verdicts, ship };
 }
 
-// ---------------------------------------------------------------------------
-// The bonus-arm acceptance bar
-// ---------------------------------------------------------------------------
-//
-// Applied mechanically, with no override. An arm is accepted only if its pooled
-// bonus Brier AND its pooled total-RP RPS are both strictly lower than
-// control's, pooled over the selection slice (2016-2020 plus 2022). Among
-// accepted arms the lowest pooled RPS ships, then lower pooled bonus Brier,
-// then the fixed order lattice, meanShift, lattice+meanShift. A combined arm
-// must be accepted on its own. When nothing is accepted, `control` ships.
+// The bonus arm bar, applied with no override. An arm is accepted only if pooled bonus Brier and
+// pooled total RP RPS are both strictly lower than control's. Lowest RPS ships, then lowest bonus
+// Brier, then lattice, meanShift, lattice+meanShift. Otherwise control ships.
 export type BonusArmName = "control" | "lattice" | "meanShift" | "lattice+meanShift";
 
-/** Tie-break order between accepted arms that tie exactly on RPS and bonus Brier. `control` is never a candidate. */
+/** Order for an exact tie between accepted arms. */
 const BONUS_ARM_TIE_BREAK_ORDER: readonly BonusArmName[] = ["lattice", "meanShift", "lattice+meanShift"];
 
-/** One arm's pooled figures over the whole selection slice: every (alliance, bonus) observation and every total-RP observation. */
+/** One arm's figures pooled over the whole selection slice. */
 export interface BonusArmPooledFigures {
   readonly arm: BonusArmName;
   readonly bonusCount: number;
@@ -362,7 +305,7 @@ export interface BonusArmPooledFigures {
   readonly totalRpRps: number;
 }
 
-/** One arm's verdict and signed deltas (arm minus control; negative is better). Control's own verdict is always `accepted: false`. */
+/** One arm's verdict and deltas (arm minus control, negative is better). Control is never accepted. */
 export interface BonusArmVerdict {
   readonly arm: BonusArmName;
   readonly accepted: boolean;
@@ -375,12 +318,7 @@ export interface RpBonusArmBarResult {
   readonly ship: BonusArmName;
 }
 
-/**
- * Applies the bonus-arm bar. `pooled` must contain a `"control"`
- * entry. Throws when control is missing, when any figure is non-finite (a NaN
- * would read as an honest rejection), or when an arm's `bonusCount` or
- * `totalRpCount` differs from control's (the comparison is then void).
- */
+/** Same guards as `applyRpOutcomeArmBar`: a control entry, finite figures, equal observation counts. */
 export function applyRpBonusArmBar(pooled: readonly BonusArmPooledFigures[]): RpBonusArmBarResult {
   const control = pooled.find((p) => p.arm === "control");
   if (control === undefined) {
@@ -423,13 +361,10 @@ export function applyRpBonusArmBar(pooled: readonly BonusArmPooledFigures[]): Rp
   return { verdicts, ship };
 }
 
-// ---------------------------------------------------------------------------
-// The outcome-arm comparison's reader half: the algorithm guard, the
-// bar and the record schema, for reuse by any future re-measurement. The test
-// re-applies the bar to `data/baselines/rp-outcome-arms-2026-09.json`.
-// ---------------------------------------------------------------------------
+// Outcome arm record: algorithm guard and schema. A test reapplies the bar to
+// `data/baselines/rp-outcome-arms-2026-09.json`.
 
-/** Requires exactly `["spr"]`: `matchOutcomePmf` exists only for SPR, so any other list would silently measure zero observations. */
+/** Requires exactly `["spr"]`: only SPR has `matchOutcomePmf`, so anything else would measure nothing. */
 export function assertOutcomeArmAlgorithmAllowed(algorithmIds: readonly string[]): void {
   if (algorithmIds.length === 1 && algorithmIds[0] === "spr") return;
   throw new Error(
@@ -477,7 +412,7 @@ const RpOutcomeArmVerdictSchema = z.object({
   brierDelta: z.number().finite(),
 });
 
-/** Per-arm gap figures, descriptive only, never a gate. */
+/** Gap figures, for description only, never a gate. */
 const RpOutcomeArmF6GapSchema = z.object({
   arm: RpOutcomeArmNameSchema,
   n: z.number().int().nonnegative(),
@@ -487,7 +422,7 @@ const RpOutcomeArmF6GapSchema = z.object({
   favouriteDisagreements: z.number().int().nonnegative(),
 });
 
-/** The committed outcome-arm record: figures pooled and per-season; `ship` is `applyRpOutcomeArmBar`'s stored choice. */
+/** The committed outcome arm record. */
 export const RpOutcomeArmRecordSchema = z.object({
   measuredAt: z.string().min(1),
   command: z.string().min(1),
@@ -505,18 +440,13 @@ export const RpOutcomeArmRecordSchema = z.object({
 });
 export type RpOutcomeArmRecord = z.infer<typeof RpOutcomeArmRecordSchema>;
 
-// ---------------------------------------------------------------------------
-// The bonus-arm comparison's reader half: `applyRpBonusArmBar` (above), the
-// algorithm guard and `RpBonusArmRecordSchema`, for reuse by any future re-measurement.
-// Lattice marginals and the walk-forward mean shift are the model's
-// unconditional behavior; the test re-applies the bar to
+// Bonus arm record: algorithm guard and schema. A test reapplies the bar to
 // `data/baselines/rp-bonus-arms-2026-09.json`.
-// ---------------------------------------------------------------------------
 
 /** Every bonus arm in measurement order. */
 export const BONUS_ARM_NAMES: readonly BonusArmName[] = ["control", "lattice", "meanShift", "lattice+meanShift"];
 
-/** Requires the resolved algorithm list to be exactly `["spr"]`, the only algorithm with ranking-point odds. */
+/** Requires exactly `["spr"]`, the only algorithm with ranking point odds. */
 export function assertBonusArmAlgorithmAllowed(algorithmIds: readonly string[]): void {
   if (algorithmIds.length === 1 && algorithmIds[0] === "spr") return;
   throw new Error(`a bonus-arm measurement requires the resolved algorithm list to be exactly ["spr"], got [${algorithmIds.join(", ")}] — pass --algorithm spr explicitly`);
@@ -540,21 +470,21 @@ const BonusArmCellSchema = z.object({
   observed: z.number().finite(),
   meanPredicted: z.number().finite(),
   brier: z.number().finite(),
-  /** (arm mean - control mean) / (observed - control mean). Null for control, or when control's mean already equals observed. */
+  /** (arm mean - control mean) / (observed - control mean). Null for control, or when control's mean equals observed. */
   gapClosedShare: z.number().finite().nullable(),
 });
 
 const BonusArmMeanShiftSeasonSchema = z.object({
   /** Scored total-RP alliance-sides (qualification, pmf present). */
   scoredSides: z.number().int().nonnegative(),
-  /** Of those, sides whose roster was fully warm AND had at least one variable at the warmup count, both read before the fold. */
+  /** Of those, sides with a warm roster and at least one variable at the warmup count, read before the fold. */
   shiftedSides: z.number().int().nonnegative(),
   variables: z.record(
     z.string(),
     z.object({
       finalCount: z.number().int().nonnegative(),
       finalMeanResidual: z.number().finite().nullable(),
-      /** The first match after whose fold this variable's count reached the warmup, or null when it never did. */
+      /** The first match after which this variable reached the warmup, or null. */
       activatedAfterMatch: z.string().nullable(),
     })
   ),
@@ -581,7 +511,7 @@ const BonusArmPoolSchema = z.object({
 
 const BonusArmRecordArmSchema = z.object({
   arm: BonusArmNameSchema,
-  /** Exactly `BonusArmPooledFigures`: what the bar reads. */
+  /** What the bar reads. */
   pooled: z.object({
     arm: BonusArmNameSchema,
     bonusCount: z.number().int().nonnegative(),
@@ -598,7 +528,7 @@ const BonusArmRecordArmSchema = z.object({
   perCell: z.array(BonusArmCellSchema),
 });
 
-/** The committed bonus-arm record's shape. `ship` is the bar's own choice over `arms[].pooled`, stored, and re-derived by a test. */
+/** The committed bonus arm record. */
 export const RpBonusArmRecordSchema = z.object({
   measuredAt: z.string().min(1),
   command: z.string().min(1),
@@ -607,7 +537,7 @@ export const RpBonusArmRecordSchema = z.object({
     sizeBytes: z.number().int().nonnegative(),
     mtime: z.string().min(1),
   }),
-  /** HEAD and `git status --short -- packages scripts`, read at the start and the end of the run, so a foreign mid-run change is visible. */
+  /** HEAD and git status at the start and end of the run, so a change during the run is visible. */
   tree: z.object({
     headAtStart: z.string().min(1),
     statusAtStart: z.string(),
@@ -640,7 +570,7 @@ export const RpBonusArmRecordSchema = z.object({
 });
 export type RpBonusArmRecord = z.infer<typeof RpBonusArmRecordSchema>;
 
-/** The one tally merge, so a new counter cannot be dropped by a hand-written copy. */
+/** The one tally merge, so a new counter cannot be missed. */
 function mergeMarginalResolutionTally(into: MarginalResolutionTally, from: MarginalResolutionTally): void {
   into.negativeBinomial += from.negativeBinomial;
   into.gaussian += from.gaussian;
@@ -653,7 +583,7 @@ function formatTally(t: MarginalResolutionTally): string {
   return `negativeBinomial=${t.negativeBinomial}  gaussian=${t.gaussian}  degenerate=${t.degenerate}  lattice=${t.lattice}  (fallbacks counted separately: ${t.fallbacks})`;
 }
 
-/** One shared bucket definition. The final edge is `1.0000001` so a prediction of exactly `1.0` lands in the last bucket. */
+/** The last edge is above 1 so a prediction of exactly 1 lands in the last bucket. */
 export const RP_RELIABILITY_BUCKET_EDGES = [0, 0.05, 0.2, 0.4, 0.6, 0.8, 0.95, 1.0000001];
 
 function reliabilityTable(observations: readonly Observation[]): string[] {
@@ -675,19 +605,11 @@ function reliabilityTable(observations: readonly Observation[]): string[] {
   return lines;
 }
 
-// ---------------------------------------------------------------------------
-// The total-RP and outcome scorers
-// ---------------------------------------------------------------------------
-//
-// Unlike per-bonus scoring, these see the win/tie half: `rankedProbabilityScore`
-// grades `redRpPmf`/`blueRpPmf` against the actual alliance RP, and
-// `outcomeBrier` grades `matchOutcomePmf` against `match.winner`. Both are pure.
+// Total RP and outcome scorers. Unlike per bonus scoring, these see the win and tie half.
 
 /**
- * `RPS = (1/maxRp) * sum_{k=0}^{maxRp-1} (cdf(k) - [actual <= k])^2`, with
- * `maxRp = pmf.length - 1`, bounded `[0, 1]` (0 is a perfect point mass). The
- * normalisation keeps 2025-2026 (`maxRp` 6) comparable with `maxRp` 4 seasons.
- * `actual` must be an in-support integer; the summary builders exclude the rest.
+ * Ranked probability score over `maxRp = pmf.length - 1`, divided by `maxRp` so seasons with
+ * different maximums compare. 0 is perfect. `actual` must be an integer in range.
  */
 export function rankedProbabilityScore(pmf: readonly number[], actual: number): number {
   const maxRp = pmf.length - 1;
@@ -702,10 +624,7 @@ export function rankedProbabilityScore(pmf: readonly number[], actual: number): 
   return sum / maxRp;
 }
 
-/**
- * Three-outcome Brier of `[pRedWin, pTie, pBlueWin]` against a one-hot winner;
- * 0 is perfect, 2 is worst. Not comparable to the site's binary win Brier.
- */
+/** Brier of `[pRedWin, pTie, pBlueWin]`; 0 is perfect, 2 is worst. Not comparable to the site's win Brier. */
 export function outcomeBrier(pmf3: readonly number[], winner: "red" | "blue" | "tie"): number {
   const actual = winner === "red" ? [1, 0, 0] : winner === "tie" ? [0, 1, 0] : [0, 0, 1];
   let sum = 0;
@@ -716,7 +635,7 @@ export function outcomeBrier(pmf3: readonly number[], winner: "red" | "blue" | "
   return sum;
 }
 
-/** One alliance-side's predicted RP-total pmf and actual RP (`null` when not derivable). */
+/** One alliance's predicted RP pmf and actual RP (`null` when unknown). */
 export interface TotalRpObservation {
   readonly pmf: readonly number[];
   readonly actual: number | null;
@@ -734,10 +653,8 @@ export type TotalRpSummary = NonNullable<RpCalibrationRecord["totalRp"]>;
 export type OutcomeSummary = NonNullable<RpCalibrationRecord["outcome"]>;
 
 /**
- * The total-RP block, or `undefined` when nothing scored (never a coerced zero).
- * A `null` actual counts in `excludedNullActual`; a non-integer or
- * out-of-`[0, maxRp]` actual (offseason RP such as Oregon BunnyBots) counts in
- * `excludedOutOfSupport`. Neither enters `count` or the means.
+ * `undefined` when nothing scored. A null actual, or one that is not an integer in `[0, maxRp]`
+ * (some offseason events), is counted as excluded and left out of the means.
  */
 export function buildTotalRpSummary(observations: readonly TotalRpObservation[]): TotalRpSummary | undefined {
   let excludedNullActual = 0;
@@ -773,7 +690,7 @@ export function buildTotalRpSummary(observations: readonly TotalRpObservation[])
   };
 }
 
-/** The outcome block, or `undefined` when nothing scored; every observation already has a winner, so nothing is excluded. */
+/** `undefined` when nothing scored. */
 export function buildOutcomeSummary(observations: readonly MatchOutcomeObservation[]): OutcomeSummary | undefined {
   if (observations.length === 0) return undefined;
   const brierScore = observations.reduce((sum, o) => sum + outcomeBrier(o.pmf3, o.winner), 0) / observations.length;
@@ -782,12 +699,7 @@ export function buildOutcomeSummary(observations: readonly MatchOutcomeObservati
   return { count: observations.length, brierScore, meanPredictedTie, observedTieRate };
 }
 
-/**
- * Builds one (season, algorithm) publishable calibration record with the same
- * `brier`/`rate`/`meanPredicted` helpers as the console report. A bonus with no
- * observations, and a total-RP or outcome block with none, is omitted rather
- * than emitted with `NaN`.
- */
+/** One season's publishable record. Blocks with no observations are left out, never NaN. */
 export function buildRpCalibrationRecord(
   bonusNames: readonly string[],
   perBonusObservations: readonly (readonly Observation[])[],
@@ -812,8 +724,7 @@ export function buildRpCalibrationRecord(
     });
   }
 
-  // No `reliabilityBins` on the wire: they pushed an artifact over its byte
-  // budget and nothing reads them; the buckets are console-only.
+  // No `reliabilityBins` on the wire: too big and nothing reads them.
   const totalRp = outcomeObservations?.totalRp !== undefined ? buildTotalRpSummary(outcomeObservations.totalRp) : undefined;
   const outcome = outcomeObservations?.outcome !== undefined ? buildOutcomeSummary(outcomeObservations.outcome) : undefined;
 
@@ -825,32 +736,18 @@ export function buildRpCalibrationRecord(
   };
 }
 
-// ---------------------------------------------------------------------------
-// THE COMMITTED ATTRIBUTION RECORD
-// ---------------------------------------------------------------------------
+// The committed attribution record.
 
-/** The committed record's home. */
 export const RP_ATTRIBUTION_PATH = "data/baselines/rp-attribution-2026-09.json";
 
-/**
- * The dot threshold the frozen attribution record was scored against. The
- * live display rule is now three categorical tiers with no single threshold —
- * unlikely under one third, toss-up from one third to two thirds inclusive,
- * likely above two thirds — so this describes the record only;
- * `apps/web/src/lib/bonusRp.test.ts` pins the literal 0.5.
- */
+/** The dot threshold the frozen attribution record was scored against. Not the live display rule. */
 export const RP_DOT_THRESHOLD_DEFAULT = 0.5;
 
-/**
- * The shipped RP-layer combination in words, written into the measurement
- * header (zero wire bytes; `buildCompareArtifact` never attaches the header).
- * The frozen `-09b`, `-09d` and `-09f` calibration baselines pin older literals;
- * `coldTeam` joined the label with SPR 9.0.0 (the RP cold-team prior, quick 260928-p8i).
- */
+/** The shipped RP layer in words, written into the measurement header. */
 export const SHIPPED_RP_LAYER_LABEL =
   "winSource=algorithm-pRedWin, tieModel=discrete-integer-margin, marginal=lattice, meanShift=fully-warm-walk-forward, coldTeam=league-season-to-date";
 
-/** One scored cell under one arm. Figures are `null`, never `NaN`, when `count` is 0, so "no data" stays distinguishable. */
+/** One scored cell under one arm. Figures are `null`, never `NaN`, when `count` is 0. */
 export interface RpAttributionCell {
   readonly arm: string;
   readonly algorithmId: string;
@@ -860,11 +757,11 @@ export interface RpAttributionCell {
   readonly meanPredicted: number | null;
   readonly observedFrequency: number | null;
   readonly brierScore: number | null;
-  /** The share of this cell's alliance-sides whose predicted probability reaches the dot threshold. */
+  /** Share of alliance sides whose predicted probability reaches the dot threshold. */
   readonly dotEligibleShare: number | null;
 }
 
-/** One bonus's movement between the frozen pre-engine-swap file and the `control` arm. */
+/** One bonus's movement from the frozen older file to the `control` arm. */
 export interface RpCrossGenerationCell {
   readonly algorithmId: string;
   readonly season: number;
@@ -876,13 +773,13 @@ export interface RpCrossGenerationCell {
   readonly observedFrequency: number | null;
 }
 
-/** Descriptive population figures per arm on the reporting slice; not gates. */
+/** Descriptive figures per arm, not gates. */
 export interface RpOutcomeCoherence {
   readonly arm: string;
   readonly n: number;
-  /** Mean |pmf-implied pRedWin - published pRedWin|; zero by construction under the `win` arm. */
+  /** Mean |pmf pRedWin - published pRedWin|; zero under the `win` arm. */
   readonly meanAbsPRedWinDiff: number | null;
-  /** Mean predicted tie probability (measured base rate 1206/110362). */
+  /** Mean predicted tie probability. */
   readonly meanPredictedTie: number | null;
 }
 
@@ -907,11 +804,7 @@ const RpArmVerdictSchema = z.object({
   meetsBar: z.boolean(),
 });
 
-/**
- * Arm and ship configs are plain string maps, never a layer-config type, so the
- * committed record and its drift guard stand on their own without the code
- * that produced them.
- */
+/** Arm configs are plain string maps, so the record does not depend on the code that made it. */
 export const RpAttributionRecordSchema = z.object({
   measuredAt: z.string().min(1),
   command: z.string().min(1),
@@ -965,11 +858,7 @@ export const RpAttributionRecordSchema = z.object({
 });
 export type RpAttributionRecord = z.infer<typeof RpAttributionRecordSchema>;
 
-/**
- * The machine-readable block `docs/models/rp-attribution.md` carries; its sync
- * test deep-equals it against this function over the committed record, so prose
- * edited without regenerating the block fails. Pure over the committed JSON.
- */
+/** The data block in `docs/models/rp-attribution.md`; a test compares the doc against this. */
 export function buildRpAttributionDigest(record: RpAttributionRecord): unknown {
   const pooled = (arm: string, cells: readonly RpAttributionCell[]): { n: number; meanPredicted: number | null; observedFrequency: number | null } => {
     const mine = cells.filter((c) => c.arm === arm && c.count > 0);
@@ -981,8 +870,7 @@ export function buildRpAttributionDigest(record: RpAttributionRecord): unknown {
       observedFrequency: mine.reduce((sum, c) => sum + c.observedFrequency! * c.count, 0) / n,
     };
   };
-  // The record's arm-naming convention: accepted fields joined in this fixed
-  // order, or "control" for none. Frozen with the record.
+  // Arm names join accepted fields in this order, or "control" for none. Frozen with the record.
   const ARM_FIELD_ORDER = ["win", "tie", "marginal"];
   const accepted = ARM_FIELD_ORDER.filter((f) => record.decision.acceptedFields.includes(f));
   const shipped = accepted.length === 0 ? "control" : accepted.join("+");
@@ -1021,7 +909,7 @@ export function buildRpAttributionDigest(record: RpAttributionRecord): unknown {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const seasonsSpec = args[args.indexOf("--seasons") + 1] ?? "2023-2026";
-  // Absent --algorithm resolves to every published algorithm; it accepts a comma-separated list.
+  // No --algorithm means every published algorithm. Accepts a comma separated list.
   const algorithmIdsCsv = args.indexOf("--algorithm") === -1 ? undefined : args[args.indexOf("--algorithm") + 1]!;
   const emitArtifactPath = args.indexOf("--emit-artifact") === -1 ? undefined : args[args.indexOf("--emit-artifact") + 1];
   const marginalArm = args.includes("--marginal-arm");
@@ -1041,17 +929,16 @@ async function main(): Promise<void> {
 
   const db = openCorpusReadOnly(CORPUS_PATH);
   try {
-    // Pooled per algorithm across seasons; mixing algorithms would average away the comparison.
+    // Pooled per algorithm; mixing algorithms would hide the comparison.
     const allMarginalByAlgo = new Map<string, Observation[]>(algorithms.map((a) => [a.id, []]));
     const allPairsByAlgo = new Map<string, { p1: number; p2: number; a1: boolean; a2: boolean }[]>(algorithms.map((a) => [a.id, []]));
     const emittedRecords: { season: number; algorithmId: string; calibration: RpCalibrationRecord }[] = [];
-    // Descriptive only, never a gate: |matchOutcomePmf[0] - pRedWin| per
-    // algorithm, the score-draw win probability against the published pRedWin.
+    // Descriptive only: |matchOutcomePmf[0] - pRedWin| per algorithm.
     const f6DiffsByAlgo = new Map<string, number[]>(algorithms.map((a) => [a.id, []]));
     const f6FavouriteDisagreementsByAlgo = new Map<string, number>(algorithms.map((a) => [a.id, 0]));
     const f6TotalByAlgo = new Map<string, number>(algorithms.map((a) => [a.id, 0]));
     const marginalTally = emptyMarginalResolutionTally();
-    // Kept apart so the control arm's resolution counts are never contaminated.
+    // Kept apart from the control arm's counts.
     const armTally = emptyMarginalResolutionTally();
     const armCells: {
       season: number;
@@ -1066,22 +953,20 @@ async function main(): Promise<void> {
 
     for (const season of seasons) {
       const ruleModule = RP_RULE_MODULES[season]!;
-      // One replay per season shared across every algorithm, as in publish.ts's season loop.
+      // One replay per season, shared by every algorithm.
       const stream = buildSeasonStream(db, season, { includeOffseason: true });
       const teams = Array.from(new Set(stream.flatMap((m) => [...m.redTeams, ...m.blueTeams])));
       const records = new WalkForwardSimulator(stream).runAll(algorithms, teams);
       const actualFlags = actualBonusFlagsForSeason(stream, season);
 
-      // The algorithm id selects the Sigma band variance, exactly as the publisher's layers do.
+      // The algorithm id selects the band variance, as in the publisher.
       const layers = new Map(algorithms.map((a) => [a.id, new SigmaScoutLayer(ruleModule, a.id)]));
       const perBonusByAlgo = new Map<string, Observation[][]>(algorithms.map((a) => [a.id, ruleModule.bonusNames.map(() => [])]));
       const pairsByAlgo = new Map<string, { p1: number; p2: number; a1: boolean; a2: boolean }[]>(algorithms.map((a) => [a.id, []]));
-      // Total-RP and outcome observations, per season.
       const totalRpByAlgo = new Map<string, TotalRpObservation[]>(algorithms.map((a) => [a.id, []]));
       const outcomeByAlgo = new Map<string, MatchOutcomeObservation[]>(algorithms.map((a) => [a.id, []]));
 
-      // The NB arm folds the same `records` through a second, variant-module
-      // layer per algorithm; it never replays.
+      // The NB arm folds the same `records` through a second layer; it never replays.
       const eligibility = marginalArm ? deriveMarginalArmEligibility(ruleModule) : undefined;
       const armRuleModule = eligibility === undefined ? undefined : ruleModuleWithMarginalArm(ruleModule, eligibility.eligible);
       const armLayers =
@@ -1096,16 +981,11 @@ async function main(): Promise<void> {
         const enriched = layer.foldPlayed(r.match, r.prediction);
         const armEnriched = armLayers === undefined ? undefined : armLayers.get(r.algorithmId)!.foldPlayed(r.match, r.prediction);
 
-        // OFFICIAL PLAY ONLY is scored (quick task 260919-368). The layers above
-        // have already been handed the match, and decide for themselves whether
-        // it folds; what stops here is the SCORECARD. Offseason never reached it
-        // (no pmf: type 99 is not RP-eligible), but preseason Week 0 is
-        // RP-eligible and was scored until now, against the rule that unofficial
-        // play feeds no published accuracy.
+        // Only official play is scored: unofficial play feeds no published accuracy. The layers
+        // above still see the match and decide for themselves whether to fold it.
         if (!isOfficialEventType(r.match.eventType)) continue;
 
-        // Runs before the bonus-flag `continue` below: this population is every
-        // played bonus-RP-eligible match with a pmf, not gated on bonus flags.
+        // Before the bonus flag `continue` below: this covers every eligible match with a pmf.
         if (isBonusRpCompLevel(r.match.compLevel)) {
           const pred = enriched.prediction;
           if (pred.redRpPmf !== undefined && pred.blueRpPmf !== undefined) {
@@ -1151,8 +1031,7 @@ async function main(): Promise<void> {
             pairs.push({ p1: predictedBonuses[0]!, p2: predictedBonuses[1]!, a1: actualBonuses[0]!, a2: actualBonuses[1]! });
           }
 
-          // Gated by the control arm's conditions above, so both arms see the
-          // same observations; asserted per bonus after the season.
+          // Same conditions as control, so both arms see the same observations.
           if (armPerBonus !== undefined && armEnriched !== undefined) {
             const armPredicted = side === "red" ? armEnriched.prediction.redBonusRp : armEnriched.prediction.blueBonusRp;
             if (armPredicted !== undefined && armPredicted.length === actualBonuses.length) {
@@ -1178,8 +1057,7 @@ async function main(): Promise<void> {
           }),
         });
 
-        // How often a fit resolved to something other than its declared family
-        // (`FittedMarginal.resolved`, never `.declared`).
+        // Counts what each fit resolved to, not what it declared.
         const layerTally = layers.get(algorithm.id)!.rpMarginalResolutionTally;
         mergeMarginalResolutionTally(marginalTally, layerTally);
 
@@ -1192,8 +1070,7 @@ async function main(): Promise<void> {
           for (const [i, name] of ruleModule.bonusNames.entries()) {
             const controlObservations = perBonus[i]!;
             const armObservations = armPerBonus[i]!;
-            // Eligibility gates run before any family branch, so differing
-            // counts mean the seam is wrong and the comparison is void.
+            // Differing counts mean the comparison is void.
             if (controlObservations.length !== armObservations.length) {
               throw new Error(
                 `--marginal-arm: season ${season} [${algorithm.id}] bonus "${name}" scored ${controlObservations.length} control observations against ${armObservations.length} arm observations — the two arms must see the identical observation set, so this comparison is void`
@@ -1319,8 +1196,7 @@ async function main(): Promise<void> {
         `   A run where most fits fell back (non-positive mean, or variance <= mean) is a result about the FIT'S APPLICABILITY, not a verdict on the family.\n`
       );
 
-      // ---- Three categories, never pooled: structurally inert ties must not
-      // read as evidence the family does not help. ----
+      // Three categories, never pooled: a bonus that cannot move says nothing about the family.
       const fmt = (x: number): string => (Number.isFinite(x) ? x.toFixed(6) : "—");
       const reachable = armCells.filter((c) => c.canMove);
       const unreachable = armCells.filter((c) => !c.canMove);
@@ -1361,7 +1237,7 @@ async function main(): Promise<void> {
       console.log(`   Reachable cells that DID move: ${moved.length}.\n`);
     }
 
-    // ---- The pmf-vs-pRedWin gap, descriptive only, never a gate. ----
+    // The pmf vs pRedWin gap, descriptive only.
     for (const algorithm of algorithms) {
       const diffs = f6DiffsByAlgo.get(algorithm.id) ?? [];
       if (diffs.length === 0) continue;
@@ -1378,8 +1254,7 @@ async function main(): Promise<void> {
       );
     }
 
-    // ---- Grand-pooled headline over every algorithm and season, computed from
-    // the emitted records so it matches the measurement file. ----
+    // Computed from the emitted records so it matches the measurement file.
     const grandPooled = emittedRecords.flatMap((r) =>
       r.calibration.bonuses.map((b) => ({ p: b.meanPredicted, o: b.observedFrequency, n: b.count }))
     );
@@ -1396,7 +1271,7 @@ async function main(): Promise<void> {
         measuredAt: new Date().toISOString(),
         command: `npx tsx scripts/measureRpCalibration.ts ${args.join(" ")}`,
         corpusIdentity: CORPUS_PATH,
-        // The stream is built with `includeOffseason: true`; the population is recorded.
+        // The stream includes offseason, so record that.
         offseasonIncluded: true,
         algorithmVersions: Object.fromEntries(algorithms.map((a) => [a.id, a.version])),
         rpLayer: SHIPPED_RP_LAYER_LABEL,
@@ -1411,7 +1286,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Only auto-run `main()` as the entry point, so tests can import the helpers without a corpus.
+// Run `main()` only as the entry point, so tests can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

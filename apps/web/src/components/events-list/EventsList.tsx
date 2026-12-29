@@ -16,19 +16,9 @@ import { hasOutOfBandWeek } from "./filterModel";
 import type { EventRow, EventSortDirection, EventSortKey } from "./filterModel";
 
 /**
- * The events list with its loading, empty, error and partial-row states. A
- * season's events are in the low hundreds — no virtualization here, unlike
- * the Teams table.
- *
- * `events` arrives already filtered and sorted by the caller (`events.tsx`)
- * — this component renders that array plainly and reports header clicks
- * back up via `onSortChange` rather than owning any sort/filter state of
- * its own, since sort lives in the URL.
- *
- * The event-name cell is a router `Link` to `/event/{eventKey}`. Only the
- * name cell links; every other cell stays inert, matching
- * `teams-table/columns.tsx`'s own cell-level-link precedent rather than a
- * whole-row anchor.
+ * The events list and its loading, empty, error and partial states. A season
+ * is a few hundred events, so no virtualization. Rows arrive filtered and
+ * sorted; sort state lives in the URL.
  */
 
 const SKELETON_ROWS = 8;
@@ -44,11 +34,10 @@ const COLUMNS: ColumnDef[] = [
   { key: "startDate", label: "Starts" },
   { key: null, label: "District" },
   { key: "teamCount", label: "Teams", numeric: true },
-  // Sorts by matches played, the number the cell's bar and words lead with.
   { key: "playedMatchCount", label: "Matches played" },
 ];
 
-/** `null` renders as a blank cell (2026-09-01 user request: no em-dash placeholders anywhere), never the literal text of a null value. */
+/** `null` renders blank, with no dash placeholder. */
 function cellText(value: string | null): string {
   return value === null ? "" : value;
 }
@@ -57,7 +46,7 @@ export interface EventsListProps {
   status: "pending" | "error" | "success";
   events: readonly EventRow[];
   year: number;
-  /** Threaded from the route rather than read a second time via a cross-route search hook — carried on the row link's `search` so the destination lands with the reader's current algorithm. */
+  /** Kept on the row link so the event page opens with the same algorithm. */
   algorithm: PublishedAlgorithmId;
   hasActiveFilter: boolean;
   onClearFilters: () => void;
@@ -78,13 +67,6 @@ function SortIcon({ direction }: { direction: EventSortDirection }) {
 function ColumnHeaderRow({ sortKey, sortDir, onSortChange }: Pick<EventsListProps, "sortKey" | "sortDir" | "onSortChange">) {
   return (
     <TableHeader>
-      {/*
-        `h-11` (44px), not the table's default `h-10` (40px): the sort
-        controls' hit-area overlay below is `inset-0`, so the CELL is the tap
-        target and must itself meet the project's `.tap-target` floor of
-        44px. Growing the overlay past the cell instead (an earlier version)
-        put it on top of the first result row and ate clicks meant for it.
-      */}
       <TableRow className="h-11">
         {COLUMNS.map((column) => {
           if (column.key === null) {
@@ -102,30 +84,9 @@ function ColumnHeaderRow({ sortKey, sortDir, onSortChange }: Pick<EventsListProp
               aria-sort={ariaSort}
               className={`relative ${column.numeric ? "numeric-cell text-role-label" : "text-role-label"}`}
             >
-              {/*
-                The visible button below is UNTOUCHED — same normal-flow flex
-                layout — because this table has no `table-layout: fixed`, so
-                column widths come from the browser's auto-layout content
-                measurement, which only counts NORMAL-FLOW content. Making the
-                visible button itself `position: absolute` would pull the
-                header text out of that measurement and narrow the column to
-                fit its body cells instead of its own label.
-
-                Instead a second, invisible full-cell button catches
-                pointer/touch input across the whole header cell —
-                `aria-hidden` + `tabIndex={-1}` remove it from the
-                accessibility tree and tab order, so keyboard/AT users only
-                ever see the one real, visible button. It paints above the
-                static button by default (absolutely positioned siblings do),
-                so it intercepts clicks anywhere in the cell without changing
-                what fires.
-
-                The overlay is `inset-0` — exactly its own cell, never an
-                overhang past the `th`: an overhang lands on the row below and
-                silently steals a strip of the first result's click target.
-                The header ROW's own `h-11` buys the 44px tap-target floor
-                instead.
-              */}
+              {/* The visible button stays in normal flow so it sizes the column. A
+                  hidden full cell button catches taps; it must not overhang the `th`,
+                  or it steals clicks from the first row. `h-11` gives the 44px target. */}
               <button
                 type="button"
                 aria-hidden="true"
@@ -149,19 +110,12 @@ function ColumnHeaderRow({ sortKey, sortDir, onSortChange }: Pick<EventsListProp
   );
 }
 
-/** True for events outside the official season: offseason (99, via `isOffseason`) and preseason Week 0 (100). Championship divisions/Einstein are OFFICIAL. Same rule `lib/officialSnapshot.ts` applies on the team page. */
+/** Offseason or preseason Week 0. Championship events are official. */
 function isUnofficial(event: EventRow): boolean {
   return event.isOffseason || event.eventType === 100;
 }
 
-/**
- * The Type chip: ONE officialness vocabulary — filled neutral chip =
- * official season week, the single dark chip = Championship, dashed outline
- * = unofficial (Week 0 preseason / offseason). Week display stays +1 (TBA
- * publishes week 0-indexed) and a null week, or a week TBA indexed OUTSIDE
- * the season scale (`hasOutOfBandWeek`), renders "Other" or nothing rather
- * than a guessed label.
- */
+/** The type chip. A null or out of band week shows "Other" or nothing, never a guess. */
 function TypeChip({ event }: { event: EventRow }) {
   if (event.isOffseason) return <span className="event-chip event-chip--unofficial">Offseason</span>;
   if (event.eventType === 3 || event.eventType === 4) return <span className="event-chip event-chip--champs">Champs</span>;
@@ -171,19 +125,12 @@ function TypeChip({ event }: { event: EventRow }) {
   return <span className="event-chip event-chip--week">{`Week ${event.week + 1}`}</span>;
 }
 
-/**
- * Location string with junk-region suppression: TBA sometimes carries a
- * numeric province code in `state_prov` (İstanbul's "34"), which reads as
- * noise — any region containing a digit is dropped and the row shows the
- * country alone. Real 2-3 letter regions ("BC", "NSW") and full names pass
- * through untouched.
- */
+/** TBA sometimes puts a numeric province code in `state_prov`; drop any region with a digit. */
 function displayLocation(event: EventRow): string {
   const region = event.stateProv !== null && /\d/.test(event.stateProv) ? null : event.stateProv;
   return composeEventLocation(region, event.country) ?? "";
 }
 
-/** How far through its matches an event is, as the words on its chip. */
 export type EventProgress = "finished" | "underway" | "not-started";
 
 export function eventProgress(event: EventRow): EventProgress {
@@ -192,10 +139,8 @@ export function eventProgress(event: EventRow): EventProgress {
 }
 
 /**
- * An event that is being played now: some matches played, some left, and it
- * started within the last week. The date test keeps an old event with a few
- * matches that were never played from reading as live for ever. `todayIso`
- * is the reader's own date.
+ * Some matches played, some left, started within the last week. The date test
+ * stops an old event with unplayed matches from reading as live for ever.
  */
 export function isHappeningNow(event: EventRow, todayIso: string): boolean {
   if (eventProgress(event) !== "underway") return false;
@@ -230,7 +175,7 @@ function EventRowView({ event, year, algorithm, live, showType }: { event: Event
       <TableCell className="max-w-[26rem] py-[var(--spacing-sm)]">
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
-            {/* Only the name links: the header carries sort buttons a row link would swallow. Unofficial rows mute it (theme.css). */}
+            {/* Only the name links: a row link would swallow the header sort buttons. */}
             <Link
               to="/event/$eventKey"
               params={{ eventKey: event.eventKey }}
@@ -260,20 +205,17 @@ function EventRowView({ event, year, algorithm, live, showType }: { event: Event
   );
 }
 
-/** One block of the grouped list: events on now, one season week, the Championship, or the events outside the official season. */
 export interface EventGroup {
   id: string;
   heading: string;
   events: EventRow[];
-  /** Folded away until asked for: the events that are not part of the official season. */
+  /** Collapsed until asked for. */
   folded: boolean;
 }
 
 /**
- * The events as a reader scans a season: what is on now first, then week by
- * week in the order the rows arrived, then the unofficial events folded at
- * the bottom. Rows keep their incoming order inside each group, so the
- * caller's sort direction still shows.
+ * On now first, then week by week, then unofficial events folded at the bottom.
+ * Rows keep their incoming order, so the sort direction still shows.
  */
 export function groupEvents(events: readonly EventRow[], todayIso: string): EventGroup[] {
   const now: EventRow[] = [];
@@ -306,13 +248,12 @@ export function groupEvents(events: readonly EventRow[], todayIso: string): Even
   return groups;
 }
 
-/** How many events of one group show before "Show more". */
+/** Events per group before "Show more". */
 const GROUP_PREVIEW = 6;
 
-/** How many events a phone shows before "Show more". A season holds about 300. */
+/** Events on a phone before "Show more". */
 const PHONE_PAGE_SIZE = 50;
 
-/** The columns a list can be sorted by, for the phone's dropdown. */
 const SORT_OPTIONS: readonly { key: EventSortKey; label: string }[] = [
   { key: "name", label: "Event" },
   { key: "week", label: "Week" },
@@ -321,11 +262,7 @@ const SORT_OPTIONS: readonly { key: EventSortKey; label: string }[] = [
   { key: "playedMatchCount", label: "Matches" },
 ];
 
-/**
- * The events on a phone: one row per event with its whole name, so nothing is
- * cut short and nothing scrolls sideways. The whole row opens the event. A
- * dropdown and a direction button stand in for the table's sortable headers.
- */
+/** The phone list: whole names, no sideways scroll. A dropdown replaces the sortable headers. */
 function EventsPhoneList({ events, year, algorithm, sortKey, sortDir, onSortChange }: Pick<EventsListProps, "events" | "year" | "algorithm" | "sortKey" | "sortDir" | "onSortChange">) {
   const [shown, setShown] = useState(PHONE_PAGE_SIZE);
   const left = Math.max(0, events.length - shown);
@@ -337,7 +274,7 @@ function EventsPhoneList({ events, year, algorithm, sortKey, sortDir, onSortChan
           <select
             data-testid="events-phone-sort"
             value={sortKey}
-            // Picking the open choice again would flip its direction; the button beside it does that.
+            // Picking the open choice again would flip its direction.
             onChange={(event) => event.target.value !== sortKey && onSortChange(event.target.value as EventSortKey)}
             className="tap-target min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] font-semibold text-[var(--color-text-primary)]"
           >
@@ -439,13 +376,12 @@ export function EventsList({ status, events, year, algorithm, hasActiveFilter, o
 }
 
 /**
- * The desktop table. Sorted by date with no filter on, it is grouped by week,
- * each group showing its first few events. Any other sort, or any filter, is a
- * question about the whole list, so it shows flat and whole.
+ * The desktop table. Grouped by week only when sorted by date with no filter;
+ * otherwise flat and whole.
  */
 function EventsTable({ events, year, algorithm, sortKey, sortDir, onSortChange, grouped }: Pick<EventsListProps, "events" | "year" | "algorithm" | "sortKey" | "sortDir" | "onSortChange"> & { grouped: boolean }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  // The reader's own date, as `YYYY-MM-DD`: an event's start date is its own local date.
+  // The reader's local date as `YYYY-MM-DD`, to match event start dates.
   const todayIso = new Date().toLocaleDateString("en-CA");
   const groups = grouped ? groupEvents(events, todayIso) : [];
   const open = (id: string) => setOpened(new Set([...opened, id]));

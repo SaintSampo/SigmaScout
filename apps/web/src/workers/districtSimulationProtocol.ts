@@ -1,26 +1,10 @@
 /**
- * The message contract and plumbing for the district ledger's Web Worker:
- * one joint `simulateDistrictEvent` run per district event currently in
- * progress (or reopened by the Rewind slider), progress after each event,
- * one terminal result carrying every event's marginals. All arithmetic here
- * is orchestration — request validation, per-event failure isolation, error
- * translation — never point or draw math, which stays entirely in
- * `packages/core/districts/ledgerSimulation.ts`.
+ * Message contract and job logic for the district ledger's Web Worker: validate the request, run
+ * each event, isolate per event failures. No point or draw math lives here. Kept out of the worker
+ * entry so Vitest can call it (jsdom has no `Worker`).
  *
- * This module is plain TypeScript, importable and callable directly by
- * Vitest, for exactly the reason `simulationProtocol.ts` states for itself:
- * jsdom (this repo's test environment) implements no `Worker` API at all, so
- * `districtSimulation.worker.ts` (the actual worker entry file) is close to
- * untestable by construction. Every branch, every bound check and the whole
- * event loop live HERE instead, where a plain `it()` block can call
- * `runDistrictSimulationJob` directly.
- *
- * NOTHING IN A REQUEST OR A RESULT MAY BE A FUNCTION, a class instance or a
- * closure. A function is not structured-cloneable, so a request carrying one
- * fails at `postMessage` with a runtime `DataCloneError` that no typecheck
- * would have caught. `Map` and `Int32Array` — which every field below leans
- * on — are both structured-cloneable, which is why 10-04's own input and
- * result shapes cross this boundary unreshaped.
+ * Nothing in a request or result may be a function or a class instance: `postMessage` would throw
+ * `DataCloneError`, which no typecheck catches.
  */
 import {
   advancementChances,
@@ -44,43 +28,22 @@ import type { DistrictBakeRow } from "../../../../packages/harness/districtBake.
 import type { UpcomingMatch } from "../../../../packages/core/algorithms/types.js";
 
 /**
- * Re-exported, never restated: ONE draw count and ONE fixed seed across the
- * whole site. The event page's Simulation tab and this tab must agree, so
- * that any change a visitor sees is a change in the underlying data and never
- * an artifact of the draw. `ledgerSimulation.ts`'s non-perturbation pin is
- * written against exactly that shared pair.
+ * One draw count and one seed across the whole site, so this tab and the event page's Simulation
+ * tab agree and any visible change comes from the data, not the draw.
  */
 export { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS };
 
 /**
- * Upper bound on `events.length` accepted from a request — a denial-of-service
- * ceiling on the visitor's own CPU, not an operating value.
- *
- * MEASURED, NOT ASSUMED (2026-10-04). This was 24, justified by a claim that
- * the largest district (`2026fim`) runs "about a dozen" district-tier events.
- * It runs 27, and the champ tier adds its championship divisions on top. A
- * rewind to Michigan's first week asked for 25 events, the whole request was
- * refused as malformed, and the tab printed every cell unavailable beside a
- * cutoff of 0. 64 is about double the real worst case (27 district events plus
- * a divided championship), so a legitimate request cannot reach it while a
- * malformed or hostile one is still bounded.
+ * Upper bound on `events.length`, a ceiling on the visitor's own CPU. The largest real case is
+ * about 27 district events plus a divided championship, so keep well above that: a refused request
+ * shows every cell as unavailable.
  */
 export const MAX_DISTRICT_SIMULATION_EVENTS = 64;
 
-/**
- * Upper bound on one event's `baselines.length`. The largest district event
- * roster the corpus carries is well under 100 teams; 256 leaves real margin
- * while keeping a single run's cost bounded. Again a DoS ceiling on the
- * visitor's own CPU, never a value any real event approaches.
- */
+/** CPU ceiling on one event's `baselines.length`. Real rosters are well under 100. */
 export const MAX_DISTRICT_SIMULATION_ROSTER = 256;
 
-/**
- * Upper bound on each round of a `pickPositionPmf` (quick task 261014-ol6): a
- * pick position can never exceed the roster, so the roster bound is the pmf's
- * bound. The shipped tables run 30 and 45 entries. A DoS ceiling, like the
- * others here.
- */
+/** A pick position can never exceed the roster, so the roster bound is the pmf's bound. */
 export const MAX_PICK_POSITION_PMF_LENGTH = MAX_DISTRICT_SIMULATION_ROSTER;
 
 /** The `name` an invalid `DistrictSimulationRequest` payload's `error` message carries. */
@@ -89,55 +52,25 @@ export const INVALID_DISTRICT_REQUEST_ERROR_NAME = "InvalidDistrictSimulationReq
 /** The `name` an invalid `DistrictAdvancementChanceRequest` payload's `error` message carries. */
 export const INVALID_DISTRICT_CHANCE_REQUEST_ERROR_NAME = "InvalidDistrictAdvancementChanceRequest";
 
-/**
- * Upper bound on a chance request's `teams.length` — again a DoS ceiling on the
- * visitor's own CPU. The largest district in the corpus carries a few hundred
- * teams; 1024 leaves real margin while keeping one request's cost bounded.
- */
+/** CPU ceiling on a chance request's `teams.length`. A district has a few hundred teams. */
 export const MAX_DISTRICT_CHANCE_TEAMS = 1024;
 
-/**
- * Upper bound on one team's grand-total array length. A district-tier event
- * total spans 0 to 83 and a dcmp-tier one 0 to 249; four events plus a rookie
- * bonus cannot approach 4096, so a legitimate request can never reach this
- * while a malformed one is still bounded.
- */
+/** Ceiling on one team's grand total array length. A real total is a few hundred points at most. */
 export const MAX_DISTRICT_CHANCE_POINTS = 4096;
 
 /**
- * Upper bound on the per run cells one chance request's `jointEvents` carry in
- * total (quick task 261014-qv2): a DoS ceiling on the visitor's own memory and
- * CPU, never a modelling limit. The worst real stop is a large district at
- * season start with every event baked: 2026 Michigan, about 27 district events
- * x 4,000 runs x about 40 teams, roughly 4.3 million cells (one byte each).
- * 2 ** 24 is about four times that. Measured by the district cutoff backtest,
- * which prints the largest request it posted.
+ * Ceiling on the per run cells in one chance request's `jointEvents`, to bound memory and CPU. The
+ * worst real case (2026 Michigan at season start) is about 4.3 million, a quarter of this.
  */
 export const MAX_DISTRICT_CHANCE_JOINT_CELLS = 2 ** 24;
 
-/**
- * The `name` an unavailable entry carries when the core threw something that
- * is not an `Error` at all. Named rather than inlined so a test can assert the
- * non-`Error` path without retyping the string.
- */
+/** The `name` used when the core threw something that is not an `Error`. */
 export const UNKNOWN_DISTRICT_ERROR_NAME = "Error";
 
 /**
- * A REWOUND STOP'S AS-OF STATE for one event (quick task 261005-5g0): the
- * tuples `resolveAsOf` rebuilt at the stop, from which this Worker builds the
- * pricer (`buildAsOfPricer`) on its own side of the boundary. Plain arrays and
- * numbers only, so the block is structured cloneable and carries no function.
- *
- * - `real`: `rows` are the event's qualification rows still to play at the
- *   stop. The Worker prices them (`priceRowsForSimulation`) and rates the
- *   roster (`ratingsFor`), fills both into `input` and runs
- *   `simulateDistrictEvent`.
- * - `generated`: the Worker runs `bakeDistrictEvent` over generated schedules
- *   with the pricer's `predictFor` and `ratingsFor`, the roster being
- *   `input.baselines`' team keys, with `bake`'s parameters.
- *
- * Absent on every Live request, which therefore reaches the shipped path
- * unchanged.
+ * The state one event had at a rewound stop. The Worker builds the pricer (`buildAsOfPricer`) from
+ * it. `real` prices the qualification `rows` still to play. `generated` bakes generated schedules
+ * with `bake`'s parameters. Live requests never carry this.
  */
 export interface DistrictAsOfBlock {
   /** The stop's cut id (`asOfRewind.ts` `asOfCutId`), folded into the run signature. */
@@ -161,7 +94,7 @@ export interface DistrictAsOfBlock {
   };
 }
 
-/** One event to simulate: its key, plus 10-04's own per-event input object, imported as a type and never restated field by field. */
+/** One event to simulate. */
 export interface DistrictSimulationEventRequest {
   readonly eventKey: string;
   readonly input: DistrictLedgerEventInput;
@@ -170,22 +103,10 @@ export interface DistrictSimulationEventRequest {
 }
 
 /**
- * One posted request.
- *
- * Randomness crosses as a plain number, exactly as `SimulationRequest`'s own
- * `seed` does and for the same reason: the worker builds its generators on its
- * own side of the boundary.
- *
- * THE SAME SEED IS USED FOR EVERY EVENT, and the shared stream is safe here
- * because the grand total is an EXACT CONVOLUTION of the per-event marginals.
- * Per run values ARE summed across events in one place, the advancement run's
- * joint draw (quick task 261014-qv2, `advancementChance.ts`), but always
- * through run indices drawn INDEPENDENTLY per event, never the same index:
- * draw 7 of event A is never added to draw 7 of event B by construction, so
- * the shared stream still carries no correlation into any rendered or
- * published quantity. `advancementChance.joint.test.ts`'s independence test
- * (one team at two events, the line takes the middle value about half the
- * time) is the pin. Any other per run sum across events must revisit this.
+ * One posted request. The same `seed` is used for every event. That is safe because the grand total
+ * is an exact convolution of the per event marginals. The one per run sum across events
+ * (`advancementChance.ts`) draws run indices independently per event, so no correlation leaks in.
+ * Any other per run sum across events must do the same.
  */
 export interface DistrictSimulationRequest {
   readonly type: "run";
@@ -195,34 +116,18 @@ export interface DistrictSimulationRequest {
 }
 
 /**
- * One progress update: events completed so far.
- *
- * PROGRESS IS PER EVENT, NOT PER CHUNK OF DRAWS, and the absence of
- * `simulationProtocol.ts`'s chunking-is-exact argument is deliberate rather
- * than an oversight. `simulateDistrictEvent` constructs BOTH of its generators
- * from the `seed` it is handed, so a chunked accumulation would either repeat
- * one chunk's draws `draws / chunk` times (the same seed every chunk) or
- * produce a result no single call could reproduce (a per-chunk seed). The
- * second option would additionally break 10-04's own non-perturbation pin,
- * which asserts this tab's qualification marginal is bit-identical to a bare
- * `simulateRanks` run under one seed. Per-event progress is honest at the two
- * or three live events CONTEXT says a district weekend produces.
+ * One progress update. Progress is per event, not per chunk of draws: `simulateDistrictEvent` builds
+ * its generators from `seed`, so chunks would repeat draws or give a result no single call matches.
  */
 export interface DistrictSimulationProgressMessage {
   readonly type: "progress";
   readonly completedEvents: number;
   readonly totalEvents: number;
-  /**
-   * The event that just completed, on an AS-OF run only (quick task
-   * 261005-5g0, decision A: results fill in event by event). A GENERATED
-   * event takes about an eighth of a second on a desktop and up to a second on
-   * a slow phone, so a rewound stop shows each event as it lands. A Live run
-   * never carries it, so its messages are unchanged.
-   */
+  /** The event that just completed, on an as-of run only, so a rewound stop fills in event by event. */
   readonly entry?: DistrictSimulationEventEntry;
 }
 
-/** One event that ran: 10-04's result object forwarded UNRESHAPED — a second opinion at this boundary would be a second place for the two to drift. */
+/** One event that ran. The core's result is forwarded unchanged so the two cannot drift. */
 export interface DistrictSimulationEventSuccess {
   readonly status: "ok";
   readonly eventKey: string;
@@ -231,12 +136,7 @@ export interface DistrictSimulationEventSuccess {
   readonly excludedMatchKeys?: readonly string[];
 }
 
-/**
- * One event that could not be simulated. Carries `name` so a test can assert
- * WHICH class produced it (10-04's `UnratedTeamError` is the named handoff);
- * the rendered cell prints fixed copy from `districtLedgerCopy.ts` and never
- * this `message`.
- */
+/** One event that could not be simulated. `name` is the error class. The UI prints fixed copy, never `message`. */
 export interface DistrictSimulationEventUnavailable {
   readonly status: "unavailable";
   readonly eventKey: string;
@@ -244,18 +144,14 @@ export interface DistrictSimulationEventUnavailable {
   readonly message: string;
 }
 
-/**
- * One GENERATED event baked at a rewound stop: `bakeDistrictEvent`'s own
- * roster and rows, which decode through `distributionsFromPreSim` exactly as a
- * published sidecar does (quick task 261005-5g0).
- */
+/** One generated event baked at a rewound stop. Decodes through `distributionsFromPreSim` like a published sidecar. */
 export interface DistrictSimulationEventBaked {
   readonly status: "baked";
   readonly eventKey: string;
   readonly roster: readonly string[];
   readonly rows: readonly DistrictBakeRow[];
   readonly draws: number;
-  /** The bake's pooled per run record, present only when the request asked for it (quick task 261014-qv2). */
+  /** Pooled per run record, present only when the request asked for it. */
   readonly eventTotalByRun?: DistrictEventTotalByRun;
 }
 
@@ -266,15 +162,11 @@ export interface DistrictSimulationResultMessage {
   readonly type: "result";
   readonly events: readonly DistrictSimulationEventEntry[];
   readonly draws: number;
-  /**
-   * The event loop's OWN `performance.now()` duration, for the same reason
-   * `SimulationResultMessage.computeMs` exists and under the same rule: it
-   * must never become a second user-facing number.
-   */
+  /** The event loop's own duration. Never show it to users. */
   readonly computeMs: number;
 }
 
-/** The terminal failure message — a MALFORMED REQUEST and nothing else. Carries only `name`/`message`, never a stack, never a serialized object. */
+/** The terminal failure message, for a malformed request only. No stack, no serialized object. */
 export interface DistrictSimulationErrorMessage {
   readonly type: "error";
   readonly name: string;
@@ -286,26 +178,10 @@ export type DistrictSimulationOutboundMessage =
   | DistrictSimulationResultMessage
   | DistrictSimulationErrorMessage;
 
-// ---------------------------------------------------------------------------
-// The advancement chance (quick task 260925-rpj)
-// ---------------------------------------------------------------------------
-
 /**
- * One posted chance request: a whole district's grand totals, the capacity, and
- * the two facts that narrow the points race.
- *
- * A SECOND MESSAGE RATHER THAN A SECOND FIELD ON THE RUN, because the two
- * cannot be computed in one pass. A team's grand total is the convolution of
- * its EVENT totals, and the per-event totals are exactly what the run above
- * produces; the main thread builds the convolution for the cells anyway and
- * posts the result back here, so the Worker ranks the district and the main
- * thread never does.
- *
- * `AdvancementChanceInputs` crosses UNRESHAPED, exactly as
- * `DistrictLedgerEventInput` does above and for the same reason: a second
- * opinion at this boundary would be a second place for the two to drift. Every
- * field of it is structured cloneable (`Float64Array` is; nothing is a function
- * or a class instance).
+ * One chance request: a district's grand totals, the capacity and the facts that narrow the points
+ * race. It is a second message because the grand totals are convolutions of the run's results,
+ * which the main thread builds anyway and posts back.
  */
 export interface DistrictAdvancementChanceRequest {
   readonly type: "chance";
@@ -314,34 +190,22 @@ export interface DistrictAdvancementChanceRequest {
   readonly seed: number;
 }
 
-/**
- * The terminal chance message. `Map` is structured cloneable, so the core's own
- * return shape crosses without being flattened into a pair of arrays.
- */
+/** The terminal chance message. */
 export interface DistrictAdvancementChanceResultMessage {
   readonly type: "chance-result";
   readonly chanceByTeam: ReadonlyMap<string, number>;
   readonly draws: number;
-  /** The slot count the runs were ranked against — `locks.ts`'s reserved `lockSlots`, forwarded so a test can see WHICH count produced a chance. */
+  /** The reserved slot count (`locks.ts` `lockSlots`) the runs were ranked against. */
   readonly lockSlots: number;
-  /** The UNRESERVED slot count the simulated line below was taken against — `locks.ts`'s own `pointsSlots`. */
+  /** The unreserved slot count (`locks.ts` `pointsSlots`) the simulated line was taken against. */
   readonly pointsSlots: number;
-  /**
-   * The simulated line, one entry per run, straight off the core and
-   * UNRESHAPED. `Float64Array` is structured cloneable, which this module's
-   * header already requires of every field.
-   *
-   * ABSENT where the core produced none — see `AdvancementChanceResult`'s own
-   * `cutoffByRun`. No validator is added for it: it is OUTBOUND, produced by
-   * this repo's own core, and the inbound validator's stated job is bounding
-   * an untrusted request.
-   */
+  /** The simulated line, one entry per run. Absent where the core produced none. */
   readonly cutoffByRun?: Float64Array;
-  /** CHAMP MODE ONLY: the core's two per run diagnostics, forwarded UNRESHAPED (quick task 260927-6bf). */
+  /** Champ mode only: the core's per run diagnostics. */
   readonly awardSlotsByRun?: Int32Array;
   readonly outsideAwardSlotsByRun?: Int32Array;
   readonly runsWithoutLine?: number;
-  /** The job's OWN `performance.now()` duration, under the same rule as the run's: never a second user-facing number. */
+  /** The job's own duration. Never show it to users. */
   readonly computeMs: number;
 }
 
@@ -363,27 +227,17 @@ function isEventRequest(value: unknown): boolean {
   if (!Array.isArray(eventInput.baselines)) return false;
   if (eventInput.baselines.length < 1) return false;
   if (eventInput.baselines.length > MAX_DISTRICT_SIMULATION_ROSTER) return false;
-  // THE AWARD ONLY TEAMS (quick task 260927-vmb) are drawn per team like the
-  // roster, so they count against the same roster bound. Shape and cost only:
-  // an empty, duplicated or roster overlapping key is `simulateDistrictEvent`'s
-  // own `InvalidAwardOnlyTeamsError`, which becomes a per-event unavailable
-  // entry through the existing catch.
+  // Award only teams are drawn per team, so they count against the roster bound. Bad keys are the
+  // core's refusal, which becomes a per event unavailable entry.
   if (eventInput.awardOnlyTeams !== undefined) {
     if (!Array.isArray(eventInput.awardOnlyTeams)) return false;
     if (eventInput.baselines.length + eventInput.awardOnlyTeams.length > MAX_DISTRICT_SIMULATION_ROSTER) return false;
   }
-  // THE AWARD SLATE (quick tasks 261014-i8i and 261014-qje): plain data,
-  // shape and cost only. A role that does not match the tier, or a missing
-  // slate where awards are not posted, is `simulateDistrictEvent`'s own typed
-  // refusal, a per event unavailable entry through the existing catch.
+  // Shape and cost only. A wrong or missing slate is the core's per event refusal.
   if (eventInput.awardSlate !== undefined && !isAwardSlate(eventInput.awardSlate)) return false;
-  // THE WEIGHTED PICK DRAFT (quick task 261014-ol6): shape and cost only. A
-  // round with no positive weight, a negative or a non finite entry is
-  // `simulateDistrictEvent`'s own `InvalidPickPositionPmfError`, a per event
-  // unavailable entry through the existing catch.
+  // Shape and cost only. Bad weights are the core's per event refusal.
   if (eventInput.pickPositionPmf !== undefined && !isPickPositionPmf(eventInput.pickPositionPmf)) return false;
-  // THE PER RUN RECORD (quick task 261014-qv2): absent or exactly `true`. Its
-  // cost is bounded by the draw and roster ceilings above.
+  // Absent or exactly `true`.
   if (eventInput.recordEventTotalByRun !== undefined && eventInput.recordEventTotalByRun !== true) return false;
   if (candidate.asOf !== undefined && !isAsOfBlock(candidate.asOf)) return false;
   return true;
@@ -409,10 +263,10 @@ function isPickPositionPmf(value: unknown): boolean {
 /** Upper bound on an award slate's eligibility entries: a whole district's teams, with room to spare. */
 export const MAX_DCMP_SLATE_ELIGIBILITY = 2048;
 
-/** The five roles a slate can carry: the district tier's own and the four DCMP tier roles (quick task 261014-qje). */
+/** The district tier's role and the four DCMP tier roles. */
 const AWARD_SLATE_ROLES: ReadonlySet<unknown> = new Set(["district", "single", "division", "finals", "wholeChampionship"]);
 
-/** The five slot counts a slate carries (quick task 261014-qje, Q-02). */
+/** The five slot counts a slate carries. */
 const AWARD_SLATE_COUNT_KEYS = ["impact", "engineeringInspiration", "rookieAllStar", "judgedRookie", "judged"] as const;
 
 function isFiniteChance(value: unknown): boolean {
@@ -442,9 +296,7 @@ function isAwardSlate(value: unknown): boolean {
   });
 }
 
-// ---------------------------------------------------------------------------
-// The as-of block (quick task 261005-5g0)
-// ---------------------------------------------------------------------------
+// The as-of block.
 
 export { MAX_AS_OF_VARS, asOfLeagueTupleLength };
 
@@ -455,11 +307,8 @@ export const MAX_AS_OF_TEAMS = MAX_DISTRICT_SIMULATION_ROSTER + 1;
 const MAX_AS_OF_MATCHES_PER_TEAM = 14;
 
 /**
- * The as-of block's shape and cost, with the strictness the rest of the
- * request is checked with: every bound is a ceiling on the visitor's own CPU.
- * Numeric validity beyond finiteness (a league row the pricer cannot use, vars
- * that are not the season's) is `buildAsOfPricer`'s own typed refusal, which
- * becomes a per event unavailable entry.
+ * Shape and cost only. Other numeric checks are `buildAsOfPricer`'s typed refusal, which becomes a
+ * per event unavailable entry.
  */
 function isAsOfBlock(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
@@ -484,15 +333,9 @@ function isAsOfBlock(value: unknown): boolean {
 }
 
 /**
- * A bound on COST AND SHAPE at the thread boundary — NOT a re-validation of
- * pmf contents, and not a second copy of 10-04's own pre-loop validation pass.
- * `isSimulationRequest`'s stated reason applies verbatim: duplicating a
- * numeric tolerance here is how two tolerances drift apart from each other.
- * Pmf validity belongs to the publish boundary (`EventMatchSchema`'s
- * `.refine(isValidPmf, ...)`); roster pricing, field size and alliance
- * validity belong to `simulateDistrictEvent`'s own up-front pass, which throws
- * a TYPED error precisely so this module can turn it into a per-event
- * unavailable entry rather than a terminal failure.
+ * Bounds cost and shape only. Pmf validity is checked at publish and by `simulateDistrictEvent`,
+ * whose typed errors become per event unavailable entries. A second copy of those tolerances here
+ * would drift.
  */
 export function isDistrictSimulationRequest(value: unknown): value is DistrictSimulationRequest {
   if (typeof value !== "object" || value === null) return false;
@@ -525,25 +368,12 @@ export class AsOfRunnerMissingError extends Error {
 }
 
 /**
- * Runs one district simulation job: validates `message`, then loops the events
- * calling `simulateDistrictEvent` once each under the SAME seed, emitting one
- * `progress` message per completed event and exactly one `result` at the end.
+ * Runs one district simulation job: one `progress` per event, then one `result`. One event's failure
+ * becomes an unavailable entry and never blanks the others. Only a malformed request produces
+ * `error`. Takes `unknown` so the untrusted input boundary stays in this tested module.
  *
- * PER-EVENT FAILURE IS ISOLATED. One event whose roster cannot be priced must
- * not blank another event's cells: 10-04 throws `UnratedTeamError` precisely so
- * the caller can make that call, and the call is made here. A malformed
- * request, and ONLY a malformed request, produces the terminal `error` message.
- *
- * Takes `message: unknown` deliberately: the untrusted-input boundary lives
- * here, in the tested module, so `districtSimulation.worker.ts` never has to
- * cast `event.data` itself.
- *
- * `runAsOf` is the as-of event runner (`districtAsOfJob.ts`), supplied only by
- * the as-of Worker entry (quick task 261005-5g0). It is INJECTED rather than
- * imported so the Live Worker chunk, and the main bundle that imports this
- * module's constants, carry none of the pricer, the bake or the schedule
- * generator. An as-of event reaching a job with no runner is an unavailable
- * entry, never a Live run.
+ * `runAsOf` is injected, not imported, so the Live Worker chunk and the main bundle carry none of
+ * the pricer, bake or schedule generator. Without it an as-of event is unavailable, never run Live.
  */
 export function runDistrictSimulationJob(
   message: unknown,
@@ -568,8 +398,7 @@ export function runDistrictSimulationJob(
     const event = events[i]!;
     let entry: DistrictSimulationEventEntry;
     try {
-      // An as-of event (a rewound stop) prices or bakes from its own state; a
-      // Live event takes the shipped call, untouched.
+      // A rewound stop uses its own as-of state.
       if (event.asOf === undefined) {
         entry = { status: "ok", eventKey: event.eventKey, result: simulateDistrictEvent(event.input, draws, seed) };
       } else if (runAsOf === undefined) {
@@ -606,8 +435,7 @@ function isChanceTeam(value: unknown): boolean {
   const length = (counts as { length?: unknown }).length;
   if (typeof length !== "number" || !Number.isInteger(length)) return false;
   if (length < 1 || length > MAX_DISTRICT_CHANCE_POINTS) return false;
-  // CHAMP MODE (quick task 260927-6bf): an optional DCMP part, bounded like
-  // the district part. Its field and win chances are validated by the core.
+  // Champ mode's optional DCMP part. Field and win chances are validated by the core.
   if (candidate.dcmp !== undefined) {
     const dcmp = candidate.dcmp;
     if (typeof dcmp !== "object" || dcmp === null) return false;
@@ -620,8 +448,7 @@ function isChanceTeam(value: unknown): boolean {
     if (typeof dcmpLength !== "number" || !Number.isInteger(dcmpLength)) return false;
     if (dcmpLength < 1 || dcmpLength > MAX_DISTRICT_CHANCE_POINTS) return false;
   }
-  // THE JOINT EVENT KEYS (quick task 261014-qv2): a bounded string array. An
-  // unknown or repeated key is the core's own refusal.
+  // Unknown or repeated keys are the core's refusal.
   if (candidate.jointEventKeys !== undefined) {
     if (!isStringArray(candidate.jointEventKeys)) return false;
     if ((candidate.jointEventKeys as readonly string[]).length > MAX_DISTRICT_SIMULATION_EVENTS) return false;
@@ -629,11 +456,7 @@ function isChanceTeam(value: unknown): boolean {
   return true;
 }
 
-/**
- * One joint event's shape and cost (quick task 261014-qv2): a key, a bounded
- * team list, a bounded run count, and a one or two byte typed array of exactly
- * runs x teams cells. Repeated keys and the rest are the core's refusals.
- */
+/** One joint event's shape and cost: `totals` holds exactly runs x teams cells. */
 function jointEventCells(value: unknown): number | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const event = value as Record<string, unknown>;
@@ -643,9 +466,7 @@ function jointEventCells(value: unknown): number | undefined {
   if (teamCount < 1 || teamCount > MAX_DISTRICT_SIMULATION_ROSTER) return undefined;
   const runs = event.runs;
   if (typeof runs !== "number" || !Number.isInteger(runs) || runs < 1 || runs > MAX_SIMULATION_DRAWS) return undefined;
-  // THE TYPED ARRAY TAG, not `instanceof`: a structured clone can arrive from
-  // another realm (the test environment's clone does), where `instanceof`
-  // against this realm's constructor is false for a perfectly good array.
+  // Check the tag, not `instanceof`: a structured clone can come from another realm.
   const tag = Object.prototype.toString.call(event.totals);
   if (tag !== "[object Uint8Array]" && tag !== "[object Uint16Array]") return undefined;
   const length = (event.totals as Uint8Array | Uint16Array).length;
@@ -692,14 +513,7 @@ function isAwardDraw(value: unknown): boolean {
   return true;
 }
 
-/**
- * A bound on COST AND SHAPE, on the same terms as `isDistrictSimulationRequest`
- * above: the roster size, the array lengths and the draw count, and NOT a
- * re-validation of the distributions themselves. `advancementChances` owns
- * every numeric refusal (an empty distribution, a non positive denominator, a
- * negative count, a repeated team key) and throws a TYPED error for each,
- * precisely so this module can translate rather than duplicate it.
- */
+/** Bounds cost and shape only. `advancementChances` throws a typed error for every bad number. */
 export function isDistrictAdvancementChanceRequest(value: unknown): value is DistrictAdvancementChanceRequest {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
@@ -726,7 +540,7 @@ export function isDistrictAdvancementChanceRequest(value: unknown): value is Dis
       if (!isAwardDraw(draw)) return false;
     }
   }
-  // THE JOINT EVENTS (quick task 261014-qv2): bounded per event and in total.
+  // Bounded per event and in total.
   if (chanceInputs.jointEvents !== undefined) {
     if (!Array.isArray(chanceInputs.jointEvents)) return false;
     if (chanceInputs.jointEvents.length > MAX_DISTRICT_SIMULATION_EVENTS) return false;
@@ -742,19 +556,9 @@ export function isDistrictAdvancementChanceRequest(value: unknown): value is Dis
 }
 
 /**
- * Runs one advancement-chance job: validates `message`, then calls the core
- * once and emits exactly one terminal message.
- *
- * NO PROGRESS MESSAGES. The run above emits one per event because a district
- * weekend has two or three; this is a SINGLE call over the whole district and
- * has no honest intermediate state to report. A chunked version would either
- * repeat draws or produce a number no single call could reproduce, which is the
- * same trap `DistrictSimulationProgressMessage` records for the run.
- *
- * A CORE REFUSAL IS A TERMINAL ERROR, not a partial result. Unlike the per-event
- * loop there is nothing to isolate: one district, one answer, and a district
- * whose grand totals cannot be ranked has no subset worth printing. The hook
- * shows no chance at all, which is what an absent line already means.
+ * Runs one chance job and emits exactly one terminal message. No progress: it is a single call, and
+ * chunking it would repeat draws or change the result. A core refusal is a terminal error, since
+ * there is only one answer and nothing to isolate.
  */
 export function runDistrictAdvancementChanceJob(
   message: unknown,
@@ -794,13 +598,8 @@ export function runDistrictAdvancementChanceJob(
 }
 
 /**
- * The district Worker's SINGLE entry point: dispatch on `type`, then hand the
- * whole untrusted payload to the job that owns it.
- *
- * Dispatching on the type STRING rather than trying each validator in turn is
- * deliberate. A malformed chance request that fell through to the run job would
- * be refused under the run's error name, and a reader would then debug the
- * wrong shape entirely.
+ * The district Worker's entry point. It dispatches on `type` so a malformed chance request is
+ * refused under its own error name, not the run's.
  */
 export function runDistrictWorkerJob(
   message: unknown,

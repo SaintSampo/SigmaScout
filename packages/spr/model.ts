@@ -1,28 +1,10 @@
 /**
- * BPR - Bayesian Power Rating.
+ * SPR (Bayesian power rating): a Gaussian filter per team. Ratings are scale free:
+ * r = 1 means one third of an average alliance output. The point scale is a trailing
+ * average estimated online and cancels out of the win probability.
  *
- * Per-team latent scoring contribution tracked by a Gaussian filter, in
- * SCALE-FREE units: a team's rating is its contribution measured in multiples
- * of (average alliance output / 3), so r = 1 is a league-average team. The
- * point scale is estimated online and divides out of the win probability
- * entirely, which is what lets one hyperparameter set apply to a season whose
- * scoring level was never observed at design time.
- *
- * "The season's point scale" is what this said until 2026-09-10, and it is
- * wrong in a way worth naming: `scaleMinLr` floors the learning rate and
- * `scaleCount` never resets, so `scale` is a ~100-match trailing EWMA over the
- * globally interleaved stream, not a season constant. See
- * `packages/core/algorithms/bpr.ts`'s header for the measurements and for why
- * the imprecision cancels out of a published value but makes `muL + muS`
- * non-comparable between teams. DOC-ONLY correction: no parameter and no
- * behaviour is touched here.
- *
- * Two timescales: slow talent L (a robot's underlying quality) plus fast form S
- * (mean-reverting - captures a robot being repaired, upgraded, or breaking).
- *
- * Credit for an alliance's result is assigned to its three teams in proportion
- * to each team's posterior variance, so an uncertain team moves further than a
- * well-established one on the same evidence.
+ * Each team has a slow talent part and a fast form part that reverts to the mean.
+ * An alliance's surprise is split in proportion to each team's variance.
  */
 
 export interface BprParams {
@@ -58,110 +40,41 @@ export interface BprParams {
   /** Adaptation floor for the online season-scale estimate. */
   scaleMinLr: number;
   /**
-   * Anti-additivity. OPR and EPA both treat an alliance as the plain sum of its
-   * teams. An FRC alliance shares one field and a finite supply of game pieces,
-   * so three elite scorers should not add linearly. Teams are ranked within
-   * their alliance and contribute with weights (1, w2, w3), renormalized to sum
-   * to 3 so the scale-free property is preserved.
-   *
-   * w2 = w3 = 1 reproduces plain additivity exactly, so this knob is inert at
-   * its default and has to earn promotion on the design years.
+   * Anti-additivity: teams are ranked within an alliance and weighted (1, w2, w3),
+   * renormalized to sum to 3. w2 = w3 = 1 is plain addition (inert).
    */
   w2: number;
   w3: number;
   /**
-   * Defensive suppression. Each team carries a rating for how much it reduces
-   * the opposing alliance's output, so a match is offense-vs-defense rather
-   * than offense-vs-offense. Identifiable in principle because both alliances
-   * are observed every match, but this is exactly the shape that produced the
-   * project's historical "unidentifiable model" failure, so it stays hard
-   * regularized and must earn promotion.
-   *
-   * defPriorVar = 0 pins every defense rating at 0 forever, reproducing the
-   * no-defense model exactly, so this knob is inert at its default too.
+   * Defense: how much a team lowers the opposing alliance's output. Easy to make
+   * unidentifiable, so keep it tightly regularized. defPriorVar = 0 turns it off.
    */
   defPriorVar: number;
   defQ: number;
   /**
-   * Huber clip on the standardized innovation. A Gaussian filter treats a
-   * blown-out residual as strong evidence, but in FRC the fat tail is mostly
-   * mechanical: a robot loses comms, never leaves the wall, or tips over. Those
-   * matches say little about a team's true scoring ability, and letting them
-   * move a rating at full weight is how a good team gets wrongly downgraded.
-   *
-   * Innovations beyond huberK standard deviations are scaled back to huberK.
-   * A very large value disables clipping, so this knob is inert at default.
+   * Huber clip on the standardized innovation, so a dead or tipped robot does not move
+   * a rating at full weight. A very large value turns it off.
    */
   huberK: number;
   /**
-   * Online learning rate for a red-side margin bias, fitted separately for
-   * qualification and elimination matches.
-   *
-   * Design-year evidence: quals are balanced (49.2-50.3% red across 2016-2022)
-   * but eliminations run 63-78% red, because the higher-seeded alliance is
-   * conventionally placed on red. Seeding therefore carries information beyond
-   * what the ratings alone express. Learning the offset online, rather than
-   * hardcoding "red is the better seed", means the model simply tracks whatever
-   * the convention turns out to be - including it changing or disappearing.
-   *
-   * biasLr = 0 pins both offsets at zero, so this knob is inert at default.
+   * Learning rate for a red side margin bias, fitted separately for quals and elims.
+   * In elims the higher seed is usually red. It is learned, not hardcoded, in case that
+   * convention changes. 0 turns it off.
    */
   biasLr: number;
   /**
-   * Heteroscedastic observation noise. Observation sd becomes
-   * `obsSd * (1 + obsSdSlope * (mu - 3) / 3)`, so a strong alliance is treated
-   * as noisier than a weak one. At slope 0 this is exactly the constant-noise
-   * model, so the knob is inert at default.
-   *
-   * Motivated by innovation diagnostics rather than by a search: sd(z) rises
-   * monotonically with predicted alliance strength in every season measured
-   * (2023 weeks 0-1: 0.543 -> 0.716 across quintiles; 2022: 0.547 -> 1.001).
-   * A single constant obsSd cannot express that, which is why the model comes
-   * out under-confident on even matchups and over-confident on lopsided ones.
+   * Observation sd is `obsSd * (1 + obsSdSlope * (mu - 3) / 3)`: strong alliances are
+   * noisier. 0 turns it off.
    */
   obsSdSlope: number;
   /**
-   * Allocate an alliance's surprise across its three robots by EXPECTED rank
-   * rather than by sorted point estimate.
+   * Split an alliance's surprise by each robot's expected rank, not its sorted rank.
+   * The sorted order is often a coin flip, and in playoffs a fixed alliance would lock
+   * that accident in match after match.
    *
-   * The rank weights (1, w2, w3) are a step function of an ordering the model
-   * only knows to within its own posterior. Measured across 2023-2025: the
-   * model's own probability that an adjacent pair is ordered the wrong way
-   * averages 0.27, and about half of all alliances contain at least one rank
-   * boundary that is effectively a coin flip — yet the shipped weights differ by
-   * 43% across that boundary.
-   *
-   * In qualifications a coin-flip ordering lands each way and the
-   * mis-attribution averages out. In PLAYOFFS the alliance is fixed for the
-   * whole run, so the arbitrary ordering is locked (measured: 91% of the time)
-   * and repeated for seven or more matches, and it is self-reinforcing because
-   * whoever is ranked first absorbs more of every innovation. Among playoff
-   * pairs that were statistically indistinguishable when the run began, the one
-   * that happened to sort first ends it ahead by +0.0054 [+0.0020, +0.0087] —
-   * an interval clear of zero, and manufactured entirely from noise.
-   *
-   * With this on, each robot's CREDIT weight is the base vector interpolated at
-   * its expected rank `1 + sum_j P(r_j > r_i)`. Confident orderings reproduce
-   * the hard assignment exactly; genuinely unresolvable ones fall back toward
-   * equal credit, which is the honest answer when the model cannot tell who
-   * contributed more.
-   *
-   * PREDICTION still uses the hard rank weights. Only the credit split is
-   * softened. Softening the prediction too was measured and was worse: it
-   * partly disables the anti-additivity that earned promotion on the design
-   * years, costing published-rating reliability at intervals clear of zero
-   * (-0.0045 / -0.0035 / -0.0033 across 2023-2025), where softening credit alone
-   * costs -0.0032 / -0.0029 / -0.0018 with every interval spanning zero.
-   *
-   * The consequence, stated plainly: this is no longer a strictly consistent
-   * Kalman update, because the gain's H (soft) no longer matches the mean's H
-   * (hard). That is a deliberate approximation, defensible exactly where it is
-   * applied — the hard ordering is wrong about a quarter of the time, so the
-   * "exact" gain is exact with respect to an ordering the model does not
-   * actually believe.
-   *
-   * `false` reproduces the sorted-rank assignment exactly, so this knob is inert
-   * at its default.
+   * Only the credit split is softened. Prediction keeps the hard rank weights, because
+   * softening it too scored worse. So the gain no longer matches the mean's weights:
+   * a deliberate approximation, not a strict Kalman update. `false` turns it off.
    */
   softCredit: boolean;
 }
@@ -224,20 +137,10 @@ function erf(x: number): number {
       Math.exp(-a * a);
   return s * y;
 }
-/**
- * Exact at z=0 by symmetry. Without this the A-S approximation returns
- * 0.5000000005 for a dead-even matchup, which never equals 0.5 — silently
- * disabling `evaluate.ts`'s half-credit branch for exactly the matches it
- * exists to handle. Kept in step with the production port in
- * `packages/core/algorithms/bpr.ts`.
- */
+/** Returns exactly 0.5 at z = 0 (the approximation alone misses it). Keep in step with `packages/core/algorithms/spr.ts`. */
 const normCdf = (z: number): number => (z === 0 ? 0.5 : 0.5 * (1 + erf(z / Math.SQRT2)));
 
-/**
- * `base` = [1, w2, w3] evaluated at a fractional, 1-indexed rank. At integer
- * ranks this returns the base entry exactly, which is what makes softCredit
- * collapse onto the hard assignment whenever the ordering is certain.
- */
+/** `[1, w2, w3]` read at a fractional rank counted from 1. Exact at whole ranks. */
 function interpolateWeight(base: readonly number[], rank: number): number {
   const last = base.length - 1;
   const r = Math.min(last + 1, Math.max(1, rank));
@@ -269,10 +172,7 @@ interface AllianceView {
   states: TeamState[];
   /** Contribution weight per team, aligned with `states`. */
   weights: number[];
-  /**
-   * Weight used to ALLOCATE the innovation across teams in `update`. Identical
-   * to `weights` unless `softCredit` is on. See BprParams.softCredit.
-   */
+  /** Weights used to split the innovation in `update`. See BprParams.softCredit. */
   creditWeights: number[];
 }
 
@@ -280,10 +180,10 @@ export class BprModel {
   private readonly p: BprParams;
   private readonly teams = new Map<string, TeamState>();
   private logTau: number;
-  /** Online estimate of mean alliance foul-adjusted output, in points. */
+  /** Online estimate of the mean alliance output without fouls, in points. */
   private scale = 0;
   private scaleCount = 0;
-  /** Red-side margin offsets, index 0 = qualification, 1 = elimination. */
+  /** Red side margin offsets: index 0 = qualification, 1 = elimination. */
   private readonly bias = [0, 0];
 
   constructor(params: BprParams) {
@@ -291,11 +191,7 @@ export class BprModel {
     this.logTau = Math.log(params.tau0);
   }
 
-  /**
-   * Diagnostic snapshot of every team's current point rating (slow + fast).
-   * Used to measure how much team strength persists from one season to the
-   * next; never consumed by prediction.
-   */
+  /** Each team's current rating (slow + fast). Diagnostic only. */
   snapshot(): Map<string, number> {
     const out = new Map<string, number>();
     for (const [k, s] of this.teams) out.set(k, s.muL + s.muS);
@@ -328,11 +224,8 @@ export class BprModel {
   }
 
   /**
-   * Season carryover is applied lazily, per team, on first sight in a new
-   * season. Doing it lazily rather than sweeping every team at the boundary
-   * means a team that skips a season is aged exactly once, not once per season
-   * missed - and, more importantly, it never touches a team before that team's
-   * own next match, so no future information can reach a rating early.
+   * Season carryover, applied per team on its first match of a new season: a team that
+   * skips a season is aged once, and no rating changes before that team plays.
    */
   private ageIntoSeason(s: TeamState, year: number): void {
     if (s.lastYear === year) return;
@@ -358,10 +251,8 @@ export class BprModel {
     }
     const n = states.length;
 
-    // Rank teams within the alliance, strongest first, and hand out the
-    // (1, w2, w3) contribution weights by rank. Weights are renormalized to
-    // sum to 3 so that an average alliance still predicts the season scale
-    // regardless of w2/w3 or of a non-standard alliance size.
+    // Rank strongest first and hand out (1, w2, w3), renormalized to sum to 3 so an
+    // average alliance still predicts the season scale.
     const base = [1, this.p.w2, this.p.w3];
     const order = mus.map((_, i) => i).sort((a, b) => (mus[b] ?? 0) - (mus[a] ?? 0) || a - b);
     let raw = 0;
@@ -375,9 +266,6 @@ export class BprModel {
       weights[idx] = (base[Math.min(rank, base.length - 1)] ?? 1) * norm;
     }
 
-    // Credit weights. Identical to `weights` unless softCredit is on, in which
-    // case each team's weight is `base` interpolated at its EXPECTED rank
-    // rather than read off the sorted order. See BprParams.softCredit.
     let creditWeights = weights;
     if (this.p.softCredit) {
       const rawCredit = new Array<number>(n).fill(1);
@@ -421,13 +309,8 @@ export class BprModel {
   }
 
   /**
-   * Diagnostic hook: the model's forecast for ONE alliance, in normalized
-   * units, plus the live season scale. Exposed so an analysis script can form
-   * standardized innovations z = (observed - mu) / sqrt(v) and check whether
-   * the filter's own variance claim is honest. sd(z) should be 1.
-   *
-   * Read-only in spirit; it shares view()'s lazy season transition and nothing
-   * else. Must be called before update() for the same match.
+   * Diagnostic: the forecast for one alliance, to check that the filter's variance is
+   * honest. Call before update() for the same match.
    */
   forecast(keys: readonly string[], year: number): { mu: number; v: number; scale: number } {
     const a = this.view(keys, year);
@@ -435,12 +318,8 @@ export class BprModel {
   }
 
   /**
-   * Must be called before update() for the same match.
-   *
-   * This does touch state: it applies each team's lazy season transition and
-   * materializes unseen teams. Neither step can leak, because both depend only
-   * on the match's year and team list - information available before the match
-   * is played - and never on its result. No rating is moved by evidence here.
+   * Must be called before update() for the same match. It does apply season carryover
+   * and create unseen teams, but those depend only on year and team list, never the result.
    */
   predict(
     redTeams: readonly string[],
@@ -456,8 +335,7 @@ export class BprModel {
     const foulTerm = this.p.foulOn ? blue.muF - red.muF : 0;
     const foulVar = this.p.foulOn ? red.pF + blue.pF + 2 * this.p.foulObsSd ** 2 : 0;
 
-    // Each alliance's output is its own weighted offense minus the suppression
-    // its opponent applies, so a defensive alliance gains margin twice over.
+    // Each output is its own offense minus the opponent's defense.
     const d = red.mu - blue.muD - (blue.mu - red.muD) + foulTerm + bias;
     const v =
       red.pv +
@@ -473,11 +351,7 @@ export class BprModel {
     return { pRed, d, v, marginPoints: (d * this.scale) / 3 };
   }
 
-  /**
-   * Fold an observed result into the ratings. Both alliances are scored against
-   * the pre-match state and their Kalman corrections applied afterwards, so the
-   * two observations within one match cannot inform each other.
-   */
+  /** Both alliances are scored against the state before the match, then corrected. */
   update(
     redTeams: readonly string[],
     blueTeams: readonly string[],
@@ -490,7 +364,7 @@ export class BprModel {
     isElim: boolean,
     pred: Prediction,
   ): void {
-    // --- online season scale (mean foul-adjusted alliance output, points) ---
+    // Online season scale.
     const obsMean = (redOut + blueOut) / 2;
     if (this.scaleCount === 0) this.scale = Math.max(obsMean, 1);
     this.scaleCount += 1;
@@ -498,7 +372,7 @@ export class BprModel {
     this.scale += lr * (obsMean - this.scale);
     const sc = Math.max(this.scale, 1e-6);
 
-    // --- link temperature, online gradient descent on log loss ---
+    // Link temperature: online gradient step on log loss.
     const tau = Math.exp(this.logTau);
     const z = pred.d / (tau * Math.sqrt(Math.max(pred.v, 1e-9)));
     const p = pred.pRed;
@@ -509,7 +383,7 @@ export class BprModel {
       Math.max(Math.log(0.2), this.logTau + this.p.tauLr * grad),
     );
 
-    // Red-side offset, same online log-loss gradient. dz/dbias = 1/(tau*sd).
+    // Red side offset, same gradient. dz/dbias = 1/(tau*sd).
     if (this.p.biasLr > 0) {
       const idx = isElim ? 1 : 0;
       const dz = 1 / (tau * Math.sqrt(Math.max(pred.v, 1e-9)));
@@ -517,7 +391,7 @@ export class BprModel {
       this.bias[idx] = Math.min(3, Math.max(-3, (this.bias[idx] ?? 0) - this.p.biasLr * gBias));
     }
 
-    // --- rating update, both alliances against the pre-match state ---
+    // Ratings.
     const w = isElim ? this.p.elimWeight : 1.0;
     const red = this.view(redTeams, year);
     const blue = this.view(blueTeams, year);
@@ -532,15 +406,12 @@ export class BprModel {
       const u = (3 * out) / sc; // observed alliance output, normalized
       const sTot = side.pv + opp.pD + this.obsVar(side.mu) / Math.max(w, 1e-6);
 
-      // Huber-clip the innovation so a mechanical blowout moves ratings like a
-      // large-but-bounded surprise rather than like overwhelming evidence.
+      // Huber clip.
       const rawInnov = u - (side.mu - opp.muD);
       const zr = Math.abs(rawInnov) / Math.sqrt(Math.max(sTot, 1e-9));
       const innov = zr > this.p.huberK ? (rawInnov * this.p.huberK) / zr : rawInnov;
 
-      // The opposing alliance's defenders sit on this observation with H = -1:
-      // an alliance that outscored expectation means its opponents defended
-      // worse than their ratings implied.
+      // Opposing defenders see this observation with H = -1.
       for (const ds of opp.states) {
         const kD = ds.pD / sTot;
         defCorr.push({ s: ds, dD: -kD * innov, dPD: -kD * ds.pD });
@@ -550,11 +421,8 @@ export class BprModel {
         const s = side.states[i];
         const wi = side.creditWeights[i];
         if (s === undefined || wi === undefined) continue;
-        // Observation row is H_i = wi, so the gain carries the same weight:
-        // a team that the model believes contributes less also absorbs less
-        // of the alliance's surprise. Under softCredit this is the EXPECTED-rank
-        // weight rather than the sorted one, which deliberately breaks strict
-        // Kalman consistency with `side.mu` above — see BprParams.softCredit.
+        // The observation row is H_i = wi. Under softCredit wi differs from the weight
+        // used for `side.mu`, on purpose.
         const kL = (wi * s.pL) / sTot;
         const kS = (wi * s.pS) / sTot;
         corr.push({
@@ -567,7 +435,7 @@ export class BprModel {
       }
     }
 
-    // --- foul-conceded update: red's foul points measure BLUE's fouling ---
+    // Foul rates: red's foul points measure blue's fouling.
     const foulCorr: Array<{ s: TeamState; dF: number; dPF: number }> = [];
     if (this.p.foulOn) {
       const concede: Array<readonly [AllianceView, number]> = [
@@ -600,7 +468,7 @@ export class BprModel {
       c.s.pD = Math.max(0, c.s.pD + c.dPD);
     }
 
-    // --- process noise / time evolution, per match played ---
+    // Process noise, per match played.
     const touched = new Set<TeamState>([...red.states, ...blue.states]);
     for (const s of touched) {
       s.pL += this.p.qSlow;

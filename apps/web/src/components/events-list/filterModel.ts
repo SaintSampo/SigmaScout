@@ -1,52 +1,25 @@
 /**
- * Pure option-list derivation, the filter predicate, and the deterministic
- * sort for the Events page. Imports no React — these three functions
- * operate purely over the published `EventsListRowSchema` rows and are
- * independently testable from any component that renders them.
+ * Option lists, filtering and sorting for the Events page. No React.
  *
- * The null-vs-Unknown rule, written once: an event with no district is not
- * an event in a district called Unknown. `country`, `stateProv` and
- * `districtKey` are genuinely nullable in the published artifact —
- * offseason and preseason events legitimately have no week, and most events
- * have no district. Coercing a null into a placeholder bucket would put a
- * filter option in the list that answers a question the data cannot answer.
- * `filterOptions` therefore excludes null entirely from every option list,
- * and `applyEventFilters` follows directly: a filter can never match an
- * event whose value on that dimension is null, because no filter value is
- * ever offered that could equal null.
+ * A null district, country or state is never an "Unknown" option, so no filter
+ * matches an event with a null value on that dimension.
  */
 import type { EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
-/** One row from the published `events/{year}` artifact — `EventsListRowSchema`'s inferred shape, reached through the exported `EventsArtifact` type since the row schema itself is module-private. */
+/** One row of the published `events/{year}` artifact. */
 export type EventRow = EventsArtifact["events"][number];
 
-/** The week dimension's special (non-numeric) values: preseason "Week 0" events (eventType 100 — real events after Jan 1, not part of the official season), Championship divisions/Einstein (eventType 3/4), offseason, and events whose TBA week is outside the season-week scale entirely. Mirrored by `EventsSearchSchema.week`'s enum arm in `lib/searchParams.ts` — the two lists must be edited together. */
+/** Non numeric week values. Keep in step with `EventsSearchSchema.week` in `lib/searchParams.ts`. */
 export const WEEK_SPECIAL_VALUES = ["week0", "champs", "offseason", "other"] as const;
 export type WeekFilterValue = number | (typeof WEEK_SPECIAL_VALUES)[number];
 
 /**
- * The highest raw `week` TBA uses for a real regular-season week — a
- * generous upper bound across seasons, since an 8-week season is already
- * longer than any run to date.
- *
- * Above this, `week` is NOT a season week at all: TBA also carries
- * out-of-band indexes for districts running their own calendar. Rendering
- * `week + 1` for those produces a "Week 17/18/19" that does not exist and no
- * week filter could reach. They belong in the `"other"` bucket, which says
- * only what the data supports: this event's week is not on the season scale.
+ * Highest TBA `week` that is a real season week. TBA uses larger values for
+ * districts on their own calendar; those go in the `"other"` bucket.
  */
 export const MAX_SEASON_WEEK = 8;
 
-/**
- * The minimal shape `hasOutOfBandWeek` needs — `EventRow` satisfies this
- * structurally with no cast, but so does any other page's own week-bearing
- * shape (`EventHeader` needs the identical rule with no
- * `isOffseason`/`eventType` fields at all). `isOffseason`/`eventType` are
- * optional so a caller with no opinion on them (an honest "I don't know")
- * gets the SAME answer a `false`/non-matching `EventRow` would: neither
- * excludes the row, so the check falls straight through to the
- * week-magnitude test below.
- */
+/** The shape `hasOutOfBandWeek` needs. The optional fields let callers without them use it. */
 export interface OutOfBandWeekCandidate {
   week: number | null;
   isOffseason?: boolean;
@@ -54,12 +27,8 @@ export interface OutOfBandWeekCandidate {
 }
 
 /**
- * True when `event`'s week is an out-of-band TBA index rather than a season
- * week — the `"other"` bucket's membership test, and the one place the rule
- * is written. The three other special buckets are checked FIRST and win, in
- * the same precedence `filterOptions` and `TypeChip` apply: an offseason,
- * preseason or Championship row has its own filter value and is never swept
- * in here, however TBA happened to index its week.
+ * True when the week is outside the season scale. Offseason, Week 0 and
+ * Championship events have their own buckets and win first.
  */
 export function hasOutOfBandWeek(event: OutOfBandWeekCandidate): boolean {
   if (event.isOffseason) return false;
@@ -68,7 +37,6 @@ export function hasOutOfBandWeek(event: OutOfBandWeekCandidate): boolean {
   return event.week !== null && event.week > MAX_SEASON_WEEK;
 }
 
-/** The four filterable dimensions' distinct-value option lists, each excluding null and sorted for stable display. */
 export interface EventFilterOptionLists {
   weeks: WeekFilterValue[];
   countries: string[];
@@ -76,12 +44,7 @@ export interface EventFilterOptionLists {
   districts: string[];
 }
 
-/**
- * Returns, per dimension, the distinct non-null values present in `events`,
- * sorted for stable display (weeks numerically, the rest alphabetically).
- * A dimension where every event's value is null yields an empty list — the
- * signal the control uses to render itself disabled rather than hidden.
- */
+/** Distinct non null values per dimension, sorted. An empty list disables its control. */
 export function filterOptions(events: readonly EventRow[]): EventFilterOptionLists {
   const weeks = new Set<number>();
   let hasWeek0 = false;
@@ -97,20 +60,13 @@ export function filterOptions(events: readonly EventRow[]): EventFilterOptionLis
     else if (event.eventType === 100) hasWeek0 = true;
     else if (event.week !== null) weeks.add(event.week);
     if (event.country !== null) countries.add(event.country);
-    // TBA's state_prov mixes real state/province codes with numerics
-    // ("06", "34") and longer region names ("Daan District", "HaMerkaz").
-    // Keep exactly the two-letter alpha codes (US states + CA provinces and
-    // peers); everything else stays reachable through the country filter.
+    // TBA's state_prov mixes codes, numbers and long names. Keep only two letter
+    // codes; the country filter reaches the rest.
     if (event.stateProv !== null && /^[A-Za-z]{2}$/.test(event.stateProv)) states.add(event.stateProv);
     if (event.districtKey !== null) districts.add(event.districtKey);
   }
 
-  // The season's own chronology in the dropdown — Week 0, the regular-season
-  // weeks, then Champs and Offseason. Out-of-band weeks leave the NUMERIC
-  // list entirely rather than sorting to its bottom, since presenting raw
-  // week 16 as "Week 17" would name a week of the season that does not
-  // exist. They collapse into one `"other"` bucket last instead — see
-  // `MAX_SEASON_WEEK`.
+  // Out of band weeks leave the numeric list and become one "other" bucket last.
   const sortedWeeks = Array.from(weeks).sort((a, b) => a - b);
   const seasonWeeks = sortedWeeks.filter((week) => week <= MAX_SEASON_WEEK);
   const hasOther = sortedWeeks.some((week) => week > MAX_SEASON_WEEK);
@@ -130,25 +86,16 @@ export function filterOptions(events: readonly EventRow[]): EventFilterOptionLis
 }
 
 /**
- * Events the list shows at all: an UNOFFICIAL event (offseason or preseason
- * Week 0) with zero played matches is pure noise — a scrimmage TBA never
- * recorded results for — and is dropped before filtering. Official events
- * with zero played matches stay: an upcoming season's schedule is exactly
- * what a reader wants to see.
- *
- * Date-aware: `unofficial && playedMatchCount === 0` alone cannot
- * distinguish a past scrimmage TBA never scored from a FUTURE offseason
- * event that simply hasn't happened yet. Only unofficial events already in
- * the past (startDate before `todayIso`) are noise; one starting today or
- * later stays visible. `todayIso` is a "YYYY-MM-DD" string compared
- * lexicographically, matching the artifact's `startDate` format.
+ * Drops past unofficial events with no played matches (scrimmages TBA never
+ * scored). Future ones and all official events stay. `todayIso` is
+ * "YYYY-MM-DD", compared as text.
  */
 export function isDisplayableEvent(event: EventRow, todayIso: string): boolean {
   const unofficial = event.isOffseason || event.eventType === 100;
   return !(unofficial && event.playedMatchCount === 0 && event.startDate < todayIso);
 }
 
-/** The four filter dimensions, each optional — an unset dimension does not filter. */
+/** An unset dimension does not filter. */
 export interface EventFilters {
   week?: WeekFilterValue;
   country?: string;
@@ -156,16 +103,7 @@ export interface EventFilters {
   district?: string;
 }
 
-/**
- * Returns the intersection of `events` over whichever dimensions of
- * `filters` are set. Week matching is exact equality on the integer, never
- * a range. Because `filterOptions` never offers a null value as an option,
- * a strict-equality comparison against a set filter value automatically
- * excludes any event whose own value on that dimension is null (`null !==
- * anyFilterValue` is always true) — the exclusion rule falls directly out
- * of the comparison rather than needing a separate null check.
- */
-/** One event's membership in one week-filter value. A NUMERIC week means an official in-season week — offseason/preseason rows that happen to carry a week index are excluded from it, since they have their own filter values, as are the out-of-band weeks `"other"` collects. */
+/** A numeric week means an official week only; other events have their own values. */
 export function weekMatches(event: EventRow, week: WeekFilterValue): boolean {
   if (week === "offseason") return event.isOffseason;
   if (week === "champs") return event.eventType === 3 || event.eventType === 4;
@@ -184,11 +122,10 @@ export function applyEventFilters(events: readonly EventRow[], filters: EventFil
   });
 }
 
-/** The columns `sortEvents` can order by. */
 export type EventSortKey = "name" | "week" | "startDate" | "teamCount" | "matchCount" | "playedMatchCount";
 export type EventSortDirection = "asc" | "desc";
 
-/** A null value (only reachable via `week`) always sorts after every non-null value, independent of `direction` — there is no meaningful "greater/less than" comparison against an event that has no week. */
+/** A null week sorts last in either direction. */
 function compareSortValues(a: number | string | null, b: number | string | null): number {
   if (a === null && b === null) return 0;
   if (a === null) return 1;
@@ -197,11 +134,7 @@ function compareSortValues(a: number | string | null, b: number | string | null)
   return String(a).localeCompare(String(b));
 }
 
-/**
- * Sorts `events` by `key` in `direction`, breaking ties by ascending event
- * key so the order is total and stable across reloads without relying on
- * the engine's own sort stability. Never mutates its input.
- */
+/** Ties break by event key so the order is stable. Does not mutate the input. */
 export function sortEvents(events: readonly EventRow[], key: EventSortKey, direction: EventSortDirection): EventRow[] {
   const sign = direction === "asc" ? 1 : -1;
   return [...events].sort((a, b) => {

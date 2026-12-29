@@ -1,56 +1,8 @@
 /**
- * THE ONE SEAM that yields, per played match, the two PUBLISHED per-team
- * numbers a visitor's browser would have had in hand just before that match:
- * `metrics["total"].value` and `metrics["sigma"].value`.
- *
- * ---------------------------------------------------------------------------
- * WHY IT IS ONE MODULE AND NOT A LOOP PER CONSUMER
- * ---------------------------------------------------------------------------
- *
- * `scripts/measureAllianceWinProbability.ts` (the win-probability gap) and
- * `scripts/measureSelectionAgreement.ts` (the pick-order half) both need "the
- * number the browser sees". Two replays would be two chances to get the
- * walk-forward ordering wrong and two definitions that merely happen to agree.
- * One seam means one ordering to get right.
- *
- * ---------------------------------------------------------------------------
- * WALK-FORWARD BY CONSTRUCTION: READ, EMIT, THEN ADVANCE
- * ---------------------------------------------------------------------------
- *
- * Per match, in exactly this order:
- *
- *   1. Call `SigmaScoutLayer.foldPlayed` and collect this match's AFTER values
- *      — `total` from the `onMatchComplete` capture of
- *      `algorithm.teamMetrics(state, involvedTeams)`, `sigma` from
- *      `layer.sigmaFor(team)` read after the fold. `foldPlayed` writes nothing
- *      into the snapshot maps, so they still stand exactly as they did before
- *      this match.
- *   2. READ the maps as they stand — that read is the emitted snapshot.
- *   3. Only THEN advance the maps with the after values from step 1.
- *
- * Steps 2 and 3 are the single exported helper `beforeMatchSnapshot`, whose
- * body does the whole read before the first write, so the leak test in
- * `measureAllianceWinProbability.test.ts` drives the production sequencing
- * rather than a re-statement of it.
- *
- * So a team's value in any emitted snapshot comes from its most recently
- * played match STRICTLY BEFORE this one, which is precisely what a published
- * event artifact carries for that team, and a first-appearance team is simply
- * ABSENT from the map rather than defaulted.
- *
- * The machinery is the same machinery `packages/harness/publish.ts` ships: `buildSeasonStream` with
- * offseason included, `corpusColdStartIndex`, `resolvePublishAlgorithms`
- * filtered to Sigma algorithms by `usesSigmaScore`, `seasonBoundaryFor` plus
- * `carrySeason` threading, one `WalkForwardSimulator(...).runAll(...)` per
- * season, and one fresh `SigmaScoutLayer(RP_RULE_MODULES[season], id)` per
- * season. Warmup seasons are replayed and their rows are NOT emitted.
- *
- * ---------------------------------------------------------------------------
- * CREDENTIAL-FREE AND OFFLINE
- * ---------------------------------------------------------------------------
- *
- * This module opens no file, makes no network request and reads no environment
- * variable. The caller owns the corpus handle and closes it.
+ * For each played match, the published `total` and `sigma` per team that a visitor
+ * would have seen just before it. One module, so there is one walk forward ordering
+ * to get right. It replays with the same machinery as `packages/harness/publish.ts`.
+ * Offline: no network, no environment. The caller owns the corpus handle.
  */
 import { buildSeasonStream, WalkForwardSimulator } from "../packages/harness/replay.js";
 import type { MultiAlgorithmPredictionRecord } from "../packages/harness/replay.js";
@@ -65,13 +17,12 @@ import type { AlgorithmModule, MatchResult, Prediction } from "../packages/core/
 import type { AllianceMemberRating } from "../packages/core/algorithms/simulation/allianceWinProbability.js";
 import type { Corpus } from "../packages/corpus/db.js";
 
-/** One team's two published numbers as of some point in the replay. Either may be absent. */
+/** One team's two published numbers at some point in the replay. Either may be absent. */
 export interface PublishedTeamSnapshot {
   readonly total: number | undefined;
   readonly sigma: number | undefined;
 }
 
-/** The running maps. Mutated only by `beforeMatchSnapshot`'s advance half. */
 export interface SnapshotState {
   readonly total: Map<string, number>;
   readonly sigma: Map<string, number>;
@@ -81,7 +32,6 @@ export function emptySnapshotState(): SnapshotState {
   return { total: new Map(), sigma: new Map() };
 }
 
-/** A pure read of the running maps for `teams`. Writes nothing. */
 export function snapshotForTeams(
   state: SnapshotState,
   teams: readonly string[]
@@ -94,13 +44,9 @@ export function snapshotForTeams(
 }
 
 /**
- * READ then ADVANCE, in that order — the whole walk-forward guarantee of this
- * module, in one pure function so a test can drive it directly.
- *
- * Returns the BEFORE-match snapshot for `teams` (built from the maps as they
- * stand on entry), and only then writes `afterTotals`/`afterSigmas` into the
- * maps. A team with no prior played match is absent from both maps and its
- * snapshot carries `undefined` for both fields.
+ * Reads the before-match snapshot, and only then writes the after values. This
+ * order is the walk forward guarantee. A team with no earlier match reads as
+ * `undefined` in both fields.
  */
 export function beforeMatchSnapshot(
   state: SnapshotState,
@@ -109,7 +55,6 @@ export function beforeMatchSnapshot(
   afterSigmas: ReadonlyMap<string, number> | undefined
 ): ReadonlyMap<string, PublishedTeamSnapshot> {
   const before = snapshotForTeams(state, teams);
-  // ── everything below this line is the ADVANCE half; nothing above may read it ──
   if (afterTotals !== undefined) {
     for (const [teamKey, total] of afterTotals) {
       if (Number.isFinite(total)) state.total.set(teamKey, total);
@@ -123,37 +68,23 @@ export function beforeMatchSnapshot(
   return before;
 }
 
-/** One emitted row: the match, its prediction record fields, and the before-match snapshot. */
 export interface PublishedSprSnapshotRow {
   readonly season: number;
   readonly algorithmId: string;
   readonly match: MatchResult;
   readonly prediction: Prediction;
-  /** Present only when `true` — `pRedWin` was forced to exactly 0.5 and is not a prediction to compare against. */
+  /** Present only when true: `pRedWin` was forced to 0.5 and is not a real prediction. */
   readonly coldStart?: true;
-  /** Every involved team's `total`/`sigma` as of its most recently played match BEFORE this one. */
+  /** Each team's numbers from its last played match before this one. */
   readonly before: ReadonlyMap<string, PublishedTeamSnapshot>;
   /**
-   * Every involved team's `total`/`sigma` as of AFTER this match — the value a
-   * published artifact carries for that team once this match is on the record.
-   *
-   * This is NOT a leak: it is the same walk-forward quantity as `before`, read
-   * one match later, and it exists because
-   * `scripts/measureSelectionAgreement.ts` needs each team's published rating at
-   * an event's QUALIFICATION/PLAYOFF BOUNDARY — which is the value from its most
-   * recently played match AT or before the boundary, i.e. after its final
-   * qualification match. A consumer that pairs `after` with THIS match's own
-   * outcome would be leaking; a consumer that carries it forward to a LATER
-   * decision is not.
+   * Each team's numbers after this match, for consumers that carry them forward to
+   * a later decision. Pairing `after` with this match's own outcome would leak.
    */
   readonly after: ReadonlyMap<string, PublishedTeamSnapshot>;
 }
 
-/**
- * Reads a roster's before-match snapshot into the alliance pricer's input
- * array, so "the number the browser sees" has one definition on both the
- * measurement side and the consumption side.
- */
+/** A roster's before-match snapshot as the alliance pricer's input. */
 export function ratingsFromSnapshot(
   roster: readonly string[],
   before: ReadonlyMap<string, PublishedTeamSnapshot>
@@ -165,9 +96,9 @@ export function ratingsFromSnapshot(
 }
 
 export interface PublishedSprSnapshotOptions {
-  /** Seasons whose rows are EMITTED. */
+  /** Seasons whose rows are emitted. */
   readonly seasons: readonly number[];
-  /** Replay from here forward without emitting, so the first reported season is not scored cold. */
+  /** Replayed from here without emitting, so the first reported season is not scored cold. */
   readonly warmupFrom?: number;
   /** Default true, matching `publish:seasons`. */
   readonly includeOffseason?: boolean;
@@ -183,10 +114,8 @@ export interface PublishedSprSnapshotSummary {
 }
 
 /**
- * The seasons to replay, in order: from the warmup season (or the first
- * reported season, if that is earlier) through the last reported season.
- * Seasons with no matches are dropped at stream-build time, so a gapped corpus
- * (no 2021) still carries across the gap.
+ * The seasons to replay, in order. Seasons with no matches are dropped later, so
+ * a gapped corpus (no 2021) still carries across the gap.
  */
 export function replaySeasons(reported: readonly number[], warmupFrom: number | undefined): number[] {
   if (reported.length === 0) return [];
@@ -198,10 +127,7 @@ export function replaySeasons(reported: readonly number[], warmupFrom: number | 
   return out;
 }
 
-/**
- * Replays the requested window and hands every emitted row to `onRow` in
- * chronological order. The caller owns `db` and closes it.
- */
+/** Hands every emitted row to `onRow` in time order. The caller owns `db`. */
 export function replayPublishedSprSnapshots(
   db: Corpus,
   options: PublishedSprSnapshotOptions,
@@ -276,10 +202,8 @@ export function replayPublishedSprSnapshots(
         const match = record.match;
         const involvedTeams = [...match.redTeams, ...match.blueTeams];
 
-        // `foldPlayed` is called first only to COMPUTE this match's after-values.
-        // It writes nothing into `state`, so the snapshot maps are still exactly
-        // as they stood before this match when `beforeMatchSnapshot` reads them
-        // below; that function does the read and only then the advance.
+        // `foldPlayed` only computes the after values here. It does not touch `state`,
+        // so `beforeMatchSnapshot` still reads the pre-match maps.
         layer.foldPlayed(match, record.prediction, talentMap.get(match.matchKey));
         const afterSigmas = new Map<string, number>();
         for (const teamKey of involvedTeams) {

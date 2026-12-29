@@ -1,45 +1,15 @@
 /**
- * Fallback for matches TBA shipped without a `score_breakdown`: still
- * predict normally, still update state, via a proportional-residual split
- * across components rather than a silent drop or a coerced zero.
- *
- * Measured scale (`data/corpus.sqlite`, played matches only): 562 (2022),
- * 356 (2023), 334 (2024), 265 (2025), and 0 (2026) matches have
- * `has_score_breakdown = 0` — 1,517 in total. Small relative to ~104,000
- * played matches across 2022-2026, but exactly the population a silent drop
- * would hide in.
+ * For matches TBA published without a `score_breakdown`: split the total across components so the
+ * match still updates state instead of being dropped or counted as zero.
  */
 import type { ParsedComponents } from "./constants.js";
 
-/**
- * The per-component split below is IMPUTED from the alliance's own current
- * predicted shares, not observed directly — so an algorithm that carries a
- * measurement-noise channel should treat a fallback observation as
- * proportionally less informative than a real one. This is a small,
- * documented constant chosen for a defensible qualitative property, not
- * derived from data — an unverified default. EPA carries no variance
- * channel and does not consume this constant; no current algorithm does.
- */
+/** How much less a split value should count than a real one, for a noise model. A guess, not fitted. */
 export const FALLBACK_NOISE_MULTIPLIER = 3;
 
 /**
- * Distributes `observedTotal` across every name in `componentNames`, in
- * proportion to that component's current predicted share
- * (`predictedComponents[name]`) of the alliance's total predicted score.
- *
- * Degenerate case — every predicted component is 0 (a genuinely cold-start
- * alliance with no observations yet for either teammate): falls back to a
- * UNIFORM split across `componentNames` rather than dividing by zero. This
- * is the right degenerate answer, not an arbitrary one: a cold-start
- * alliance has no basis whatsoever for a non-uniform split (there is
- * nothing yet to be proportional TO), and nothing may be dropped from the
- * learning stream — throwing here would silently drop exactly the matches
- * this function exists to keep.
- *
- * A component whose predicted share is exactly 0 while others are positive
- * receives exactly 0 from the split — it is not resurrected by the
- * fallback, only reweighted among the components that already carry
- * predicted mass.
+ * Splits `observedTotal` across `componentNames` in proportion to each predicted value. When every
+ * prediction is 0 (cold start) the split is even, so the match is not dropped.
  */
 export function distributeResidual(
   observedTotal: number,

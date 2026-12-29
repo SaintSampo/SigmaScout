@@ -1,23 +1,10 @@
 /**
- * A bounded-concurrency runner for the tick's per-event passes (quick task
- * 261018-3ju). Until 2026-10-18 the probe pass, the roster pass, the fold loop
- * and the live event pass each walked live events one at a time, so a tick's
- * wall time grew with the number of live events and a one-minute cron did not
- * mean one-minute freshness.
- *
- * `mapWithConcurrency` starts items in input order, never keeps more than
- * `limit` in flight, and returns one settled result per item in input order —
- * the same shape `Promise.allSettled` returns. A rejection is reported, never
- * thrown, and never stops the remaining items from starting. Pure: no
- * Workers types, no clock, no I/O.
+ * Concurrency helpers for the tick's per event passes. `mapWithConcurrency` starts items in input
+ * order, keeps at most `limit` in flight, and returns `Promise.allSettled` shaped results.
  */
 /**
- * How many live events one tick processes at once, in each of the four
- * per-event passes (probe, roster, fold, live event). Cloudflare Workers allow
- * six simultaneous open outbound connections per invocation and queue the rest,
- * so six events in flight is the natural match. Defined here, beside the
- * runner, so `liveEventPass.ts` can import it without importing `scheduled.ts`
- * (which imports `liveEventPass.ts`); `scheduled.ts` re-exports it.
+ * Events in flight per pass. Workers allow six open outbound connections per invocation. Defined
+ * here so `liveEventPass.ts` need not import `scheduled.ts`.
  */
 export const EVENT_CONCURRENCY = 6;
 
@@ -32,8 +19,7 @@ export async function mapWithConcurrency<T, R>(
   const results: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;
 
-  // Each lane takes the next unstarted index synchronously, so two lanes can
-  // never claim the same item and items start in input order.
+  // Each lane takes an index synchronously, so no two claim the same item.
   async function lane(): Promise<void> {
     while (next < items.length) {
       const index = next++;
@@ -57,11 +43,8 @@ export interface SerialLock {
 }
 
 /**
- * A lock for the one part of a concurrent tick that must stay sequential: the
- * per-event state read, fold and write, which reads and rewrites each
- * algorithm's shared league row (quick task 261018-3ju). A section that
- * rejects passes its rejection to its own caller and does not block the next
- * section.
+ * A lock for the part of a tick that must stay sequential: the fold, which rewrites each
+ * algorithm's shared league row. A rejection does not block the next section.
  */
 export function createSerialLock(): SerialLock {
   let tail: Promise<unknown> = Promise.resolve();
@@ -77,19 +60,13 @@ export function createSerialLock(): SerialLock {
 /** Runs the sections handed to it one at a time PER KEY, in arrival order; sections on different keys overlap. */
 export interface KeyedLock {
   run<T>(key: string, section: () => Promise<T>): Promise<T>;
-  /** Keys with a section queued or running. A test seam: drained chains are dropped. */
+  /** Keys with work queued or running. For tests. */
   readonly size: number;
 }
 
 /**
- * A lock per key (quick task 261019-oim). One team's page artifact is read,
- * merged and rewritten by every event that touched the team, so one team at two
- * concurrently folding events must not merge both events over the same stale
- * read: the later write would drop the earlier event's matches. Keyed by the
- * artifact's R2 key, so two different teams never wait for each other. A
- * section that rejects passes its rejection to its own caller only and does not
- * block the next section on that key. A key whose chain has drained is dropped,
- * so the map holds only keys with work queued or running.
+ * A lock per key, the artifact's R2 key. Two events folding at once must not merge one team's page
+ * over the same stale read, or the later write drops the earlier matches.
  */
 export function createKeyedLock(): KeyedLock {
   const tails = new Map<string, Promise<unknown>>();

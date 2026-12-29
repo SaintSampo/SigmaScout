@@ -8,26 +8,17 @@ import { bonusRpForSeason, bonusStatesFromFlags } from "../../lib/bonusRp.js";
 import { snapToDevicePixelPhase, useDevicePixelPhaseStep } from "../../lib/devicePixelGrid.js";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
 import { sortTimeToEpochMs } from "../../lib/liveEvent.js";
-// Imported directly from core rather than copied into apps/web —
-// `rp/constants.ts` has zero runtime imports of its own, so importing it does
-// not drag any server-only implementation into the browser bundle. Guarded as
-// a browser-safe entry point by `packages/harness/browserSafeSchemas.test.ts`.
+// `rankingPoints/constants.ts` has no runtime imports, so it is safe in the browser bundle (checked by `browserSafeSchemas.test.ts`).
 import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
 
-/**
- * The band/tick/dot row anatomy on one shared axis, drawn once per event
- * section. The overlap between the two alliance bands is the win probability,
- * drawn rather than asserted. Every vertical position comes from
- * `matchAxis.ts`'s `allianceMarkPositions` — no `top` literal is ever written
- * in this file.
- */
+/** One event's matches on a shared axis. Vertical positions all come from `allianceMarkPositions` in `matchAxis.ts`. */
 export interface MatchTableProps {
   matches: readonly TeamSeasonMatch[];
   domain: AxisDomain;
   teamKey: string;
-  /** Selects the season's bonus-RP set for the per-match dots — two bonuses for 2022–2024, three for 2025–2026. */
+  /** Picks the season's bonus RP set for the per match dots. */
   season: number;
-  /** Carried onto each roster-number link so the destination keeps the reader's algorithm, exactly as `EventMatchTable` does. */
+  /** Carried onto team links so the reader's algorithm is kept. */
   algorithm: PublishedAlgorithmId;
 }
 
@@ -39,11 +30,7 @@ const COMP_LEVEL_LABELS: Record<TeamSeasonMatch["compLevel"], string> = {
   f: "Final",
 };
 
-/**
- * The Match column's human label. Prefers the published `setNumber`/
- * `matchNumber`; falls back to the opaque `matchKey`'s own suffix only when
- * those are absent — the fallback exists but is never the primary path.
- */
+/** Human label from `setNumber`/`matchNumber`, else the match key's suffix. */
 export function matchLabel(match: Pick<TeamSeasonMatch, "compLevel" | "setNumber" | "matchNumber" | "matchKey">): string {
   const levelLabel = COMP_LEVEL_LABELS[match.compLevel];
   if (match.setNumber !== undefined && match.matchNumber !== undefined) {
@@ -57,20 +44,11 @@ export function matchLabel(match: Pick<TeamSeasonMatch, "compLevel" | "setNumber
 }
 
 /**
- * `Sat 10:32 AM PST` — the scheduled instant rendered in the viewer's own
- * locale/timezone, labelled with that zone. The published artifact carries no
- * event `timezone` field, so the venue's own zone cannot be shown — only the
- * reader's can, and unlabelled that would read as the venue's. This differs
- * from `eventDates.ts`'s UTC-pinning, which solves the opposite problem: an
- * event date must never shift off its calendar day, while a match time cannot
- * be pinned to the venue's zone without the artifact publishing one.
- *
- * Exported so `EventMatchTable.tsx` and `StartMatchPicker.tsx`'s summary row
- * render the identical string for the identical instant.
+ * `Sat 10:32 AM PST` in the viewer's time zone. The artifact carries no event
+ * time zone, so the zone is labelled to stop it reading as venue time.
  */
 export function formatScheduledTime(sortTime: number): string {
-  // The published `sortTime` is epoch seconds for some events and epoch
-  // milliseconds for others; `sortTimeToEpochMs` owns the unit rule.
+  // `sortTime` is in seconds for some events and milliseconds for others.
   const epochMs = sortTimeToEpochMs(sortTime);
   const date = new Date(epochMs);
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
@@ -78,11 +56,7 @@ export function formatScheduledTime(sortTime: number): string {
   return `${weekday} ${time}`;
 }
 
-/**
- * A team key's displayed number, falling back to the raw key string when it
- * does not match the `frc{number}` shape. Exported so `EventMatchTable.tsx`
- * and `StartMatchPicker.tsx` share this one implementation.
- */
+/** The team number, or the raw key if it is not `frc{number}`. */
 export function teamNumberLabel(teamKey: string): string {
   try {
     return `${teamNumberFromKey(teamKey)}`;
@@ -103,13 +77,7 @@ export interface AllianceRowProps {
   softVar: string;
 }
 
-/**
- * One alliance's band + tick + dot inside a single match's plot cell — every
- * top from `allianceMarkPositions`, every left from `scaleToPlot`. Shared with
- * `EventMatchTable.tsx`: this component carries no `played` gate of its own —
- * a caller who must never draw a dot for an unplayed row passes
- * `actual={undefined}` in that case.
- */
+/** One alliance's band, tick and dot. Pass `actual={undefined}` for an unplayed match so no dot is drawn. */
 export function AllianceRow({ matchKey, side, predicted, sd, actual, yBand, domain, colorVar, softVar }: AllianceRowProps) {
   const pos = allianceMarkPositions(yBand);
   const tickCentre = scaleToPlot(predicted, domain, PLOT_W);
@@ -139,9 +107,7 @@ export function AllianceRow({ matchKey, side, predicted, sd, actual, yBand, doma
       <div
         data-testid={`${testIdBase}-tick`}
         className="absolute"
-        /* The left edge is snapped onto the device-pixel grid so every tick in
-           the table renders at the same weight — see `lib/devicePixelGrid.ts`.
-           `tickStep` is 1 at dpr 1 and 2, where this was never broken. */
+                // Snapped to device pixels so every tick draws at the same weight.
         style={{ top: pos.tickTop, left: snapToDevicePixelPhase(tickCentre - 1, tickStep), width: 2, height: MATCH_GEOMETRY.TICK_H, background: colorVar }}
       />
       {dotCentre !== undefined && (
@@ -179,18 +145,7 @@ export function AxisHeader({ domain }: { domain: AxisDomain }) {
   );
 }
 
-/**
- * The deliberate empty treatment for a match row carrying no prediction
- * (260915-m4j). A blank cell reads as missing data, so the Confidence cell says
- * so in muted words instead; the Prediction and plot cells stay empty, and no
- * mark is ever drawn at a fabricated position. Token classes only.
- *
- * A PRESENTATIONAL GUARD ONLY since quick task 260923-3w7: it was written for a
- * row the browser could not price, from an event artifact with no usable `state`
- * block, and `TeamSeasonMatchSchema` requires the four prediction fields, so
- * nothing produces such a row now. It stays because an honest blank is the right
- * answer if anything ever does.
- */
+/** Muted text for a row with no prediction, so it does not look like missing data. */
 export function NoPrediction({ matchKey }: { matchKey: string }) {
   return (
     <span data-testid={`no-prediction-${matchKey}`} className="text-role-body whitespace-nowrap text-[var(--color-text-muted)]">
@@ -199,22 +154,12 @@ export function NoPrediction({ matchKey }: { matchKey: string }) {
   );
 }
 
-/**
- * The Confidence column's predicted-winner chip — exactly two possible
- * values, reusing the same `--alliance-*` tokens the plotted band/tick/dot
- * marks already use (`.alliance-chip--{side}`, theme.css).
- */
+/** The predicted winner chip. */
 export function AllianceChip({ side }: { side: "red" | "blue" }) {
   return <span className={cn("alliance-chip", side === "red" ? "alliance-chip--red" : "alliance-chip--blue")}>{side === "red" ? "Red" : "Blue"}</span>;
 }
 
-/**
- * One alliance's predicted score with its bonus-RP dots above it.
- *
- * The score is rounded to a whole number: a predicted score is an estimate
- * whose own uncertainty is already drawn as the interval band in the plot
- * column, so a decimal here implies a precision the band explicitly denies.
- */
+/** Predicted score with bonus RP dots. Whole numbers only: the ± already shows a decimal would be false precision. */
 export function PredictedScoreLine({
   matchKey,
   side,
@@ -227,18 +172,18 @@ export function PredictedScoreLine({
   matchKey: string;
   side: "red" | "blue";
   score: number;
-  /** This alliance's published Match Band variance. Published for Sigma algorithms (SPR) only; absent for OPR and EPA rows and for stale artifacts, which then show a bare score, never a fabricated ±. */
+    /** Match Band variance. SPR only; without it the score shows with no ±. */
   variance: number | undefined;
   season: number;
-  /** This alliance's own predicted per-bonus probabilities, positionally aligned to the season's bonus list. Undefined when the Monte Carlo did not run for this match. */
+    /** Predicted bonus probabilities, in the season's bonus order. Undefined when no Monte Carlo ran. */
   bonusRp: readonly number[] | undefined;
-  /** This match's own `compLevel`, fed to `isBonusRpCompLevel` to gate `BonusRpDots`' `applicable` prop. Typed off `isBonusRpCompLevel`'s own parameter, not either caller's row type, since `TeamSeasonMatchSchema` and `EventMatchSchema` both use the same qm/ef/qf/sf/f enum and this component is shared by both. */
+    /** Gates the dots: only qualification matches earn bonus RP. */
   compLevel: Parameters<typeof isBonusRpCompLevel>[0];
 }) {
   const sd = variance === undefined ? undefined : Math.sqrt(Math.max(0, variance));
   return (
     <span className="flex items-center gap-[var(--spacing-xs)]">
-      {/* Probabilities only: each dot draws its own bonusDotTier. */}
+            {/* Probabilities only: each dot picks its own tier. */}
       <BonusRpDots season={season} side={side} kind="predicted" matchKey={matchKey} probabilities={bonusRp} applicable={isBonusRpCompLevel(compLevel)} />
       <span data-testid={`predicted-score-${matchKey}-${side}`} className="numeric-cell whitespace-nowrap text-[var(--color-text-primary)]">
         {Math.round(score)}
@@ -262,9 +207,9 @@ export function ActualScoreLine({
   score: number;
   isLoser: boolean;
   season: number;
-  /** This alliance's own actual per-bonus flags, positionally aligned to the season's bonus list. `null` means the pipeline looked and the fact is not derivable; undefined means the artifact predates the field or the season has no registered RP rules. */
+    /** Actual bonus flags, in the season's bonus order. `null` means not derivable; undefined means not published. */
   actualBonusRp: readonly boolean[] | null | undefined;
-  /** This match's own `compLevel`, fed to `isBonusRpCompLevel` to gate `BonusRpDots`' `applicable` prop — the defence-in-depth guard against already-published playoff rows that still carry populated actual per-bonus arrays. See `PredictedScoreLine`'s identical note. */
+    /** Gates the dots, since published playoff rows can still carry bonus flags. */
   compLevel: Parameters<typeof isBonusRpCompLevel>[0];
 }) {
   const bonusCount = bonusRpForSeason(season).length;
@@ -272,9 +217,7 @@ export function ActualScoreLine({
   return (
     <span className="flex items-center gap-[var(--spacing-xs)]">
       <BonusRpDots season={season} side={side} kind="actual" matchKey={matchKey} states={bonusStates} applicable={isBonusRpCompLevel(compLevel)} />
-      {/* The RP total is deliberately not printed here — bonus RP is the dots
-          beside it, and win/tie RP is already carried by the Confidence chip
-          and the Call column. */}
+            {/* No RP total: the dots, chip and Call column already carry it. */}
       <span data-testid={`actual-${matchKey}-${side}`} className={cn("numeric-cell whitespace-nowrap", isLoser && "text-[var(--loser-ink)]")}>
         {score}
       </span>
@@ -286,15 +229,10 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
   const played = match.actualWinner !== undefined;
   const teamIsRed = match.redTeams.includes(teamKey);
   const teamIsBlue = match.blueTeams.includes(teamKey);
-  // A roster key matching neither side — the published letter-suffixed shape
-  // (`teamKey.ts`'s `frc5199B`, a second robot entered only at offseason
-  // events) is the real case that reaches this — must not fall through the
-  // chip chain below and read as a confident "Loss". `teamOnRoster` gates the
-  // whole chain alongside `played`.
+    // A letter suffixed key (`frc5199B`, offseason second robot) is on neither
+    // alliance when the page shows the parent team. Without this it reads "Loss".
   const teamOnRoster = teamIsRed || teamIsBlue;
 
-  // Undefined only for an upcoming row the browser could not price (260915-m4j):
-  // "No prediction", an empty Prediction cell and an empty plot cell.
   const prediction = teamRowPrediction(match);
   const confidence = prediction === undefined ? undefined : prediction.predictedWinner === "red" ? prediction.pRedWin : 1 - prediction.pRedWin;
   const winnerCorrect = played && prediction !== undefined && prediction.predictedWinner === match.actualWinner;
@@ -306,11 +244,6 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
     <tr data-testid={`match-row-${match.matchKey}`} className={cn(tinted ? "match-row-tint" : "match-row-untinted")}>
       <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className={cn("match-row-grid", "min-w-0")}>
-          {/* The Match-column label links to that match's own page, carrying
-              the reader's current algorithm and season — the same
-              `text-role-label text-[var(--color-text-primary)]` treatment
-              plus `hover:underline` the roster-number links below already
-              use. Never joins the `.match-alliance-num*` class family. */}
           <Link
             to="/match/$matchKey"
             params={{ matchKey: match.matchKey }}
@@ -319,18 +252,10 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
           >
             {matchLabel(match)}
           </Link>
-          {/* The team's own alliance line rides a pill on
-              `--alliance-{red,blue}-ground`; its own number rides
-              `-ground-own` on top — the figure stays neutral
-              `--color-text-primary` here, ground carries the signal. The 10px
-              gap between roster numbers is `.match-alliance-nums`'s `gap`,
-              not a text-node space. */}
+                    {/* The team's own alliance gets a pill. Its number stays neutral ink; the pill colour carries the signal. */}
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__red")}>
             <span className={cn("match-alliance-nums", teamIsRed && "match-alliance-nums--mine match-alliance-nums--red")}>
               {match.redTeams.map((key) => (
-                /* Every roster number links to that team's page, the
-                   same link `EventMatchTable` already renders. The ground
-                   pill stays on the anchor itself. */
                 <Link
                   key={key}
                   to="/team/$teamNumber"
@@ -346,9 +271,6 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__blue")}>
             <span className={cn("match-alliance-nums", teamIsBlue && "match-alliance-nums--mine match-alliance-nums--blue")}>
               {match.blueTeams.map((key) => (
-                /* Every roster number links to that team's page, the
-                   same link `EventMatchTable` already renders. The ground
-                   pill stays on the anchor itself. */
                 <Link
                   key={key}
                   to="/team/$teamNumber"
@@ -363,14 +285,7 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
           </span>
         </div>
       </td>
-      {/* This team's outcome, computed from actualWinner against the side the
-          roster puts the team on. Empty when unplayed, and empty when the
-          team is on neither roster — a real third case: the published
-          letter-suffixed key shape (`teamKey.ts`'s `frc5199B`, a team's
-          second robot, offseason-only) matches neither `redTeams` nor
-          `blueTeams` when the page renders the parent key, so the
-          `teamOnRoster` gate below is required to avoid rendering a
-          confident "Loss" for a match the team never played. */}
+            {/* Empty when unplayed or when the team is on neither alliance. */}
       <td data-testid={`result-${match.matchKey}`} className="w-[64px] px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className="match-row-grid">
           {played && teamOnRoster && (
@@ -431,7 +346,7 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
         </div>
       </td>
       <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] pl-[var(--spacing-lg)] align-top">
-        {/* The sized container stays for an unpriced row so the row keeps its height; it holds no mark. */}
+                {/* Kept even with no prediction so the row keeps its height. */}
         <div className="relative" style={{ width: PLOT_W, height: MATCH_GEOMETRY.PLOT_H }}>
           {prediction !== undefined && (
             <>
@@ -472,29 +387,16 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
   );
 }
 
-/** One event's match table: the shared axis header drawn exactly once, then one row per published match, in the exact order the artifact carries them (never re-sorted client-side). */
 /**
- * The band's standard deviation, from the published Match Band variance: the
- * number of robots on the alliance times the sum of their squared Sigma
- * Scores. It is the display band only, never the win-odds variance.
- *
- * Published for Sigma algorithms (SPR) only. OPR and EPA rows carry none, so
- * those rows draw no band rather than a wrong one. Deliberately does not fall
- * back to the algorithm's own `*ScoreVarianceOwn`: that is a different
- * quantity at a different level. Absent means absent.
+ * Standard deviation from the Match Band variance (roster size times the sum of
+ * squared Sigma Scores). Display only, never the win odds. SPR only: do not fall
+ * back to `*ScoreVarianceOwn`, which is a different quantity.
  */
 export function matchBandSd(matchBandVariance: number | undefined): number | undefined {
   return matchBandVariance === undefined ? undefined : Math.sqrt(Math.max(0, matchBandVariance));
 }
 
-/**
- * The Call column's four-state badge — unplayed dash (aria-hidden), cold-start
- * dash (its own accessible label, distinct from both prediction outcomes),
- * hit check, and miss cross. Extracted and exported so `MatchRow` (below) and
- * `EventMatchTable.tsx`'s row view share one implementation. A tie needs no
- * branch of its own here: `winnerCorrect` is already `false` for a tie, which
- * falls through to the same miss badge a dedicated tie branch would render.
- */
+/** The Call column badge. A tie counts as a miss. */
 export function CallBadge({ played, coldStart, winnerCorrect }: { played: boolean; coldStart: boolean; winnerCorrect: boolean }) {
   if (!played) {
     return (
@@ -504,15 +406,8 @@ export function CallBadge({ played, coldStart, winnerCorrect }: { played: boolea
     );
   }
   if (coldStart) {
-    // A structural cold start — every robot in this match was making its
-    // corpus-global first appearance, so the algorithm had nothing to predict
-    // from and the match is excluded from accuracy/Brier entirely. Same
-    // neutral glyph and class as the not-played branch above, but unlike that
-    // branch this one is exposed to assistive technology, with its own
-    // accessible label distinct from both "Prediction correct" and
-    // "Prediction incorrect". Taken from the row's own published flag, never
-    // derived from a 0.5 win probability — that would sweep in an ordinary
-    // no-call.
+        // No prior data for any robot, so the match is not scored. Read the published
+        // flag; a 0.5 win probability would also catch ordinary toss ups.
     return (
       <span aria-label="Not scored (no prior data)" className="call-badge call-none">
         {"—"}
@@ -530,12 +425,7 @@ export function CallBadge({ played, coldStart, winnerCorrect }: { played: boolea
   );
 }
 
-/**
- * The `.match-row-grid` slot heights, set once on the `<table>` element as
- * inline custom properties so CSS reads `MATCH_ROW_GRID` rather than
- * restating 16/22. Exported so `EventMatchTable.tsx` spreads the identical
- * object onto its own `<table>` rather than rebuilding it.
- */
+/** Sets the row slot heights as CSS variables, so CSS does not repeat `MATCH_ROW_GRID`. */
 export const MATCH_ROW_GRID_STYLE = {
   "--match-label-h": `${MATCH_ROW_GRID.LABEL_H}px`,
   "--match-line-h": `${MATCH_ROW_GRID.LINE_H}px`,
@@ -549,7 +439,7 @@ export function MatchTable({ matches, domain, teamKey, season, algorithm }: Matc
           <th className="p-[var(--spacing-sm)] text-left">
             <span className="text-role-label text-[var(--color-text-muted)]">Match</span>
           </th>
-          {/* W/L/T chip for this team, right of Match. No column in this table is sticky: Result and Match scroll with the rest of the row. */}
+                    {/* No column here is sticky. */}
           <th className="w-[64px] p-[var(--spacing-sm)] text-left">
             <span className="text-role-label text-[var(--color-text-muted)]">Result</span>
           </th>

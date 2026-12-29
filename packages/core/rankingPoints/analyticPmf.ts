@@ -1,32 +1,12 @@
 /**
- * The closed-form RP pmf: one marginal per threshold variable
- * (`marginals.ts`), bonuses grouped by shared threshold variable and
- * enumerated from marginal CDFs, groups convolved into a bonus-only pmf, and
- * that pmf convolved with the win/tie outcome half.
+ * The closed form RP pmf: fit one marginal per threshold variable, group bonuses
+ * that share a variable, convolve the groups, then convolve in win/tie/loss.
  *
- * Exact because `momentsFor` builds a diagonal `varianceBlock` and a zero
- * `scoreCrossCovariance`, so the joint is independent. The precondition is
- * asserted on every call (`assertIndependencePrecondition`): a real
- * correlation would otherwise be silently discarded.
+ * Exact only because the joint is independent (asserted on every call). Nested
+ * bonuses on one variable (2026 energized and supercharged) must be enumerated
+ * together: treating them as independent understates P(both).
  *
- * Highest-risk case: 2026's `energized`/`supercharged` both threshold
- * `hubTotalCount`, and supercharged implies energized. Independent Bernoullis
- * would understate `P(both)`; `groupContribution`'s `nestedSameVariable`
- * interval enumeration gets it right.
- *
- * The model:
- *   - each marginal is the lattice family its season declares: a bounded
- *     beta-binomial/binomial where the rules cap the value, otherwise a
- *     Gaussian discretized onto the rule step. Multi-term or divided clauses
- *     are summed by exact lattice convolution, not refitted. The Gaussian
- *     and negative-binomial branches are unused by every current season;
- *   - the alliance means carry the walk-forward mean shift (`meanShift.ts`),
- *     applied by the caller;
- *   - the win/tie/loss split comes from `D = redScore - blueScore`, with
- *     independent Gaussian scores. A tie is the integer margin rounding to
- *     zero (`tieProbability`); the decisive share is `P(D > 0)` or, when the
- *     caller supplies `pRedWin`, that win probability, split proportionally
- *     against `1 - pTie`. Measurements: `docs/models/rp-layer-config-arms.md`.
+ * The win/tie/loss split measurements are in `docs/models/rp-layer-config-arms.md`.
  */
 import type { CompLevel } from "../algorithms/types.js";
 import type {
@@ -53,20 +33,19 @@ import {
 } from "./marginals.js";
 
 /**
- * Running counts of what `fitMarginal` calls resolved to (`resolved`, never
- * `declared`). `fallbacks` counts fits with a `fallbackReason`, separately
- * from the family counts.
+ * Counts of the families fits resolved to (not the declared ones). `fallbacks`
+ * counts fits with a `fallbackReason`, on top of the family counts.
  */
 export interface MarginalResolutionTally {
   negativeBinomial: number;
   gaussian: number;
   degenerate: number;
-  /** Fits that resolved to the lattice family. A lattice shape fallback also counts in `fallbacks`. */
+  /** A lattice shape fallback also counts in `fallbacks`. */
   lattice: number;
   fallbacks: number;
 }
 
-/** A fresh, all-zero `MarginalResolutionTally` — for callers that want their own counter rather than sharing `SigmaScoutLayer`'s running one. */
+/** A fresh all zero tally, for a caller that wants its own counter. */
 export function emptyMarginalResolutionTally(): MarginalResolutionTally {
   return { negativeBinomial: 0, gaussian: 0, degenerate: 0, lattice: 0, fallbacks: 0 };
 }
@@ -89,10 +68,6 @@ function accumulateMarginalResolution(tally: MarginalResolutionTally, marginal: 
   if (marginal.fallbackReason !== undefined) tally.fallbacks += 1;
 }
 
-// ---------------------------------------------------------------------------
-// convolvePmf: plain polynomial multiplication, the one convolution routine.
-// ---------------------------------------------------------------------------
-
 export function convolvePmf(a: readonly number[], b: readonly number[]): number[] {
   const result = new Array<number>(a.length + b.length - 1).fill(0);
   for (let i = 0; i < a.length; i++) {
@@ -104,10 +79,6 @@ export function convolvePmf(a: readonly number[], b: readonly number[]): number[
   }
   return result;
 }
-
-// ---------------------------------------------------------------------------
-// Independence precondition (asserted, not assumed).
-// ---------------------------------------------------------------------------
 
 /** Throws unless every `scoreCrossCovariance` and off-diagonal `varianceBlock` entry is zero. */
 function assertIndependencePrecondition(moments: AllianceRpMoments, season: number): void {
@@ -133,10 +104,6 @@ function assertIndependencePrecondition(moments: AllianceRpMoments, season: numb
   }
 }
 
-// ---------------------------------------------------------------------------
-// One clause's probability from the alliance's fitted marginals.
-// ---------------------------------------------------------------------------
-
 function footprintOfClause(clause: RpThresholdClause): Set<string> {
   return new Set(clause.terms.map((term) => term.variable));
 }
@@ -146,11 +113,7 @@ function intersects(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return false;
 }
 
-/**
- * Which `MarginalFamily` a clause's terms are summed in, derived from the
- * terms' declared families. Throws where no exact closed form exists rather
- * than falling back silently to an unrequested distribution.
- */
+/** The family a clause's terms are summed in. Throws where no exact closed form exists. */
 function familyForClauseSum(
   marginals: readonly FittedMarginal[],
   clause: RpThresholdClause,
@@ -178,7 +141,7 @@ function familyForClauseSum(
       // Not closed either, but needs no refit: the caller sums the terms by exact lattice convolution.
       return "lattice";
     default: {
-      // A new family fails to compile here, forcing a decision on closure under scaled addition.
+      // A new family fails to compile here.
       const exhaustive: never = family;
       throw new Error(
         `analyticRpPmf: season ${season} bonus "${bonusName}" sums scaled terms all declaring "${String(exhaustive)}", which is not closed under scaled addition — a sum of its scaled terms has no exact closed form in that family, so implement that joint explicitly rather than fitting the combined moments with it`
@@ -189,12 +152,9 @@ function familyForClauseSum(
 
 /**
  * One clause's probability. A single unscaled term reuses that variable's own
- * `FittedMarginal` verbatim, so its `resolved`/`fallbackReason` survive.
- *
- * Every other clause (including a single divided term, since `X / c` is not
- * `X`) is summed on the lattice when its terms declare "lattice", otherwise
- * fitted from combined moments summed left to right in declared term order
- * (floating-point addition is not associative).
+ * marginal. Anything else (a divided term too, since `X / c` is not `X`) is
+ * summed on the lattice, or fitted from moments added in declared term order
+ * (floating point addition is not associative).
  */
 function clauseProbability(
   clause: RpThresholdClause,
@@ -252,11 +212,7 @@ function assertPairwiseDisjoint(footprints: readonly Set<string>[], season: numb
   }
 }
 
-/**
- * One bonus's own probability, dispatched by `BonusPredicate.kind`. Never
- * called for `"nestedSameVariable"`, whose probability depends on its
- * siblings and is handled by `groupContribution`.
- */
+/** One bonus's probability. `nestedSameVariable` depends on its siblings, so `groupContribution` handles it. */
 function bonusProbability(
   predicate: BonusPredicate,
   marginalsByName: ReadonlyMap<string, FittedMarginal>,
@@ -312,10 +268,6 @@ function bonusProbability(
     }
   }
 }
-
-// ---------------------------------------------------------------------------
-// Group bonuses by shared threshold variable, enumerate each group's outcomes.
-// ---------------------------------------------------------------------------
 
 function footprintOf(predicate: BonusPredicate): Set<string> {
   switch (predicate.kind) {
@@ -385,11 +337,9 @@ interface GroupContribution {
 }
 
 /**
- * One group's contribution pmf ("how many of this group's bonuses fire"):
- *   - every member `nestedSameVariable` over one variable and direction ->
- *     the telescoping interval enumeration (exact for size 1 too).
- *   - a single non-nested bonus -> `[1 - p, p]`.
- *   - anything else throws, never a silent product of independents.
+ * One group's pmf of how many of its bonuses fire. Only two shapes are exact:
+ * all `nestedSameVariable` on one variable and direction, or a single bonus.
+ * Anything else throws, never a silent product of independents.
  */
 function groupContribution(
   group: readonly BonusPredicate[],
@@ -454,10 +404,6 @@ function groupContribution(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Fit marginals, group, convolve into the bonus-only pmf.
-// ---------------------------------------------------------------------------
-
 /** One alliance's bonus-only RP distribution, plus the observability a caller may need. */
 export interface AllianceBonusRp {
   /** Index `i` = P(this alliance earns exactly `i` bonus RP). Sums to 1. Length `bonusNames.length + 1`. */
@@ -490,7 +436,6 @@ export function allianceBonusRpPmf(
 ): AllianceBonusRp {
   assertIndependencePrecondition(moments, ruleModule.season);
   const tier = eventTierFor(eventType);
-  // Per-variable declared family, deliberately not a global switch.
   const marginalsByName = fitAllianceMarginals(moments, ruleModule.thresholdVariables);
   if (tally !== undefined) {
     for (const marginal of marginalsByName.values()) accumulateMarginalResolution(tally, marginal);
@@ -526,11 +471,7 @@ export function allianceBonusRpPmf(
   return { pmf, bonusProbabilities, marginals };
 }
 
-// ---------------------------------------------------------------------------
-// The outcome half.
-// ---------------------------------------------------------------------------
-
-/** The win/tie/loss probabilities for one match, plus the season's own `winRp`/`tieRp` (a caller composes its outcome vectors against these). */
+/** One match's win/tie/loss probabilities, plus the season's `winRp` and `tieRp`. */
 export interface RpOutcomeDistribution {
   readonly pRedWin: number;
   readonly pTie: number;
@@ -539,14 +480,10 @@ export interface RpOutcomeDistribution {
   readonly tieRp: number;
 }
 
-/** Half-width of the margin bin that rounds to a tie: FRC scores are integers, so a tie is the latent margin in `(-0.5, 0.5)`. Structural. */
+/** FRC scores are integers, so a tie is a latent margin within half a point of zero. */
 const TIE_MARGIN_HALF_WIDTH = 0.5;
 
-/**
- * The probability a Gaussian latent score margin rounds to zero:
- * `Phi((0.5 - mean) / sd) - Phi((-0.5 - mean) / sd)`. A non-finite or
- * non-positive variance takes the deterministic limit before any division.
- */
+/** The chance the Gaussian margin rounds to zero. Zero or bad variance is handled before dividing. */
 function tieProbability(marginMean: number, marginVariance: number): number {
   if (!Number.isFinite(marginVariance) || marginVariance <= 0) {
     return Math.abs(marginMean) < TIE_MARGIN_HALF_WIDTH ? 1 : 0;
@@ -558,11 +495,7 @@ function tieProbability(marginMean: number, marginVariance: number): number {
   );
 }
 
-/**
- * Input to `matchOutcomeDistribution`: each alliance's own predicted score
- * mean/variance (never the combined win-probability variance), plus the
- * season's `winRp`/`tieRp`.
- */
+/** Each alliance's own score mean and variance (not the win probability variance). */
 export interface RpOutcomeInput {
   readonly redScoreMean: number;
   readonly redScoreVariance: number;
@@ -570,25 +503,17 @@ export interface RpOutcomeInput {
   readonly blueScoreVariance: number;
   readonly winRp: number;
   readonly tieRp: number;
-  /**
-   * The algorithm's published `Prediction.pRedWin`, used in place of the
-   * score-draw `P(D > 0)`.
-   */
+  /** The algorithm's published win probability, used instead of the score based `P(D > 0)`. */
   readonly pRedWin?: number;
 }
 
 /**
- * The win/tie/loss split. `D = redScore - blueScore` is Gaussian with the
- * summed variance (the cross-alliance covariance is zero).
+ * The win/tie/loss split from `D = redScore - blueScore` (Gaussian, variances add).
  *
- * With `varianceD > 0`, the win probability (`input.pRedWin`, else
- * `P(D > 0)`) and `tieProbability` split proportionally, so
- * `pRedWin / (pRedWin + pBlueWin)` equals that win probability exactly. A
- * finite out-of-range win probability is clamped; a non-finite one is left
- * to fail the normalization check rather than be laundered into a
- * plausible pmf.
- *
- * With `varianceD <= 0` the deterministic means are compared directly and
+ * The win probability and the tie chance split proportionally, so
+ * `pRedWin / (pRedWin + pBlueWin)` equals that win probability exactly. An out
+ * of range win probability is clamped. A non finite one is left to fail the sum
+ * check, not hidden. With zero variance the means are compared and
  * `input.pRedWin` is ignored.
  */
 export function matchOutcomeDistribution(input: RpOutcomeInput): RpOutcomeDistribution {
@@ -620,11 +545,7 @@ export function matchOutcomeDistribution(input: RpOutcomeInput): RpOutcomeDistri
   return { pRedWin, pTie, pBlueWin, winRp: input.winRp, tieRp: input.tieRp };
 }
 
-/**
- * One alliance's outcome-RP pmf: length `winRp + 1`, `winProb` at index
- * `winRp`, `tieProb` at index `tieRp`, `loseProb` at index `0`
- * (ACCUMULATED with `+=`, since `tieRp` could in principle equal `0`).
- */
+/** One alliance's outcome pmf, length `winRp + 1`. Uses `+=` because `tieRp` could equal 0. */
 function allianceOutcomePmf(winProb: number, tieProb: number, loseProb: number, winRp: number, tieRp: number): number[] {
   const pmf = new Array<number>(winRp + 1).fill(0);
   pmf[winRp]! += winProb;
@@ -633,11 +554,7 @@ function allianceOutcomePmf(winProb: number, tieProb: number, loseProb: number, 
   return pmf;
 }
 
-// ---------------------------------------------------------------------------
-// The final pmf.
-// ---------------------------------------------------------------------------
-
-/** Input to `analyticRpPmf`. The closed form consumes no randomness. */
+/** Input to `analyticRpPmf`. */
 export interface AnalyticRpPmfInput {
   readonly red: AllianceRpMoments;
   readonly blue: AllianceRpMoments;
@@ -655,29 +572,26 @@ export interface AnalyticRpPmfResult {
   readonly bluePmf: readonly number[];
   readonly redBonusProbabilities?: readonly number[];
   readonly blueBonusProbabilities?: readonly number[];
-  /** Each alliance's bonus-only marginal — the halves a rank-simulation coupling consumes directly. */
+  /** Bonus only marginals, used directly by the rank simulation. */
   readonly redBonusPmf?: readonly number[];
   readonly blueBonusPmf?: readonly number[];
-  /** `FittedMarginal[]`, carried through so a caller can count fallback rates. */
+  /** Carried so a caller can count fallback rates. */
   readonly redMarginals?: readonly FittedMarginal[];
   readonly blueMarginals?: readonly FittedMarginal[];
-  /** THIS CALL's OWN resolved-family counts (both alliances), independent of whether `input.tally` was also supplied. Undefined for the non-qualification short-circuit, which fits no marginal at all. */
+  /** This call's own counts. Undefined for non qualification matches, which fit nothing. */
   readonly marginalResolution?: MarginalResolutionTally;
-  /** The shared win/tie/loss draw both alliances' outcome halves were built from — what a caller composes its `[winRp, tieRp, 0]`/`[0, tieRp, winRp]` vectors against. */
+  /** The win/tie/loss split both outcome halves were built from. */
   readonly outcome?: RpOutcomeDistribution;
 }
 
-/** Mean of a discrete pmf, derived at read time; mean and SD are never stored alongside the pmf. */
+/** Mean of a discrete pmf. */
 export function pmfMean(pmf: readonly number[]): number {
   let mean = 0;
   for (let i = 0; i < pmf.length; i++) mean += i * pmf[i]!;
   return mean;
 }
 
-/**
- * One match's full RP pmf for both alliances. A non-qualification
- * `compLevel` short-circuits to `P(RP=0)=1` with no marginal fitted.
- */
+/** One match's RP pmf for both alliances. A non qualification match is `P(RP=0)=1`. */
 export function analyticRpPmf(input: AnalyticRpPmfInput): AnalyticRpPmfResult {
   const { red, blue, ruleModule, eventType, compLevel, tally, pRedWin } = input;
 
@@ -685,7 +599,6 @@ export function analyticRpPmf(input: AnalyticRpPmfInput): AnalyticRpPmfResult {
     return { redPmf: [1], bluePmf: [1] };
   }
 
-  // This call's own tally, always built, then merged into any external `tally`.
   const callTally = emptyMarginalResolutionTally();
   const redBonus = allianceBonusRpPmf(red, ruleModule, eventType, callTally);
   const blueBonus = allianceBonusRpPmf(blue, ruleModule, eventType, callTally);

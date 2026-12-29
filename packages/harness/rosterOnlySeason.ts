@@ -1,18 +1,13 @@
 /**
- * A ROSTER-ONLY SEASON (quick task 261024-lfa) is a season the site lists for its events and rosters
- * before its game rules exist: 2027 from its event release until kickoff in January 2027. It has no
- * score-breakdown component map, no RP rule module and no matches, so it gets no algorithm replay, no
- * season carry, no presim sidecar, no as-of object, no compare file, no team page and no D1 seed. The
- * publisher writes only its events lists, empty teams lists and roster event pages.
+ * A roster only season is listed for its events and rosters before its game rules exist. It has no
+ * component map, RP rules or matches, so it gets no replay, carry, presim, as-of object, compare
+ * file, team page or D1 seed. The registries still throw for it; call sites use this predicate to
+ * avoid reaching them.
  *
- * The registries are NOT loosened: `componentMapForSeason` and the RP rule registry still throw for such
- * a season. This predicate is how call sites avoid reaching them.
+ * It lifts itself once the season's component map is registered. From then on a rebaseline must seed
+ * the season into D1 before any live windows manifest lists its windows.
  *
- * It lifts itself the day the season's component map is registered (January 2027 for 2027): the season
- * is then a game season like any other. From that day a rebaseline must seed the season into D1 before
- * any live-windows manifest lists its windows, because `buildLiveWindowsManifest` stops dropping them.
- *
- * Node-free on purpose: the web bundle imports it, and the breakdown registry is already bundled there.
+ * Node free on purpose: the web bundle imports it.
  */
 import { BREAKDOWN_REGISTERED_SEASONS } from "../core/algorithms/breakdown/index.js";
 
@@ -20,9 +15,8 @@ import { BREAKDOWN_REGISTERED_SEASONS } from "../core/algorithms/breakdown/index
 export const NEWEST_GAME_SEASON: number = BREAKDOWN_REGISTERED_SEASONS[BREAKDOWN_REGISTERED_SEASONS.length - 1]!;
 
 /**
- * True for an integer season newer than every registered game season. Gaps inside the registered range
- * (2021, the remote season) are NOT roster-only: that exclusion is permanent and keeps throwing where it
- * always did.
+ * True for a season newer than every registered game season. Gaps inside the registered range
+ * (2021) are not roster only and still throw.
  */
 export function isRosterOnlySeason(season: number): boolean {
   return Number.isInteger(season) && season > NEWEST_GAME_SEASON;

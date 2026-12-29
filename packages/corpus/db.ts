@@ -1,22 +1,13 @@
 /**
- * better-sqlite3 wrapper with typed queries. Applies schema.sql
- * idempotently, enables WAL, and wires the diff-on-upsert replay detector:
- * TBA exposes no "this match was replayed" field, so a match already
- * carrying a winner whose score-bearing fields change on a later upsert is
- * flagged `replayed = true` while only the final result is kept. The diff
- * itself (`detectReplay`) is a pure function in packages/ingest/normalize.ts;
- * this module is the only place that can see the previously-stored row, so
- * it reads that row and calls the pure detector before every write — a
- * caller cannot bypass the check by upserting directly.
+ * The only module that writes the corpus. TBA has no "replayed" field, so
+ * `upsertMatch` reads the stored row and calls `detectReplay` before every
+ * write; callers cannot bypass it.
  */
 import Database from "better-sqlite3";
 import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-// `URL` is imported explicitly rather than taken from the global scope: when this
-// file is pulled into apps/worker's compile graph, `@cloudflare/workers-types`
-// declares its own global `URL`, which is not assignable to `fileURLToPath`'s
-// `node:url` parameter type. Importing Node's `URL` keeps both types from the same
-// module, so the file typechecks identically under the root and worker tsconfigs.
+// `URL` is imported so it matches `fileURLToPath`'s type under the Worker's
+// tsconfig, where `@cloudflare/workers-types` declares a different global `URL`.
 import { fileURLToPath, URL } from "node:url";
 import type { CompLevel, MatchResult, UpcomingMatch } from "../core/algorithms/types.js";
 import { parseAllianceRecord } from "../ingest/alliances.js";
@@ -29,11 +20,8 @@ import {
 } from "../ingest/normalize.js";
 
 /**
- * The SQL form of `isOfficialEventType`, for every loader that must keep unofficial play out: neither
- * offseason (99) nor preseason Week 0 (100). Built from the same two constants that predicate reads, so
- * the SQL and the predicate cannot disagree. `is_offseason` is NOT this: that column is derived from
- * type 99 alone, and filtering on it let every season's Week 0 matches into the ratings and the scored
- * set (11 to 52 played matches a season) until quick task 260919-368.
+ * The SQL form of `isOfficialEventType`: neither offseason (99) nor Week 0 (100).
+ * `is_offseason` is not this; it covers type 99 only.
  */
 export const OFFICIAL_EVENT_SQL = `e.event_type NOT IN (${OFFSEASON_EVENT_TYPE}, ${PRESEASON_EVENT_TYPE})`;
 
@@ -46,29 +34,15 @@ function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    // EPERM means the process exists but we lack permission to signal it —
-    // still alive. Any other error (typically ESRCH) means it's gone.
+    // EPERM means the process exists but we may not signal it.
     return (err as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
 /**
- * Single-writer lock: a `<path>.lock` file records the owning PID. A second
- * concurrent `openCorpus` on the same file fails fast with a readable
- * message instead of interleaving writes into a half-built corpus. A lock
- * file left behind by a crashed process (owning PID no longer alive) is
- * treated as stale and reclaimed automatically, so an interrupted run can
- * always be resumed.
- *
- * The success path is a single atomic exclusive-create syscall attempt
- * (`wx`), not a separate existence probe followed by a write — probe-then
- * -write leaves a TOCTOU window where two concurrent callers could both
- * observe "no lock file" and both believe they'd acquired it. Only on
- * `EEXIST` does this fall into the stale-lock detection below. The
- * stale-lock RECLAIM path is atomic too — it unlinks the stale file and
- * retries the same `wx` exclusive-create from the top, rather than
- * overwriting with a plain write, so two concurrent reclaimers of the same
- * stale lock cannot both succeed either.
+ * Single writer lock: `<path>.lock` holds the owner PID. A lock whose PID is dead
+ * is reclaimed. Every acquisition goes through the atomic `wx` create, so two
+ * callers cannot both win.
  */
 function acquireWriteLock(lockPath: string): void {
   try {
@@ -78,21 +52,17 @@ function acquireWriteLock(lockPath: string): void {
     if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
       throw err;
     }
-    // Someone else already holds (or left behind) the lock file — fall
-    // into the existing stale-lock detection below.
+    // Held or left behind: check whether the owner is alive.
   }
 
   const ownerPid = Number(readFileSync(lockPath, "utf8").trim());
   if (Number.isFinite(ownerPid) && isProcessAlive(ownerPid)) {
-    // Include the lock's age so a human debugging a PID-reuse false
-    // positive (Windows recycles PIDs quickly) can judge staleness — an
-    // hours-old lock "held" by a live PID is likely an unrelated process
-    // that inherited the number, not a live ingest.
+    // Show the lock's age: Windows recycles PIDs, so an old lock may be stale.
     let lockedSince = "unknown time";
     try {
       lockedSince = statSync(lockPath).mtime.toISOString();
     } catch {
-      // Lock vanished between read and stat — the error below still stands.
+      // Lock vanished; the error below still stands.
     }
     throw new Error(
       `Corpus is already open for writing by process ${ownerPid} (lock file: ${lockPath}, created ${lockedSince}). ` +
@@ -100,22 +70,12 @@ function acquireWriteLock(lockPath: string): void {
         `Note: if that PID belongs to an unrelated process (OS PID reuse), the lock is stale despite this message.`
     );
   }
-  // Stale lock from a process that no longer exists (or unparseable
-  // contents) — reclaim it with the same atomic exclusive-create
-  // discipline as the fast path above: unlink the stale file, then retry
-  // acquisition from the top rather than overwriting it with a plain
-  // `writeFileSync`. If a second concurrent caller raced us into this same
-  // stale-reclaim branch, at most one of us wins the retried `wx` write;
-  // the loser's retry hits `EEXIST` again, this time against the winner's
-  // freshly-written (and therefore alive) pid, so it falls through to the
-  // "already open" throw above instead of silently believing it also
-  // holds the lock.
+  // Stale lock. Unlink and retry the `wx` create rather than overwrite, so two
+  // reclaimers cannot both win.
   try {
     unlinkSync(lockPath);
   } catch (unlinkErr) {
-    // Another process may have already reclaimed (and thus unlinked) this
-    // exact stale file first — ENOENT just means we lost that narrow race;
-    // the retry below resolves correctly against whatever is there now.
+    // ENOENT: someone else unlinked it first; the retry sorts it out.
     if ((unlinkErr as NodeJS.ErrnoException).code !== "ENOENT") {
       throw unlinkErr;
     }
@@ -124,23 +84,15 @@ function acquireWriteLock(lockPath: string): void {
 }
 
 /**
- * True when the given handle's `matches` table already carries the
- * `winner_imputed` column. `schema.sql` is applied with `CREATE TABLE IF
- * NOT EXISTS`, so a database created before this column existed is never
- * migrated — this predicate is the single source of truth both
- * `openCorpus`'s open-time guard and `integrity.test.ts`'s skip guard read,
- * so the two cannot drift.
+ * True when `matches` has `winner_imputed`. `CREATE TABLE IF NOT EXISTS` never
+ * migrates an older database.
  */
 export function hasWinnerImputedColumn(db: Corpus): boolean {
   const columns = db.prepare(`PRAGMA table_info(matches)`).all() as { name: string }[];
   return columns.some((column) => column.name === "winner_imputed");
 }
 
-/**
- * The five location/calendar columns `events` gained, paired with the SQL
- * type used when adding a missing one via `ALTER TABLE ... ADD COLUMN`
- * below.
- */
+/** Event columns added by `ALTER TABLE` when missing, with their SQL types. */
 const EVENT_LOCATION_COLUMNS: readonly [string, string][] = [
   ["name", "TEXT"],
   ["week", "INTEGER"],
@@ -149,23 +101,14 @@ const EVENT_LOCATION_COLUMNS: readonly [string, string][] = [
   ["district_key", "TEXT"],
 ];
 
-/**
- * True when the given handle's `events` table already carries all five
- * location/calendar columns.
- */
+/** True when `events` has all of `EVENT_LOCATION_COLUMNS`. */
 export function hasEventLocationColumns(db: Corpus): boolean {
   const columns = db.prepare(`PRAGMA table_info(events)`).all() as { name: string }[];
   const existing = new Set(columns.map((column) => column.name));
   return EVENT_LOCATION_COLUMNS.every(([name]) => existing.has(name));
 }
 
-/**
- * The four columns `event_rankings` gained — TBA's own `record` object
- * (wins/losses/ties) plus the RP `sort_orders[0]` value, renamed
- * `ranking_score`. Named for its headline fields but governs all four
- * columns including the ranking score, so a reader does not assume a fifth
- * un-migrated column exists somewhere.
- */
+/** `event_rankings` columns added when missing. */
 const EVENT_RANKING_RECORD_COLUMNS: readonly [string, string][] = [
   ["record_wins", "INTEGER"],
   ["record_losses", "INTEGER"],
@@ -173,41 +116,25 @@ const EVENT_RANKING_RECORD_COLUMNS: readonly [string, string][] = [
   ["ranking_score", "REAL"],
 ];
 
-/**
- * True when the given handle's `event_rankings` table already carries all
- * four record/ranking-score columns. Exported because `integrity.test.ts`
- * reads it too, so guard and test are single-sourced.
- */
+/** True when `event_rankings` has all of them. */
 export function hasEventRankingRecordColumns(db: Corpus): boolean {
   const columns = db.prepare(`PRAGMA table_info(event_rankings)`).all() as { name: string }[];
   const existing = new Set(columns.map((column) => column.name));
   return EVENT_RANKING_RECORD_COLUMNS.every(([name]) => existing.has(name));
 }
 
-/** The single `matches.video_key` column, paired with its `ALTER TABLE ... ADD COLUMN` SQL type. */
 const MATCH_VIDEO_COLUMNS: readonly [string, string][] = [["video_key", "TEXT"]];
 
-/**
- * True when the given handle's `matches` table already carries the
- * `video_key` column — the `PRAGMA table_info` predicate `openCorpus`'s
- * additive-migration guard and `db.test.ts`'s migration test both read, so
- * the two cannot drift.
- */
+/** True when `matches` has `video_key`. */
 export function hasMatchVideoColumn(db: Corpus): boolean {
   const columns = db.prepare(`PRAGMA table_info(matches)`).all() as { name: string }[];
   const existing = new Set(columns.map((column) => column.name));
   return MATCH_VIDEO_COLUMNS.every(([name]) => existing.has(name));
 }
 
-/** The single `teams.rookie_year` column, paired with its `ALTER TABLE ... ADD COLUMN` SQL type. */
 const TEAM_ROOKIE_YEAR_COLUMNS: readonly [string, string][] = [["rookie_year", "INTEGER"]];
 
-/**
- * True when the given handle's `teams` table already carries the
- * `rookie_year` column — the `PRAGMA table_info` predicate `openCorpus`'s
- * additive-migration guard and `db.test.ts`'s migration test both read, so
- * the two cannot drift.
- */
+/** True when `teams` has `rookie_year`. */
 export function hasTeamRookieYearColumn(db: Corpus): boolean {
   const columns = db.prepare(`PRAGMA table_info(teams)`).all() as { name: string }[];
   const existing = new Set(columns.map((column) => column.name));
@@ -222,9 +149,8 @@ export function openCorpus(path: string): Corpus {
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.pragma("busy_timeout = 5000");
-  // A match written before its event row must fail at write time — where
-  // the ordering bug is — rather than silently vanishing from
-  // selectMatchesChronological's inner join at read time.
+  // A match written before its event row fails here instead of vanishing from
+  // inner joins at read time.
   db.pragma("foreign_keys = ON");
   db.exec(readFileSync(SCHEMA_PATH, "utf8"));
 
@@ -233,14 +159,13 @@ export function openCorpus(path: string): Corpus {
     try {
       unlinkSync(lockPath);
     } catch {
-      // Lock file already gone — nothing to clean up.
+      // Already gone.
     }
     return originalClose();
   } as Corpus["close"];
 
   if (!hasWinnerImputedColumn(db)) {
-    // Release the lock/handle before throwing so a stale-but-live-process
-    // lock doesn't block the next openCorpus call in this same process.
+    // Release the lock before throwing so the next open is not blocked.
     db.close();
     throw new Error(
       `Corpus at ${path} predates the winner_imputed column. ` +
@@ -250,16 +175,9 @@ export function openCorpus(path: string): Corpus {
     );
   }
 
-  // Unlike winner_imputed above, this is deliberately an ADDITIVE migration,
-  // not a rebuild guard. winner_imputed is a *derived* value — an existing
-  // row's value would be wrong until recomputed from source, so only a
-  // rebuild can produce it correctly. These five columns are *new source
-  // fields* that are honestly NULL until the --events-only refetch
-  // (packages/ingest/cli.ts) fills them — NULL here is already the
-  // schema's legitimate value, so an in-place `ALTER TABLE ADD COLUMN` is
-  // correct and an existing corpus does not need to be re-ingested from
-  // scratch. This exception is scoped to additive nullable columns; it
-  // must not become a general migration framework.
+  // The migrations below only add nullable source columns, where NULL is already
+  // right. `winner_imputed` above is derived, so it needs a rebuild. Do not grow
+  // this into a general migration framework.
   if (!hasEventLocationColumns(db)) {
     const columns = db.prepare(`PRAGMA table_info(events)`).all() as { name: string }[];
     const existing = new Set(columns.map((column) => column.name));
@@ -269,8 +187,7 @@ export function openCorpus(path: string): Corpus {
       }
     }
     if (!hasEventLocationColumns(db)) {
-      // Unreachable in practice — guards against a bug in the ALTER loop
-      // itself, not TBA drift, so a named error is appropriate here too.
+      // Guards against a bug in the ALTER loop.
       db.close();
       throw new Error(
         `Additive migration for events table location columns at ${path} did not complete — ` +
@@ -279,13 +196,6 @@ export function openCorpus(path: string): Corpus {
     }
   }
 
-  // The same additive-nullable-column exception as above, applied to
-  // event_rankings' four new source fields (TBA's own
-  // record.{wins,losses,ties} and sort_orders[0], renamed ranking_score).
-  // Must run after the schema.sql exec above (which creates event_rankings
-  // already carrying these columns on a fresh corpus) and after the
-  // hasWinnerImputedColumn guard (a corpus that fails that guard must not
-  // be partially migrated first).
   if (!hasEventRankingRecordColumns(db)) {
     const columns = db.prepare(`PRAGMA table_info(event_rankings)`).all() as { name: string }[];
     const existing = new Set(columns.map((column) => column.name));
@@ -295,8 +205,6 @@ export function openCorpus(path: string): Corpus {
       }
     }
     if (!hasEventRankingRecordColumns(db)) {
-      // Unreachable in practice — guards against a bug in the ALTER loop
-      // itself, not TBA drift, so a named error is appropriate here too.
       db.close();
       throw new Error(
         `Additive migration for event_rankings record/ranking-score columns at ${path} did not complete — ` +
@@ -305,10 +213,6 @@ export function openCorpus(path: string): Corpus {
     }
   }
 
-  // The same additive-nullable-column exception as above, applied to
-  // matches.video_key — a new SOURCE fact (TBA's own videos[] entry), not a
-  // derived one, so an existing row's NULL is already correct rather than
-  // stale.
   if (!hasMatchVideoColumn(db)) {
     const columns = db.prepare(`PRAGMA table_info(matches)`).all() as { name: string }[];
     const existing = new Set(columns.map((column) => column.name));
@@ -318,8 +222,6 @@ export function openCorpus(path: string): Corpus {
       }
     }
     if (!hasMatchVideoColumn(db)) {
-      // Unreachable in practice — guards against a bug in the ALTER loop
-      // itself, not TBA drift, so a named error is appropriate here too.
       db.close();
       throw new Error(
         `Additive migration for matches table video_key column at ${path} did not complete — ` +
@@ -328,12 +230,6 @@ export function openCorpus(path: string): Corpus {
     }
   }
 
-  // The same additive-nullable-column exception as above, applied to
-  // teams.rookie_year — a new SOURCE fact (TBA's own rookie_year), not a
-  // derived one, filled by the --teams-only refresh. Without this block the
-  // widened upsertTeam would throw `no such column: rookie_year` on its
-  // first write against the existing corpus, because schema.sql is applied
-  // with CREATE TABLE IF NOT EXISTS.
   if (!hasTeamRookieYearColumn(db)) {
     const columns = db.prepare(`PRAGMA table_info(teams)`).all() as { name: string }[];
     const existing = new Set(columns.map((column) => column.name));
@@ -343,8 +239,6 @@ export function openCorpus(path: string): Corpus {
       }
     }
     if (!hasTeamRookieYearColumn(db)) {
-      // Unreachable in practice — guards against a bug in the ALTER loop
-      // itself, not TBA drift, so a named error is appropriate here too.
       db.close();
       throw new Error(
         `Additive migration for teams table rookie_year column at ${path} did not complete — ` +
@@ -356,16 +250,7 @@ export function openCorpus(path: string): Corpus {
   return db;
 }
 
-/**
- * Opens the corpus for read-only access: no write lock is acquired
- * (multiple readers, including one running alongside an open writer under
- * WAL, are safe) and the schema is not (re-)applied — the corpus must
- * already exist (`fileMustExist: true` gives a clear error rather than
- * silently creating an empty file). A write attempted through this handle
- * fails at the SQLite layer itself (`better-sqlite3`'s `readonly` mode),
- * turning "the harness only reads the corpus it scores" from a convention
- * into a runtime guarantee.
- */
+/** Read only: no lock, no schema apply, and the file must exist. Writes fail in SQLite. */
 export function openCorpusReadOnly(path: string): Corpus {
   return new Database(path, { readonly: true, fileMustExist: true });
 }
@@ -374,12 +259,7 @@ export interface CorpusTeam {
   teamKey: string;
   teamNumber: number;
   nickname: string | null;
-  /**
-   * TBA's own `rookie_year`. Optional, not required: TBA reports null for
-   * some teams, and existing call sites that legitimately have no rookie
-   * year to offer must keep compiling — an omitted field stores NULL,
-   * which is this column's honest value for "not refetched yet".
-   */
+  /** TBA's `rookie_year`. Omitted or null stores NULL. */
   rookieYear?: number | null;
 }
 
@@ -440,7 +320,7 @@ interface ExistingMatchScoreRow {
   replay_detected_at: string | null;
 }
 
-/** The currently-stored score-bearing fields for a match key, or undefined if never ingested. Task 3's replay detector reads this before every upsert. */
+/** The stored score fields for a match, or undefined. */
 export function selectExistingMatch(db: Corpus, matchKey: string): ExistingMatchScore | undefined {
   const row = db
     .prepare(
@@ -553,7 +433,7 @@ interface MatchRow {
   has_score_breakdown: number;
   score_breakdown_raw: string | null;
   event_type: number;
-  /** `events.week`, 0-indexed as TBA and this corpus store it; NULL for championship/preseason/offseason events. See `packages/core/algorithms/epaWeekOne.ts`. */
+  /** `events.week`, 0 indexed; NULL for championship, preseason and offseason events. */
   week: number | null;
 }
 
@@ -562,25 +442,14 @@ export interface ChronologicalQueryOptions {
   eventKey?: string;
   /** Restrict to a single season. */
   year?: number;
-  /**
-   * Drop matches belonging to an UNOFFICIAL event: offseason (type 99) AND preseason Week 0 (type 100).
-   * The default for anything feeding ratings or scoring. The name predates quick task 260919-368, when
-   * this filtered on `is_offseason` alone and so let Week 0 play through (see `OFFICIAL_EVENT_SQL`).
-   */
+  /** Drop offseason (99) and Week 0 (100) matches. The default for anything feeding ratings or scoring. */
   excludeOffseason?: boolean;
 }
 
 /**
- * Only rows with a recorded winner (played matches) are returned — the
- * walk-forward harness replays completed matches.
- *
- * Sorting by `sort_time` alone is ambiguous: matches at concurrent events
- * genuinely share timestamps, and TBA's `actual_time` is absent for some
- * historical/offseason matches, so the fallback chain in normalize.ts
- * produces collisions by construction. Ties are broken deterministically on
- * event_key, then comp-level play order (qm, ef, qf, sf, f), then
- * set_number, then match_number, making the chronological read a total
- * order rather than an ambiguous one.
+ * Played matches only (a winner is recorded). `sort_time` collides across events,
+ * so ties break on event_key, comp level, set and match number to give a total
+ * order.
  */
 export function selectMatchesChronological(
   db: Corpus,
@@ -658,32 +527,16 @@ interface ScheduledMatchRow {
   red_surrogates: string;
   blue_surrogates: string;
   event_type: number;
-  /** See `MatchRow.week` — same column, same 0-indexed convention, same NULL meaning. */
+  /** See `MatchRow.week`. */
   week: number | null;
 }
 
-/** Same option shape as `ChronologicalQueryOptions` (`selectMatchesChronological`'s mirror-image reader) so a caller does not have to learn two vocabularies. */
+/** Same options as `ChronologicalQueryOptions`. */
 export type ScheduledMatchQueryOptions = ChronologicalQueryOptions;
 
 /**
- * The not-yet-played counterpart to `selectMatchesChronological` —
- * together the two cover every row of an event, disjointly. Scheduled
- * matches ARE stored (`schema.sql` declares `winner` nullable, "NULL if
- * unplayed"); the walk-forward harness only ever replays completed matches.
- *
- * The SQL selects ONLY the columns an `UpcomingMatch` needs — deliberately
- * omitting `winner`, `red_score`, `blue_score`, `red_rp_earned`,
- * `blue_rp_earned`, `has_score_breakdown` and `score_breakdown_raw`
- * entirely, not merely setting them to `null` on the returned object. That
- * is the difference between "an algorithm reads `undefined`" and "an
- * algorithm cannot read it at all" — the same leak-proof guarantee
- * `packages/core/algorithms/leakProof.ts`'s `toLeakProofUpcoming` Proxy
- * enforces on the played-match side, achieved here structurally instead,
- * by never selecting the columns in the first place.
- *
- * The ORDER BY clause is copied verbatim from `selectMatchesChronological`
- * — deliberately identical, so an event's played and scheduled halves read
- * in one consistent total order.
+ * The unplayed counterpart of `selectMatchesChronological`, in the same order.
+ * Result columns are never selected, so an algorithm cannot leak them.
  */
 export function selectScheduledMatches(
   db: Corpus,
@@ -739,12 +592,7 @@ export function selectScheduledMatches(
   }));
 }
 
-/**
- * Count of `matches` rows with no matching `events` row. This population
- * is never legitimate — `openCorpus`'s `foreign_keys = ON` pragma prevents
- * new orphans going forward, so this count is asserted at 0, forever, by
- * `integrity.test.ts`.
- */
+/** Matches with no event row. `integrity.test.ts` asserts 0. */
 export function selectOrphanMatchCount(db: Corpus): number {
   const row = db
     .prepare(
@@ -756,13 +604,7 @@ export function selectOrphanMatchCount(db: Corpus): number {
   return row.n;
 }
 
-/**
- * Count of `matches` rows whose winner was derived from the score
- * comparison rather than reported by TBA. Unlike `selectOrphanMatchCount`,
- * a nonzero value here is valid TBA data the project wants surfaced, not
- * an invariant violation — `integrity.test.ts` reports this count and
- * never asserts it, so correct behavior can never turn the suite red.
- */
+/** Winners derived from scores. Valid data, so tests report it and never assert it. */
 export function selectImputedWinnerCount(db: Corpus): number {
   const row = db.prepare(`SELECT COUNT(*) as n FROM matches WHERE winner_imputed = 1`).get() as { n: number };
   return row.n;
@@ -793,13 +635,7 @@ export interface IngestRunRecord {
   completed: boolean;
 }
 
-/**
- * Upserts an ingest run's provenance row. Called once to start a run
- * (completed: false, finishedAt: null), then again as progress is made and
- * once more to mark completion — each call is durable immediately, so an
- * interrupted process leaves an accurate, identifiable partial record
- * rather than an all-or-nothing write.
- */
+/** Upserts an ingest run. Each call is durable, so an interrupted run leaves a partial record. */
 export function recordIngestRun(db: Corpus, run: IngestRunRecord): void {
   db.prepare(
     `INSERT INTO ingest_runs (
@@ -837,7 +673,7 @@ interface IngestRunRow {
   completed: number;
 }
 
-/** Runs previously started but never marked complete — evidence of an interrupted process. */
+/** Runs never marked complete. */
 export function findIncompleteIngestRuns(db: Corpus): IngestRunRecord[] {
   const rows = db
     .prepare(`SELECT * FROM ingest_runs WHERE completed = 0 ORDER BY started_at ASC`)
@@ -857,20 +693,13 @@ export function findIncompleteIngestRuns(db: Corpus): IngestRunRecord[] {
 export interface CorpusTeamMedia {
   teamKey: string;
   year: number;
-  /** NULL is a real, stored answer: "checked, none found". */
+  /** NULL means "checked, none found". */
   imageUrl: string | null;
   mediaType: string | null;
   fetchedAt: string;
 }
 
-/**
- * Upserts a team's resolved robot-photo answer for a year. Overwrites
- * every non-key column on conflict, so a re-run with a
- * newly-uploaded photo replaces the prior answer. `imageUrl: null` is
- * written as SQL NULL, never skipped — recording "checked, none found" is
- * what stops every subsequent run from treating a photoless team as
- * unchecked.
- */
+/** Upserts a team's photo answer. A null `imageUrl` is written, so the team is not checked again. */
 export function upsertTeamMedia(db: Corpus, media: CorpusTeamMedia): void {
   db.prepare(
     `INSERT INTO team_media (team_key, year, image_url, media_type, fetched_at)
@@ -894,11 +723,7 @@ interface TeamMediaRow {
   media_type: string | null;
 }
 
-/**
- * Every stored team-media answer for a season, keyed by team key — the
- * shape the publisher pass consumes. A photoless team's entry is present
- * with `imageUrl: null`, not absent.
- */
+/** A season's team media by team key. */
 export function selectTeamMediaForYear(
   db: Corpus,
   year: number
@@ -919,29 +744,14 @@ export interface CorpusEventRanking {
   rank: number;
   totalTeams: number;
   fetchedAt: string;
-  /**
-   * TBA ranking entry's own `record` object and the RP `sort_orders[0]`
-   * value, renamed `ranking_score`. Optional, not required —
-   * `packages/ingest/cli.ts`'s `ingestSeasonRankingsOnly` call site can
-   * still compile without supplying them. Omitting a field writes SQL NULL
-   * over whatever was there (see `upsertEventRanking`'s own doc comment
-   * for the refresh semantics).
-   */
+  /** `record` and `sort_orders[0]` from TBA. Omitting one writes NULL over the old value. */
   recordWins?: number | null;
   recordLosses?: number | null;
   recordTies?: number | null;
   rankingScore?: number | null;
 }
 
-/**
- * Upserts one team's TBA-computed standing at one event. Mirrors
- * `upsertTeamMedia`'s upsert-on-conflict shape: overwrites every non-key
- * column on conflict, so a re-run over an already-ingested event refreshes
- * every field in place rather than duplicating rows (the
- * `(event_key, team_key)` primary key makes this idempotent). A caller
- * omitting the four record/ranking-score fields writes NULL over whatever
- * was there.
- */
+/** Upserts one team's standing at one event. */
 export function upsertEventRanking(db: Corpus, ranking: CorpusEventRanking): void {
   db.prepare(
     `INSERT INTO event_rankings (event_key, team_key, rank, total_teams, fetched_at, record_wins, record_losses, record_ties, ranking_score)
@@ -979,14 +789,8 @@ interface EventRankingRow {
 }
 
 /**
- * Every stored event ranking for a season, nested `event_key -> team_key ->
- * {rank, totalTeams, recordWins, recordLosses, recordTies, rankingScore}` —
- * the shape `packages/harness/publish.ts`'s per-team artifact assembly
- * looks up by key, never by array position (SQLite's row order is never
- * load-bearing). Joins `events` to filter by season, mirroring
- * `selectTeamKeysForYear`'s join-to-`events` shape, since `event_rankings`
- * itself carries no `year` column. The four record/ranking-score fields
- * read `null` for any row that never had them written.
+ * A season's event rankings, `event_key -> team_key`. Callers look up by key,
+ * never by position.
  */
 export function selectEventRankingsForSeason(
   db: Corpus,
@@ -1052,49 +856,22 @@ export interface CorpusEventAlliance {
   fetchedAt: string;
 }
 
-/**
- * The read shape maps onto `EventAllianceSchema` — deliberately omits
- * `declines`, which no consumer reads (see
- * `selectEventAlliancesForSeason`'s own doc comment). `record` is DERIVED
- * from `statusRaw` rather than exposing that raw column itself — the only
- * field any consumer needs out of TBA's `status` object is the playoff
- * win-loss-tie record.
- */
+/** `record` is derived from `status_raw`; `declines` is not read. */
 export interface EventAllianceSelection {
   allianceNumber: number;
   name: string | null;
   picks: string[];
   /**
-   * This alliance's playoff win-loss-tie record, parsed from
-   * `event_alliances.status_raw` by `parseAllianceRecord` below. `null`
-   * covers every honest absence with no distinction between them — no
-   * `status_raw` at all (an event with no playoff bracket yet), a
-   * `status_raw` that fails to parse as JSON, and a `status_raw` that
-   * parses but does not carry a well-formed `{wins, losses, ties}` triple
-   * (a `playoff_type` shape this pipeline has not modelled, per
-   * `schema.sql`'s own comment on the column). Never a fabricated `0-0-0` —
-   * mirrors `tbaAllianceEntrySchema.status`'s `z.unknown().optional()` ->
-   * `statusRaw: null` absence discipline (07-14/`alliances.ts`).
+   * Playoff record. `null` for any missing or unreadable status, never a made up
+   * 0-0-0.
    */
   record: { wins: number; losses: number; ties: number } | null;
 }
 
-// `parseAllianceRecord` and its status schema moved to `packages/ingest/alliances.ts`
-// (quick task 261004-uyc) so the live Worker can use the same rule without
-// importing this module, which reaches `better-sqlite3`. It is re-exported here
-// under the same name, so every importer and test is untouched.
+// Lives in `alliances.ts` so the Worker can use it without `better-sqlite3`.
 export { parseAllianceRecord };
 
-/**
- * Upserts one playoff alliance's selection for one event. Mirrors
- * `upsertEventRanking`'s upsert-on-conflict shape:
- * overwrites every non-key column on conflict, so a re-run over an
- * already-ingested event refreshes the row in place rather than duplicating
- * it (the `(event_key, alliance_number)` primary key makes this
- * idempotent). `picks` and `declines` are bound as `JSON.stringify(...)` of
- * the already-typed arrays; `statusRaw` and `name` bind through as-is,
- * including `null` for TBA's genuinely-absent cases.
- */
+/** Upserts one playoff alliance. */
 export function upsertEventAlliance(db: Corpus, alliance: CorpusEventAlliance): void {
   db.prepare(
     `INSERT INTO event_alliances (event_key, alliance_number, name, picks, declines, status_raw, fetched_at)
@@ -1125,18 +902,8 @@ interface EventAllianceRow {
 }
 
 /**
- * Every stored alliance for a season, keyed by event key, each event's
- * alliances ordered ascending by `alliance_number` through an explicit
- * `ORDER BY` — seed order is a stated contract here, never an artifact of
- * SQLite's row order. Joins `events` to filter by season, mirroring
- * `selectEventRankingsForSeason`'s join (this table carries no `year`
- * column either). An event with no upserted alliances is absent from the
- * returned map entirely — no key, no zero-length placeholder entry.
- * `declines` is intentionally not selected — no consumer reads it, a
- * future consumer widens this SELECT rather than re-ingesting.
- * `status_raw` IS selected and run through `parseAllianceRecord` below to
- * populate `record` — the raw column itself is never exposed past this
- * function.
+ * A season's alliances by event, ordered by alliance number (seed order is part
+ * of the contract). Events with none are absent.
  */
 export function selectEventAlliancesForSeason(
   db: Corpus,
@@ -1165,14 +932,11 @@ export function selectEventAlliancesForSeason(
 }
 
 export interface SelectTeamKeysForYearOptions {
-  /** Drop matches belonging to an event flagged is_offseason — mirrors selectScheduledMatches' clause. */
+  /** Drop matches from unofficial events. */
   excludeOffseason?: boolean;
   /**
-   * Skip matches belonging to these event keys. The publisher passes the season's cancelled events
-   * (quick task 260929-mcf) so a team seen only in a cancelled event's never-scored schedule gets no
-   * activeYears entry; otherwise the year dropdown would offer a year whose team artifact the
-   * publisher no longer writes, and the page would 404. Absent, behaviour is unchanged (the media
-   * pass never passes it).
+   * Events to skip. The publisher passes cancelled events so the year dropdown
+   * never offers a year whose team page it does not write.
    */
   excludeEventKeys?: ReadonlySet<string>;
 }
@@ -1183,11 +947,7 @@ interface TeamKeysRow {
   blue_teams: string;
 }
 
-/**
- * The sorted, distinct set of team keys appearing on any match (played or
- * scheduled) in a season — the media pass's scope, so it agrees with the
- * publish pass's own scope on which teams count.
- */
+/** Sorted team keys on any match, played or scheduled, in a season. */
 export function selectTeamKeysForYear(
   db: Corpus,
   year: number,
@@ -1222,36 +982,19 @@ interface CorpusSeasonRow {
   year: number;
 }
 
-/**
- * The distinct, non-offseason seasons actually present in the corpus — the
- * correct source for `aggregateScores`' `corpusSeasons`, never a
- * `--seasons` CLI range. Eligibility is a property of the data available,
- * not of what a given run chose to publish or replay; sourcing it from the
- * CLI range let a single-season republish flip a live key's eligibility.
- *
- * Mirrors `selectTeamKeysForYear`'s join-to-`events` shape. The
- * non-offseason filter matches the population `aggregateScores` actually
- * scores by default — a season that exists only as offseason exhibitions
- * is not a genuine prior for headline eligibility purposes.
- */
 export interface CorpusDistrict {
-  /** TBA's year-prefixed key, e.g. "2026fnc" -- see schema.sql's doc comment for why this is NOT the same thing as events.district_key. */
+  /** TBA's year prefixed key, e.g. "2026fnc". Not the same as `events.district_key`. */
   districtKey: string;
   year: number;
   abbreviation: string;
   displayName: string;
-  /** NULL is the honest stored answer for "TBA published no official_advancement_counts for this district-year" -- never a guessed 0. */
+  /** NULL when TBA published no count, never a guessed 0. */
   dcmpSlots: number | null;
   cmpSlots: number | null;
   fetchedAt: string;
 }
 
-/**
- * Upserts one district-year's capacity/metadata, sourced from TBA's
- * `/districts/{year}`. Mirrors `upsertEventRanking`'s upsert-on-conflict
- * shape: overwrites every non-key column on conflict, so a re-run
- * refreshes the row in place rather than duplicating it.
- */
+/** Upserts one district year. */
 export function upsertDistrict(db: Corpus, district: CorpusDistrict): void {
   db.prepare(
     `INSERT INTO districts (district_key, year, abbreviation, display_name, dcmp_slots, cmp_slots, fetched_at)
@@ -1275,10 +1018,8 @@ export function upsertDistrict(db: Corpus, district: CorpusDistrict): void {
 }
 
 /**
- * Removes a season's districts, and their rankings, that TBA's list no longer
- * names. TBA can re-key a district after the season (Texas 2026 moved from
- * `2026fit` to `2026tx`), and the old row would otherwise publish as a second
- * district with no events. Returns the keys removed.
+ * Removes districts TBA no longer lists, with their rankings. TBA can re-key one
+ * after the season (Texas 2026), which would publish twice.
  */
 export function deleteDistrictsNotListed(db: Corpus, year: number, listedKeys: readonly string[]): string[] {
   const listed = new Set(listedKeys);
@@ -1302,7 +1043,7 @@ interface DistrictRow {
   fetched_at: string;
 }
 
-/** Every stored district for a season -- used both by the publish pass and by the ingest CLI's 304 fallback path (re-deriving the districtKey list already stored, when TBA's own list 304s). */
+/** Every stored district for a season. */
 export function selectDistrictsForYear(db: Corpus, year: number): CorpusDistrict[] {
   const rows = db
     .prepare(
@@ -1328,22 +1069,12 @@ export interface CorpusDistrictRanking {
   pointTotal: number;
   rookieBonus: number;
   adjustments: number;
-  /**
-   * TBA's `event_points` array, stored verbatim as JSON -- following
-   * `matches.score_breakdown_raw` / `event_alliances.status_raw`'s
-   * provenance precedent. The publish layer parses this with its own
-   * season-aware Zod schema rather than this accessor modelling the
-   * per-component point model.
-   */
+  /** TBA's `event_points`, verbatim JSON. The publisher parses it. */
   eventPointsRaw: string;
   fetchedAt: string;
 }
 
-/**
- * Upserts one team's district point ranking, sourced from TBA's
- * `/district/{key}/rankings`. Mirrors `upsertDistrict`'s upsert-on-conflict
- * shape.
- */
+/** Upserts one team's district ranking. */
 export function upsertDistrictRanking(db: Corpus, ranking: CorpusDistrictRanking): void {
   db.prepare(
     `INSERT INTO district_rankings (district_key, team_key, rank, point_total, rookie_bonus, adjustments, event_points_raw, fetched_at)
@@ -1378,7 +1109,7 @@ interface DistrictRankingRow {
   fetched_at: string;
 }
 
-/** Every stored district ranking for a district, ordered ascending by rank -- the shape the publish pass reads. */
+/** A district's rankings by rank. */
 export function selectDistrictRankings(db: Corpus, districtKey: string): CorpusDistrictRanking[] {
   const rows = db
     .prepare(
@@ -1404,11 +1135,7 @@ export interface CorpusEventTeam {
   fetchedAt: string;
 }
 
-/**
- * Upserts one team's registration at one event, sourced from TBA's
- * `/event/{key}/teams/keys` -- the only way to know a team has an event
- * still ahead of it. Mirrors `upsertDistrict`'s upsert-on-conflict shape.
- */
+/** Upserts one registration: the only way to know a team has an event ahead. */
 export function upsertEventTeam(db: Corpus, eventTeam: CorpusEventTeam): void {
   db.prepare(
     `INSERT INTO event_teams (event_key, team_key, fetched_at)
@@ -1423,12 +1150,7 @@ interface EventTeamRow {
   team_key: string;
 }
 
-/**
- * Every stored event-registration row for a set of event keys, keyed by
- * event key -- mirrors `selectEventAlliancesForSeason`'s absence
- * discipline: an event with no upserted registrations is absent from the
- * returned map entirely, no key, no zero-length placeholder entry.
- */
+/** Registrations by event key. Events with none are absent. */
 export function selectEventTeamsForEvents(db: Corpus, eventKeys: string[]): Map<string, string[]> {
   const result = new Map<string, string[]>();
   if (eventKeys.length === 0) return result;
@@ -1451,12 +1173,7 @@ export interface CorpusEventAward {
   fetchedAt: string;
 }
 
-/**
- * Upserts one award recipient row, sourced from TBA's
- * `/event/{key}/awards`. Mirrors `upsertEventTeam`'s upsert-on-conflict
- * shape; the `(event_key, award_type, team_key)` primary key makes a
- * re-run idempotent.
- */
+/** Upserts one award recipient. */
 export function upsertEventAward(db: Corpus, award: CorpusEventAward): void {
   db.prepare(
     `INSERT INTO event_awards (event_key, award_type, team_key, year, fetched_at)
@@ -1481,12 +1198,7 @@ interface EventAwardRow {
   fetched_at: string;
 }
 
-/**
- * Every stored award-recipient row for a set of event keys, keyed by event
- * key -- mirrors `selectEventTeamsForEvents`'s absence discipline: an
- * event with no upserted awards is absent from the returned map entirely,
- * no key, no zero-length placeholder entry.
- */
+/** Awards by event key. Events with none are absent. */
 export function selectEventAwardsForEvents(db: Corpus, eventKeys: string[]): Map<string, CorpusEventAward[]> {
   const result = new Map<string, CorpusEventAward[]>();
   if (eventKeys.length === 0) return result;
@@ -1510,14 +1222,8 @@ export function selectEventAwardsForEvents(db: Corpus, eventKeys: string[]): Map
 }
 
 /**
- * One stored row of `event_awards_all` — the unfiltered award table that
- * lives alongside `CorpusEventAward` above and
- * does not replace it. `teamKey` and `awardee` are BOTH nullable because
- * TBA's own `recipient_list` entry is (`tbaAwardRecipientSchema`): a
- * person-only award carries `team_key: null`, a team-only award carries
- * `awardee: null`, and this table stores both rather than dropping either.
- * `awardIndex`/`recipientIndex` are positional — see `schema.sql`'s table
- * comment for why that forces delete-then-insert writes.
+ * A row of the unfiltered `event_awards_all` table. `teamKey` and `awardee` are
+ * nullable as in TBA. The index fields are positional (see `schema.sql`).
  */
 export interface CorpusEventAwardAll {
   eventKey: string;
@@ -1532,26 +1238,9 @@ export interface CorpusEventAwardAll {
 }
 
 /**
- * Replaces every `event_awards_all` row for ONE event, in a single
- * transaction: DELETE by `event_key`, then INSERT each supplied row.
- *
- * This is deliberately NOT an upsert, unlike `upsertEventAward` above. The
- * table's primary key is positional (`award_index`, `recipient_index`), so
- * an award list that shrinks between two fetches — an award withdrawn, a
- * recipient removed, a duplicate entry corrected — would leave the stale
- * high-index rows behind under an upsert, and nothing downstream could tell
- * those apart from awards that were really given. Delete-then-insert makes
- * the stored set exactly the fetched set, every time.
- *
- * Wrapped in a better-sqlite3 transaction so an interruption mid-loop can
- * never leave the event with its old rows deleted and its new rows only
- * partly written — the one state in which the table would silently
- * under-report.
- *
- * Rows are supplied WITHOUT their `eventKey`: the event key is the
- * function's own parameter and the DELETE's predicate, so there is no way
- * for a row to be inserted under a different event than the one just
- * cleared.
+ * Replaces one event's rows in one transaction. Delete then insert, not upsert:
+ * the key is positional, so a shrunken award list would leave stale rows that
+ * look real.
  */
 export function replaceEventAwardsAll(
   db: Corpus,
@@ -1595,13 +1284,7 @@ interface EventAwardAllRow {
   fetched_at: string;
 }
 
-/**
- * Every stored `event_awards_all` row for one season, ordered
- * deterministically by (event_key, award_index, recipient_index). Selects
- * on the denormalized `year` column so a walk-forward scan ("every award
- * strictly before season Y") needs no join to `events`, which is the whole
- * reason that column is denormalized.
- */
+/** A season's award rows in a fixed order. `year` is stored on the row, so no join is needed. */
 export function selectEventAwardsAllForYear(db: Corpus, year: number): CorpusEventAwardAll[] {
   const rows = db
     .prepare(
@@ -1623,6 +1306,10 @@ export function selectEventAwardsAllForYear(db: Corpus, year: number): CorpusEve
   }));
 }
 
+/**
+ * Seasons with official matches. The source for `corpusSeasons`: eligibility
+ * comes from the data, not from a `--seasons` range.
+ */
 export function selectCorpusSeasons(db: Corpus): number[] {
   const rows = db
     .prepare(

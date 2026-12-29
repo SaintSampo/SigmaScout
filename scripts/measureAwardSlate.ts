@@ -1,58 +1,28 @@
 /**
- * AWARD SLATE MEASUREMENT (quick task 261014-qje): the one measurement script
- * for both tiers of the one award model (`packages/core/districts/awardSlate.ts`).
+ * The one measurement script for both tiers of the award model
+ * (`packages/core/districts/awardSlate.ts`). Prints the census and the walk
+ * forward slate tables.
  *
  *     npx tsx scripts/measureAwardSlate.ts
  *
- * ---------------------------------------------------------------------------
- * THE EVENTS
- * ---------------------------------------------------------------------------
+ * EVENTS. District tier: district events with award rows and at least 11 teams.
+ * DCMP tier: championships (one key, or a finals key plus its divisions) with at
+ * least 11 teams across keys and some award points (this removes 2020).
+ * Eligibility uses the same helpers the site uses, with every award final.
  *
- * DISTRICT TIER: `district_rankings` entries whose OWN `district_cmp` is false,
- * at events carrying at least one award row, fields of at least 11 teams (the
- * scorer's population rule). Each event's TBA week from the corpus `events`
- * table. Eligibility with every award final, through the shipped helper
- * `districtAwardEligibility` (Q-05): a team that already won Impact,
- * Engineering Inspiration or Rookie All Star at an earlier week district event
- * that season cannot win that same award there.
+ * COUNTS, per declared award type: mean distinct eligible winners per event, from
+ * the most recent earlier season that declares the type (by role; DCMP may pool
+ * single and division events). A new type takes the mean of same point types. The
+ * DCMP tier skips the three qualifying awards.
  *
- * DCMP TIER: every `district_rankings` entry whose own `district_cmp` is true,
- * grouped into championships (a single key, or a finals key plus its
- * divisions) by key structure, measured when the union of its keys' fields
- * holds at least 11 teams with award points above 0 (the 261014-i8i
- * degenerate filter, which removes 2020). Eligibility through
- * `dcmpAwardEligibility` with the district's own district tier events and every
- * award final, as 261014-i8i measured it.
+ * LIFTS, per class: wins over expected, where expected is the pool's winners over
+ * its size. A pool is the slot's eligible audience minus teams that won an
+ * earlier slot there.
  *
- * ---------------------------------------------------------------------------
- * THE TABLES (each registered season Y, each tier)
- * ---------------------------------------------------------------------------
+ * WALK FORWARD: season Y reads only seasons before Y, and each team's counts read
+ * only seasons before its own.
  *
- * COUNTS (Q-04, Q-10). For each award type Y's census list declares (the DCMP
- * tier leaves out the three qualifying awards, whose counts come from the
- * champ draws' count model): the mean number of distinct winners of that type
- * per event, counting only winners inside the type's audience who were
- * eligible there, over the events whose field holds at least one eligible
- * audience member, in the most recent earlier season whose list declares the
- * type and that holds such events of the tier and role (`role`). At the DCMP,
- * a role with no such season reads the pooled single plus division events of
- * the most recent earlier season holding either (`pooled`). A type no earlier
- * season declared takes the mean count of Y's other declared types with the
- * same points at that tier and role (`new-award`).
- *
- * LIFTS (Q-06, Q-07). From every earlier season S that holds measured events
- * of the tier and has at least three award seasons in the corpus before it.
- * Pools: district tier, one per event; DCMP qualifying slots, one per
- * championship; DCMP 5 point slots, one per single or division key. A pool
- * holds the slot's eligible audience minus every team that won an award of an
- * earlier slot there; y is "won any type of the slot there"; e is the pool's
- * winners over its size; a class's lift is sum y over sum e. A class below 100
- * observations prints CANNOT BE SCORED and is left out.
- *
- * WALK FORWARD IN BOTH HALVES. Season Y's tables read only seasons strictly
- * before Y, and each team's counts read only seasons strictly before its own.
- *
- * Read only corpus, no network request, no environment variable.
+ * Read only corpus, no network, no environment variable.
  */
 import { pathToFileURL } from "node:url";
 import {
@@ -85,21 +55,10 @@ import { ZERO_AWARD_PROFILE } from "../packages/core/districts/ledgerSimulation.
 
 const CORPUS_PATH = "data/corpus.sqlite";
 
-/**
- * A season needs at least this many PRIOR award seasons in the corpus before
- * its lifts are measured (Q-07) and before the publisher publishes its
- * profiles (Q-12). Moved here from the deleted
- * `scripts/measureDistrictAwardBaseRates.ts` (quick task 261014-qje).
- */
+/** Award seasons required before a season's lifts are measured and its profiles published. */
 export const MIN_PRIOR_DISTRICT_SEASONS = 3;
 
-// ───────────────────── corpus helpers (moved, quick task 261014-qje) ─────────────────────
-// `loadAwardInstances`, `loadRookieYears`, `priorAwardTypeCount`,
-// `priorImpactWinCount` and the district point award census moved here
-// unchanged from `scripts/measureDistrictAwardBaseRates.ts` and
-// `scripts/measureAwardOrderingTables.ts`, which Task 2 deleted (Q-12).
-
-/** One award instance as this script reads it. `teamKey` is null for a person-only award. */
+/** `teamKey` is null for a person only award. */
 export interface AwardInstance {
   readonly year: number;
   readonly eventKey: string;
@@ -107,7 +66,6 @@ export interface AwardInstance {
   readonly teamKey: string | null;
 }
 
-/** Every award instance for one season, as this script's `AwardInstance` shape. */
 export function loadAwardInstances(db: Corpus, season: number): AwardInstance[] {
   return selectEventAwardsAllForYear(db, season).map((row) => ({
     year: row.year,
@@ -122,7 +80,7 @@ interface TeamRookieYearRow {
   rookie_year: number | null;
 }
 
-/** teamKey to `rookie_year`, NON-NULL ROWS ONLY. An absent key is the `"unknown"` rookie state. */
+/** teamKey to `rookie_year`, non null rows only. A missing key means the rookie state is unknown. */
 export function loadRookieYears(db: Corpus): Map<string, number> {
   const rows = db.prepare(`SELECT team_key, rookie_year FROM teams`).all() as TeamRookieYearRow[];
   const out = new Map<string, number>();
@@ -134,10 +92,8 @@ export function loadRookieYears(db: Corpus): Map<string, number> {
 }
 
 /**
- * How many DISTINCT `(year, eventKey)` wins of one award type a team had
- * before `beforeYear`. Distinct because `event_awards_all`'s primary key is
- * POSITIONAL: a multi-recipient award is several rows at one event.
- * `beforeYear` is strict.
+ * Distinct `(year, eventKey)` wins of one award type strictly before
+ * `beforeYear`. Distinct because one award can be several rows.
  */
 export function priorAwardTypeCount(
   instances: readonly AwardInstance[],
@@ -155,17 +111,12 @@ export function priorAwardTypeCount(
   return seen.size;
 }
 
-/**
- * A team's prior IMPACT wins before `beforeYear`: `priorAwardTypeCount` for
- * award type 0. THE ONE COUNTING RULE for the Impact class's first key. This
- * script measures the lifts with it and `scripts/publishDistricts.ts`
- * publishes `priorImpactWins` with it, imported rather than restated.
- */
+/** Prior Impact wins. `publishDistricts.ts` imports this so both count the same way. */
 export function priorImpactWinCount(instances: readonly AwardInstance[], teamKey: string, beforeYear: number): number {
   return priorAwardTypeCount(instances, teamKey, 0, beforeYear);
 }
 
-/** One district tier team-event outcome: what a team scored in award points at one regular district event. */
+/** What a team scored in award points at one district event. */
 export interface TeamEventOutcome {
   readonly season: number;
   readonly teamKey: string;
@@ -173,11 +124,7 @@ export interface TeamEventOutcome {
   readonly awardPoints: number;
 }
 
-/**
- * Every district-tier team-event outcome for one season: an
- * `event_points_raw` entry whose OWN `district_cmp` is false. Never joined to
- * `events`.
- */
+/** District tier outcomes for one season (`district_cmp` false), never joined to `events`. */
 export function loadDistrictTierOutcomes(db: Corpus, season: number): TeamEventOutcome[] {
   const out: TeamEventOutcome[] = [];
   for (const district of selectDistrictsForYear(db, season)) {
@@ -209,7 +156,7 @@ export function loadDistrictTierOutcomes(db: Corpus, season: number): TeamEventO
   return out;
 }
 
-/** One district tier team event whose summed point values disagree with the recorded `award_points`. */
+/** A team event whose summed award values disagree with the recorded `award_points`. */
 export interface DistrictPointAwardMismatch {
   readonly season: number;
   readonly eventKey: string;
@@ -219,7 +166,7 @@ export interface DistrictPointAwardMismatch {
   readonly summed: number;
 }
 
-/** What one award type paid when it was a team's ONLY award at a district tier event. */
+/** What one award type paid when it was a team's only award at an event. */
 export interface SoleAwardTally {
   /** award_points value to the number of team events that recorded it. */
   readonly values: Map<number, number>;
@@ -227,11 +174,10 @@ export interface SoleAwardTally {
   lastSeason: number;
 }
 
-/** The district point award census (quick task 261014-mii, decision M-01). */
 export interface DistrictPointAwardCensus {
-  /** District tier team events checked: those at events carrying at least one award row. */
+  /** Team events checked: those at events with award rows. */
   teamEvents: number;
-  /** District tier team events at events with NO award rows: excluded from the check, censused. */
+  /** Team events at events with no award rows: not checked. */
   teamEventsWithoutAwardRows: number;
   readonly mismatches: DistrictPointAwardMismatch[];
   /** Award type to its tally as a team's only award. */
@@ -243,11 +189,8 @@ export function emptyDistrictPointAwardCensus(): DistrictPointAwardCensus {
 }
 
 /**
- * Folds one season into the census: for every district tier team event at an
- * event with award rows, the summed `DISTRICT_POINT_AWARD_VALUES` of the team's
- * DISTINCT award types at that event against the recorded `award_points`, and,
- * when the team won exactly one award type there, what that type paid alone.
- * Pure: the caller supplies the season's outcomes and award instances.
+ * Folds one season in: the point values of a team's distinct awards at each
+ * event against the recorded `award_points`. Pure.
  */
 export function addSeasonToDistrictPointAwardCensus(
   census: DistrictPointAwardCensus,
@@ -289,17 +232,12 @@ export function addSeasonToDistrictPointAwardCensus(
   }
 }
 
-/**
- * The district point award census over `seasons` (default: every award
- * season), read from the corpus: see `addSeasonToDistrictPointAwardCensus`.
- */
 export function districtPointAwardCensus(db: Corpus, seasons: readonly number[] = DISTRICT_REGISTERED_SEASONS): DistrictPointAwardCensus {
   const census = emptyDistrictPointAwardCensus();
   for (const season of seasons) addSeasonToDistrictPointAwardCensus(census, loadDistrictTierOutcomes(db, season), loadAwardInstances(db, season));
   return census;
 }
 
-/** The printed DISTRICT POINT AWARD CENSUS block. */
 export function districtPointAwardCensusLines(census: DistrictPointAwardCensus): string[] {
   const lines: string[] = [];
   lines.push(`── DISTRICT POINT AWARD CENSUS ── the M-01 values summed over each district tier team event's distinct award types, against the recorded award_points`);
@@ -324,19 +262,17 @@ export function districtPointAwardCensusLines(census: DistrictPointAwardCensus):
 export const MEASURED_COMMAND = "npx tsx scripts/measureAwardSlate.ts";
 export const MEASURED_DATE = "2026-10-14";
 
-/** The first census season: the corpus's award rows begin in 2016. */
+/** Award rows in the corpus begin in 2016. */
 export const FIRST_CENSUS_SEASON = 2016;
 
-/** The seasons the slate is registered for at both tiers. Pinned by equality. */
+/** Pinned by a test. */
 export const SLATE_REGISTERED_SEASONS: readonly number[] = [2023, 2024, 2025, 2026];
 
-/** The fewest observations a lift class needs before it is stated (Q-06). */
 export const MIN_SLATE_LIFT_OBSERVATIONS = MIN_CELL_OBSERVATIONS;
 
-/** A training season needs at least this many award seasons in the corpus before it (Q-07). */
 export const MIN_PRIOR_AWARD_SEASONS = MIN_PRIOR_DISTRICT_SEASONS;
 
-/** The smallest field measured: a district event's field, a DCMP championship's union. */
+/** Smallest field measured. */
 export const MIN_MEASURED_FIELD = 11;
 
 export const IMPACT_AWARD_TYPE = 0;
@@ -344,16 +280,10 @@ export const ENGINEERING_INSPIRATION_AWARD_TYPE = 9;
 export const ROOKIE_ALL_STAR_AWARD_TYPE = 10;
 const QUALIFYING_TYPES: readonly number[] = [IMPACT_AWARD_TYPE, ENGINEERING_INSPIRATION_AWARD_TYPE, ROOKIE_ALL_STAR_AWARD_TYPE];
 
-// ───────────────────────────── the decoration count (Q-09) ─────────────────────────────
-
 /**
- * A TEAM'S DECORATION COUNT for season `season` (Q-09): distinct
- * `(season, event, type)` wins of the 18 point paying team award types
- * (`DISTRICT_POINT_AWARD_VALUES`) at any event, over EVERY award season
- * strictly before `season`. No window. Dean's List, Woodie Flowers,
- * Volunteer, Wildcard and Impact Finalist never count; a win in the priced
- * season never counts. Published under the wire name `priorJudgedAwards`; the
- * measurement, the scorer and the publisher all read this one helper.
+ * Distinct wins of the point paying team awards at any event in all seasons
+ * strictly before `season`. Published as `priorJudgedAwards`. The measurement,
+ * scorer and publisher all use this one helper.
  */
 export function priorDecorationCount(instances: readonly AwardInstance[], teamKey: string, season: number): number {
   const seen = new Set<string>();
@@ -365,39 +295,34 @@ export function priorDecorationCount(instances: readonly AwardInstance[], teamKe
   return seen.size;
 }
 
-// ───────────────────────────── shapes ─────────────────────────────
-
 /** One team at one measured event. */
 export interface SlateTeamEvent {
   readonly teamKey: string;
   readonly awardPoints: number;
   readonly rookieState: RookieState;
-  /** `priorDecorationCount` at the event's season. */
   readonly priorDecorations: number;
-  /** `priorImpactWinCount` at the event's season. */
   readonly priorImpactWins: number;
-  /** Every award type the team won AT THIS KEY. */
+  /** Award types won at this key. */
   readonly wonTypes: ReadonlySet<number>;
-  /** Whether the team may win each qualifying award here (district: Q-05; DCMP: `dcmpAwardEligibility`). */
+  /** Whether the team may win each qualifying award here. */
   readonly eligible: { readonly impact: boolean; readonly engineeringInspiration: boolean; readonly rookieAllStar: boolean };
 }
 
-/** One measured event of either tier. */
 export interface SlateEvent {
   readonly season: number;
   readonly tier: AwardSlateTier;
   readonly districtKey: string;
   readonly eventKey: string;
   readonly week: number | null;
-  /** `district` at the district tier; the key structure role at the DCMP tier. */
+  /** `district`, or the DCMP role by key structure. */
   readonly role: AwardSlateCountRole;
-  /** DCMP tier only: the role by TBA event_type. */
+  /** DCMP only: the role by TBA event_type. */
   readonly roleByType?: DcmpEventRole | undefined;
   readonly eventType?: number | undefined;
   readonly field: readonly SlateTeamEvent[];
 }
 
-/** One DCMP championship: a single key, or a finals key plus its divisions. */
+/** A single key, or a finals key plus its divisions. */
 export interface SlateChampionship {
   readonly season: number;
   readonly districtKey: string;
@@ -407,7 +332,6 @@ export interface SlateChampionship {
   readonly reason?: string;
 }
 
-/** One lift accumulator: won, expected, observations. */
 export interface LiftAccumulator {
   y: number;
   e: number;
@@ -419,9 +343,7 @@ export interface SlotAccumulators {
   readonly primary: Map<string, LiftAccumulator>;
 }
 
-// ───────────────────────────── pure rules ─────────────────────────────
-
-/** Whether a team may win award `type` at its event: the qualifying awards read its eligibility, every other type is open. */
+/** Qualifying awards read eligibility; every other type is open. */
 export function eligibleForType(team: SlateTeamEvent, type: number): boolean {
   if (type === IMPACT_AWARD_TYPE) return team.eligible.impact;
   if (type === ENGINEERING_INSPIRATION_AWARD_TYPE) return team.eligible.engineeringInspiration;
@@ -429,25 +351,23 @@ export function eligibleForType(team: SlateTeamEvent, type: number): boolean {
   return true;
 }
 
-/** Whether a team is in award `type`'s audience. An unslotted type has none. */
+/** An unslotted type has no audience. */
 export function inTypeAudience(team: SlateTeamEvent, type: number): boolean {
   const slot = TYPE_SLOT.get(type);
   return slot !== undefined && inSlotAudience(slot, team.rookieState);
 }
 
-/** Whether a team may win in `slot` at its event: its eligibility for the slot's qualifying award, or open. */
 export function eligibleForSlot(team: SlateTeamEvent, slot: AwardSlot): boolean {
   const type = QUALIFYING_SLOT_TYPE[slot];
   return type === undefined ? true : eligibleForType(team, type);
 }
 
-/** Whether a team won any type of `slot` at its event. */
 export function wonSlot(wonTypes: ReadonlySet<number>, slot: AwardSlot): boolean {
   for (const type of wonTypes) if (TYPE_SLOT.get(type) === slot) return true;
   return false;
 }
 
-/** Whether a team won any type of a slot EARLIER in the pricing order than `slot` at its event. */
+/** Whether the team won an award of a slot earlier in pricing order. */
 export function wonEarlierSlot(wonTypes: ReadonlySet<number>, slot: AwardSlot): boolean {
   const index = AWARD_SLOTS.indexOf(slot);
   for (const type of wonTypes) {
@@ -457,40 +377,34 @@ export function wonEarlierSlot(wonTypes: ReadonlySet<number>, slot: AwardSlot): 
   return false;
 }
 
-/** One event's count of award `type` (Q-04): distinct winners inside the audience who were eligible there. */
+/** Distinct winners inside the audience who were eligible there. */
 export function typeWinnerCount(event: SlateEvent, type: number): number {
   return event.field.filter((team) => team.wonTypes.has(type) && inTypeAudience(team, type) && eligibleForType(team, type)).length;
 }
 
-/** Whether an event's field holds at least one eligible audience member for `type`. */
 export function hasEligibleAudience(event: SlateEvent, type: number): boolean {
   return event.field.some((team) => inTypeAudience(team, type) && eligibleForType(team, type));
 }
 
-/** The mean count of `type` over the events holding an eligible audience member, or undefined when none does. */
+/** Mean count over events with an eligible audience member. */
 export function meanTypeCount(events: readonly SlateEvent[], type: number): { count: number; events: number } | undefined {
   const counted = events.filter((event) => hasEligibleAudience(event, type));
   if (counted.length === 0) return undefined;
   return { count: counted.reduce((sum, event) => sum + typeWinnerCount(event, type), 0) / counted.length, events: counted.length };
 }
 
-/** The roles a tier measures counts at. */
 export function countRolesOf(tier: AwardSlateTier): readonly AwardSlateCountRole[] {
   return tier === "district" ? ["district"] : ["single", "division", "finals"];
 }
 
-/**
- * THE TRAINING SEASONS of season `season` at a tier (Q-07): every earlier
- * season that holds measured events of the tier and has at least three award
- * seasons in the corpus before it.
- */
+/** Earlier seasons with measured events of the tier and enough award seasons before them. */
 export function trainingSeasonsFor(season: number, measuredSeasons: readonly number[], awardSeasons: readonly number[]): number[] {
   return [...new Set(measuredSeasons)]
     .filter((s) => s < season && awardSeasons.filter((a) => a < s).length >= MIN_PRIOR_AWARD_SEASONS)
     .sort((a, b) => a - b);
 }
 
-/** Thrown when a declared type was declared earlier but no earlier season holds an event to count it at. */
+/** A type declared earlier that no earlier season can count. */
 export class UncountableAwardTypeError extends Error {
   constructor(season: number, tier: AwardSlateTier, role: AwardSlateCountRole, type: number) {
     super(`measureAwardSlate: season ${String(season)} ${tier} ${role}: award type ${String(type)} was declared before but no earlier season holds an event to count it at`);
@@ -498,11 +412,7 @@ export class UncountableAwardTypeError extends Error {
   }
 }
 
-/**
- * Every declared type's count at each role of a tier, for priced season
- * `season` (Q-04, Q-10). `events` are the tier's MEASURED events; only seasons
- * strictly before `season` are read.
- */
+/** Each declared type's count per role for `season`, from earlier seasons only. */
 export function measureTypeCounts(
   season: number,
   tier: AwardSlateTier,
@@ -554,8 +464,7 @@ export function measureTypeCounts(
       if (found === undefined) throw new UncountableAwardTypeError(season, tier, role, type);
       counts[type] = found;
     }
-    // THE NEW AWARD PRIOR (Q-10): the mean of the season's other declared
-    // types with the same points at this tier and role.
+    // New award: mean of this season's other types with the same points.
     for (const type of fresh) {
       const points = DISTRICT_POINT_AWARD_VALUES.get(type);
       const same = Object.entries(counts)
@@ -587,7 +496,6 @@ function accumulate(map: Map<string, LiftAccumulator>, key: string, y: number, e
   acc.n += 1;
 }
 
-/** Adds one pool of one slot: each member's expectation is the pool's winner count over its size. */
 export function addSlotPool(accumulators: SlotAccumulators, slot: AwardSlot, pool: readonly { team: SlateTeamEvent; wonTypes: ReadonlySet<number> }[]): void {
   if (pool.length === 0) return;
   const winners = pool.filter((member) => wonSlot(member.wonTypes, slot)).length;
@@ -600,7 +508,7 @@ export function addSlotPool(accumulators: SlotAccumulators, slot: AwardSlot, poo
   }
 }
 
-/** A slot's pool over a set of teams (Q-06): its eligible audience minus every team that won an award of an earlier slot there. */
+/** The slot's eligible audience minus teams that won an earlier slot there. */
 export function slotPool(members: readonly { team: SlateTeamEvent; wonTypes: ReadonlySet<number> }[], slot: AwardSlot): { team: SlateTeamEvent; wonTypes: ReadonlySet<number> }[] {
   return members.filter(
     (member) => inSlotAudience(slot, member.team.rookieState) && eligibleForSlot(member.team, slot) && !wonEarlierSlot(member.wonTypes, slot)
@@ -613,7 +521,7 @@ function emptySlotAccumulators(): Record<AwardSlot, SlotAccumulators> {
   return out;
 }
 
-/** The union of a championship's teams, first appearance kept, with every type won at any of its keys. */
+/** A championship's teams, with every type won at any of its keys. */
 export function championshipMembers(championship: SlateChampionship): { team: SlateTeamEvent; wonTypes: Set<number> }[] {
   const byTeam = new Map<string, { team: SlateTeamEvent; wonTypes: Set<number> }>();
   for (const event of championship.events) {
@@ -626,7 +534,6 @@ export function championshipMembers(championship: SlateChampionship): { team: Sl
   return [...byTeam.values()];
 }
 
-/** Every slot's lift accumulators at a tier over the training seasons (Q-06, Q-07). */
 export function measureSlotLifts(
   tier: AwardSlateTier,
   trainingSeasons: readonly number[],
@@ -662,7 +569,6 @@ export function measureSlotLifts(
   return out;
 }
 
-/** A lift accumulator as a stated lift, or `undefined` below the observation bar. */
 export function toLift(acc: LiftAccumulator | undefined): SlateLift | undefined {
   if (acc === undefined || acc.n < MIN_SLATE_LIFT_OBSERVATIONS || !(acc.e > 0)) return undefined;
   return { lift: acc.y / acc.e, n: acc.n };
@@ -677,7 +583,6 @@ function liftRecord(map: ReadonlyMap<string, LiftAccumulator>): Record<string, S
   return out;
 }
 
-/** One season's measurement at one tier, before it becomes a committed literal. */
 export interface TierSeasonMeasurement {
   readonly season: number;
   readonly tier: AwardSlateTier;
@@ -688,11 +593,10 @@ export interface TierSeasonMeasurement {
   readonly registrationReason?: string;
 }
 
-/** What one tier season's measurement reads. */
 export interface SlateMeasurementInput {
   /** Measured events of both tiers. */
   readonly events: readonly SlateEvent[];
-  /** DCMP championships, measured or not. */
+  /** Measured or not. */
   readonly championships: readonly SlateChampionship[];
   /** The corpus's award seasons. */
   readonly awardSeasons: readonly number[];
@@ -716,7 +620,6 @@ export function measureTierSeason(season: number, tier: AwardSlateTier, input: S
   return { season, tier, trainingSeasons, counts, lifts, registered: reason === undefined, ...(reason === undefined ? {} : { registrationReason: reason }) };
 }
 
-/** One registered measurement as the committed table shape. */
 export function toSeasonTables(measurement: TierSeasonMeasurement): AwardSlateSeasonTables {
   if (!measurement.registered) throw new Error(`${measurement.tier} ${String(measurement.season)} is not registered: ${measurement.registrationReason ?? ""}`);
   const lifts = {} as Record<AwardSlot, SlateSlotLifts>;
@@ -724,7 +627,7 @@ export function toSeasonTables(measurement: TierSeasonMeasurement): AwardSlateSe
   return { trainingSeasons: [...measurement.trainingSeasons], counts: measurement.counts, lifts };
 }
 
-/** Groups one district season's DCMP tier events into championships by key structure, and applies the degenerate filter. */
+/** Groups DCMP events into championships by key structure and marks which are measured. */
 export function groupChampionships(events: readonly SlateEvent[]): SlateChampionship[] {
   const out: SlateChampionship[] = [];
   const byDistrict = new Map<string, SlateEvent[]>();
@@ -755,7 +658,7 @@ export function groupChampionships(events: readonly SlateEvent[]): SlateChampion
   return out.sort((a, b) => a.season - b.season || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-/** TBA event_type roles: 5 is a division; 2 with a type 5 child (its key plus digits) is a finals; 2 otherwise a single. */
+/** Type 5 is a division. Type 2 is a finals if it has a type 5 child (its key plus digits), else a single. */
 export function rolesByEventType(eventTypes: ReadonlyMap<string, number>, keys: readonly string[]): Map<string, DcmpEventRole | undefined> {
   const divisions = [...eventTypes].filter(([, type]) => type === 5).map(([key]) => key);
   const out = new Map<string, DcmpEventRole | undefined>();
@@ -769,8 +672,6 @@ export function rolesByEventType(eventTypes: ReadonlyMap<string, number>, keys: 
   }
   return out;
 }
-
-// ───────────────────────────── corpus reads ─────────────────────────────
 
 interface RankingRow {
   readonly districtKey: string;
@@ -807,40 +708,37 @@ function loadRankingRows(db: Corpus, season: number): RankingRow[] {
   return out;
 }
 
-/** One season's census, beyond its measured events. */
 export interface SlateSeasonCensus {
   readonly season: number;
-  /** Point paying types won at district tier events, and at DCMP tier events, that season. */
+  /** Point paying types won at each tier. */
   readonly districtTierTypes: readonly number[];
   readonly dcmpTierTypes: readonly number[];
-  /** Teams winning the same qualifying award at two or more district tier events, per type. */
+  /** Teams winning the same qualifying award at two or more district events, per type. */
   readonly repeatWinners: Readonly<Record<number, number>>;
-  /** Teams winning Impact at one district tier event and Engineering Inspiration at another. */
+  /** Teams winning Impact at one district event and Engineering Inspiration at another. */
   readonly crossImpactEi: number;
-  /** Measured district tier team events touching a null week (their own or another of the team's district events). */
+  /** District team events touching a null week, their own or another of the team's. */
   readonly nullWeekTeamEvents: number;
   readonly duplicateFieldRows: number;
-  /** District tier events dropped: no award rows, or a field below 11. */
   readonly droppedDistrictEvents: { readonly noAwardRows: number; readonly smallField: number };
 }
 
 export interface AwardSlateCorpusLoad {
   readonly awardSeasons: readonly number[];
   readonly seasons: readonly SlateSeasonCensus[];
-  /** Measured district tier events, plus every DCMP tier event (measured or not: see `championships`). */
+  /** DCMP events include unmeasured ones; see `championships`. */
   readonly districtEvents: readonly SlateEvent[];
   readonly dcmpEvents: readonly SlateEvent[];
   readonly championships: readonly SlateChampionship[];
 }
 
-/** The census lists: point paying types won at district tier events, per season. */
 export function censusLists(load: AwardSlateCorpusLoad): Record<number, readonly number[]> {
   const out: Record<number, readonly number[]> = {};
   for (const census of load.seasons) if (census.districtTierTypes.length > 0) out[census.season] = census.districtTierTypes;
   return out;
 }
 
-/** The measurement input over a corpus load: measured district events and the DCMP events of measured championships. */
+/** Measured district events plus the events of measured championships. */
 export function measurementInput(load: AwardSlateCorpusLoad, lists: Readonly<Record<number, readonly number[]>> = censusLists(load)): SlateMeasurementInput {
   const measuredDcmp = load.championships.filter((championship) => championship.measured).flatMap((championship) => championship.events);
   return { events: [...load.districtEvents, ...measuredDcmp], championships: load.championships, awardSeasons: load.awardSeasons, lists };
@@ -900,7 +798,7 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
         (a, b) => a - b
       );
 
-    // Repeat and cross winners at the district tier.
+    // Repeat and cross winners.
     const districtWins = new Map<string, Map<number, Set<string>>>();
     for (const instance of seasonInstances) {
       if (instance.teamKey === null || !districtTierKeys.has(instance.eventKey)) continue;
@@ -927,7 +825,7 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
       if (list === undefined) rowsByDistrict.set(row.districtKey, [row]);
       else list.push(row);
     }
-    // Each district's eligibility teams: its teams, their district tier events, their held awards.
+    // Each district's teams, their district events and held awards.
     const teamsByDistrict = new Map<string, DcmpEligibilityTeam[]>();
     for (const [districtKey, districtRows] of rowsByDistrict) {
       const order: string[] = [];
@@ -950,7 +848,7 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
       );
     }
 
-    // DISTRICT TIER: measured events, eligibility through the shipped helper.
+    // District tier.
     let duplicateFieldRows = 0;
     let nullWeekTeamEvents = 0;
     let noAwardRows = 0;
@@ -960,8 +858,7 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
       const key = `${districtKey}|${eventKey}`;
       let cached = districtEligibility.get(key);
       if (cached === undefined) {
-        // Every award is final, so no open event exists and no weight is read:
-        // the zero profile stands in for every team.
+        // Every award is final, so no weight is read and a zero profile is enough.
         const list = districtAwardEligibility({
           season,
           eventKey,
@@ -1018,9 +915,9 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
       districtEvents.push({ season, tier: "district", districtKey: eventRowList[0]!.districtKey, eventKey, week: weeks.get(eventKey) ?? null, role: "district", field });
     }
 
-    // DCMP TIER: every event, eligibility through dcmpAwardEligibility (261014-i8i).
+    // DCMP tier.
     for (const [districtKey, districtRows] of [...rowsByDistrict].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-      // Every award is final: no weight is read (see the district tier above).
+      // Every award is final, so no weight is read.
       const eligibility = dcmpAwardEligibility({ season, teams: teamsByDistrict.get(districtKey) ?? [], awardFinal: () => true, profileOf: () => ZERO_AWARD_PROFILE });
       const dcmpKeys = [...new Set(districtRows.filter((row) => !row.district).map((row) => row.eventKey))].sort();
       const roles = dcmpEventRoles(dcmpKeys);
@@ -1076,9 +973,7 @@ export function loadAwardSlateCorpus(db: Corpus): AwardSlateCorpusLoad {
   return { awardSeasons, seasons, districtEvents, dcmpEvents, championships: groupChampionships(dcmpEvents) };
 }
 
-// ───────────────────────────── the audience census ─────────────────────────────
-
-/** Per type and tier: winners by rookie state, and every veteran winner of a rookie only type. */
+/** Winners by rookie state, and veteran winners of rookie only types. */
 export interface AudienceCensus {
   readonly byTier: Record<AwardSlateTier, Map<number, { rookie: number; veteran: number; unknown: number }>>;
   readonly outsideAudience: { tier: AwardSlateTier; season: number; eventKey: string; teamKey: string; type: number; rookieState: RookieState }[];
@@ -1100,8 +995,6 @@ export function audienceCensus(input: SlateMeasurementInput): AudienceCensus {
   }
   return { byTier, outsideAudience };
 }
-
-// ───────────────────────────── reporting ─────────────────────────────
 
 function liftLine(label: string, acc: LiftAccumulator | undefined): string {
   if (acc === undefined) return `         ${label}: no observations`;
@@ -1233,7 +1126,7 @@ function literalTables(tables: AwardSlateSeasonTables, tier: AwardSlateTier, ind
   return lines;
 }
 
-/** The committed literal block, between the GENERATED markers of `awardSlate.ts`. */
+/** The literal block for `awardSlate.ts`, between its GENERATED markers. */
 export function literalBlock(lists: Readonly<Record<number, readonly number[]>>, tables: Readonly<Record<AwardSlateTier, ReadonlyMap<number, AwardSlateSeasonTables>>>): string {
   const lines: string[] = [`// BEGIN GENERATED: measureAwardSlate`];
   lines.push(`export const SEASON_AWARD_TYPES: Readonly<Record<number, readonly number[]>> = {`);

@@ -1,51 +1,24 @@
 /**
- * WHO CAN WIN A DISTRICT CHAMPIONSHIP'S IMPACT, ENGINEERING INSPIRATION OR
- * ROOKIE ALL STAR AWARD, at one position in a season (quick task 261014-i8i;
- * its weights come from the one award model since quick task 261014-qje).
+ * Who can win a District Championship's Impact, Engineering Inspiration or
+ * Rookie All Star award at one position in a season. The champ cutoff draws, the
+ * DCMP award slate and district award eligibility all read this module, so
+ * they cannot disagree.
  *
- * THE RULE LIVES HERE AND NOWHERE ELSE. The champ cutoff draws
- * (`buildChampAwardDraws` on the web), the per event DCMP award slate
- * (`dcmpAwardSlate.ts`) and the district event eligibility
- * (`districtAwardEligibility` in `awardSlate.ts`) all read this module, so the
- * Champ Locks chance, the DCMP row's Awards cell and a district event's Awards
- * cell cannot disagree about who is eligible.
+ * Per award type:
+ *  - a team holding the award at a district event whose awards are final has
+ *    chance 1 (DCMP winners almost always won it at a district event);
+ *  - a team entered at district events still open has chance
+ *    `1 - prod (1 - w / W)` over them, `w` its weight and `W` the entrants' sum,
+ *    matching what the champ draws do;
+ *  - every other team has 0. A DCMP award never makes a team eligible.
  *
- * THE RULE. A DCMP winner of one of these three awards had won the same award
- * at a district event that season in 148 of 149 (Impact), 110 of 111
- * (Engineering Inspiration) and 84 of 85 (Rookie All Star) cases. So, per award
- * type, at one position:
+ * Weights are the one award model's class lifts, at the DCMP tier for a holder
+ * and the district tier for an entrant. A season with no slate tables weighs 1
+ * inside the award's audience and 0 outside. A team already holding the award
+ * weighs 0 at open events: no team wins it twice at district events in a season.
  *
- *  - a team HOLDING the award at a district tier event whose awards are final
- *    at the position is eligible: chance 1;
- *  - a team ENTERED at a district tier event whose awards are still open
- *    carries the chance it becomes that event's entrant. Over its open events
- *    E that is `1 - prod_E (1 - w_E / W_E)`, where `w_E` is its weight at E
- *    and `W_E` the sum over E's entrants. This is exactly the chance the champ
- *    draws make the team E's entrant in one run, so the two cannot disagree.
- *    An open event whose weights sum to 0 contributes 0;
- *  - every other team carries 0.
- *
- * A DCMP tier award never makes a team eligible: the set of events is the
- * union of the teams' DISTRICT tier events only.
- *
- * THE WEIGHTS ARE THE ONE AWARD MODEL'S (quick task 261014-qje, Q-11). There
- * is no separate champ weighting:
- *
- *  - a held candidate (who wins at the DCMP) weighs its DCMP tier class lift,
- *    `slateEntrantWeight(season, "dcmp", ...)`;
- *  - an entrant at an open district event (who wins there) weighs its district
- *    tier class lift, `slateEntrantWeight(season, "district", ...)`;
- *  - a season with no slate tables at that tier weighs the audience: 1 inside
- *    the award's audience, 0 outside it (Rookie All Star rookies only,
- *    Engineering Inspiration veterans only, Impact anyone);
- *  - an entrant already HOLDING that same award at a final district event
- *    weighs 0 at the open event (Q-05: no team wins Impact, Engineering
- *    Inspiration or Rookie All Star at two district events in one season).
- *
- * PURE AND BROWSER SAFE. It never imports `locks.ts`: no award prediction may
- * reach a Locked verdict, and a source test pins that. Its output is plain
- * arrays and objects, because the per event slate built from it crosses a
- * `postMessage` boundary.
+ * Never import `locks.ts`: no award prediction may reach a Locked verdict (a
+ * source test pins this). Output is plain data, since it crosses `postMessage`.
  */
 import { hasAwardSlateTables, inSlotAudience, slateEntrantWeight, TYPE_SLOT, type AwardSlateTier } from "./awardSlate.js";
 import { DCMP_DRAWN_AWARD_TYPES, type DcmpDrawnAwardType } from "./hypotheticalDcmp.js";
@@ -96,18 +69,15 @@ export interface DcmpAwardEligibilityInput {
 }
 
 /**
- * One team's weight for one of the three awards at one tier (Q-11): the class
- * lift of the award's slot (`slateEntrantWeight`) when the season has slate
- * tables at that tier, else the audience weight (1 inside the award's
- * audience, 0 outside it). Checked with `hasAwardSlateTables`, never by
- * catching a refusal.
+ * One team's weight for one award at one tier: the slot's class lift when the
+ * season has slate tables there, else 1 or 0 by audience.
  */
 export function eligibilityWeight(season: number, tier: AwardSlateTier, awardType: DcmpDrawnAwardType, profile: DistrictAwardProfile): number {
   if (hasAwardSlateTables(season, tier)) return slateEntrantWeight(season, tier, awardType, profile);
   return inSlotAudience(TYPE_SLOT.get(awardType)!, profile.rookieState) ? 1 : 0;
 }
 
-/** Every award type's held candidates and pending entrant events at one position. See the module header for the rule. */
+/** Every award type's held candidates and pending entrant events at one position. */
 export function dcmpAwardEligibility(input: DcmpAwardEligibilityInput): DcmpAwardEligibility {
   const { season, teams, awardFinal, profileOf } = input;
   const districtEventKeys = new Set<string>();
@@ -137,8 +107,7 @@ export function dcmpAwardEligibility(input: DcmpAwardEligibilityInput): DcmpAwar
       eventKey,
       entrants: (entrantsByEvent.get(eventKey) ?? []).map((team) => ({
         teamKey: team.teamKey,
-        // Q-05: a team already holding this award at a final district event
-        // cannot win it again at a district event that season.
+        // A team already holding this award cannot win it again at a district event.
         weight: holders.has(team.teamKey) ? 0 : eligibilityWeight(season, "district", awardType, profileOf(team.teamKey)),
       })),
     }));
@@ -147,9 +116,8 @@ export function dcmpAwardEligibility(input: DcmpAwardEligibilityInput): DcmpAwar
 }
 
 /**
- * One team's chance of being eligible for one award type: 1 when it holds the
- * award, `1 - prod (1 - w / W)` over the open events it is entered at, 0
- * otherwise. An open event whose entrant weights sum to 0 contributes 0.
+ * One team's chance of being eligible for one award type. An open event whose
+ * entrant weights sum to 0 contributes 0.
  */
 export function dcmpEligibilityChance(eligibility: DcmpAwardEligibility, teamKey: string, awardType: DcmpDrawnAwardType): number {
   const entry = eligibility.find((candidate) => candidate.awardType === awardType);

@@ -1,50 +1,10 @@
 /**
- * Two describes: the first pure and synthetic, running everywhere including CI;
- * the second corpus-guarded with `existsSync` plus an explicit `it.skip`.
+ * The pure tests run everywhere. The corpus tests skip when the local district files are absent.
  *
- * THE SINGLE MOST IMPORTANT ASSERTION IN THE PURE HALF is the CORRUPTED
- * fixture. A tenet checker that cannot be made to fail is indistinguishable
- * from a checker that always prints zero, and "zero violations" is exactly the
- * output a silently broken sweep produces — an empty position list, a status
- * map that never resolves a team, a comparison against a set built from the
- * wrong field. So the good fixture proves the sweep really does display
- * `Locked` and `Locked out`, and the corrupted one — the same artifact with two
- * final verdicts deliberately flipped — proves each tenet fails when it should.
- *
- * THE SECOND MOST IMPORTANT is the AWARD fixture. Scoring a `lockedAward`
- * finish as "failed to qualify on points" would have reported 7,094 violations
- * against the real corpus instead of 13, burying the one real defect under
- * seven thousand teams that went to the district championship on an Impact
- * award. That definition choice is pinned here as its own case rather than
- * left to the script's prose.
- *
- * The corpus half asserted ZERO tenet-B violations and pinned tenet A at its
- * measured 13, itemised. Quick task 260925-ms7 then held one points slot back
- * for every district-tier event whose Impact award is still to come, and BOTH
- * NUMBERS ARE NOW ZERO. The thirteen triples are kept as
- * `FIXED_TENET_A_VIOLATION_ROWS` and read back as an assertion — each of the
- * exact positions that used to fail is swept again and must come back clean,
- * so a regression cannot hide behind a headline count.
- *
- * ZERO VIOLATIONS IS ALSO WHAT A SILENTLY BROKEN SWEEP PRINTS, which is why
- * the reserved-slot totals are pinned as floors beside them: a reservation
- * that stopped firing, or a sweep that stopped visiting positions, fails on
- * those rather than passing quietly.
- *
- * Quick task 260925-pl6's pooled remaining-points argument then made MORE
- * promises rather than fewer, and both tenets held: `Locked` on points rose
- * from 130,505 to 130,718, every one of the 213 new displays a team the ceiling
- * test could not reach, across 110 of the 4,022 swept positions. Those two
- * counts are pinned as floors beside the reservation's for the same reason.
- *
- * QUICK TASK 261005-04t (2026-10-05) MOVED BOTH SIDES OF THE COMPARISON OFF
- * CHAMPIONSHIP POINTS. The displays come from a district tier floor and the
- * default yardstick is `districtTierFinalVerdicts`, the standing with every
- * district tier category final, never the artifact's own `districtLock.status`
- * (which ranked the all tier total until quick task 261007-il9). So the three synthetic tests that set
- * verdicts ON THE ARTIFACT now pass `publishedFinalVerdicts` explicitly, which
- * keeps the checker proven able to fail, and the corpus pins below were
- * re-measured: fewer promises, both tenets still zero.
+ * The corrupted fixture tests matter most: a checker that cannot fail looks the same as one that
+ * finds nothing. A `lockedAward` finish is not a broken Locked promise, and has its own test.
+ * Zero violations is also what a broken sweep prints, so the corpus tests pin floors on positions
+ * visited, slots held back and pooled locks.
  */
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,87 +23,30 @@ import {
   sweepDistrict,
 } from "./measureLedgerTenets.js";
 
-// ---------------------------------------------------------------------------
-// The measured answer over data/local-publish/districts: first taken
-// 2026-09-25, re-measured 2026-10-05 on the district tier floor and yardstick
-// (quick task 261005-04t). The corpus itself did not change between the two.
-// ---------------------------------------------------------------------------
+// Measured over data/local-publish/districts.
 
 export const MEASURED_SEASONS = 109;
 export const MEASURED_INDEX_FILES = 10;
 export const MEASURED_SKIPPED_NO_CAPACITY = 0;
 export const MEASURED_POSITIONS = 4022;
 export const MEASURED_TEAM_POSITIONS = 921_658;
-// Re-pinned 2026-10-05 after quick 261005-5g0 (rewound views as true as-of forecasts) moved every
-// event's playoffs and awards steps to the real end of its bracket, so fewer categories are final at
-// a mid-season position and fewer teams read Locked there: Locked shown 77,115 -> 76,390, Locked out
-// 167,333 -> 166,590, pooled-only locks 6,552 -> 6,296 over 1,029 positions. Both tenets still hold
-// at every position (0 and 0); seasons, positions and team-positions are unchanged.
-// Re-pinned 2026-10-07 after quick task 261007-jvz. Its finality cascade (a later stage's fact closes
-// every earlier category, so curtailed events, the 2020 cancellations and 2022gacar read final) made
-// more categories final: Locked 76,390 -> 77,202, Locked out 166,590 -> 167,428, pooled-only locks
-// 6,296 -> 6,552 at 1,074 positions. The district wide award rule (an Impact award at any event some
-// team's rows resolve to the district tier consumes a slot) then moved Locked displays onto the award
-// chip: Locked 77,202 -> 76,964, chip 24,192 -> 24,466, Locked out 167,429, pooled-only 6,512 at 1,073.
-// Both tenets stayed 0 and 0; the reservation pins are unchanged.
-// Re-pinned 2026-10-13 after quick task 261013-lve. The playoff pool is the most TBA's pay rule can pay one
-// event, 216 and proven, where it was 213, a measured maximum plus one. A larger pool can only take pooled
-// locks away: Locked 76,964 -> 76,909, pooled-only 6,512 -> 6,457 at 1,073 -> 1,066 positions, 55 displays in
-// all, every one of them now In range. Locked out, the award chip, the reservation pins and both tenets
-// (0 and 0) are unchanged.
-/**
- * THE HISTORY OF THIS NUMBER. 138,702 before 260925-ms7 held a slot back; 8,197
- * of those displays moved off `Locked`, leaving 130,505. Quick task 260925-pl6's
- * pooled remaining-points argument then added 213 back, giving 130,718.
- *
- * All three were measured on a floor that held District Championship points.
- * On the district tier floor (261005-04t) it is 77,115: 53,603 `Locked`
- * displays existed only because of points earned at a championship that had
- * not been played at the position they were shown at.
- */
 export const MEASURED_LOCKED_SHOWN = 76_909;
-/**
- * 190,854 on the floor that held championship points, 167,333 on the district
- * tier floor (261005-04t): a rival's championship points no longer push a team
- * out of reach of the line. Unchanged by the reservation in either reading,
- * which is the point: the reservation reaches the `Locked` test alone.
- */
 export const MEASURED_LOCKED_OUT_SHOWN = 167_429;
-/** Unchanged by 261005-04t (an award locks a team whatever its points are) at 24,192; 24,466 since 261007-jvz counted an Impact award at any district tier event, not only at one on the team's own rows. */
 export const MEASURED_LOCKED_AWARD_CHIP_SHOWN = 24_466;
-/** A `Locked out` display that ends `contending` in the yardstick. Zero against the district tier final standing. */
+/** A `Locked out` display that ends `contending` in the yardstick. */
 export const MEASURED_LOCKED_OUT_UNRESOLVED_TIES = 0;
 export const MEASURED_TENET_A_VIOLATIONS = 0;
 export const MEASURED_TENET_B_VIOLATIONS = 0;
-/** Slots held back across the whole sweep, and the positions that held at least one. Pinned as floors so a reservation that silently stopped firing fails here. Unchanged by 261005-04t: the reservation reads award finality, never points. */
+/** Pinned as floors so a reservation that silently stops firing fails. */
 export const MEASURED_RESERVED_SLOTS_TOTAL = 26_604;
 export const MEASURED_POSITIONS_WITH_RESERVED_SLOTS = 3_804;
-/**
- * The pooled remaining-points argument's own gain, and where it fired. Pinned
- * as floors for exactly the reason the reservation's are: an argument that
- * silently stopped firing would leave both tenets at zero and be
- * indistinguishable from the argument working.
- *
- * ON THE FLOOR THAT HELD CHAMPIONSHIP POINTS this was 213 displays at 110
- * positions, and 213 was also precisely the rise in `MEASURED_LOCKED_SHOWN`
- * (130,505 to 130,718), so the two pins cross-checked each other.
- *
- * THAT CROSS-CHECK NO LONGER HOLDS, and is not expected to. On the district
- * tier floor (261005-04t) the pooled argument alone produces 6,552 displays at
- * 1,074 positions, against a `Locked` count that FELL to 77,115: without
- * championship points the gaps between teams are small beside what one event
- * can still hand out, which is the case the ceiling test cannot reach. The two
- * numbers moved for different reasons and neither is a difference of the other.
- */
+/** Pinned as floors so a pooled argument that silently stops firing fails. */
 export const MEASURED_LOCKED_BY_POOLED_ONLY = 6_457;
 export const MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK = 1_066;
 
 /**
- * The thirteen tenet-A violations 260925-ma5 measured, kept as the RECORD of
- * what was fixed rather than as an expectation. Every one of them sat on a
- * `playoffs` step, where an event's playoffs were decided and its Impact award
- * was not yet posted; 260925-ms7 holds a slot back at exactly those positions
- * and the corpus test below asserts there are now none at all.
+ * Positions that catch a missing slot reservation: playoffs decided, Impact award not yet posted. A slot is
+ * held back there. Each is checked by name so a regression cannot hide behind a count.
  */
 export const FIXED_TENET_A_VIOLATION_ROWS: readonly string[] = [
   "2020fnc/frc4795/2020ncash:playoffs",
@@ -160,10 +63,6 @@ export const FIXED_TENET_A_VIOLATION_ROWS: readonly string[] = [
   "2020pnw/frc1510/2020waahs:playoffs",
   "2025fnc/frc3229/2025ncpem:playoffs",
 ];
-
-// ---------------------------------------------------------------------------
-// The synthetic district
-// ---------------------------------------------------------------------------
 
 const FINISHED_EVENT_STATE = {
   qualMatchesPlayed: 60,
@@ -182,13 +81,8 @@ const NO_LOCK = {
 } as const;
 
 /**
- * One district, one finished event, three teams, ONE dcmp slot.
- *
- * The numbers are chosen so that the `playoffs` step — where qualification,
- * alliance selection and playoffs are all decided but the award category is
- * still open — is the first position at which the pure points math can say
- * anything at all, so the fixture exercises `Locked` and `Locked out` together
- * rather than only one of them.
+ * One district, one finished event, three teams, one dcmp slot. The points are chosen so the
+ * `playoffs` step (award still open) is the first position where the points math can say anything.
  */
 function syntheticDistrict(finalStatuses: Readonly<Record<string, LockStatus>>): DistrictArtifact {
   const team = (teamKey: string, rank: number, qual: number, alliance: number, elim: number): DistrictArtifact["teams"][number] => {
@@ -271,22 +165,13 @@ describe("measureLedgerTenets — pure", () => {
     // season start, quals done, alliance selection, playoffs, awards, now.
     expect(sweep.positions).toBe(6);
     expect(sweep.teamPositions).toBe(18);
-    // frc1 reads Locked at the awards and now positions; frc2 and frc3 read
-    // Locked out at the playoffs, awards and now positions. Nothing appears
-    // before the playoffs step, because an open elim category leaves every
-    // ceiling above every floor.
-    //
-    // AT THE PLAYOFFS STEP frc1 IS NOT LOCKED, and that is 260925-ms7 working:
-    // the event's award is still open there, so the district's single DCMP
-    // slot is held back for it and no points slot is left to guarantee. The
-    // elimination side reads the unreserved count, so frc2 and frc3 are still
-    // Locked out at that same step.
+    // frc1 reads Locked at awards and now. frc2 and frc3 read Locked out at playoffs, awards and
+    // now. At playoffs frc1 is not Locked: the award is still open, so the single slot is held
+    // back for it. The Locked out test uses the unreserved count.
     expect(sweep.lockedPointsShown).toBe(2);
     expect(sweep.lockedOutShown).toBe(6);
     expect(sweep.inRangeShown + sweep.outOfRangeShown).toBe(10);
-    // The reservation really did fire, on exactly the positions where the
-    // event's awards are not yet posted: season start, quals done, alliance
-    // selection and playoffs.
+    // The reservation fires at the four positions where awards are not yet posted.
     expect(sweep.positionsWithReservedSlots).toBe(4);
     expect(sweep.reservedSlotsTotal).toBe(4);
   });
@@ -299,13 +184,9 @@ describe("measureLedgerTenets — pure", () => {
   });
 
   it("FAILS BOTH TENETS on a deliberately corrupted final verdict, proving the checker can fail", () => {
-    // frc1 was shown Locked and is now recorded as eliminated -> tenet A.
-    // frc2 was shown Locked out and is now recorded as locked  -> tenet B.
-    //
-    // SCORED AGAINST THE ARTIFACT'S OWN VERDICTS, passed explicitly. The default
-    // yardstick is recomputed from district tier points and never reads
-    // `districtLock.status`, so flipping that field alone would no longer make
-    // the checker fail (the test below pins exactly that).
+    // frc1 was shown Locked but is recorded eliminated (tenet A); frc2 was shown Locked out but is
+    // recorded locked (tenet B). Scored against the artifact's verdicts, passed explicitly: the
+    // default yardstick never reads `districtLock.status`.
     const corrupted = syntheticDistrict({ frc1: "eliminated", frc2: "locked", frc3: "eliminated" });
     const sweep = sweepDistrict(corrupted, publishedFinalVerdicts(corrupted));
     expect(sweep.lockedViolations).toBe(2);
@@ -314,8 +195,7 @@ describe("measureLedgerTenets — pure", () => {
 
     const tenetA = sweep.violations.filter((v) => v.tenet === "A-locked-must-qualify-on-points");
     expect(tenetA.map((v) => v.teamKey)).toEqual(["frc1", "frc1"]);
-    // The playoffs step is absent because the held-back slot means nothing is
-    // displayed as Locked there at all.
+    // No playoffs step: the held back slot means nothing shows Locked there.
     expect(tenetA.map((v) => v.positionKind)).toEqual(["awards", "now"]);
     expect(tenetA[0]?.finalStatus).toBe("eliminated");
 
@@ -323,8 +203,7 @@ describe("measureLedgerTenets — pure", () => {
     expect(tenetB.map((v) => v.teamKey)).toEqual(["frc2", "frc2", "frc2"]);
     expect(tenetB[0]?.finalStatus).toBe("locked");
 
-    // frc3 finished eliminated, exactly as it was displayed, so it contributes
-    // nothing — a corrupted verdict must not smear across untouched teams.
+    // frc3 was displayed correctly, so a corrupted verdict must not smear onto it.
     expect(sweep.violations.some((v) => v.teamKey === "frc3")).toBe(false);
   });
 
@@ -343,10 +222,6 @@ describe("measureLedgerTenets — pure", () => {
     expect(sweep.lockedOutViolations).toBe(0);
     expect(sweep.violations).toEqual([]);
   });
-
-  // -------------------------------------------------------------------------
-  // Quick task 261005-04t: the yardstick is the DISTRICT TIER final standing.
-  // -------------------------------------------------------------------------
 
   it("publishedFinalVerdicts reads each team's districtLock.status straight off the artifact", () => {
     const artifact = syntheticDistrict({ frc1: "eliminated", frc2: "locked", frc3: "contending" });
@@ -370,8 +245,7 @@ describe("measureLedgerTenets — pure", () => {
 
   it("championship points move neither the yardstick nor the sweep, so a started championship cannot trip it", () => {
     const plain = syntheticDistrict(HONEST_FINISH);
-    // frc3, last on district points, also earned 300 at the District
-    // Championship. On the all tier total it would lead the district.
+    // frc3, last on district points, would lead on the all tier total.
     const withChampionship: DistrictArtifact = {
       ...plain,
       teams: plain.teams.map((team) =>
@@ -410,7 +284,7 @@ describe("measureLedgerTenets — pure", () => {
     expect(sweep.violations).toEqual([]);
     expect(sweep.lockedViolations).toBe(0);
     expect(sweep.lockedOutViolations).toBe(0);
-    // And the default sweep is the honest one, display for display.
+    // The default sweep matches the honest one display for display.
     expect(sweep).toEqual(sweepDistrict(syntheticDistrict(HONEST_FINISH)));
     // The final census is the yardstick's, not the artifact's.
     expect({ locked: sweep.finalLocked, eliminated: sweep.finalEliminated }).toEqual({ locked: 1, eliminated: 2 });
@@ -431,9 +305,7 @@ describe("measureLedgerTenets — pure", () => {
         join(dir, "v1__district__9999yy.json"),
         JSON.stringify({ ...syntheticDistrict(HONEST_FINISH), districtKey: "9999yy", dcmpSlots: null })
       );
-      // The two underscores after `district` are the whole trap: this file
-      // carries a `districts` array and NO `teams`, so parsing it as a detail
-      // would throw rather than quietly mis-sweep.
+      // This file has `districts` and no `teams`, so parsing it as a detail would throw.
       writeFileSync(
         join(dir, "v1__districts__9999.json"),
         JSON.stringify({ schemaVersion: PAGE_ARTIFACT_SCHEMA_VERSION, generation: "test", computedAt: "x", year: 9999, districts: [] })
@@ -514,25 +386,18 @@ if (!CORPUS_PRESENT) {
     it("locks teams on the POOLED argument alone, so 260925-pl6's gain is measured rather than assumed", () => {
       expect(census.lockedByPooledOnly).toBeGreaterThanOrEqual(MEASURED_LOCKED_BY_POOLED_ONLY);
       expect(census.positionsWithPooledOnlyLock).toBeGreaterThanOrEqual(MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK);
-      // A pool of zero at every position would mean the argument was asked
-      // against nothing and every pooled lock came from the unreachable-cost
-      // branch rather than from conserved points.
+      // A zero pool would mean every pooled lock came from the unreachable cost branch.
       expect(census.pooledRemainingPointsTotal).toBeGreaterThan(0);
     });
 
     it("holds slots back, so the zeros above are earned rather than free", () => {
-      // A reservation that silently stopped firing would also report zero
-      // violations, and would be indistinguishable from the fix working. These
-      // two floors are what tells them apart.
+      // A reservation that stopped firing would also report zero violations.
       expect(census.reservedSlotsTotal).toBeGreaterThanOrEqual(MEASURED_RESERVED_SLOTS_TOTAL);
       expect(census.positionsWithReservedSlots).toBeGreaterThanOrEqual(MEASURED_POSITIONS_WITH_RESERVED_SLOTS);
     });
 
     it("names the thirteen positions that used to fail and finds every one of them clean", () => {
-      // The record read back as an assertion: each of 260925-ma5's thirteen
-      // (district, team, position) triples is swept again here and must carry
-      // no violation. Pinned by name so a regression cannot hide behind a
-      // headline count.
+      // Checked by name so a regression cannot hide behind a headline count.
       const violationRows = new Set(sweeps.flatMap((s) => s.violations).map((v) => `${v.districtKey}/${v.teamKey}/${v.positionId}`));
       for (const row of FIXED_TENET_A_VIOLATION_ROWS) expect(violationRows.has(row), `${row} is failing again`).toBe(false);
     });

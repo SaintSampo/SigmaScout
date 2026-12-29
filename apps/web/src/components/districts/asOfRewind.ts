@@ -1,59 +1,26 @@
 /**
- * THE REWOUND LOCKS VIEW'S AS-OF PLAN (quick task 261005-5g0): at a rewound
- * stop, which instant the model is rebuilt at, what every event with an open
- * category is simulated from, and every team's state at that instant. One pure
- * module plus one async loader, no React.
+ * The rewound Locks view's as-of plan: at a rewound stop, which instant the
+ * model is rebuilt at, how each event with an open category is simulated, and
+ * every team's state at that instant.
  *
- * JACOB'S RULE, which this module exists to keep: a rewound stop predicts every
- * match still ahead from the ratings and odds as they stood at that stop.
- * Nothing here reads a stored per row prediction, `teams[].metrics` or a baked
- * sidecar. A REAL event's remaining rows are priced in the Web Worker from the
- * as-of state; a GENERATED event is baked in the Web Worker over generated
- * schedules with the as-of pricer; draft and playoff ratings come from the
- * same pricer. An event whose as-of objects are not published is UNAVAILABLE at
- * the stop, never the old stored odds.
+ * A rewound stop predicts every match still ahead from the ratings and odds as
+ * they stood at that stop. So nothing here reads a stored per row prediction,
+ * `teams[].metrics` or a baked sidecar. An event whose as-of objects are not
+ * published is unavailable, never shown with the old odds.
  *
- * ONE ORDER. The cut is a row of one event's INDEX, `(t, eventKey, i)` from its
- * `m` list (`asOfState.ts`). Which rows are still to play and which count
- * toward a baseline is decided by that same order (`asOfAtOrBefore`), never by
- * the event artifact's row order or the timeline's own comparison.
+ * The cut is a row of one event's INDEX, `(t, eventKey, i)` (`asOfState.ts`).
+ * `asOfAtOrBefore` decides what is before it, never artifact row order or
+ * timeline order. A stage step also takes later rows of its event at the same
+ * instant. A position with no played row walks back to the nearest one that has
+ * it. A played row missing from the INDEX, even after a fresh refetch, makes the
+ * whole stop unavailable.
  *
- * THE STOP'S CUT. `cutAtPosition` names the position's own row; this module
- * reads its `[t, i]` from the INDEX. A stage step takes every later row of its
- * own event at the same instant too, so a stage final at the stop leaves none
- * of its own rows after the cut. A position with no played row of its own (an
- * event with no artifact, a scheduled row not played yet, a step placed after
- * every timed step) walks back to the nearest earlier position that has one:
- * the state at a future instant is the state after the last real fold before
- * it. A played row whose INDEX is unpublished, or lacks the row even after a
- * fresh refetch of that INDEX, makes the whole stop unavailable: no exact
- * instant exists to rebuild at.
+ * Objects are cached one by one, so copies can be of different ages.
+ * `resolveAsOf` reports a stale copy and the loader refetches it fresh once.
  *
- * THE NOW CHAMPIONSHIP MODE (quick task 261014-j4i). The Champ Locks tab at
- * Now plans only the unstarted District Championship, and the live rail carries
- * no artifact for any finished event (the tab fetches only the events in
- * progress), so the anchor walk above reaches the season start whenever no
- * district event is in progress. `cutAtLatestTailOf` takes the cut from the
- * season object instead: the latest tail among the listed teams
- * (`asOfLatestTailCut`), which is each listed team's own latest state.
- *
- * COPIES OF DIFFERENT AGES. Every object is cached on its own, so the loader
- * can hold a LOG older than its INDEX, or a season object out of step with an
- * INDEX. `resolveAsOf` reports such a copy instead of answering from it; the
- * loader refetches each reported object fresh once (`AsOfObjectSet`) and only
- * then reads the event as unavailable. `useAsOfRewind.ts` asks again on the
- * live refresh cadence while any event in the fetch set is live.
- *
- * MODES, per event with an open category at the stop:
- *
- *   - REAL when the event has a folded row at or before the cut, or the stop
- *     is its own Schedule milestone (the reader picked `<eventKey>:schedule`):
- *     its real schedule is known then. Remaining qualification rows are its
- *     rows strictly after the cut; baselines are the actual RP of its rows at
- *     or before it (TBA's own final ranking once every qualification row is).
- *   - GENERATED otherwise, including an event unstarted even today, whose baked
- *     sidecar is NOT used when rewound: `bakeDistrictEvent` runs in the Worker
- *     with `scripts/publishDistricts.ts`'s own parameters.
+ * Per event with an open category: REAL when it has a folded row at or before the
+ * cut, or the stop is its own Schedule milestone. Otherwise GENERATED, even if it
+ * has a baked sidecar: the Worker bakes it with the publisher's parameters.
  */
 import {
   asOfAtOrBefore,
@@ -76,9 +43,7 @@ import { buildQualRows, simulatedTeams } from "../../lib/simulationInputs.js";
 import { cutAtPosition, districtScheduleMilestoneId, type DistrictTimeline } from "./districtTimeline.js";
 import { DISTRICT_CATEGORIES, tierEvents, type DistrictStageFinality } from "./districtLedgerRows.js";
 
-// ---------------------------------------------------------------------------
 // The stop's cut
-// ---------------------------------------------------------------------------
 
 export type AsOfStopCut =
   | { readonly status: "ok"; readonly cut: AsOfCut; readonly id: string }
@@ -92,10 +57,7 @@ export function asOfCutId(cut: AsOfCut): string {
 }
 
 /**
- * The stop's as-of cut. `indexes` holds every INDEX fetched so far (`null` for
- * known unpublished); an anchor whose event is not in it yet reports
- * `pending` with that event.
- */
+/** The stop's as-of cut. `indexes` holds each INDEX fetched so far; `null` means unpublished. */
 export function resolveStopCut(timeline: DistrictTimeline, positionIndex: number, indexes: ReadonlyMap<string, AsOfIndex | null>): AsOfStopCut {
   for (let p = positionIndex; p >= 0; p--) {
     const anchor = cutAtPosition(timeline, p);
@@ -116,11 +78,9 @@ export function resolveStopCut(timeline: DistrictTimeline, positionIndex: number
 }
 
 /**
- * The identity of the row a stop's cut is read from, known without any INDEX:
- * `start`, or the anchor `resolveStopCut` walks back to. Two timelines that
- * place the same stop at different indexes (a live refetch moving a row from
- * its predicted time to its actual one) give the same id whenever the stop
- * reads the same row, so a plan keyed on it survives the reorder.
+/**
+ * The row a stop's cut is read from, known without any INDEX. A plan keyed on it
+ * survives a live refetch that reorders the timeline.
  */
 export function asOfStopAnchorId(timeline: DistrictTimeline, positionIndex: number): string {
   for (let p = positionIndex; p >= 0; p--) {
@@ -134,15 +94,11 @@ export function asOfStopAnchorId(timeline: DistrictTimeline, positionIndex: numb
 }
 
 /**
- * The cut the Now championship load reads: the latest season tail among
- * `teamKeys` (a `[eventKey, t, i]` pointer, the team's last folded match this
- * season), greatest by the ONE order (`compareAsOfPositions`). Every listed
- * team's tuple at this cut is its own latest state, which is the live state for
- * the whole roster, and it needs no event artifact and no INDEX up front: the
- * live rail holds no finished event, so `resolveStopCut` would walk back to the
- * season start between event weeks. No listed team with a tail gives the season
- * start. Only the listed teams count: a later fold by an unlisted team does not
- * move the cut.
+/**
+ * The cut for the Now championship load: the latest season tail among
+ * `teamKeys`, so each listed team gets its latest state. Used because the live
+ * page holds no finished event, so `resolveStopCut` would walk back to the
+ * season start between event weeks.
  */
 export function asOfLatestTailCut(season: AsOfSeason, teamKeys: readonly string[]): { readonly cut: AsOfCut; readonly id: string } {
   let best: { readonly eventKey: string; readonly t: number; readonly i: number } | undefined;
@@ -156,9 +112,7 @@ export function asOfLatestTailCut(season: AsOfSeason, teamKeys: readonly string[
   return { cut, id: asOfCutId(cut) };
 }
 
-// ---------------------------------------------------------------------------
 // One event's plan
-// ---------------------------------------------------------------------------
 
 /** What `bakeDistrictEvent` needs beyond the event input and the pricer, mirroring `scripts/publishDistricts.ts`'s call. */
 export interface AsOfBakeParams {
@@ -177,15 +131,10 @@ interface AsOfEventPlanBase {
 
 export interface AsOfRealPlan extends AsOfEventPlanBase {
   readonly mode: "real";
-  /** The rows strictly after the cut, in `(t, eventKey, i)` order: folded rows by `i`, then rows not folded yet in row order. */
+  /** Rows strictly after the cut: folded rows by `i`, then unfolded rows in artifact order. */
   readonly rows: readonly UpcomingMatch[];
   readonly baselines: readonly SimTeamBaseline[];
-  /**
-   * The match keys of the event's PLAYED playoff rows at or before the cut, in
-   * INDEX order (`asOfPlayedPlayoffMatchKeys`). The rewound simulation routes
-   * these as real results and prices the rest of the bracket (quick task
-   * 261007-3g2).
-   */
+  /** Played playoff match keys at or before the cut, in INDEX order. These are routed as real results. */
   readonly playedPlayoffMatchKeys: readonly string[];
 }
 
@@ -196,11 +145,7 @@ export interface AsOfGeneratedPlan extends AsOfEventPlanBase {
 
 export type AsOfEventPlan = AsOfRealPlan | AsOfGeneratedPlan;
 
-/**
- * `generatedSchedules.ts`'s `defaultMatchesPerTeam`, restated so the main bundle
- * does not carry the schedule generator for one comparison. `asOfRewind.test.ts`
- * pins the two equal.
- */
+/** A copy of `generatedSchedules.ts`'s `defaultMatchesPerTeam`, so the main bundle does not carry the generator. A test keeps them equal. */
 export function asOfDefaultMatchesPerTeam(eventType: number): number {
   return eventType === 3 ? 10 : 12;
 }
@@ -222,12 +167,8 @@ export function districtRegistrations(districtArtifact: DistrictArtifact, eventK
 type RawQualRow = EventArtifact["matches"][number] | EventArtifact["upcoming"][number];
 
 /**
- * TBA's final qualification ranking as baselines, for a cut every
- * qualification row is at or before: `districtLedgerRows.ts`'s
- * `finishedQualBaselines` arithmetic, which the live view printed at that
- * moment too. Restated, not imported, because that function is module private
- * there; the two stay byte for byte alike, over `simulatedTeams` (quick task
- * 261006-2t0: a playoff-only demo robot is no part of the ranking).
+ * TBA's final qualification ranking as baselines. A copy of the private
+ * `finishedQualBaselines` in `districtLedgerRows.ts`; keep the two the same.
  */
 function finalRankingBaselines(artifact: EventArtifact): SimTeamBaseline[] {
   return simulatedTeams(artifact).map((team) => {
@@ -244,14 +185,9 @@ export interface AsOfQualSplit {
 }
 
 /**
- * One event's qualification rows split at the cut, in the ONE order.
- *
- * Remaining: every row not at or before the cut, folded rows by their INDEX
- * row and then rows not folded yet in the artifact's own row order (a row
- * folded after the cut was played before any row still unplayed today).
- * Baselines: the summed actual RP of the rows at or before the cut, exactly as
- * `buildSimulationInputs`' rewind path sums it, over the artifact's teams plus
- * every team on a remaining row; or TBA's final ranking when no row remains.
+ * One event's qualification rows split at the cut. Baselines are the summed
+ * actual RP of the rows at or before it, as `buildSimulationInputs` sums it, or
+ * TBA's final ranking when no row remains.
  */
 export function asOfQualSplit(params: {
   readonly eventKey: string;
@@ -328,16 +264,8 @@ export function asOfQualSplit(params: {
 }
 
 /**
- * The match keys of one event's PLAYED playoff rows (every `matches[]` row
- * whose `compLevel` is not `qm`) that sit at or before the cut, in INDEX order
- * (quick task 261007-3g2).
- *
- * BY THE INDEX, NOT BY `sortTime <= anchor`. This module's ONE ORDER rule: the
- * cut is a row of the INDEX and `asOfAtOrBefore` is the only comparison. A
- * `sortTime` comparison cannot place a concurrent event's rows at the same
- * instant, nor a row the Worker folded late, the way the cut does, so it could
- * admit a row the rebuilt state has not seen. A row absent from the INDEX was
- * never folded and is at or before no cut.
+ * The played playoff match keys at or before the cut. Compared by INDEX row, not
+ * `sortTime`, which could admit a row the rebuilt state has not seen.
  */
 export function asOfPlayedPlayoffMatchKeys(params: {
   readonly eventKey: string;
@@ -367,31 +295,24 @@ export interface PlanAsOfEventParams {
   readonly index: AsOfIndex | null | undefined;
   readonly cut: AsOfCut;
   /**
-   * The event whose SCHEDULE milestone the reader picked (`?at=<eventKey>:schedule`),
-   * if any. Read from the selection, never from which position happens to sit
-   * just before an event's first match: that adjacency moves when another
-   * event's playoffs are played (an unplayed Playoffs step sits after every
-   * timed step), so it would let a later result move a number at the stop.
+   * The event whose Schedule milestone the reader picked (`?at=<eventKey>:schedule`).
+   * Read from the selection, not the neighbouring position, which can move when
+   * another event's playoffs are played.
    */
   readonly scheduleStopEventKey: string | undefined;
   /**
-   * A GENERATED plan's roster when the caller supplies one (quick task
-   * 261007-mxf): the Champ Locks tab passes every district team under its
-   * unstarted championship so the one as-of load resolves them all at the cut,
-   * and the Locked plus In range bake assembles from that load. Ignored by a
-   * REAL plan, whose roster is the event's own.
+   * A roster for a GENERATED plan. Champ Locks passes every district team so one
+   * load resolves them all at the cut. A REAL plan ignores it.
    */
   readonly rosterOverride?: readonly string[];
 }
 
 export type AsOfEventPlanResult = { readonly ok: true; readonly plan: AsOfEventPlan } | { readonly ok: false; readonly reason: string };
 
-/** One event's mode, roster and rows at the cut. See this module's header. */
+/** One event's mode, roster and rows at the cut. */
 export function planAsOfEvent(params: PlanAsOfEventParams): AsOfEventPlanResult {
   const { eventKey, tier, eventArtifact, index, cut } = params;
-  // A STARTED event (any played row today) must have its as-of objects: with
-  // none, nothing it played can be rebuilt, and the stop shows it unavailable
-  // rather than the stored odds.
+  // A started event must have its as-of objects, or nothing it played can be rebuilt.
   if (eventArtifact !== undefined && eventArtifact.matches.length > 0 && (index === null || index === undefined)) {
     return { ok: false, reason: `${eventKey} has played matches and no published INDEX` };
   }
@@ -400,11 +321,7 @@ export function planAsOfEvent(params: PlanAsOfEventParams): AsOfEventPlanResult 
 
   if (eventArtifact !== undefined && (foldedByCut || atScheduleStop)) {
     const split = asOfQualSplit({ eventKey, tier, eventArtifact, index: index ?? null, cut, week: params.week });
-    // EVERY real event at a rewound stop, not only the stop's own event: a
-    // concurrent event that was part way through its bracket at another
-    // event's stop is conditioned on its played sets too. That is the same
-    // as-of rule as its qualification rows, played matches at the stop are
-    // facts.
+    // Every real event, not only the stop's own: matches played by the stop are facts.
     const playedPlayoffMatchKeys = asOfPlayedPlayoffMatchKeys({ eventKey, eventArtifact, index: index ?? null, cut });
     return {
       ok: true,
@@ -420,16 +337,8 @@ export function planAsOfEvent(params: PlanAsOfEventParams): AsOfEventPlanResult 
     };
   }
 
-  // GENERATED: the roster is the teams on a qualification row (quick task
-  // 261007-il9, the rule the REAL split above already reads; a playoff only
-  // demo robot is no team), for an event started today, else the district
-  // artifact's registrations. `simulatedTeams` falls back to the artifact's
-  // whole team list when it has no qualification row. A caller supplied
-  // `rosterOverride` (sorted, de-duplicated) comes ahead of both: the Champ
-  // Locks tab's unstarted championship is planned over every district team so
-  // the load resolves each one at the cut (quick task 261007-mxf). The main
-  // run never posts that plan; the tab bakes the championship separately over
-  // the Locked plus In range field.
+  // GENERATED roster: `rosterOverride`, else the teams on the artifact's
+  // qualification rows, else the district registrations.
   const fromArtifact = eventArtifact === undefined ? [] : simulatedTeams(eventArtifact).map((team) => team.teamKey);
   const roster =
     params.rosterOverride !== undefined
@@ -449,17 +358,14 @@ export function planAsOfEvent(params: PlanAsOfEventParams): AsOfEventPlanResult 
         districtKey: params.districtArtifact.districtKey,
         eventType,
         week: params.week,
-        // The real schedule is not known at this stop (that is what makes the
-        // event GENERATED), so the publisher's no schedule branch applies.
+        // The real schedule is not known at this stop.
         matchesPerTeam: asOfDefaultMatchesPerTeam(eventType),
       },
     },
   };
 }
 
-// ---------------------------------------------------------------------------
 // The loader
-// ---------------------------------------------------------------------------
 
 /** One event's as-of state at the stop: the plan, plus every tuple and the league its pricer is built from. */
 export interface AsOfEventState {
@@ -478,7 +384,7 @@ export type AsOfRewindResult =
   /** No exact instant exists for the stop: every candidate event is unavailable. */
   | { readonly status: "unavailable"; readonly reason: string };
 
-/** `fresh`: skip every cache the fetcher controls, for an object `resolveAsOf` reported out of step (`lib/api/asOf.ts` `AsOfFetchOptions`). */
+/** `fresh` skips every cache the fetcher controls, for a stale object. */
 export interface AsOfFetchOptions {
   readonly fresh?: boolean;
 }
@@ -499,11 +405,8 @@ export function asOfStaleObjectIds(result: Pick<AsOfResolveResult, "staleIndexes
 }
 
 /**
- * The objects one load holds, and the FRESH refetch of the ones a resolve
- * reported out of step: each object at most once per load, so a copy that is
- * still out of step after a fresh fetch is the caller's cue to give up on
- * whatever needed it (an unavailable event, or the Simulation tab's fallback)
- * rather than loop.
+ * The objects one load holds. A stale object is refetched fresh at most once per
+ * load, so a still stale copy makes the caller give up instead of looping.
  */
 export class AsOfObjectSet {
   readonly indexes = new Map<string, AsOfIndex | null>();
@@ -522,9 +425,8 @@ export class AsOfObjectSet {
   }
 
   /**
-   * Fetches what resolves named missing (through the cache) and refetches the
-   * stale ids fresh. Returns `false` when a fresh season object is no longer
-   * published, which leaves nothing to resolve against.
+   * Fetches missing objects and refetches stale ones. Returns `false` when a
+   * fresh season object is no longer published.
    */
   async load(params: { readonly missingIndexes: Iterable<string>; readonly missingLogs: Iterable<string>; readonly missingStart: boolean; readonly stale: Iterable<AsOfObjectId> }): Promise<boolean> {
     const indexKeys = [...new Set(params.missingIndexes)].filter((key) => !this.indexes.has(key));
@@ -566,50 +468,35 @@ export interface AsOfRewindInput {
     readonly eventKey: string;
     readonly tier: DistrictTier;
     readonly week: number | null;
-    /**
-     * A GENERATED plan's roster when the caller supplies one, passed to
-     * `planAsOfEvent` as `rosterOverride`. The Champ Locks tab (quick task
-     * 261007-mxf) attaches every district team to its unstarted championship
-     * so the Locked plus In range bake assembles from this same load; the
-     * main run never posts that plan.
-     */
+    /** A GENERATED plan's roster, passed to `planAsOfEvent` as `rosterOverride`. */
     readonly roster?: readonly string[];
   }[];
   /** See `PlanAsOfEventParams.scheduleStopEventKey`; `asOfScheduleStopEventKey` reads it off `?at=`. */
   readonly scheduleStopEventKey: string | undefined;
   /**
-   * Events started today whose artifact did not load (the fetch failed). Each
-   * reads UNAVAILABLE at the stop: without its artifact neither its played
-   * rows nor its INDEX check can be made, and planning it as unstarted would
-   * print a generated forecast for an event that has played.
+  /**
+   * Started events whose artifact failed to load. Each is unavailable: planning
+   * it as unstarted would forecast an event that has played.
    */
   readonly unloadedEventKeys?: readonly string[];
   /**
-   * The Champ Locks tab's Now championship load (quick task 261014-j4i): with
-   * it the cut is `asOfLatestTailCut` over these teams, read from the season
-   * object this load fetched, and `timeline` and `positionIndex` are not read
-   * for the cut.
-   */
+  /** With this, the cut is `asOfLatestTailCut` over these teams, not read from `timeline` and `positionIndex`. */
   readonly cutAtLatestTailOf?: readonly string[];
 }
 
 /** The event a `?at=` value names as its Schedule milestone (`districtScheduleMilestoneId`), or `undefined`. */
 export function asOfScheduleStopEventKey(at: string | undefined): string | undefined {
-  // `districtScheduleMilestoneId("")` is the alias suffix itself, spelled once in `districtTimeline.ts`.
+  // `districtScheduleMilestoneId("")` is the suffix itself.
   const suffix = districtScheduleMilestoneId("");
   if (at === undefined || !at.endsWith(suffix) || at.length === suffix.length) return undefined;
   return at.slice(0, -suffix.length);
 }
 
 /**
- * The seasons the as-of pricer can price: those with a registered RP rule
- * module (`packages/core/rankingPoints/rules.ts` `RP_REGISTERED_SEASONS`).
- * `buildAsOfPricer` throws for any other season, so a rewind in one (a new
- * season before its module lands) never reaches the Worker: the Locks tabs
- * read every event unavailable and the Simulation tab falls back to today's
- * behaviour. Restated, not imported, so the main bundle does not carry every
- * season's rule module for one lookup; `asOfRewind.test.ts` pins the two
- * equal, so registering a season fails that test until this list follows.
+/**
+ * The seasons with a registered RP rule module; `buildAsOfPricer` throws for any
+ * other. A copy of `RP_REGISTERED_SEASONS`, so the main bundle skips the rule
+ * modules. A test keeps them equal.
  */
 export const AS_OF_PRICEABLE_SEASONS: readonly number[] = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026];
 
@@ -618,18 +505,12 @@ export function asOfSeasonIsPriceable(season: number): boolean {
 }
 
 /**
- * The Champ Locks Now championship load's window (quick task 261014-j4i): the
- * artifact names a championship, no championship has started and the as-of
- * pricer can price the season. The estimate stays at Now in the two places this
- * leaves out: no championship key on the artifact (the todo's known limit 1),
- * and a season with no registered RP rule module. No `fieldProven` term: it can
- * only be false after a championship has started.
- */
+/** Whether the Champ Locks Now championship load applies: a championship is named, none has started, and the season can be priced. */
 export function asOfNowChampionshipApplies(params: { readonly season: number; readonly dcmpEventKeys: readonly string[]; readonly startedDcmpEventKeys: ReadonlySet<string> }): boolean {
   return params.dcmpEventKeys.length > 0 && params.startedDcmpEventKeys.size === 0 && asOfSeasonIsPriceable(params.season);
 }
 
-/** An upper bound on fetch rounds: each round fetches every object the previous resolve named, and a walk crosses a handful of events. */
+/** An upper bound on fetch rounds. */
 const MAX_RESOLVE_ROUNDS = 32;
 
 /** The events with at least one open category at the stop, in key order. */
@@ -644,12 +525,9 @@ export function asOfCandidateEvents(input: Pick<AsOfRewindInput, "candidates" | 
 }
 
 /**
- * Fetches what the stop needs and resolves every planned event's roster:
- * the season object and every fetched event's INDEX first, then whatever
- * `resolveAsOf` names (other events' INDEX, logs of events in progress at the
- * cut, the season start object only when a team needs it), until nothing is
- * missing. Per event failure is isolated: one event whose walk cannot finish is
- * unavailable and the others still resolve.
+ * Fetches what the stop needs and resolves every planned event's roster,
+ * fetching whatever `resolveAsOf` names until nothing is missing. One event's
+ * failure does not stop the others.
  */
 export async function loadAsOfRewind(input: AsOfRewindInput, fetchers: AsOfFetchers): Promise<AsOfRewindResult> {
   if (!asOfSeasonIsPriceable(input.districtArtifact.year)) return { status: "unavailable", reason: `season ${String(input.districtArtifact.year)} has no registered RP rule module` };
@@ -670,8 +548,7 @@ export async function loadAsOfRewind(input: AsOfRewindInput, fetchers: AsOfFetch
       const loaded = await Promise.all(missing.map((eventKey) => fetchers.index(eventKey)));
       missing.forEach((eventKey, n) => indexes.set(eventKey, loaded[n]!));
     } else if (stop.status === "unavailable" && stop.staleIndex !== undefined && objects.refreshable([`index:${stop.staleIndex}`]).length > 0) {
-      // The stop's row is in the event artifact but not in the INDEX copy in
-      // hand: the copy is older than the artifact. Refetch it fresh, once.
+      // The INDEX copy is older than the event artifact. Refetch it once.
       if (!(await objects.load({ missingIndexes: [], missingLogs: [], missingStart: false, stale: [`index:${stop.staleIndex}`] }))) {
         return { status: "unavailable", reason: "the season object is not published" };
       }
@@ -722,8 +599,7 @@ export async function loadAsOfRewind(input: AsOfRewindInput, fetchers: AsOfFetch
           start: objects.start,
         });
         if (asOfResultIsStale(result)) {
-          // Copies of different ages: refetch the reported ones fresh, once.
-          // Still out of step after that, the event is unavailable at the stop.
+          // Refetch stale copies once; still stale means unavailable.
           const refreshable = objects.refreshable(asOfStaleObjectIds(result));
           if (refreshable.length === 0) {
             outcomes.set(eventKey, { status: "unavailable", reason: `its as-of objects are out of step (${asOfStaleObjectIds(result).join(", ")})` });
@@ -741,8 +617,7 @@ export async function loadAsOfRewind(input: AsOfRewindInput, fetchers: AsOfFetch
           for (const key of result.missingLogs) missingLogs.add(key);
           if (result.missingStart) missingStart = true;
           if (result.missingIndexes.length === 0 && result.missingLogs.length === 0 && !result.missingStart) {
-            // Nothing left to fetch and still no league: a Worker created
-            // season object carries no `L0`, so the season start cannot be priced.
+            // A Worker created season object has no `L0`, so the season start cannot be priced.
             outcomes.set(eventKey, { status: "unavailable", reason: "no league row at the cut" });
             pending.delete(eventKey);
           }

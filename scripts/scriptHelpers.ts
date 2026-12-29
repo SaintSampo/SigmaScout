@@ -1,17 +1,8 @@
-/**
- * Small pure helpers shared by the measurement scripts.
- *
- * Relocated verbatim by quick task 260913-it4 from the measurement script of
- * the retired per-robot consistency accumulator, which was deleted with it.
- */
+/** Small pure helpers shared by the measurement scripts. */
 
 /**
- * Splits rows into `count` equal-population buckets by `key`, ascending.
- *
- * Equal-population rather than equal-width deliberately: per-robot spread
- * figures are right-skewed across a season's teams, so equal-width buckets
- * would leave the top ones nearly empty and report calibration from a handful
- * of rows.
+ * Splits rows into `count` buckets of equal population, ascending by `key`. Not
+ * equal width: skewed data would leave the top buckets nearly empty.
  */
 export function equalCountBuckets<T>(rows: readonly T[], key: (row: T) => number, count: number): T[][] {
   if (rows.length === 0 || count < 1) return [];

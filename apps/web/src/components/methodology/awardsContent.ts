@@ -1,66 +1,13 @@
 /**
- * Content-as-data for `/methodology/awards`.
+ * Text for `/methodology/awards`. Every string the page renders is here.
  *
- * Rewritten 2026-09-16 from sketch 015 (variant B2, Jacob's pick): three
- * sections on his outline (the goal, the model, the results), one or two
- * sentences per finding, and the numbers in small tables. The calibration,
- * qualifying and limits sections of the first write up were cut.
+ * Voice, for exported strings: no dash characters (ranges in words), short
+ * factual sentences, no how or why unless a reader would miss it.
  *
- * Same discipline as `sprContent.ts` and `epaComparisonContent.ts`: this
- * module is the single source of every string the page renders, table cells
- * included, so `awardsContent.test.ts` can pin the structure by equality and
- * check every string for voice violations without a second hand typed copy.
- *
- * Voice rules, binding on every exported string:
- *
- *   1. NO dash characters at all: not the hyphen minus, not the en dash, not
- *      the em dash. Compounds go open ("top 3"), ranges go in words
- *      ("2016 to 2026").
- *   2. Flat and factual, short declarative sentences. No sentence that
- *      explains how or why unless a reader would miss it.
- *
- * The voice gate runs at RUNTIME over the exported string VALUES, never as a
- * grep over this file's source. These doc comments use normal punctuation.
- *
- * THE AWARD PREDICTABILITY NUMBERS ARE A FIXED RECORD of one walk forward
- * measurement over the corpus. "Simple rule" is the most decorated team
- * present, "SPR alone" is the strongest team present, and the top pick figure
- * is how often the first ranked team won. Nothing in the repo recomputes them,
- * so change none of them by hand.
- *
- * THE DISTRICT AWARD SECTION (id kept as `district-award-base-rates` so the
- * anchor stays stable) describes the one award slate of quick task 261014-qje,
- * `packages/core/districts/awardSlate.ts`, which prices district events and
- * District Championships alike. Every figure in it comes from
- * `pnpm measure:award-slate` (`npx tsx scripts/measureAwardSlate.ts`, run
- * 2026-10-14, saved as `261014-qje-measure.txt` in that quick task's
- * directory) and is cross checked against the committed
- * `AWARD_SLATE_TABLES` literal:
- *
- *   - the 2026 district counts per event (DISTRICT TIER 2026 block: impact
- *     0.9709, engineeringInspiration 0.9806, rookieAllStar 0.9091 over events
- *     with a rookie, judged 11.7087), from 2025's district events;
- *   - the 2026 district class weights and their n (the same block's lifts by
- *     cell, rounded to two places; the training seasons 2019, 2020 and 2022 to
- *     2025);
- *   - the 2026 DCMP judged count, 12 per division and per single championship
- *     (DCMP TIER 2026 block, `counts, single` and `counts, division`);
- *   - the registered seasons, 2023 to 2026 at both tiers.
- *
- * RETIRED with the per team model (261014-qje, Q-12), DO NOT RESTORE: the base
- * rate table (`measure:district-award-base-rates`), the Impact and Rookie All
- * Star ordering figures (`measure:award-ordering-tables`) and the separate
- * DCMP slate measurement (`measure:dcmp-award-slate`). Their figures are
- * history and are not quoted on the page.
- *
- * RETIRED BY PHASE 10, DO NOT RESTORE. `AWARDS_LEAD`'s second sentence used to
- * tell a reader that the site showed no award prediction anywhere yet. The
- * District Locks ledger prints a chance of award points and a typical
- * amount per team per event, so that sentence became false the moment the tab
- * shipped. The assertion in `awardsContent.test.ts` that pinned it was
- * REPLACED rather than deleted, so the lead stays pinned in the other
- * direction. The retired sentence is described here rather than quoted, so
- * that this note cannot re-introduce the wording it retires.
+ * The predictability numbers are a fixed record of one walk forward run that
+ * nothing recomputes; do not edit them by hand. The district award figures come
+ * from `pnpm measure:award-slate` and the `AWARD_SLATE_TABLES` literal. The
+ * section id `district-award-base-rates` is kept so its anchor stays stable.
  */
 
 export const AWARDS_PAGE_TITLE = "Predicting awards";

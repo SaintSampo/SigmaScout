@@ -1,40 +1,14 @@
 /**
- * Credential-free, re-runnable verifier for published event and team
- * artifacts. Reads from the SAME public origin the browser reads
- * (`apps/web/src/lib/artifactOrigin.ts`) — never the R2 bucket directly,
- * never `packages/harness/r2Client.ts` — and resolves each algorithm's
- * published version from the public algorithms manifest rather than a
- * hand-typed one. Parses every artifact through the publisher's own
- * `EventArtifactSchema` / `TeamSeasonArtifactSchema` and asserts its checks
- * against two committed expectation tables whose numbers are direct corpus
- * measurements, never adjusted to match an observed result:
+ * Credential free verifier for published event and team artifacts. It reads the
+ * same public origin as the browser, takes versions from the live manifest, parses
+ * with the publisher's own schemas and checks two expectation tables.
  *
- * - `PUBLISHED_SUBSET` (event-level, checks 1-10, 14, 15): fifteen `spr`
- *   entries chosen for their shapes (interleaved eliminations, empty
- *   alliances, zero-ranking offseasons, the widest roster, the longest name),
- *   the `opr` and `epa` arms at `2024casf`, and `2024auwarp`.
- * - `PUBLISHED_TEAM_SUBSET` (team-level, checks 11-13): one `spr`
- *   team-season with playoff rows per season 2022-2026, plus a low-match team.
+ * The numbers in those tables are corpus measurements. Never adjust one to match
+ * an observed result.
  *
- * Both tables still accept `expectAbsent` + `version` entries (a 404 check
- * against a retired `{id}@{version}` prefix); none are listed today, because
- * every retired prefix is already gone from the bucket by full-listing census.
- *
- * This script needs NO credential of any kind: it never reads an
- * environment variable, never constructs a signed request, and never
- * imports from `packages/harness/r2Client.ts`. Staleness under
- * `public, max-age=60` is closed by construction, not by waiting: every
- * fetch carries a per-run cache-busting query parameter and
- * `cache: "no-store"`, and the caller is expected to additionally compare
- * the returned `generation` against a pre-publish baseline for any
- * previously-existing key — a matching value means a stale read.
- *
- * `TeamMetric.percentile` is `.min(0).max(100).optional()` in
- * `packages/harness/pageArtifacts.ts` and deliberately never `.nullable()` —
- * a literal `percentile: null` in a real body is therefore already refused
- * by `EventArtifactSchema.safeParse`/`TeamSeasonArtifactSchema.safeParse`
- * before this file's own checks ever run, surfacing as a parse failure
- * rather than as a silent pass.
+ * Never import `r2Client.ts` or read the environment here. Every fetch is cache
+ * busted. Also compare `generation` with a pre-publish `--baseline`: a matching
+ * value on an existing key means a stale read.
  */
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -47,104 +21,55 @@ import {
   type TeamSeasonArtifact,
 } from "../packages/harness/pageArtifacts.js";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/**
- * `apps/web/src/lib/artifactOrigin.ts` is the single authority for this
- * value in the client. This script cannot import that file: it reads
- * `import.meta.env`, a Vite construct with no Node equivalent. The value is
- * therefore duplicated here, deliberately, rather than hidden.
- */
+/** A copy of `apps/web/src/lib/artifactOrigin.ts`, which reads `import.meta.env` and cannot load in Node. */
 export const DEFAULT_ARTIFACT_ORIGIN = "https://data.sigmascout.org";
 
 export const ALGORITHMS_MANIFEST_KEY = "v1/manifest/algorithms.json";
 
-// ---------------------------------------------------------------------------
-// The committed expectation table
-// ---------------------------------------------------------------------------
-
 export interface SubsetEntry {
   readonly eventKey: string;
   readonly algorithmId: string;
-  /** The one-line reason this event is in the subset. */
+  /** Why this event is in the subset. */
   readonly note: string;
   readonly expectMatches: number;
   readonly expectUpcoming: number;
   readonly expectTeams: number;
-  /** Exact count of team entries expected to carry `rank` — zero for the four no-ranking events. */
+  /** Teams expected to carry `rank`. Zero on no-ranking events. */
   readonly expectRankedTeams: number;
   readonly expectAlliances: "populated" | "empty";
   readonly expectVariance: "present" | "absent";
-  /** Optional exact alliance count, when the entry's shape is pinned beyond populated/empty. */
   readonly expectAllianceCount?: number;
-  /** Optional exact per-alliance picks length, asserted on every alliance when present. */
+  /** Picks expected on every alliance. */
   readonly expectEveryAlliancePicks?: number;
-  /** Optional assertion that at least one alliance carries no `name` key. */
+  /** At least one alliance has no `name` key. */
   readonly expectSomeAllianceWithoutName?: boolean;
   /**
-   * Whether this entry's played `qm` rows are expected to carry
-   * `redRpPmf`/`blueRpPmf`. Decided by `isRpEligibleEventType` against the
-   * event's own `event_type` — NOT by algorithm id. `"present"` requires
-   * every played `qm` row to carry BOTH fields; `"absent"` requires ZERO
-   * rows (across `matches` and `upcoming` combined) to carry either field.
-   * Left `undefined` on an entry with zero played `qm` rows, which has
-   * nothing to assert.
-   *
-   * `"partial"`: at least one played `qm` row carries BOTH fields, and NO
-   * row anywhere carries exactly one of them — the honest current claim on
-   * RP-eligible events, where coverage is not yet complete for every
-   * qualification row. OPR publishes no ranking-point pmfs at all, so its arm
-   * expects `"absent"`. EPA (since 14.0.0, quick task 260929-mat) prices every
-   * qualification row at an RP-eligible event from its own bonus RP slots,
-   * with no cold-start gap, so its arm expects `"present"`. Only SPR, whose
-   * layer needs a Sigma Score for every roster team, is `"partial"`.
-   * When coverage completes, the Sigma entries should be promoted back to
-   * `"present"`; `"partial"` exists so the gap stays measured without
-   * leaving the whole subset red-for-known-reasons.
+   * `redRpPmf`/`blueRpPmf` on played `qm` rows, decided by the event type's RP
+   * eligibility. "present": every row has both. "absent": no row anywhere has either
+   * (OPR publishes none). "partial": some rows have both and none has only one. SPR
+   * needs a Sigma Score for every roster team, so its coverage has gaps.
+   * Left unset when there are no played `qm` rows.
    */
   readonly expectPlayedQmRpPmf?: "present" | "partial" | "absent";
   /**
-   * Whether this entry's played `qm` rows are expected to carry the
-   * `actualRedRp`/`actualBlueRp` KEYS (value may be a number or `null` — a
-   * `null` is a pass, not a failure; see check 15's doc comment in
-   * `verifyEntry`). Algorithm-independent — sourced from
-   * `MatchResult.redRpEarned`/`blueRpEarned`, not anything a model produces
-   * — so every live presence entry with at least one played `qm` row carries
-   * `"present"` regardless of `expectPlayedQmRpPmf`. Left `undefined` on an
-   * entry with zero played `qm` rows.
-   */
+   /**
+    * `actualRedRp`/`actualBlueRp` keys on played `qm` rows. A `null` value passes.
+    * These come from the match result, so they apply to every algorithm.
+    */
   readonly expectPlayedQmActualRp?: "present";
   /**
-   * When `true`, this entry is checked for ABSENCE (a 404) rather than for
-   * any of the presence-shaped fields above, re-runnable rather than a
-   * one-shot observation. Requires a literal `version` (below):
-   * `resolvePublishedVersions` cannot supply one for an id no manifest
-   * names once the retired id is dropped from `v1/manifest/algorithms.json`.
-   */
+   /** Check for a 404 instead. Needs a literal `version`, since no manifest names a retired one. */
   readonly expectAbsent?: boolean;
-  /**
-   * Required (and enforced by `assertSubsetEntryShape` at module load,
-   * "construction time" — never left to convention) when `expectAbsent` is
-   * `true`. A hardcoded literal here is a historical record of what was
-   * deleted and cannot go stale, because nothing will ever publish under
-   * this exact `{algorithmId}@{version}` pair again.
-   */
+  /** Required when `expectAbsent` is true. */
   readonly version?: string;
 }
 
-/**
- * Shape shared by `SubsetEntry` and `TeamSubsetEntry`'s `expectAbsent`/
- * `version` pair — a structural (not nominal) constraint so one assertion
- * serves both tables.
- */
+/** The fields both entry types share for absence checks. */
 interface AbsenceCapableEntry {
   readonly expectAbsent?: boolean;
   readonly version?: string;
 }
 
-/** Best-effort human-readable identifier for an error message, working across both `SubsetEntry` (eventKey/algorithmId) and `TeamSubsetEntry` (teamKey/year/algorithmId) shapes without importing either concrete type. */
 function describeAbsenceCapableEntry(entry: AbsenceCapableEntry): string {
   const record = entry as unknown as Record<string, unknown>;
   if (typeof record["eventKey"] === "string") return `${record["eventKey"]}/${String(record["algorithmId"])}`;
@@ -152,17 +77,7 @@ function describeAbsenceCapableEntry(entry: AbsenceCapableEntry): string {
   return JSON.stringify(entry);
 }
 
-/**
- * Throws, naming the offending entry, if any `expectAbsent: true` entry in
- * `entries` lacks a non-empty literal `version`. Called immediately after
- * each expectation table is defined (module load / "construction time"), so
- * a malformed entry fails at import time — before `pnpm verify:subset` ever
- * issues a single fetch — rather than merely by convention.
- * `resolvePublishedVersions` cannot supply a version for an id no manifest
- * names once the retired id is dropped from `v1/manifest/algorithms.json`,
- * which is exactly why this field cannot be optional-and-silently-undefined
- * for an absence entry.
- */
+/** Throws at module load if an `expectAbsent` entry has no `version`. */
 export function assertSubsetEntryShape<T extends AbsenceCapableEntry>(entries: readonly T[], tableName: string): void {
   for (const entry of entries) {
     if (entry.expectAbsent === true && (entry.version === undefined || entry.version.length === 0)) {
@@ -175,22 +90,7 @@ export function assertSubsetEntryShape<T extends AbsenceCapableEntry>(entries: r
   }
 }
 
-/**
- * The event-level expectation table. Every number came from a direct corpus
- * measurement; none may be adjusted to match an observed result.
- *
- * The fifteen `spr` entries expect `"partial"` RP pmfs on every event with played
- * qualification rows (see `expectPlayedQmRpPmf`'s doc comment), offseasons included
- * since quick task 261004-uyc made offseason a base tier RP event. At
- * `2024casf` the `opr` arm expects no pmfs at all, and the `epa` arm expects
- * them on every played qm row: `publishesRankingPoints()` is true for spr and
- * epa, and EPA's own slots have no cold-start gap.
- *
- * `2024auwarp` (event type 99, offseason, `start_date` 2024-08-23) is
- * corpus-measured: 47 `qm` + 13 `sf` + 2 `f` played rows (62 total) and zero
- * scheduled, a 25-team roster, zero `event_rankings` rows and zero
- * `event_alliances` rows.
- */
+/** Event level expectations (checks 1-10, 14, 15). */
 export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
   {
     eventKey: "2024casf",
@@ -514,31 +414,24 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
 ];
 assertSubsetEntryShape(PUBLISHED_SUBSET, "PUBLISHED_SUBSET");
 
-// ---------------------------------------------------------------------------
-// PUBLISHED_TEAM_SUBSET — the team-artifact subset (checks 11-13)
-// ---------------------------------------------------------------------------
-
 export interface TeamSubsetEntry {
   readonly teamKey: string;
   readonly year: number;
   readonly algorithmId: string;
-  /** The one-line reason this team-season is in the subset. */
+  /** Why this team season is in the subset. */
   readonly note: string;
-  /** Exact count of `ef`/`qf`/`sf`/`f` match rows expected across this team-season's `events[].matches[]`, measured directly from the corpus. */
+  /** Playoff match rows across the season. */
   readonly expectPlayoffRows: number;
-  /** Same shape and same rule as `SubsetEntry.expectAbsent` — see its doc comment. */
+  /** Same rule as `SubsetEntry.expectAbsent`. */
   readonly expectAbsent?: boolean;
-  /** Required literal version when `expectAbsent` is `true` — see `SubsetEntry.version`'s doc comment. */
+  /** Required when `expectAbsent` is true. */
   readonly version?: string;
 }
 
 /**
- * One team-season per season (2022-2026) chosen for having playoff matches,
- * plus a low-match team — both selected to have played ZERO
- * offseason/preseason matches that season. `frc4206` (2024) is the 2024
- * playoff entry and the veteran (25 playoff rows, 83 total matches, the
- * corpus-measured 2024 maximum among zero-offseason teams). All counts
- * measured read-only against `data/corpus.sqlite`.
+ * Team level expectations (checks 11-13): one team season with playoff rows per
+ * season 2022-2026, plus a low match team. All played no offseason or preseason
+ * matches that season.
  */
 export const PUBLISHED_TEAM_SUBSET: readonly TeamSubsetEntry[] = [
   {
@@ -592,10 +485,6 @@ export const PUBLISHED_TEAM_SUBSET: readonly TeamSubsetEntry[] = [
 ];
 assertSubsetEntryShape(PUBLISHED_TEAM_SUBSET, "PUBLISHED_TEAM_SUBSET");
 
-// ---------------------------------------------------------------------------
-// Fetch + manifest resolution
-// ---------------------------------------------------------------------------
-
 interface AlgorithmsManifestEntry {
   readonly id: string;
   readonly version: string;
@@ -605,12 +494,7 @@ interface AlgorithmsManifestBody {
   readonly algorithms: readonly AlgorithmsManifestEntry[];
 }
 
-/**
- * Fetches and parses `v1/manifest/algorithms.json` from `origin`, returning
- * a map from algorithm id to its currently-published version. Any entry in
- * `overrides` (from `--version <id>=<ver>`) replaces the manifest's own
- * value for that id, applied last.
- */
+/** Algorithm id to live version. `--version` overrides apply last. */
 export async function resolvePublishedVersions(
   origin: string,
   overrides: ReadonlyMap<string, string> = new Map()
@@ -643,11 +527,7 @@ export interface FreshFetchResult {
   readonly body: string | undefined;
 }
 
-/**
- * Fetches `key` from `origin`, appending a per-run cache-busting query
- * parameter and sending `cache: "no-store"` — both required so a CDN body
- * cached under `public, max-age=60` cannot masquerade as a fresh read.
- */
+/** Cache busted and `no-store`, so a CDN copy cannot pass as a fresh read. */
 export async function fetchArtifactFresh(origin: string, key: string, runId: string): Promise<FreshFetchResult> {
   const url = `${origin}/${key}?cb=${runId}`;
   const res = await fetch(url, { cache: "no-store" });
@@ -658,10 +538,6 @@ export async function fetchArtifactFresh(origin: string, key: string, runId: str
     body: bodyText,
   };
 }
-
-// ---------------------------------------------------------------------------
-// verifyEntry — checks 3 through 10
-// ---------------------------------------------------------------------------
 
 export interface SubsetEntryObserved {
   matches?: number;
@@ -681,15 +557,15 @@ export interface SubsetEntryObserved {
   allianceWithoutNameCount?: number;
   allianceWithNameCount?: number;
   metricsKeyCount?: number;
-  /** Check 14/15: count of played `qm` rows in `artifact.matches` (`compLevel === "qm"`). */
+  /** Played `qm` rows. */
   playedQmRowCount?: number;
-  /** Check 14: count of played `qm` rows carrying BOTH `redRpPmf` and `blueRpPmf`. */
+  /** Played `qm` rows with both pmfs. */
   playedQmBothPmfCount?: number;
-  /** Check 14: histogram of observed pmf array lengths across every `redRpPmf`/`blueRpPmf` array found in `matches` and `upcoming` combined; the measured shape is always length 7. */
+  /** Pmf array lengths seen on any row. The expected length is 7. */
   pmfLengthHistogram?: Record<number, number>;
-  /** Check 15: count of played `qm` rows where the `actualRedRp` key is present (number or `null`). */
+  /** Played `qm` rows with the `actualRedRp` and `actualBlueRp` keys. */
   playedActualRpKeyCount?: number;
-  /** Check 15: count of played `qm` rows where `actualRedRp` is present and `null`; a `null` is a legitimate "not derivable" value, never a defect. */
+  /** Played `qm` rows where either is `null`, which is allowed. */
   playedActualRpNullCount?: number;
   name?: string;
   nameLength?: number;
@@ -708,12 +584,7 @@ export interface SubsetEntryResult {
   readonly failures: readonly string[];
 }
 
-/**
- * Runs checks 3 through 10 against an already-fetched, already-schema-parsed
- * artifact. Observed values are always populated, including on a pass — a
- * verifier that prints only "ok" cannot show that an expectation was
- * non-vacuous.
- */
+/** Checks 3-10, 14 and 15. Observed values are filled even on a pass, to show a check was not empty. */
 export function verifyEntry(
   entry: SubsetEntry,
   version: string,
@@ -885,11 +756,7 @@ export function verifyEntry(
 
   observed.metricsKeyCount = artifact.teams[0] !== undefined ? Object.keys(artifact.teams[0].metrics).length : 0;
 
-  // Check 14 — RP-pmf presence/absence on played qm rows.
-  // The exact structural analog of check 8: an AND-based positive count
-  // (both redRpPmf AND blueRpPmf present) mirrors playedRowsWithBothVariance
-  // above; the negative half counts EITHER field across matches AND upcoming
-  // combined, mirroring anyRowsWithEitherVariance above.
+  // Check 14: RP pmfs on played qm rows.
   const playedQmRows = artifact.matches.filter((m) => m.compLevel === "qm");
   observed.playedQmRowCount = playedQmRows.length;
   if (entry.expectPlayedQmRpPmf !== undefined) {
@@ -901,10 +768,7 @@ export function verifyEntry(
           `rpPmf: expected every played qm row to carry BOTH redRpPmf and blueRpPmf, playedQmBothPmfCount=${bothPmf.length} !== playedQmRowCount=${playedQmRows.length}`
         );
       }
-      // types.ts's own convention: omitted entirely, never an empty array —
-      // a present-but-empty pmf array is a schema-boundary bug, not a valid
-      // "not modeled" state (isValidPmf already rejects it at parse time,
-      // but this is the published-side evidence that the boundary held).
+      // An unmodeled pmf is omitted, never an empty array.
       const emptyPmfCount = [...artifact.matches, ...artifact.upcoming].filter(
         (m) => (m.redRpPmf !== undefined && m.redRpPmf.length === 0) || (m.blueRpPmf !== undefined && m.blueRpPmf.length === 0)
       ).length;
@@ -912,10 +776,7 @@ export function verifyEntry(
         failures.push(`rpPmf: ${emptyPmfCount} row(s) carry a present-but-EMPTY pmf array — should be omitted entirely, never []`);
       }
     } else if (entry.expectPlayedQmRpPmf === "partial") {
-      // spr's honest current state on RP-eligible events — see
-      // the field's doc comment. Some rows must carry both, none may carry
-      // exactly one; full coverage is NOT asserted while the cold-start ->
-      // no-band -> no-pmf chain remains open.
+      // See `expectPlayedQmRpPmf`: some rows have both, none has only one.
       const bothPmf = playedQmRows.filter((m) => m.redRpPmf !== undefined && m.blueRpPmf !== undefined);
       observed.playedQmBothPmfCount = bothPmf.length;
       if (playedQmRows.length > 0 && bothPmf.length === 0) {
@@ -948,14 +809,7 @@ export function verifyEntry(
     observed.pmfLengthHistogram = histogram;
   }
 
-  // Check 15 — actual-RP key presence and null accounting.
-  // Algorithm-independent (sourced from MatchResult.redRpEarned/blueRpEarned,
-  // never anything a model produces), so this check runs regardless of
-  // expectPlayedQmRpPmf. AND-based key-presence count, mirroring check 14's
-  // own positive-half shape; the null count is informational (null is
-  // a legitimate "not derivable" value, never a defect) and is reported
-  // whenever at least one alliance's actualRedRp/actualBlueRp is present and
-  // null on a given row.
+  // Check 15: actual RP keys. The null count is for information only.
   if (entry.expectPlayedQmActualRp === "present") {
     const bothKeyPresent = playedQmRows.filter((m) => "actualRedRp" in m && "actualBlueRp" in m);
     observed.playedActualRpKeyCount = bothKeyPresent.length;
@@ -971,23 +825,11 @@ export function verifyEntry(
   return { observed, failures };
 }
 
-// ---------------------------------------------------------------------------
-// Orchestration: resolve, fetch, parse, verify — checks 1 and 2
-// ---------------------------------------------------------------------------
-
-/**
- * The absence path for a flipped `expectAbsent: true` entry. Deliberately
- * bypasses manifest resolution entirely and uses the entry's own literal
- * `version` — `resolvePublishedVersions` cannot supply one for an id no
- * manifest names once the retired id is dropped from
- * `v1/manifest/algorithms.json`. A 200 is the failure: it means either the
- * enumeration missed this key, or a Worker re-created it.
- */
+/** Uses the entry's own `version`. A 200 means the key was never deleted or a Worker wrote it again. */
 async function verifyAbsenceEntry(origin: string, entry: SubsetEntry, runId: string): Promise<SubsetEntryResult> {
   const version = entry.version;
   if (version === undefined) {
-    // Unreachable in practice — assertSubsetEntryShape runs at module load
-    // and would already have thrown. Defensive, not load-bearing.
+    // Unreachable: assertSubsetEntryShape throws first.
     throw new Error(`verifyAbsenceEntry: entry "${entry.eventKey}/${entry.algorithmId}" has expectAbsent:true but no version`);
   }
   const key = artifactKey({ page: "event", eventKey: entry.eventKey, algorithmId: entry.algorithmId, version });
@@ -1094,12 +936,8 @@ async function verifyOneEntry(
   };
 }
 
-// ---------------------------------------------------------------------------
-// verifyTeamEntry — checks 11 through 13
-// ---------------------------------------------------------------------------
-
 const PLAYOFF_COMP_LEVELS = new Set(["ef", "qf", "sf", "f"]);
-/** These four own properties must never appear on a playoff-comp-level match row — see `packages/harness/pageArtifacts.ts`'s `TeamSeasonMatchSchema` doc comments for the full per-bonus contract these fields carry on a QUALIFICATION row. */
+/** Never allowed on a playoff row. See `TeamSeasonMatchSchema` in packages/harness/pageArtifacts.ts. */
 const BONUS_RP_OWN_PROPERTIES = ["redBonusRp", "blueBonusRp", "actualRedBonusRp", "actualBlueBonusRp"] as const;
 
 export interface TeamMetricCensusRow {
@@ -1127,14 +965,7 @@ export interface TeamSubsetEntryResult {
   readonly failures: readonly string[];
 }
 
-/**
- * Runs checks 11 through 13 against an already-fetched, already-schema-parsed
- * team-season artifact. `raw` is the SAME body's plain `JSON.parse` result
- * (not the Zod-parsed `artifact`) — check 11's `hasOwnProperty` assertion is
- * made against it deliberately, per this plan's own instruction, so the
- * check reflects exactly what bytes were published rather than anything a
- * schema's own optional-field handling could normalize away.
- */
+/** Checks 11-13. `raw` is the plain `JSON.parse` result, so check 11 sees exactly what was published. */
 export function verifyTeamEntry(
   entry: TeamSubsetEntry,
   artifact: TeamSeasonArtifact,
@@ -1143,7 +974,7 @@ export function verifyTeamEntry(
   const failures: string[] = [];
   const observed: TeamEntryObserved = {};
 
-  // Check 11 — playoff bonus-RP absence, over the RAW JSON.
+  // Check 11 — playoff bonus-RP absence, over the raw JSON.
   let playoffRowCount = 0;
   const stalePropertiesFound = new Set<string>();
   const rawEvents = Array.isArray((raw as { events?: unknown }).events) ? ((raw as { events: unknown[] }).events) : [];
@@ -1174,7 +1005,7 @@ export function verifyTeamEntry(
     );
   }
 
-  // Check 12 — generation uniformity (reported by the caller across every fetched entry in the run; recorded here per-entry).
+  // Check 12: the caller compares generations across entries.
   observed.generation = artifact.generation;
 
   // Check 13 — the metric census.
@@ -1194,7 +1025,6 @@ export function verifyTeamEntry(
   return { observed, failures };
 }
 
-/** The team-level absence path, mirroring `verifyAbsenceEntry` exactly — see its doc comment. */
 async function verifyAbsenceTeamEntry(origin: string, entry: TeamSubsetEntry, runId: string): Promise<TeamSubsetEntryResult> {
   const version = entry.version;
   if (version === undefined) {
@@ -1311,10 +1141,6 @@ function formatTeamResultLine(result: TeamSubsetEntryResult): string {
   );
 }
 
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
-
 interface CliOptions {
   readonly origin: string;
   readonly only: readonly string[];
@@ -1322,9 +1148,9 @@ interface CliOptions {
   readonly versionOverrides: ReadonlyMap<string, string>;
   readonly baseline: boolean;
   readonly json: boolean;
-  /** Run PUBLISHED_TEAM_SUBSET (checks 11-13) instead of PUBLISHED_SUBSET (checks 1-10). */
+  /** Check the team table (11-13) instead of the event table. */
   readonly teamOnly: boolean;
-  /** For each team entry, ALSO fetch the same team-season under this other algorithm id and print a side-by-side metric/spread-ratio table. Print-only — no assertion. Requires --team-only. */
+  /** Also print each team season under this other algorithm id. Needs --team-only. */
   readonly compareLegacy: string | undefined;
 }
 
@@ -1380,15 +1206,8 @@ function filterTeamSubset(options: CliOptions): readonly TeamSubsetEntry[] {
 }
 
 /**
- * Print-only, no assertion: for one team entry ALREADY verified under its
- * own algorithm id, fetches the SAME team-season under `legacyAlgorithmId`
- * and prints both metric tables side by side with the per-metric spread
- * ratio.
- *
- * A HISTORICAL facility: it will 404 against any `legacyAlgorithmId` that
- * has since been deleted, so a successful run is a record of what the tool
- * could observe at that moment, not a claim that running it again will
- * observe the same thing.
+ * Prints the same team season under another algorithm id beside this one. No
+ * checks. It gets a 404 if that id's objects have been deleted.
  */
 async function printLegacyComparison(
   origin: string,
@@ -1444,19 +1263,14 @@ function formatResultLine(result: SubsetEntryResult): string {
   );
 }
 
-/**
- * The algorithm part of a FAIL label. Absence entries carry their pinned
- * version (`{id}@{version}`), because two absence entries can share an
- * eventKey and algorithmId and a failure must name which one failed.
- * Presence entries keep the bare algorithm id.
- */
+/** Absence entries add their version, since two can share an event and algorithm. */
 function failLabelAlgorithm(entry: AbsenceCapableEntry & { readonly algorithmId: string }): string {
   return entry.expectAbsent === true && entry.version !== undefined
     ? `${entry.algorithmId}@${entry.version}`
     : entry.algorithmId;
 }
 
-/** Check 12 — generation uniformity. Reported at the end of a run, informational only (never a per-entry failure): more than one distinct generation among entries this SAME publish run was supposed to have produced is the observable signature of a resumed or interrupted pass. */
+/** Check 12, informational: more than one generation suggests a resumed or interrupted publish. */
 function reportGenerationUniformity(label: string, generations: readonly (string | undefined)[]): void {
   const distinct = new Set(generations.filter((g): g is string => g !== undefined));
   if (distinct.size <= 1) {
@@ -1498,7 +1312,7 @@ async function runTeamMode(options: CliOptions): Promise<void> {
     const failingEntries = results.filter((r) => r.failures.length > 0).length;
     const totalFailures = results.reduce((n, r) => n + r.failures.length, 0);
     console.log(`\n${entries.length} team entr${entries.length === 1 ? "y" : "ies"} checked, ${failingEntries} failing, ${totalFailures} total failure(s).`);
-    // Absence entries fetch nothing, so they contribute no generation.
+    // Absence entries fetch nothing, so they have no generation.
     reportGenerationUniformity(
       "team subset",
       results.map((r) => r.generation)
@@ -1569,8 +1383,7 @@ async function main(): Promise<void> {
     const failingEntries = results.filter((r) => r.failures.length > 0).length;
     const totalFailures = results.reduce((n, r) => n + r.failures.length, 0);
     console.log(`\n${entries.length} entr${entries.length === 1 ? "y" : "ies"} checked, ${failingEntries} failing, ${totalFailures} total failure(s).`);
-    // Check 12: every entry is expected from one publish pass; absence
-    // entries fetch nothing, so they contribute no generation.
+    // Check 12. Absence entries have no generation.
     reportGenerationUniformity(
       "event subset",
       results.map((r) => r.generation)
@@ -1582,7 +1395,6 @@ async function main(): Promise<void> {
   }
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

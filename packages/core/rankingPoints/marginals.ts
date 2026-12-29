@@ -1,23 +1,14 @@
 /**
- * Negative-binomial, Gaussian, degenerate and lattice marginal fitting and
- * evaluation. A browser-safe leaf with type-only imports, so `apps/web` runs
- * the same pure functions real matches use.
+ * Negative binomial, Gaussian, degenerate and lattice marginal fitting. A
+ * browser safe leaf (type only imports), so `apps/web` runs the same functions.
  *
- * Negative-binomial method-of-moments fit (`r` and `p` must never be
- * re-derived at a call site):
- *
- *   r = mean² / (variance − mean)
- *   p = mean / (mean + r)
- *   P(X = k) = C(k + r − 1, k) · (1 − p)^r · p^k
- *
- * The lattice family lives at the bottom of this file. It does NOT use
- * `standardNormalCdf`: its far-tail masses are differences of CDF values,
- * where the 1.5e-7 erf error would go negative, so it uses `hartNormalCdf`.
+ * The lattice family uses `hartNormalCdf`, not `standardNormalCdf`: its far tail
+ * masses are CDF differences, which the erf error would turn negative.
  */
 import type { MarginalFamily, RpLatticeSupport, RpThresholdVariable } from "./constants.js";
 import type { AllianceRpMoments } from "./moments.js";
 
-/** Abramowitz-Stegun formula 7.1.26 erf approximation (max absolute error under 1.5e-7). */
+/** Abramowitz and Stegun 7.1.26 erf approximation (error under 1.5e-7). */
 export function erf(x: number): number {
   const sign = x < 0 ? -1 : 1;
   const ax = Math.abs(x);
@@ -28,37 +19,25 @@ export function erf(x: number): number {
   return sign * y;
 }
 
-/**
- * Standard normal CDF of an already-standardized `z`. Exact at z=0, where the
- * erf approximation's error would otherwise leak a residual off 0.5.
- */
+/** Standard normal CDF. Exactly 0.5 at z=0, where the erf error would leak. */
 export function standardNormalCdf(z: number): number {
   if (z === 0) return 0.5;
   return 0.5 * (1 + erf(z / Math.SQRT2));
 }
 
-/** Hard cap on the negative-binomial upper-tail summation loop in `negativeBinomialAtLeast`. */
+/** Cap on the negative binomial upper tail loop. */
 export const NB_MAX_TAIL_TERMS = 100_000;
 
-/** What a fit resolved to. `"degenerate"` is a resolution of the fallback ladder, never a declared `MarginalFamily`. */
+/** What a fit resolved to. `"degenerate"` is only a fallback, never a declared family. */
 export type ResolvedMarginalFamily = "negative-binomial" | "gaussian" | "degenerate" | "lattice";
 
 /**
- * Why a fit resolved to something other than its declared family. Absent
- * when `resolved === declared`, including a declared Gaussian, so fallback
- * counts are not corrupted.
- *
- * The last three belong to the lattice family, which always resolves to
- * `"lattice"` once past the non-finite and zero-variance rungs; they name a
- * shape fallback inside that family:
- *   - "mean-outside-support": the fitted mean sits at or beyond a declared
- *     bound, so the bounded form is a point mass on that bound (or the
- *     discretized Gaussian's mean lies below its declared `min`).
- *   - "under-dispersed": the variance is at or below the binomial variance,
- *     so the bounded form is a binomial.
- *   - "overdispersion-clamped": the beta-binomial correlation exceeded
- *     `LATTICE_RHO_CLAMP` and was clamped, or a one-step support (n = 1)
- *     could only honour the mean as a Bernoulli.
+ * Why a fit did not resolve to its declared family. Absent when it did. The last
+ * three are shape fallbacks inside the lattice family:
+ *   - "mean-outside-support": mean at or beyond a declared bound.
+ *   - "under-dispersed": variance at or below binomial, so a binomial is used.
+ *   - "overdispersion-clamped": correlation clamped to `LATTICE_RHO_CLAMP`, or
+ *     a one step support treated as a Bernoulli.
  */
 export type MarginalFallbackReason =
   | "non-finite"
@@ -77,9 +56,8 @@ export interface LatticePmf {
 }
 
 /**
- * A Gaussian discretized onto the lattice `anchor + k * step`: the mass
- * at `x` is `Phi((x + step/2 - mean)/sd) - Phi((x - step/2 - mean)/sd)`, and
- * all mass beyond a declared bound is lumped onto that bound.
+ * A Gaussian discretized onto `anchor + k * step`. Each point gets the mass half
+ * a step either side. Mass beyond a declared bound is lumped onto that bound.
  */
 export interface DiscretizedGaussian {
   readonly step: number;
@@ -90,10 +68,7 @@ export interface DiscretizedGaussian {
   readonly sd: number;
 }
 
-/**
- * One threshold variable's fitted marginal. `declared`, `resolved` and
- * `fallbackReason` stay separate so fallbacks can be counted.
- */
+/** One threshold variable's fitted marginal. Fallbacks are kept separate so they can be counted. */
 export interface FittedMarginal {
   readonly declared: MarginalFamily;
   readonly resolved: ResolvedMarginalFamily;
@@ -113,21 +88,10 @@ export interface FittedMarginal {
 }
 
 /**
- * Fits one marginal from a (mean, variance) pair and a declared family. The
- * ladder is ordered; a later branch is never reached once an earlier one fires:
- *
- *   1. Either input non-finite -> degenerate at 0, reason "non-finite" (a
- *      counted skip, not a throw that would abort a publish over one match).
- *   2. `variance <= 0` -> degenerate at the unrounded `mean`, reason
- *      "zero-variance". Reproduces `predictThresholds`'s boolean limit.
- *   3. Declared "gaussian" -> resolved "gaussian", no fallbackReason.
- *   4. Declared "negative-binomial" (unused by every current season):
- *        - `mean <= 0` -> Gaussian, reason "non-positive-mean".
- *        - `variance <= mean` -> Gaussian, reason "variance-le-mean" (`r`
- *          would divide by zero or go negative).
- *        - otherwise the method-of-moments `r`, `p`.
- *   5. Declared "lattice" (requires the variable's `RpLatticeSupport`): see
- *      `fitLattice`.
+ * Fits one marginal from mean, variance and declared family. The order of the
+ * checks matters. A non finite input is a point mass at 0 (counted, not thrown,
+ * so one match cannot abort a publish). Zero variance is a point mass at the
+ * unrounded mean, which matches `predictThresholds`.
  */
 export function fitMarginal(mean: number, variance: number, declared: "lattice", lattice: RpLatticeSupport): FittedMarginal;
 export function fitMarginal(mean: number, variance: number, declared: Exclude<MarginalFamily, "lattice">, lattice?: RpLatticeSupport): FittedMarginal;
@@ -165,10 +129,7 @@ export function fitMarginal(mean: number, variance: number, declared: MarginalFa
   return { declared, resolved: "negative-binomial", mean, variance, r, p };
 }
 
-/**
- * Reads only the diagonal of `moments.varianceBlock`. A variable absent from
- * `variables` defaults to `"gaussian"` rather than throwing.
- */
+/** Reads only the diagonal of `varianceBlock`. An unknown variable defaults to "gaussian". */
 export function fitAllianceMarginals(moments: AllianceRpMoments, variables: readonly RpThresholdVariable[]): Map<string, FittedMarginal> {
   const variableByName = new Map(variables.map((v) => [v.name, v] as const));
   const fits = new Map<string, FittedMarginal>();
@@ -182,16 +143,9 @@ export function fitAllianceMarginals(moments: AllianceRpMoments, variables: read
   return fits;
 }
 
-// ---------------------------------------------------------------------------
-// Negative-binomial exact discrete CDF, in log space. The recurrence, the
-// lower-sum-then-switch ordering that avoids catastrophic cancellation, and
-// the bounded tail loop are load-bearing numerics.
-// ---------------------------------------------------------------------------
+// Negative binomial CDF in log space. The sum order and bounded tail loop matter numerically.
 
-/**
- * Sum of NB pmf terms `k = from..to` (inclusive), by the log-space recurrence
- * `logTerm(k) = logTerm(k−1) + log(p) + log(k+r−1) − log(k)`.
- */
+/** Sum of NB pmf terms `k = from..to` by the log space recurrence. */
 function nbTailSum(r: number, p: number, from: number, to: number): number {
   if (from > to) return 0;
   const logP = Math.log(p);
@@ -206,20 +160,15 @@ function nbTailSum(r: number, p: number, from: number, to: number): number {
   return sum;
 }
 
-/** The NB mode, which never exceeds the mean; the tail-termination guard relies on that. */
+/** The NB mode. It never exceeds the mean, which the tail stop relies on. */
 function nbMode(r: number, mean: number): number {
   return r > 1 ? Math.floor(((r - 1) * mean) / r) : 0;
 }
 
 /**
- * `P(X >= t)`; `t <= 0` returns exactly `1`. If the lower sum `P(X <= n)` is
- * at most 0.5, returns `1 − sum`; otherwise accumulates the upper tail
- * directly, so a genuine 1e-9 probability is not the cancellation residue of
- * `1 − 0.999999999`.
- *
- * The upward loop stops when a term is below `1e-18` past the mode and mean,
- * or at `NB_MAX_TAIL_TERMS`, so a slow-decaying tail cannot hang a publish or
- * a Worker's sustained CPU budget.
+ * `P(X >= t)`. When the lower sum passes 0.5 the upper tail is summed directly,
+ * so a tiny probability is not lost to cancellation. The loop is capped so a
+ * slow tail cannot hang a publish or the Worker.
  */
 function negativeBinomialAtLeast(r: number, p: number, mean: number, t: number): number {
   const n = Math.ceil(t) - 1;
@@ -255,20 +204,18 @@ function clamp01(x: number): number {
 }
 
 /**
- * `P(X >= threshold)` for any resolved family. Monotone non-increasing in
- * `threshold` and within `[0, 1]`: nested-threshold interval probabilities
- * are differences of this function, and a non-monotone step would make one
- * negative.
+ * `P(X >= threshold)`. Must stay monotone non increasing and within [0, 1]:
+ * nested thresholds take differences of it.
  */
 export function probAtLeast(marginal: FittedMarginal, threshold: number): number {
   switch (marginal.resolved) {
     case "negative-binomial":
       return negativeBinomialAtLeast(marginal.r!, marginal.p!, marginal.mean, threshold);
     case "gaussian":
-      // No continuity correction, deliberately: a half-integer shift would re-specify the model.
+      // No continuity correction, on purpose: it would change the model.
       return clamp01(1 - standardNormalCdf((threshold - marginal.mean) / marginal.sd!));
     case "degenerate":
-      // A point mass may sit between integers, so `probAtMost(t) + probAtLeast(t+1) === 1` need not hold.
+      // A point mass may sit between integers, so `probAtMost(t) + probAtLeast(t+1)` need not be 1.
       return marginal.mean >= threshold ? 1 : 0;
     case "lattice":
       return marginal.latticePmf !== undefined
@@ -277,10 +224,7 @@ export function probAtLeast(marginal: FittedMarginal, threshold: number): number
   }
 }
 
-/**
- * `P(X <= threshold)`. The negative binomial is defined as
- * `1 − probAtLeast(floor(threshold) + 1)`, so one summation routine serves both.
- */
+/** `P(X <= threshold)`. */
 export function probAtMost(marginal: FittedMarginal, threshold: number): number {
   switch (marginal.resolved) {
     case "negative-binomial":
@@ -296,18 +240,9 @@ export function probAtMost(marginal: FittedMarginal, threshold: number): number 
   }
 }
 
-// ---------------------------------------------------------------------------
-// Poisson-binomial convolution — count-of-indicators bonuses (2016 `breach`,
-// the strict branch of 2025 `coralBonus`).
-// ---------------------------------------------------------------------------
-
 /**
- * The exact pmf of a sum of independent, non-identical Bernoulli indicators
- * by direct convolution. Each step builds a fresh array; writing in place
- * would alias it. At four or five indicators no log-space variant is needed.
- *
- * Each `p` is clamped into `[0, 1]`. A non-finite entry is dropped (the
- * output shrinks by one) rather than coerced to `0` or `1`.
+ * Exact pmf of a sum of independent, unequal Bernoullis. Each `p` is clamped to
+ * [0, 1]. A non finite entry is dropped (output shrinks by one), not coerced.
  */
 export function poissonBinomialPmf(probabilities: readonly number[]): number[] {
   let current = [1];
@@ -325,11 +260,8 @@ export function poissonBinomialPmf(probabilities: readonly number[]): number[] {
 }
 
 /**
- * `P(count >= k)` for the Poisson-binomial sum. `k <= 0` is exactly `1`;
- * `k > probabilities.length` is exactly `0`. Serves 2016 `breach` (4 of five
- * defences) and the strict branch of 2025 `coralBonus` (all four reef
- * levels). `parse`'s coopertition-relaxed `coopCount >= 3` branch is not
- * served: `predictThresholds` evaluates only the strict branch, deliberately.
+ * `P(count >= k)`. For 2025 `coralBonus` only the strict branch is priced, not
+ * the coopertition relaxed one, on purpose.
  */
 export function poissonBinomialAtLeast(probabilities: readonly number[], k: number): number {
   if (k <= 0) return 1;
@@ -340,14 +272,12 @@ export function poissonBinomialAtLeast(probabilities: readonly number[], k: numb
   return clamp01(sum);
 }
 
-// ---------------------------------------------------------------------------
-// The lattice family, used by season modules that declare `marginalFamily: "lattice"`.
-// ---------------------------------------------------------------------------
+// The lattice family.
 
-/** The beta-binomial intra-class correlation is clamped to this, so `1/rho - 1` never reaches 0. Structural, never tuned. */
+/** Cap on the beta binomial correlation, so `1/rho - 1` never reaches 0. Never tuned. */
 export const LATTICE_RHO_CLAMP = 0.999;
 
-/** The discretized Gaussian is materialized over `mean ± LATTICE_SD_SPAN · sd`, with both tails lumped onto the end points. */
+/** How many SDs the discretized Gaussian is materialized over. Tails are lumped onto the ends. */
 export const LATTICE_SD_SPAN = 8;
 
 /** Tolerance, in units of the lattice step, for deciding which lattice point a threshold lands on. */
@@ -361,11 +291,7 @@ export class IncommensurateLatticeStepsError extends Error {
   }
 }
 
-/**
- * Double-precision standard normal CDF of a standardized `z` (Hart 1966, as
- * given by West 2005). Accurate in both far tails, so a difference of two
- * values never goes negative the way `standardNormalCdf`'s would.
- */
+/** Double precision normal CDF (Hart 1966, as given by West 2005). Accurate in both far tails. */
 export function hartNormalCdf(z: number): number {
   const zAbs = Math.abs(z);
   let c: number;
@@ -408,7 +334,7 @@ export function normalMass(a: number, b: number): number {
   return 1 - hartNormalCdf(a) - hartNormalCdf(-b);
 }
 
-/** `LOG_FACTORIAL[i] = ln(i!)`, grown on demand and always by the same left-to-right sum, so every entry is identical however the table grew. */
+/** `ln(i!)`, always grown by the same left to right sum so entries never depend on call order. */
 const LOG_FACTORIAL: number[] = [0];
 
 function logFactorial(n: number): number {
@@ -420,7 +346,7 @@ function logChoose(n: number, k: number): number {
   return logFactorial(n) - logFactorial(k) - logFactorial(n - k);
 }
 
-/** Clamps every entry to be non-negative, then divides by the sum. */
+/** Zeroes negatives, then divides by the sum. */
 function normalizeProbabilities(raw: number[]): number[] {
   let sum = 0;
   for (let i = 0; i < raw.length; i++) {
@@ -439,7 +365,7 @@ function binomialProbabilities(n: number, p: number): number[] {
   return normalizeProbabilities(out);
 }
 
-/** `P(k) = C(n,k) (alpha)_k (beta)_(n-k) / (alpha+beta)_n`, from log rising factorials. */
+/** Beta binomial pmf, from log rising factorials. */
 function betaBinomialProbabilities(n: number, alpha: number, beta: number): number[] {
   const logRisingAlpha = new Array<number>(n + 1).fill(0);
   const logRisingBeta = new Array<number>(n + 1).fill(0);
@@ -471,18 +397,10 @@ function assertValidLatticeSupport(support: RpLatticeSupport): void {
 }
 
 /**
- * The lattice rung of `fitMarginal`, reached only past the non-finite and
- * zero-variance rungs. Never throws on a mean outside the support.
- *
- * Both bounds declared: the bounded form on `n = (max - min) / step` steps,
- * matched to mean and variance in step units (`m`, `v`, `p = m / n`):
- *   - `n = 0` -> a point mass on `min`.
- *   - `m <= 0` or `m >= n` -> a point mass on that bound ("mean-outside-support").
- *   - `v <= n·p·(1-p)` -> binomial ("under-dispersed").
- *   - `n = 1` -> Bernoulli ("overdispersion-clamped": two points cannot carry more variance).
- *   - otherwise beta-binomial with `rho = (v / (n·p·(1-p)) - 1) / (n - 1)`,
- *     clamped to `LATTICE_RHO_CLAMP` ("overdispersion-clamped").
- * Otherwise: the discretized Gaussian parameters, anchored at `min ?? 0`.
+ * The lattice fit. With both bounds: match mean and variance on the
+ * `n = (max - min) / step` steps, as binomial or beta binomial. Otherwise: a
+ * discretized Gaussian anchored at `min ?? 0`. A mean outside the support never
+ * throws.
  */
 function fitLattice(mean: number, variance: number, support: RpLatticeSupport): FittedMarginal {
   assertValidLatticeSupport(support);
@@ -527,7 +445,7 @@ function fitLattice(mean: number, variance: number, support: RpLatticeSupport): 
   return clamped ? { ...fit, latticePmf, fallbackReason: "overdispersion-clamped" } : { ...fit, latticePmf };
 }
 
-/** `P(X >= t)` or `P(X <= t)` on a materialized lattice pmf, by direct summation. */
+/** Tail sum on a materialized lattice pmf. */
 function latticePmfTail(d: LatticePmf, threshold: number, direction: "gte" | "lte"): number {
   const length = d.probabilities.length;
   const position = (threshold - d.base) / d.step;
@@ -541,7 +459,7 @@ function latticePmfTail(d: LatticePmf, threshold: number, direction: "gte" | "lt
   return clamp01(sum);
 }
 
-/** Closed-form `P(X >= t)`: the upper tail from half a step below the first lattice point at or above `t`. 1 at or below `min`, 0 above `max`. */
+/** `P(X >= t)`: the tail from half a step below the first lattice point at or above `t`. */
 function discretizedGaussianAtLeast(g: DiscretizedGaussian, threshold: number): number {
   const x = g.anchor + Math.ceil((threshold - g.anchor) / g.step - LATTICE_EPS) * g.step;
   if (g.min !== undefined && x <= g.min) return 1;
@@ -549,7 +467,7 @@ function discretizedGaussianAtLeast(g: DiscretizedGaussian, threshold: number): 
   return clamp01(hartNormalCdf(-(x - g.step / 2 - g.mean) / g.sd));
 }
 
-/** Closed-form `P(X <= t)`: the lower tail to half a step above the last lattice point at or below `t`. 0 below `min`, 1 at or above `max`. */
+/** `P(X <= t)`: the tail to half a step above the last lattice point at or below `t`. */
 function discretizedGaussianAtMost(g: DiscretizedGaussian, threshold: number): number {
   const x = g.anchor + Math.floor((threshold - g.anchor) / g.step + LATTICE_EPS) * g.step;
   if (g.min !== undefined && x < g.min) return 0;
@@ -557,7 +475,7 @@ function discretizedGaussianAtMost(g: DiscretizedGaussian, threshold: number): n
   return clamp01(hartNormalCdf((x + g.step / 2 - g.mean) / g.sd));
 }
 
-/** The discretized Gaussian over `[max(min, mean - 8sd), mean + 8sd]` (capped at `max`), both tails lumped onto the end points, masses clamped non-negative. */
+/** The discretized Gaussian as a pmf, both tails lumped onto the end points. */
 function materializeDiscretizedGaussian(g: DiscretizedGaussian): LatticePmf {
   const { step, anchor, mean, sd } = g;
   let kLo = Math.floor((mean - LATTICE_SD_SPAN * sd - anchor) / step);
@@ -584,12 +502,7 @@ function materializeDiscretizedGaussian(g: DiscretizedGaussian): LatticePmf {
   return { base: anchor + kLo * step, step, probabilities: normalizeProbabilities(probabilities) };
 }
 
-/**
- * A fitted marginal as a lattice pmf, for convolution. A `"lattice"` fit
- * returns its bounded pmf or materializes its discretized Gaussian; a
- * `"degenerate"` fit is a point mass at its (possibly off-lattice) mean.
- * Any other resolution has no lattice form and throws.
- */
+/** A fitted marginal as a lattice pmf, for convolution. Throws if it has no lattice form. */
 export function materializeLatticeMarginal(marginal: FittedMarginal): LatticePmf {
   switch (marginal.resolved) {
     case "lattice":
@@ -601,7 +514,7 @@ export function materializeLatticeMarginal(marginal: FittedMarginal): LatticePmf
   }
 }
 
-/** `X / divisor` on the lattice: base and step are both divided, never multiplied by a reciprocal (see `RpLinearTerm.divisor`). */
+/** `X / divisor`. Divides, never multiplies by a reciprocal (see `RpLinearTerm.divisor`). */
 export function divideLatticePmf(d: LatticePmf, divisor: number): LatticePmf {
   return divisor === 1 ? d : { base: d.base / divisor, step: d.step / divisor, probabilities: d.probabilities };
 }
@@ -637,10 +550,8 @@ function convolveLattice(a: LatticePmf, b: LatticePmf): LatticePmf {
 }
 
 /**
- * `P(sum of terms >= t)` (or `<= t`), exact on the lattice. Point-mass terms
- * add up to a shift; the other terms are convolved in declared order, except
- * the last, which is folded in through its cumulative sums. Throws
- * `IncommensurateLatticeStepsError` when two spread terms share no lattice.
+ * `P(sum of terms >= t)` (or `<= t`), exact on the lattice. Terms are convolved
+ * in declared order, the last one through its cumulative sums.
  */
 export function latticeSumTail(terms: readonly LatticePmf[], threshold: number, direction: "gte" | "lte"): number {
   const spread = terms.filter((d) => d.probabilities.length > 1);

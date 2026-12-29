@@ -1,49 +1,24 @@
 /**
- * Per-team beliefs over a season's RP threshold variables, learned from
- * observed results alone (no model state, no algorithm import). Which
- * algorithms publish ranking points is decided by `publishesRankingPoints` in
- * `packages/harness/sigmaScore.ts`.
+ * Per team beliefs over a season's RP threshold variables, learned from observed
+ * results alone. FRC records no per robot values, so a team's share is the even
+ * split `value / rosterSize`. Variables are treated as independent of each other
+ * and of the score, which pulls bonus odds toward the extremes.
  *
- * Threshold variables are observed at alliance level and FRC records no
- * per-robot breakdown, so a team's share is the even split
- * `value / rosterSize`, a noisy estimate that absorbs partners' contributions.
- *
- * Three deliberate simplifications, each making the distribution narrower
- * and less correlated than reality (bonus odds pulled toward the extremes):
- *   1. Diagonal `varianceBlock`: no covariance between threshold variables; a
- *      stable per-team cross-term needs more matches than a season has.
- *   2. Zero `scoreCrossCovariance`, for the same reason.
- *   3. Variance is about the team's own mean, with the effective-sample
- *      denominator `W − W2/W`, which is 0 after one observation, so one
- *      observation yields no variance rather than a fake zero.
- *
- * THE RP COLD-TEAM PRIOR (`rpColdPrior`), the production model since SPR
- * 9.0.0. Without it a team with no history for a variable contributes a zero
- * mean and no variance, so a fully cold alliance is priced from a degenerate
- * belief. With it such a team is priced from the season-to-date league summary
- * of that variable, and a one-observation team takes the league variance in
- * place of 0. It is not a blend: no second model's output is mixed in, and a
- * team with its own history is untouched. It is the RP analogue of SPR's
- * treatment of an unseen team. The summary rides the spr league row (shape
- * 17), so the live Worker resumes it with the prior on. This constructor still
- * needs the explicit opt-in (its own unit tests measure the pre-9.0.0 model);
- * `SigmaScoutLayer` is the policy point that turns it on by default. The bar it
- * passed is pre-registered in
- * `docs/models/rp-cold-prior-prereg.md`.
+ * The cold team prior (`rpColdPrior`) prices a team with no history from the
+ * season's league summary, and a one observation team takes the league
+ * variance. `SigmaScoutLayer` turns it on; this class needs the explicit opt in.
+ * Acceptance bar: `docs/models/rp-cold-prior-prereg.md`.
  */
 
 import type { AllianceRpMoments } from "./moments.js";
 import type { RpRuleModule } from "./constants.js";
 
-/**
- * Half-life in matches: an observation six matches old counts half as much as
- * the newest. Measured walk-forward: 6 tops a plateau spanning roughly 4 to 12.
- */
+/** An observation six matches old counts half. Measured walk forward; flat from about 4 to 12. */
 export const RP_MOMENTS_HALF_LIFE_MATCHES = 6;
 
 const DECAY = 0.5 ** (1 / RP_MOMENTS_HALF_LIFE_MATCHES);
 
-/** One team's running belief about one threshold variable, persisted to D1 as a `sigmascoutRp` passenger. */
+/** One team's running belief about one variable, persisted to D1. */
 export interface RpVariableBelief {
   weight: number;
   weightSquares: number;
@@ -51,7 +26,7 @@ export interface RpVariableBelief {
   m2: number;
 }
 
-/** One team's beliefs across every threshold variable this season tracks, keyed by variable name. */
+/** One team's beliefs, keyed by variable name. */
 export type RpTeamBeliefs = Readonly<Record<string, RpVariableBelief>>;
 
 type VariableBelief = RpVariableBelief;
@@ -60,17 +35,14 @@ function emptyBelief(): VariableBelief {
   return { weight: 0, weightSquares: 0, mean: 0, m2: 0 };
 }
 
-/** One team's beliefs as a plain record of deep copies, in the team's own variable order. */
+/** One team's beliefs as deep copies. */
 function copyBeliefs(byVariable: ReadonlyMap<string, VariableBelief>): Record<string, RpVariableBelief> {
   const record: Record<string, RpVariableBelief> = {};
   for (const [name, belief] of byVariable) record[name] = { ...belief };
   return record;
 }
 
-/**
- * West's weighted incremental update, decaying every prior weight first.
- * Unlike the naive `E[x²] − E[x]²`, it never subtracts two large nearly-equal numbers.
- */
+/** West's weighted update, decaying prior weights first. Numerically stable. */
 function fold(belief: VariableBelief, x: number): void {
   const decayedWeight = DECAY * belief.weight;
   const decayedM2 = DECAY * belief.m2;
@@ -83,7 +55,7 @@ function fold(belief: VariableBelief, x: number): void {
   belief.m2 = decayedM2 + delta * (x - mean);
 }
 
-/** Variance about the team's own mean, or `undefined` below an effective sample of one. */
+/** Variance about the team's mean, or `undefined` below an effective sample of one (never a fake zero). */
 function varianceOf(belief: VariableBelief): number | undefined {
   if (belief.weight <= 0) return undefined;
   const denominator = belief.weight - belief.weightSquares / belief.weight;
@@ -91,48 +63,33 @@ function varianceOf(belief: VariableBelief): number | undefined {
   return Math.max(0, belief.m2 / denominator);
 }
 
-/** Construction switches for `RpMomentsAccumulator`. Every one is inert when absent. */
+/** Every switch is inert when absent. */
 export interface RpMomentsAccumulatorOptions {
-  /**
-   * The RP cold-team prior (260928-n6i-PREREG.md), the production model since
-   * SPR 9.0.0; at this low level it is on only when `true` (`SigmaScoutLayer`
-   * defaults it on). On: a team with no belief for a variable is priced from
-   * the season's population summary of that variable, and a team whose belief
-   * has no variance yet takes the population's. Absent or `false`: the
-   * pre-9.0.0 model.
-   */
+  /** The cold team prior described in the module header. */
   readonly rpColdPrior?: boolean;
 }
 
-/**
- * The season-to-date league summary of one threshold variable: an
- * unweighted, undecayed Welford running count, mean and sum of squared
- * deviations over every finite ALLIANCE value `fold` has folded.
- */
+/** Unweighted running summary of one variable over every finite alliance value. */
 interface PopulationSummary {
   n: number;
   mean: number;
   m2: number;
 }
 
-/** One threshold variable's population summary as it rides the D1 league row: a Welford count, mean and sum of squared deviations. */
+/** One variable's league summary as stored on the D1 league row. */
 export interface RpPopulationVariableState {
   readonly n: number;
   readonly mean: number;
   readonly m2: number;
 }
 
-/**
- * The serializable form of one season's population summary. Three numbers
- * per threshold variable, so it rides the D1 LEAGUE row and cannot scale with
- * team count. Season-tagged: another season's summary never resumes.
- */
+/** One season's league summary. Season tagged: another season's never resumes. */
 export interface RpPopulationState {
   readonly season: number;
   readonly variables: Readonly<Record<string, RpPopulationVariableState>>;
 }
 
-/** A valid population entry: a non-negative integer count, a finite mean and a finite, non-negative sum of squares. */
+/** A valid entry: integer count, finite mean, finite non negative sum of squares. */
 function isPopulationEntry(entry: unknown): entry is RpPopulationVariableState {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return false;
   const { n, mean, m2 } = entry as { n?: unknown; mean?: unknown; m2?: unknown };
@@ -143,18 +100,14 @@ function isPopulationEntry(entry: unknown): entry is RpPopulationVariableState {
 }
 
 /**
- * Walk-forward per-team beliefs over one season's threshold variables. Read a
- * match's moments before folding it in (predict-before-update). With the prior
- * off, a team with no history contributes a zero mean and no variance. With
- * the RP cold-team prior on (the production model since SPR 9.0.0), it
- * contributes the season-to-date league summary instead (see the module
- * header); a team with its own history is untouched either way.
+ * Walk forward per team beliefs for one season. Read a match's moments before
+ * folding it in (predict before update).
  */
 export class RpMomentsAccumulator {
   readonly #ruleModule: RpRuleModule;
   readonly #byTeam = new Map<string, Map<string, VariableBelief>>();
   readonly #rpColdPrior: boolean;
-  /** Per variable, the population summary; written only with the knob on, so off it stays empty. */
+  /** Stays empty with the prior off. */
   readonly #population = new Map<string, PopulationSummary>();
 
   constructor(ruleModule: RpRuleModule, options?: RpMomentsAccumulatorOptions) {
@@ -162,29 +115,25 @@ export class RpMomentsAccumulator {
     this.#rpColdPrior = options?.rpColdPrior === true;
   }
 
-  /** Whether the RP cold-team prior is on (260928-n6i-PREREG.md; production since SPR 9.0.0). */
+  /** Whether the cold team prior is on. */
   get rpColdPrior(): boolean {
     return this.#rpColdPrior;
   }
 
-  /** Every threshold-variable name this season tracks, in rule-module order. */
+  /** Variable names in rule module order. */
   get variableNames(): readonly string[] {
     return this.#ruleModule.thresholdVariables.map((v) => v.name);
   }
 
-  /** One alliance's moments from history so far. `scoreMean` and `scoreVariance` come from the algorithm; this module never estimates a score. */
+  /** One alliance's moments from history so far. Score moments come from the algorithm. */
   momentsFor(roster: readonly string[], scoreMean: number, scoreVariance: number): AllianceRpMoments {
     const names = this.variableNames;
     const meanVector: number[] = [];
     const variances: number[] = [];
 
     for (const name of names) {
-      // Knob off: no summary, so no cold or thin fill below, and every statement
-      // runs exactly as the incumbent's.
       const population = this.#rpColdPrior ? this.#population.get(name) : undefined;
-      // The per-team variance term `v / r²`, which the `r² / contributing` scaling
-      // below turns back into the alliance variance `v`. Defined only once the
-      // summary has an unbiased variance (n >= 2).
+      // Stored per team as `v / r²` so the scaling below gives back `v`. Needs n >= 2.
       const coldVarianceTerm =
         population !== undefined && population.n >= 2 && roster.length > 0
           ? Math.max(0, population.m2 / (population.n - 1)) / (roster.length * roster.length)
@@ -195,7 +144,7 @@ export class RpMomentsAccumulator {
       for (const teamKey of roster) {
         const belief = this.#byTeam.get(teamKey)?.get(name);
         if (belief === undefined) {
-          // Cold team (prior on): the league's mean share, and its variance once defined.
+          // Cold team: the league's mean share and variance.
           if (population !== undefined && population.n >= 1) {
             mean += population.mean / roster.length;
             if (coldVarianceTerm !== undefined) {
@@ -206,19 +155,17 @@ export class RpMomentsAccumulator {
           continue;
         }
         mean += belief.mean;
-        // Thin team (prior on): no variance of its own yet, so the league's.
+        // Thin team: no variance of its own yet, so the league's.
         varianceSum += varianceOf(belief) ?? coldVarianceTerm ?? 0;
         contributing++;
       }
       meanVector.push(mean);
-      // Undo the even-split shrinkage: a belief folded from `allianceValue / rosterSize`
-      // estimates the alliance variance over `rosterSize²`. Each contributing team implies
-      // `rosterSize² · Var(belief)`, averaged over the teams that have one, so a partial
-      // roster does not under-count. The mean needs no correction.
+      // A belief folded from even splits has variance `v / r²`, so scale by `r²` and
+      // average over contributing teams. The mean needs no correction.
       variances.push(contributing > 0 ? (varianceSum * roster.length * roster.length) / contributing : 0);
     }
 
-    // Diagonal by construction (see the module header).
+    // Diagonal on purpose (see the module header).
     const varianceBlock = names.map((_, i) => names.map((__, j) => (i === j ? (variances[i] as number) : 0)));
 
     return {
@@ -232,9 +179,8 @@ export class RpMomentsAccumulator {
   }
 
   /**
-   * Folds one alliance's observed threshold variables into each of its teams
-   * as an even split. A non-finite observation is skipped, since a coerced
-   * value would corrupt every later prediction for that team.
+   * Folds one alliance's values into each team as an even split. A non finite
+   * value is skipped: coercing it would corrupt later predictions.
    */
   fold(roster: readonly string[], observedThresholdVariables: Readonly<Record<string, number>>): void {
     if (roster.length === 0) return;
@@ -242,7 +188,7 @@ export class RpMomentsAccumulator {
       const allianceValue = observedThresholdVariables[name];
       if (allianceValue === undefined || !Number.isFinite(allianceValue)) continue;
       if (this.#rpColdPrior) {
-        // Prior on: the league summary, once per variable per alliance.
+        // The league summary counts once per variable per alliance.
         let population = this.#population.get(name);
         if (population === undefined) {
           population = { n: 0, mean: 0, m2: 0 };
@@ -271,9 +217,8 @@ export class RpMomentsAccumulator {
   }
 
   /**
-   * Every team's raw running state (not `momentsFor`'s derived output), for
-   * the D1 seed the live Worker resumes from. Anything less and the live pmf
-   * silently diverges from the offline publisher's. Returns deep copies.
+   * Raw running state for the D1 seed. Anything less and the live pmf silently
+   * diverges from the offline one. Deep copies.
    */
   beliefsByTeam(): ReadonlyMap<string, RpTeamBeliefs> {
     const out = new Map<string, RpTeamBeliefs>();
@@ -281,19 +226,15 @@ export class RpMomentsAccumulator {
     return out;
   }
 
-  /** One team's raw running state as a deep copy, or `undefined` when it has none. Read-only: never creates a belief. */
+  /** One team's raw state as a deep copy. Never creates a belief. */
   beliefsFor(teamKey: string): RpTeamBeliefs | undefined {
     const byVariable = this.#byTeam.get(teamKey);
     return byVariable === undefined ? undefined : copyBeliefs(byVariable);
   }
 
   /**
-   * A new accumulator holding deep copies of `teamKeys`' beliefs only, as they
-   * stand now, plus the knob and (with it on) deep copies of the season's
-   * population summary. `momentsFor` and `hasHistory` read nothing but the
-   * teams they are given and, with the knob on, that summary, which the copy
-   * carries. So for any roster inside `teamKeys` the copy answers exactly as
-   * this accumulator does at this instant, and later folds here never reach it.
+   * A deep copy holding only `teamKeys`' beliefs plus the league summary. It
+   * answers exactly as this one does now, and later folds never reach it.
    */
   snapshotFor(teamKeys: Iterable<string>): RpMomentsAccumulator {
     const copy = new RpMomentsAccumulator(this.#ruleModule, this.#rpColdPrior ? { rpColdPrior: true } : undefined);
@@ -306,13 +247,7 @@ export class RpMomentsAccumulator {
     return copy;
   }
 
-  /**
-   * The season's population summary for the D1 seed and the live Worker's
-   * write-back, or `undefined` with the prior off (there is no summary to
-   * carry). One entry per declared threshold variable in rule-module order; a
-   * variable never folded reads as zeros, which `momentsFor` and `fold` treat
-   * exactly as a missing entry.
-   */
+  /** The league summary to persist, or `undefined` with the prior off. */
   populationState(): RpPopulationState | undefined {
     if (!this.#rpColdPrior) return undefined;
     const variables: Record<string, RpPopulationVariableState> = {};
@@ -324,19 +259,9 @@ export class RpMomentsAccumulator {
   }
 
   /**
-   * Rebuilds an accumulator from `beliefsByTeam()`'s output (the live Worker's
-   * resume path). Keeps only the variable names `ruleModule` declares, so a
-   * seed from another season's rules cannot carry a stale variable.
-   *
-   * With a third argument the rebuilt accumulator runs the RP cold-team prior,
-   * and `population` (`populationState()`'s output, carried on the spr league
-   * row since shape 17) restores the season's population summary. The live
-   * Worker always passes it. The summary is all-or-nothing: `undefined`,
-   * another season's summary, or any malformed entry resumes an EMPTY
-   * population with the prior still on, mirroring
-   * `RpMeanShiftAccumulator.fromState`. A variable name the rule module does
-   * not declare is skipped. With no third argument the prior is off, as for
-   * the pre-9.0.0 model.
+   * Rebuilds from `beliefsByTeam()` output (the Worker's resume path). Keeps
+   * only declared variable names. Passing `coldPrior` turns the prior on; a
+   * missing, other season or malformed summary resumes an empty one.
    */
   static fromBeliefs(
     ruleModule: RpRuleModule,
@@ -357,7 +282,7 @@ export class RpMomentsAccumulator {
     return accumulator;
   }
 
-  /** All-or-nothing restore of a population summary; any defect leaves the population empty. */
+  /** All or nothing: any defect leaves the summary empty. */
   #restorePopulation(population: RpPopulationState | undefined, known: ReadonlySet<string>): void {
     const raw = population as unknown;
     if (raw === null || typeof raw !== "object") return;
@@ -373,7 +298,7 @@ export class RpMomentsAccumulator {
     for (const [name, summary] of restored) this.#population.set(name, summary);
   }
 
-  /** True once this team has at least one observation of every tracked variable — the caller's cue that a prediction rests on real history. */
+  /** True once the team has an observation of every variable. */
   hasHistory(teamKey: string): boolean {
     const byVariable = this.#byTeam.get(teamKey);
     if (byVariable === undefined) return false;

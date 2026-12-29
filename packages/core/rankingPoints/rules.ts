@@ -1,10 +1,6 @@
 /**
- * Season -> RP rule module dispatch table. Adding a season is a new `{year}.ts`
- * file plus an entry in `RP_RULE_MODULES`, never a branch here.
- *
- * Shared types and constants live in the dependency-free leaf `./constants.js` and
- * are re-exported here for convenience. Season files import that leaf, never this
- * file, so the dependency graph stays acyclic.
+ * Season to RP rule module dispatch. A new season is a new `{year}.ts` file and
+ * an entry here. Season files import `./constants.js`, never this file.
  */
 export {
   ELIMINATION_RP_TOTAL,
@@ -51,12 +47,12 @@ export const RP_RULE_MODULES: Readonly<Record<number, RpRuleModule>> = {
   2026: rp2026,
 };
 
-/** Every registered season, sorted; `rules.test.ts` and `reconciliation.test.ts` iterate it, so a new season extends both suites. */
+/** Every registered season, sorted. The tests iterate it. */
 export const RP_REGISTERED_SEASONS = Object.keys(RP_RULE_MODULES)
   .map(Number)
   .sort((a, b) => a - b) as readonly number[];
 
-/** Throws for an unmapped season rather than defaulting: an unregistered season has no defensible RP rule set to fall back to. */
+/** Throws for an unmapped season rather than defaulting. */
 export function rpRuleModuleForSeason(season: number): RpRuleModule {
   const module = RP_RULE_MODULES[season];
   if (!module) {

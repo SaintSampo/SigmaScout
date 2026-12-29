@@ -1,140 +1,26 @@
 /**
- * The District Locks tab's PURE assembly layer: the district-tier row
- * model, the per-event stage derivation, the in-progress event-key derivation,
- * the baked-pmf decode, the one distribution representation every consumer
- * sees, the per-event `simulateDistrictEvent` input assembly, the cell
- * descriptors, the event and grand totals and the median projection.
+ * The District Locks row model: stages, baked pmf decode, simulation input,
+ * cells, totals and projection. Pure: gathers inputs, discloses every gap and
+ * calls no simulator (the Worker does).
  *
- * IT BUILDS NO STAT LINE. `districtLedgerStatLine` lived here and is gone: the
- * quantity it computed, the slot th highest UNNARROWED earned district total,
- * is no longer printed anywhere, and the predicted cutoff that replaced it is
- * derived from the verdicts' own narrowed pool by `predictedCutoff.ts` (quick
- * task 260926-37q) and, while anything is still open, read off the per run
- * simulated line through `ledgerRangeState.ts` (quick task 261004-uw4).
+ * One distribution shape everywhere: index is the point value, plus an explicit
+ * denominator (draw count, or 1 for a baked probability array).
  *
- * Follows `apps/web/src/lib/simulationInputs.ts`'s discipline exactly, and for
- * the same reason: gather inputs, disclose every gap, call no simulator. No
- * React import anywhere in this file, and no call to `simulateDistrictEvent` —
- * that runs in the Worker, from the inputs this module assembles.
+ * The secured playoff minimum: per team, the least playoff points TBA's pay rule
+ * can still pay it over every way the bracket can go
+ * (`packages/core/districts/securedPlayoffPoints.ts`). It is read from played
+ * rows, which arrive before the points do, and only when a caller supplies them
+ * (`securedElimByTeamFor`). Any row the reader cannot place credits the whole
+ * event nothing, since a partial reading would overstate shares.
  *
- * THE ONE DISTRIBUTION REPRESENTATION, declared once here and nowhere else: a
- * dense readonly array whose INDEX IS THE POINT VALUE, plus an explicit
- * denominator (the draw count for a simulated `Int32Array`, `1` for a decoded
- * baked probability array). It is structurally the same shape 10-04's
- * `DistrictEventTotalInput` consumes, so a row's event total feeds the grand
- * total convolution with no adapter at all.
+ * `openPlayoffBounds` is the one rule of an open Playoffs category: the minimum
+ * is the floor and the rest of the most it can pay is the ceiling, so the sum
+ * never changes. Where TBA's own number is in hand the floor is the larger of
+ * the two. `scripts/securedPlayoffCorpus.test.ts` checks no minimum exceeds what
+ * TBA paid.
  *
- * 10-03's offset encoding (`DistrictPointPmfSchema`'s `{o, p}`) is decoded to
- * that representation EXACTLY ONCE, at the artifact boundary in
- * `decodeDistrictPointPmf` below. An offset carried through to the cell rules
- * and again to the histogram geometry would be three places to get the same
- * `+ o` wrong, and the leading zeros cost nothing in memory at these array
- * lengths (a dcmp-tier event total spans 0 to 249).
- *
- * BAKED-PMF BRANCH: 10-03 shipped the SIDECAR branch
- * (`packages/harness/pageArtifacts.ts` exports `districtPreSimKey` and
- * `DistrictArtifactSchema.bakedEvents`), so a baked pmf arrives as a
- * `DistrictPreSimArtifact` fetched through `apps/web/src/lib/api/districtLedger.ts`.
- * This module is the only place that knows which branch shipped; had the
- * inline branch shipped, `bakedDistributionsFor` below would read the block off
- * the district artifact's own remaining-event row instead and nothing else in
- * the tab would change.
- *
- * ---------------------------------------------------------------------------
- * THE SECURED PLAYOFF MINIMUM (quick task 261012-mw2)
- * ---------------------------------------------------------------------------
- *
- * Jacob, 2026-10-12: "any team in the bracket should be credited with the
- * points that they essentially have already earned, given the matches they
- * have played." A finalist cannot finish below second place, yet until this
- * task a row counted nothing for a team's playoffs until its alliance was
- * knocked out.
- *
- * WHAT IT IS. `securedElimByTeam` on a distributions entry is, per team, the
- * least playoff points TBA's pay rule can still pay that robot at this event
- * over every way the rest of the bracket can go
- * (`packages/core/districts/securedPlayoffPoints.ts`, which states the rule,
- * where it was read and what it was measured against). A row carries its
- * team's value as `securedElim` and an open Playoffs cell as `securedAtLeast`.
- *
- * IT IS READ FROM PLAYED ROWS. Quick task 261009-vp9 keeps the field and the
- * number apart: a category is final only once its points are in. This is a
- * deliberate and bounded use of the field in a FLOOR beside that rule. The
- * rows are in hand a minute after a match and the points are not, and what
- * is taken from the rows is only what the measured pay rule says they have
- * already fixed.
- *
- * A CALLER SUPPLIES IT. The row builder never computes a secured minimum on
- * its own: it reads the map off the event's distributions entry, and with no
- * map every row and every cell is what it was before this task.
- * `securedElimByTeamFor` is the one reader that builds the map, from an
- * event's published alliances and its decisive playoff rows at or before the
- * position.
- *
- * WHO SUPPLIES IT. On the two Locks tabs, the data hook
- * (`useDistrictLedgerData.ts`, `attachRequestFacts`), whether the run has
- * landed or is still in flight: at a rewound stop from the played rows of
- * the run request, which end at the stop's cut, and at the live position
- * from every row of every loaded event artifact whose tier the tab names.
- * Over history, the two corpus sweeps and the walk files supply it from the
- * corpus's rows. An event whose played rows the browser does not hold (one
- * that has left the Live fetch set) has no map, and its rows are what they
- * were before this task.
- *
- * WHERE THE READER CREDITS NOBODY. Eight published alliances of at least
- * three picks each; no team on two lists; every decisive playoff row inside
- * the position mapped to two different alliances; a season with a declared
- * pay rule. Then only a team a list names, and only above 0. Fail any of
- * these and the WHOLE event is credited nothing. A share is the robot's wins
- * over its alliance's wins, so one win the reader could not place would leave
- * an alliance's count short and OVERSTATE every share on it. A partial
- * reading is not a smaller credit, it is a wrong one.
- *
- * `openPlayoffBounds` IS THE ONE RULE OF AN OPEN PLAYOFFS CATEGORY. The most
- * the category can still pay is what it was before this task: the decided
- * placement's ceiling for a knocked out team, the whole ceiling otherwise.
- * The secured minimum, held between 0 and that most, is the floor and the
- * rest of the most is the ceiling. Floor plus ceiling is always the most, so
- * nothing a rival could reach before is out of its reach now and nothing new
- * is in it: points only move from "can still be won" to "already held".
- *
- * THE LARGER OF THE TWO. Where TBA's own number is in hand (the category
- * reads final, or a knocked out team's settled value is exact) the floor is
- * the LARGER of that number and the secured minimum (`securedBeyondPosted`
- * is the part above the number). The orchestrator's decision of 2026-10-12:
- * the credit already claims TBA will pay at least that much, so keeping it
- * beside the number adds no assumption, and it removes the reliance on WHEN
- * the points post, because a number that reads final and is older than the
- * rows can no longer lower a floor. What holds the claim is the corpus gate
- * (`scripts/securedPlayoffCorpus.test.ts`): at every bracket position of
- * every district points event of 2023 to 2026, 0 of 222,863 secured minimums
- * are above the playoff points TBA finally paid, and through this module's
- * own reader 0 of 45,513. Wherever the number is the real final number it is
- * at or above the secured minimum, and nothing moves.
- *
- * WHAT THE HEADER COUNTS. `earnedAtPosition` is the event rows only, as it
- * always was: the rookie bonus and the adjustments sit outside it. To it is
- * added what each row's Playoffs category counts beyond the figure. FINAL at
- * the position, the figure holds TBA's number and `securedBeyondPosted` is
- * added. OPEN and rewound, the category's own number is not in the figure,
- * so the floor of `openPlayoffBounds` is added whole. OPEN at Now, the figure
- * is the published total, which already holds any number TBA has posted for
- * the category, so only what the floor counts beyond that number is added.
- * The same points are never counted twice, and at Now the header never falls
- * below the published total. A knocked out team's exact settled value is in the
- * header from this task on; before it the header left that value out.
- *
- * `rowCountedPoints` IS DISPLAY ONLY: what the bounds rules count for one
- * row, written forward so a printed total can be held at or above it. No
- * status, range state, projection or distribution reads it.
- *
- * WHAT IT RESTS ON, IN PLAIN WORDS. The pay rule is TBA's and not ours: it
- * was read from TBA's public source and fitted to four seasons of paid
- * values, and this code does not control it. The rows are read as posted. If
- * a playoff result is corrected after it was posted (a match replayed by the
- * head referee), a secured minimum read off the first result can fall, and a
- * Locked that rested on it could be withdrawn. The corpus keeps final
- * results only and cannot say how often that happens.
+ * The risk: the pay rule is TBA's, and a result corrected after posting could
+ * lower a minimum and withdraw a Locked.
  */
 import {
   convolveDistrictGrandTotal,
@@ -193,40 +79,30 @@ import { teamNumberFromKey } from "../../lib/teamKey.js";
 type DistrictTeam = DistrictArtifact["teams"][number];
 type DistrictEventPoints = DistrictTeam["eventPoints"][number];
 
-/** The four point categories, in the fixed column order the tab renders. */
+/** The four point categories, in column order. */
 export const DISTRICT_CATEGORIES = ["qual", "alliance", "elim", "award"] as const;
 
 export type DistrictCategory = (typeof DISTRICT_CATEGORIES)[number];
 
-/** Every addressable cell on a row, including the two totals. The value doubles as the drawer's URL cell id suffix. */
+/** Every cell on a row. The value is also the drawer's URL cell id suffix. */
 export type DistrictCellKind = DistrictCategory | "eventTotal" | "grandTotal";
 
-/**
- * CONTEXT's round-four form assignment, by CATEGORY rather than by cell:
- * qualification, the event total and the grand total always take the median
- * form; the three lumpy categories take the chance form, with 10-04's own
- * 99.5% fallback to the median form applied inside `pointCellSummary`.
- */
+/** These cells print the median form; the lumpy categories print the chance form. */
 const MEDIAN_FORM_CELLS: ReadonlySet<DistrictCellKind> = new Set<DistrictCellKind>(["qual", "eventTotal", "grandTotal"]);
 
-/** THE one distribution representation — see this module's header. Index is the point value; `denominator` is what the array sums to. */
+/** Index is the point value; `denominator` is what the array sums to. */
 export interface DistrictPointDistribution {
   readonly counts: ArrayLike<number>;
   readonly denominator: number;
 }
 
-/** Which of a row's four categories are already decided at a position. `true` means FINAL (grey); `false` means still open (blue). */
+/** Which categories are decided at a position: `true` is final (grey), `false` open (blue). */
 export type DistrictStageFinality = Readonly<Record<DistrictCategory, boolean>>;
 
-/** One (team, event) cell's stage at a position, plus the two derived facts the fetch and simulation gates read. */
+/** One (team, event) stage at a position, plus what the fetch and simulation gates read. */
 export interface DistrictEventStage {
   readonly final: DistrictStageFinality;
-  /**
-   * False when the artifact carries no `state` block for this row at all — a
-   * pre-republish artifact. Every category is then reported OPEN rather than
-   * guessed finished, because 10-03 made every added field optional precisely
-   * so such an artifact still parses.
-   */
+  /** False with no `state` block; every category then reads open. */
   readonly stateKnown: boolean;
   readonly started: boolean;
   readonly finished: boolean;
@@ -235,57 +111,28 @@ export interface DistrictEventStage {
 const ALL_OPEN: DistrictStageFinality = ALL_CATEGORIES_OPEN;
 
 /**
- * WHAT HAS HAPPENED ON THE FIELD at the "now" position: the state's own
- * reading, from 10-03's `state` block and nothing else.
+ * What has happened on the field, from the `state` block only. It drives the
+ * run, the bracket, the timeline and the not picked note. It does not say a
+ * category's number is final (see `deriveLiveStage`): points can lag matches.
  *
- * THIS IS ONE OF TWO READINGS, NEVER MIXED (quick task 261009-vp9). It says a
- * stage is over on the field. It drives the simulation run, the published
- * alliances and the played bracket the run conditions on, the bracket facts,
- * the timeline, the milestone rail, and whether selection is over for the not
- * picked note. It does NOT say a category's NUMBER is final: the points come
- * from the district rankings, a different feed that can lag the match feed.
- * That second reading is `deriveLiveStage` below, and it is the one the grey
- * cells and the lock math read.
- *
- * Finality CASCADES from later stages (quick task 261007-jvz): picked alliances
- * close qualification, finished playoffs close alliance selection, and posted
- * awards close the playoffs, so a curtailed event (2023nhgrs played 52 of 78
- * qualification matches) reads final once its later stages close.
- *
- * A NULL `qualMatchesTotal` WITH NO LATER FACT TRUE LEAVES QUALIFICATION OPEN
- * rather than guessing it finished: null is then the honest answer for an
- * event whose schedule TBA has not published yet, and reading it as "finished"
- * would print a grey number the event has not earned.
+ * Finality cascades from later stages, so a curtailed event still closes. A null
+ * `qualMatchesTotal` with no later fact leaves qualification open.
  */
 export function deriveStageFromState(state: DistrictEventState | undefined): DistrictEventStage {
   if (state === undefined) {
     return { final: ALL_OPEN, stateKnown: false, started: false, finished: false };
   }
-  // The four-booleans rule lives in `packages/core/districts/reservedSlots.ts`,
-  // beside the two state predicates below and the remaining-points pool that
-  // reads the same finalities — one rule, three consumers.
+  // The rule lives in `reservedSlots.ts`.
   const final: DistrictStageFinality = districtEventCategoryFinality(state);
-  // The two primitives live in `liveEvent.ts`, beside the poll gate that is
-  // their only other consumer, so this derivation and that gate cannot drift.
+  // Shared with the poll gate in `liveEvent.ts` so they cannot drift.
   return { final, stateKnown: true, started: districtEventStateStarted(state), finished: districtEventStateFinished(state) };
 }
 
 /**
- * WHETHER A CATEGORY'S NUMBER IS FINAL at the live position (quick task
- * 261009-vp9): the state says the stage is over AND the points that prove it
- * are in the district artifact's rows. The rule is
- * `corroboratedCategoryFinality` in
- * `packages/core/districts/categoryCorroboration.ts`, the one the published
- * verdict pass reads, so the tabs and the published verdicts cannot drift.
- *
- * `stateKnown` and `started` are the state's own, exactly as
- * `deriveStageFromState` reports them: an event has started on the field
- * whatever its points say. `final` is the rule's, and `finished` is all four
- * final. An absent `presence` reads as nothing proven.
- *
- * On a finished event the awards flag is true and closes all four categories,
- * so this equals `deriveStageFromState` there. It differs only while a live
- * event's points lag its matches, and then only by reading a category OPEN.
+ * Which categories' numbers are final at the live position: the stage is over
+ * and the points that prove it are in the district rows
+ * (`categoryCorroboration.ts`, also read by the published verdicts). An absent
+ * `presence` proves nothing.
  */
 export function deriveLiveStage(state: DistrictEventState | undefined, presence: CategoryPointsPresence | undefined): DistrictEventStage {
   if (state === undefined) {
@@ -295,18 +142,14 @@ export function deriveLiveStage(state: DistrictEventState | undefined, presence:
   return { final, stateKnown: true, started: districtEventStateStarted(state), finished: final.qual && final.alliance && final.elim && final.award };
 }
 
-/**
- * Decodes 10-03's offset encoding into the ONE representation. The decoded
- * array's length is exactly `o + p.length` and its first `o` entries are zero,
- * which is the whole of what the offset ever meant.
- */
+/** Decodes the `{o, p}` offset encoding, once, at the artifact boundary. */
 export function decodeDistrictPointPmf(pmf: DistrictPointPmf): DistrictPointDistribution {
   const counts = new Float64Array(pmf.o + pmf.p.length);
   for (let i = 0; i < pmf.p.length; i++) counts[pmf.o + i] = pmf.p[i]!;
   return { counts, denominator: 1 };
 }
 
-/** A point mass at one integer point value — what a FINAL category contributes to a total. */
+/** A point mass: what a final category adds to a total. */
 export function pointMassDistribution(points: number): DistrictPointDistribution {
   const value = Math.max(0, Math.round(points));
   const counts = new Float64Array(value + 1);
@@ -314,65 +157,29 @@ export function pointMassDistribution(points: number): DistrictPointDistribution
   return { counts, denominator: 1 };
 }
 
-// ---------------------------------------------------------------------------
-// The row model
-// ---------------------------------------------------------------------------
+// The row model.
 
 /**
- * WHICH ROUTE ONTO A PLAYOFF ALLIANCE the runs took, carried on an open Alliance
- * selection cell so the cell's headline and the drawer's outcome list are built
- * from ONE object.
- *
- * WHY THE CELL NEEDS THIS AT ALL. `chanceOfAnyPoints` on the selection histogram
- * is the chance of ANY selection points, which counts captains, first picks and
- * second picks together — a captain and a first pick earn the same points at one
- * alliance number, so the histogram cannot separate them. The shipped cell
- * printed that number under the word "picked", which is the readability defect
- * Jacob named: a team that is far more likely to be a captain than to be picked
- * read as "picked".
- *
- * ABSENT ON A BAKED EVENT. `distributionsFromPreSim` decodes pmfs and nothing
- * else, so an unstarted event has no route counts at all and its cell keeps the
- * shipped wording. That absence is DISCLOSED as
- * `gaps.eventsWithUnknownSelectionRoutes` rather than left to be inferred from
- * the words on the cell.
+ * The routes onto an alliance the runs took, shared by the cell headline and the
+ * drawer list. The histogram cannot separate captain from pick, since both earn
+ * the same points. Absent on a baked event, which is disclosed in
+ * `gaps.eventsWithUnknownSelectionRoutes`.
  */
 export interface DistrictSelectionRouteView {
   /** The joint draw's own per-route counts for this team. */
   readonly routes: DistrictSelectionRoutes;
-  /**
-   * What those counts are out of — the SAME denominator the cell's distribution
-   * carries, so the route chances and the cell's own chance are shares of one
-   * set of runs. `districtLedgerRows.test.ts` pins the two as equal.
-   */
+  /** The same denominator as the cell's distribution. */
   readonly denominator: number;
   /**
-   * Whether every run drew the SAME DRAFT, which for the shipped weighted pick
-   * draft means the alliances were supplied (quick task 261014-ol6). It decides
-   * what an ABSENT route means: with the draft a fact a route no run took is
-   * impossible and the drawer omits it; otherwise, at Quals done as much as
-   * mid quals, the same absence is only "none of these runs" and the row stays
-   * at zero. A fixed ranking alone is NOT enough: the picks are drawn.
+   * The alliances were supplied, so a route no run took is impossible. A fixed
+   * ranking alone is not enough: the picks are still drawn.
    */
   readonly draftFixed: boolean;
-  /**
-   * A STRUCTURAL captain fact about this team at a fixed ranking whose picks
-   * are drawn (quick task 261015-3oo): `allianceOne` for the rank 1 team, which
-   * captains alliance 1 in every draft, and `never` for a team ranked too low
-   * to captain any alliance. Absent for every other team and wherever the draft
-   * is a fact already (`draftFixed`) or the ranking is still open.
-   */
+  /** At a fixed ranking: rank 1 always captains alliance 1; a low enough rank never captains. */
   readonly captainFact?: "allianceOne" | "never";
 }
 
-/**
- * THE PLAYOFFS CELL READS THE SAME OBJECT (quick task 261014-jfx). The zero
- * point mass of a Playoffs distribution mixes two outcomes, an alliance that
- * finished fifth to eighth and a team on no alliance at all, and
- * `routes.notSelectedDraws` is what separates them. The Playoffs cell therefore
- * carries the same view under the same `selection` field, with its own
- * denominator.
- */
+/** The Playoffs cell carries the same view, to tell not picked from fifth to eighth. */
 export function selectionRouteViewFor(
   eventDistributions: DistrictEventDistributions | undefined,
   teamKey: string,
@@ -387,17 +194,9 @@ export function selectionRouteViewFor(
 }
 
 /**
- * THE FINISHES THE BRACKET HAS RULED OUT for a Playoffs cell whose alliance is
- * still alive (Jacob, 2026-09-25: "top four > finalist > winner").
- *
- * `finalist` means a top four finish is secured, so fifth to eighth is ruled
- * out. `winner` means the alliance is in the final, so third and fourth are
- * ruled out too. The drawer's outcome list omits those rows and the cell's best
- * guess (`districtPlayoffBestGuess`) never names them. It carries no chance: the
- * kind names are kept from when the cell asked about those milestones.
- *
- * A DECIDED placement is not one of them: the row builder settles it as a grey
- * cell (quick task 261008-26o), so an open cell never carries one.
+ * What the bracket has ruled out for a team still alive: `finalist` means top
+ * four is secured, `winner` means it is in the final. A decided placement is a
+ * grey cell instead.
  */
 export type DistrictPlayoffMilestone = { readonly kind: "finalist" } | { readonly kind: "winner" };
 
@@ -408,23 +207,11 @@ export type DistrictLedgerCell =
       readonly cell: DistrictCellKind;
       readonly kind: "final";
       readonly earned: number;
-      /**
-       * PRESENT AND TRUE only on a Playoffs cell that is SETTLED BY THE BRACKET
-       * at a value that is not TBA's own number yet and is above zero (quick
-       * task 261010-66y, CONTEXT D6, `settledPlayoffPoints` with `exact`
-       * false). The cell prints `up to N`, N being `earned`, the placement
-       * table's value it always printed: TBA prorates a robot that sat out
-       * part of its alliance's playoffs (frc3663 at 2026pncmp, on the fourth
-       * place alliance worth 21, was paid 12). A decided placement that pays
-       * nothing prints a plain 0. The Champ Locks fold carries it onto a sum
-       * of final parts (`foldCells`).
-       *
-       * DISPLAY ONLY. `earned` is unchanged, and every total, the lock math
-       * (`row.settledElim`, `settledElimBounds`) and the simulation read what
-       * they read before. On the `notPicked` precedent: present and true
-       * only, never written as `false`, so a cell that is not flagged carries
-       * no key and deep equals the shipped cell.
-       */
+  /**
+   * A bracket settled value above zero that is not TBA's number yet. Prints
+   * `up to N`, since TBA prorates a robot that sat out. Display only, and never
+   * written as `false`, so unflagged cells carry no key.
+   */
       readonly upTo?: true;
     }
   | {
@@ -437,62 +224,31 @@ export type DistrictLedgerCell =
       readonly ceiling: number;
       /** Present only on a Playoffs cell whose bracket has already ruled out its lower finishes — see `DistrictPlayoffMilestone`. */
       readonly playoffMilestone?: DistrictPlayoffMilestone;
-      /**
-       * Present on an Alliance selection cell AND on a Playoffs cell whose run
-       * reported its routes: the same `DistrictSelectionRouteView`, built by one
-       * helper (`selectionRouteViewFor`), each with its own cell's denominator.
-       * Readers MUST check `cell.cell` first. The Playoffs cell reads it only to
-       * tell not picked from fifth to eighth (quick task 261014-jfx).
-       */
+  /** On Alliance selection and Playoffs cells, each with its own denominator. Check `cell.cell` first. */
       readonly selection?: DistrictSelectionRouteView;
-      /**
-       * PRESENT AND TRUE only on a Playoffs cell whose team is on no alliance
-       * once alliance selection is final at the position (quick task
-       * 261008-3il, `teamNotPickedAtPosition`). The cell prints the not picked
-       * words, because only a backup call can still pay it playoff points.
-       *
-       * DELIBERATELY STILL AN OPEN CELL: the whole Playoffs ceiling stays on
-       * it, and every lock computation reads it as the open cell it is. Never
-       * written as `false`, on the `pending` precedent: a cell that is not
-       * flagged carries no key, so it deep equals the shipped cell.
-       */
+  /**
+   * The team is on no alliance after selection. Still an open cell with the
+   * whole ceiling, since a backup call can still pay. Never written as `false`.
+   */
       readonly notPicked?: true;
-      /**
-       * PRESENT AND TRUE only on a Champ Locks DCMP row cell whose open
-       * DIVISION cell was moved up by finals points already earned (quick task
-       * 261009-tx8, B2, `champLedgerRows.ts` `buildDcmpRow`). Its support is
-       * the division's shifted by that value, which no named playoff or award
-       * outcome covers, so its drawer draws the histogram instead of an outcome
-       * list (`champCellNamesOutcomes`) and the cell prints the median form
-       * rather than a best guess finish (`districtPlayoffBestGuess`).
-       *
-       * On the `notPicked` precedent: present and true only, never written as
-       * `false`, so a cell that is not flagged carries no key and deep equals
-       * the shipped cell. The District Locks tab never sets it.
-       */
+  /**
+   * A Champ DCMP cell whose division value was moved up by finals points already
+   * earned. No named outcome covers it, so it draws a histogram and prints the
+   * median form. Never written as `false`.
+   */
       readonly shiftedByFinals?: true;
-      /** PRESENT AND ABOVE 0 only on a Playoffs cell of a team still in the bracket: its secured minimum (quick task 261012-mw2). */
+  /** A still alive team's secured minimum, when above 0. */
       readonly securedAtLeast?: number;
     }
   | {
       readonly id: string;
       readonly cell: DistrictCellKind;
       readonly kind: "unavailable";
-      /**
-       * PRESENT AND TRUE only while the tab is still loading this event's
-       * artifacts or a baked sidecar, or its run has not landed for the current
-       * inputs (todo locks-loading-cells-read-not-available, quick task
-       * 261007-4qr). The cell prints the pending word rather than "not
-       * available", the word for an event with no published data.
-       *
-       * DELIBERATELY NOT A NEW KIND. A pending cell IS "no distribution in hand"
-       * at that instant, so every computation keyed on `kind === "unavailable"`
-       * (statuses, chance runs, the champ fold, excluded teams) keeps its
-       * meaning unedited, and every one of them is already held at Pending
-       * while this can be set. Only the printed word and `data-cell` differ.
-       * Never written as `false`: a cell that is not pending carries no key, so
-       * it deep equals the shipped cell.
-       */
+  /**
+   * The data or run for this event is still loading, so the cell says pending.
+   * Not a new `kind`, so computations keyed on `unavailable` are unchanged.
+   * Never written as `false`.
+   */
       readonly pending?: true;
     };
 
@@ -504,83 +260,44 @@ export interface DistrictLedgerEventRow {
   readonly stage: DistrictEventStage;
   readonly cells: readonly DistrictLedgerCell[];
   readonly eventTotal: DistrictLedgerCell;
-  /**
-   * The artifact's own per-component row for this (team, event), when TBA has
-   * published one. Carried on the row because the STATUS module needs it: a
-   * rewound position derives its floor by SUBTRACTING these earned values from
-   * the team's district tier total (`districtLockBounds`), never by re-summing categories from scratch.
-   */
+  /** TBA's per component row, if published. A rewind subtracts these from the district total. */
   readonly earned: DistrictEventPoints | undefined;
   /** This event's per-tier ceiling for a wholly unstarted row, as `remainingEvents.maxPoints` published it. `undefined` for an event the team has already played. */
   readonly remainingMaxPoints: number | undefined;
-  /**
-   * THE PLAYOFF POINTS THIS TEAM'S PLAYOFFS ARE SETTLED AT while the event's
-   * own Playoffs stage is still open (quick task 261008-26o): its alliance's
-   * bracket placement is decided, so the Playoffs cell is grey at
-   * `points` (`settledPlayoffPoints`). Both status modules read it through
-   * `settledElimBounds`, which reads `ceiling` for a value that is not exact
-   * (quick task 261009-2tr). Absent everywhere else, so a row without it deep
-   * equals the shipped row.
-   */
+  /** Set when the bracket has decided this team's placement while the Playoffs stage is open. */
   readonly settledElim?: SettledPlayoffs;
-  /** The secured minimum of this team's Playoffs category at the position, whether the category reads open or final there (quick task 261012-mw2). Present only above 0. */
+  /** The secured minimum, only when above 0. */
   readonly securedElim?: number;
 }
 
-/** A knocked out team's settled Playoffs category: the printed points, whether they are TBA's own final number, and the most the placement can still pay. */
+/** A knocked out team's settled Playoffs category. */
 export interface SettledPlayoffs {
-  /** What the Playoffs cell PRINTS: TBA's own `elim` where exact, the placement table's `playoffPoints` otherwise. */
+  /** What the cell prints. */
   readonly points: number;
   /**
-   * TRUE where `points` is the artifact's own `elim` with the event's playoffs
-   * final at Now: exact. FALSE where it is the decided placement's value off
-   * the placement table, which is not TBA's number: TBA prorates a team that
-   * sat out part of its alliance's playoffs DOWN (2026pncmp: frc3663 on the
-   * fourth place alliance, worth 21, was paid 12). TBA does NOT pay a losing
-   * finalist above the table's second place: all 329 measured losing
-   * finalists with a Finals win were paid the base value (quick task
-   * 261009-tx8; see `ceiling`).
+   * `points` is TBA's own final `elim`. Otherwise it is the placement table
+   * value, which TBA can prorate down.
    */
   readonly exact: boolean;
   /**
-   * The most the decided placement can still pay, which both status modules'
-   * lock math reads (quick task 261009-2tr, CONTEXT D7): for a value that is
-   * not exact, `maxPlayoffPointsByPlacement`; 0 for an exact value, which
-   * joins the floor instead.
-   *
-   * FOR SECOND PLACE THAT MAXIMUM IS THE MANUAL'S WORDING, NOT A VALUE TBA HAS
-   * PAID. The 2026 manual, section 11.1.3 (5 points for each Finals match
-   * won), would allow a losing finalist that won one Finals match 25 times
-   * the tier weight, 75 at a DCMP, where the cell prints 60. TBA has paid
-   * every one of the 329 measured losing finalists with a Finals win the base
-   * value (261 district tier and 68 DCMP tier, 2023 to 2026, measured
-   * 2026-10-09 in quick task 261009-tx8), and none above it. The 13 rows at
-   * base 25 are members of the winning alliance that played in one of its two
-   * Finals wins. The 25 (75) maximum is kept as the safe side, since a ceiling
-   * that is too high only delays a lock.
+   * The most the placement can still pay (0 when exact), read by the lock math.
+   * For second place it follows the manual's wording (section 11.1.3), though TBA
+   * has never paid a losing finalist above base. A high ceiling only delays a lock.
    */
   readonly ceiling: number;
 }
 
-/** One team's whole ledger entry: its district-tier rows, its grand total, and the projection the sort and the status both read. */
+/** One team: district tier rows, grand total and projection. */
 export interface DistrictLedgerTeam {
   readonly teamKey: string;
   readonly teamNumber: number;
   readonly nickname: string;
   readonly rows: readonly DistrictLedgerEventRow[];
-  /** This team's DISTRICT-tier event count — never a hardcoded two (the real `2026pnw` artifact carries 0 to 4). */
+  /** District tier event count, 0 to 4 or so; never assume two. */
   readonly rowCount: number;
   /** The artifact's own `pointTotal` minus every dcmp-tier event total: the district-tier earned number at the end of the artifact. */
   readonly earnedDistrictTotal: number;
-  /**
-   * THE EARNED NUMBER AT THE POSITION (quick task 260927-6bf, finding 4): the
-   * number the Team cell prints, the sort's first tie-break and the
-   * unavailable grand total's fallback projection. `earnedDistrictTotal` at
-   * "now", and AT A REWOUND POSITION only the categories final there, so a
-   * rewound tab never reads points the team earned later. At "now" it equals
-   * `earnedDistrictTotal`, so the live In range split and
-   * `measureLedgerTenets.ts` are unchanged.
-   */
+  /** The earned number at the position: what the Team cell prints and the sort's first tie break. */
   readonly earnedAtPosition: number;
   readonly grandTotal: DistrictLedgerCell;
   /** The continuous median of the predicted grand total, or the earned district-tier total for a team with no open category. */
@@ -592,15 +309,7 @@ export interface DistrictLedgerTeam {
   readonly rookieBonus: number;
 }
 
-/**
- * One district-tier event's contribution to a team's grand total, for the grand
- * total drawer's per-event list.
- *
- * `earned` is the artifact's own published total for that event, or `undefined`
- * where TBA has published none. `open` is the event total's three percentiles
- * where the event is still open, and `undefined` where it is settled — the same
- * absence the grey cell means, never a zero.
- */
+/** One event's share of a team's grand total, for the drawer. `open` is absent where settled. */
 export interface DistrictEventContribution {
   readonly eventKey: string;
   readonly eventName: string;
@@ -608,16 +317,7 @@ export interface DistrictEventContribution {
   readonly open: PointPercentiles | undefined;
 }
 
-/**
- * The per-event contribution rows for one team, in the row order the table
- * already renders.
- *
- * DERIVED FROM THE ROWS, not from a second pass over the artifact: the earned
- * value is the row's own `earned.total` and the open percentiles come from the
- * row's own event-total distribution, which is the very array the grand-total
- * convolution consumed. So the list cannot describe a different set of events
- * than the table above it.
- */
+/** Per event contributions, derived from the rows so they match the table. */
 export function districtEventContributions(team: DistrictLedgerTeam): readonly DistrictEventContribution[] {
   return team.rows.map((row) => ({
     eventKey: row.eventKey,
@@ -630,13 +330,13 @@ export function districtEventContributions(team: DistrictLedgerTeam): readonly D
   }));
 }
 
-/** Every gap this assembly could not close, disclosed as named arrays rather than absorbed. A silently absorbed gap becomes a plausible, complete, WRONG distribution downstream. */
+/** Every gap the assembly could not close. An absorbed gap becomes a plausible wrong distribution. */
 export interface DistrictLedgerGaps {
   /** Events in progress (or reopened) whose event artifact could not be fetched. */
   readonly missingEventArtifacts: readonly string[];
   /** Events whose qualification rows carried no usable pmf pair, so those matches are excluded from the run. */
   readonly eventsWithExcludedMatches: readonly string[];
-  /** Teams with no published `awardProfile` — 10-04 raises `MissingAwardProfileError` for the whole event when awards are still open. */
+  /** Teams with no `awardProfile`. */
   readonly teamsWithoutAwardProfile: readonly string[];
   /** Events whose `fieldSize` fell back to the roster length because the event artifact publishes none. */
   readonly eventsWithFallbackFieldSize: readonly string[];
@@ -644,34 +344,15 @@ export interface DistrictLedgerGaps {
   readonly eventsWithPartialAllianceList: readonly string[];
   /** Events carrying a played elimination row whose two sides could not both be resolved to one alliance, so that match was left out of the bracket conditioning — see `playedBracketMatchesFor`. */
   readonly eventsWithUnresolvedElimMatches: readonly string[];
-  /**
-   * Events whose open Alliance selection cell has a distribution but NO route
-   * counts, so it prints the chance of any selection points under the shipped
-   * word "picked" rather than naming the likelier route.
-   *
-   * In practice this is the BAKED path and only the baked path: a sidecar carries
-   * pmfs and no routes, so an unstarted event cannot say whether a team is more
-   * likely to captain an alliance or to be picked onto one. Disclosed rather than
-   * absorbed, because the two cells read differently and a reader comparing them
-   * deserves to know why (quick task 260925-w4y).
-   */
+  /** Events with an Alliance selection distribution but no route counts (baked events). */
   readonly eventsWithUnknownSelectionRoutes: readonly string[];
   /** Events the Worker could not price at all, with the error class that refused. */
   readonly unavailableEvents: readonly { readonly eventKey: string; readonly name: string }[];
-  /**
-   * Teams whose row build refused — a negative combined shift
-   * (`NegativeDistrictShiftError`) or a distribution carrying no mass at all
-   * (`EmptyDistributionError`). Their rows render every predicted number as
-   * unavailable, including the grand total; their earned points are unchanged.
-   * See `buildTeam`'s own doc comment in this module for why this is per team
-   * rather than per table.
-   */
+  /** Teams whose row build refused; see `buildTeam`. */
   readonly teamsWithUnavailableGrandTotal: readonly string[];
 }
 
-// ---------------------------------------------------------------------------
-// District-tier event collection
-// ---------------------------------------------------------------------------
+// District tier event collection.
 
 /** One event at ONE tier a team is entered in, from `eventPoints` and `remainingEvents` unioned by event key. */
 export interface DistrictTierEventEntry {
@@ -683,18 +364,7 @@ export interface DistrictTierEventEntry {
   readonly remainingMaxPoints: number | undefined;
 }
 
-/**
- * A team's events AT ONE TIER in week order, a null week last with the event
- * name as the tie-break — `collectAllEvents`' own ordering rule in the shipped
- * champ tab, restated here because this one is per team rather than per
- * district.
- *
- * THE TIER IS AN ARGUMENT rather than the literal `"district"` it used to be,
- * because the Champ Locks tab reads the SAME union at the dcmp tier for its
- * second row (quick task 260925-xab). `districtTierEvents` below is this
- * function at `"district"` and nothing else, so the District Locks
- * tab's collection is byte for byte what it was.
- */
+/** A team's events at one tier in week order, null week last, then by name. */
 export function tierEvents(team: DistrictTeam, tier: DistrictTier): DistrictTierEventEntry[] {
   const byKey = new Map<string, DistrictTierEventEntry>();
   for (const row of team.eventPoints) {
@@ -731,24 +401,12 @@ export function tierEvents(team: DistrictTeam, tier: DistrictTier): DistrictTier
   });
 }
 
-/**
- * A team's DISTRICT-tier events, in week order.
- *
- * DCMP-TIER ROWS ARE DROPPED. The District Locks tab is the road to
- * the district championship; the `2026pnw` artifact's top team carries a
- * `2026pncmp` dcmp-tier `eventPoints` entry alongside two district-tier ones,
- * and that row belongs to Champ Locks.
- */
+/** District tier events only. DCMP rows belong to Champ Locks. */
 export function districtTierEvents(team: DistrictTeam): DistrictTierEventEntry[] {
   return tierEvents(team, "district");
 }
 
-/**
- * The district-tier event keys whose state is STARTED and NOT FINISHED at the
- * "now" position — exactly the events the tab fetches an artifact for and
- * simulates. An unstarted event (baked) and a finished event (grey) are both
- * absent, which is SC-5's whole mechanism.
- */
+/** Events started and not finished at now: the ones fetched and simulated. */
 export function inProgressDistrictEventKeys(artifact: DistrictArtifact): string[] {
   const keys = new Set<string>();
   for (const team of artifact.teams) {
@@ -760,16 +418,7 @@ export function inProgressDistrictEventKeys(artifact: DistrictArtifact): string[
   return [...keys].sort();
 }
 
-/**
- * THE NUMBER READING AT NOW, PER EVENT (quick task 261009-vp9): for every
- * event `tierEvents` yields at the given tiers, which of its categories'
- * numbers are final at the live position (`deriveLiveStage`). The presence
- * facts are built once from the whole artifact. The first entry seen for an
- * event wins, exactly as the two tabs' state only Now maps choose.
- *
- * Both tabs build this beside their state only map and never in place of it:
- * the state only map is the field, this one is the number.
- */
+/** `deriveLiveStage` for every event at these tiers. The first entry seen wins. */
 export function liveStageByEvent(artifact: DistrictArtifact, tiers: readonly DistrictTier[]): Map<string, DistrictStageFinality> {
   const presence = categoryPointsPresenceByEvent(artifact.teams, artifact.year);
   const map = new Map<string, DistrictStageFinality>();
@@ -791,9 +440,7 @@ export function allDistrictTierEventKeys(artifact: DistrictArtifact): string[] {
   return [...keys].sort();
 }
 
-// ---------------------------------------------------------------------------
-// The per-event simulation input
-// ---------------------------------------------------------------------------
+// The per event simulation input.
 
 /** What `buildDistrictEventSimulationInput` returns: the input itself, or the reason it could not be built. */
 export type DistrictEventInputResult =
@@ -806,27 +453,14 @@ export type DistrictEventInputResult =
       readonly allianceListIsPartial: boolean;
       /** Played elimination rows whose two sides could not both be resolved to one alliance, so the whole match was left out of the conditioning. */
       readonly unresolvedElimMatchKeys: readonly string[];
-      /**
-       * The teams the played rows this builder read show on an alliance's side
-       * while no pick list names them (`playedBracketMatchesFor`). Empty where
-       * it read no played row. For the Champ Locks joint proof's bracket facts
-       * ONLY (`dcmpBracketFactsFor`): it is not in `input`, so the run, its
-       * signature and its milestones never see it (quick task 261010-66y, R13).
-       */
+  /** Backups on the field that no pick list names. Only for bracket facts, never in `input`. */
       readonly fieldBackups: readonly FieldBackup[];
     }
   | { readonly ok: false; readonly reason: "no-qual-rows" };
 
 /**
- * 10-03's wire bucket vocabulary mapped onto 10-02's measured module keys — one
- * mapping, at this boundary, exactly as `DISTRICT_AWARD_BUCKETS`' doc comment
- * requires.
- *
- * `priorJudgedAwards` and `priorImpactWins` are forwarded UNCHANGED and each
- * stays absent when the artifact carries none. Defaulting either to 0 here
- * would put that team in the undecorated class; the award slate instead
- * prices a field with any missing count at lift 1 for every team (all or
- * nothing per field, quick task 261014-qje), never from a fabricated class.
+ * Maps the wire award buckets onto the measured keys. Absent prior counts stay
+ * absent; defaulting to 0 would mark the team undecorated.
  */
 export function awardProfileFor(team: DistrictTeam): DistrictAwardProfile | undefined {
   const profile = team.awardProfile;
@@ -841,25 +475,9 @@ export function awardProfileFor(team: DistrictTeam): DistrictAwardProfile | unde
 }
 
 /**
- * THE ZERO AWARD PROFILE (Jacob, 2026-09-27, quick task 260927-6bf): a team
- * with no published profile counts as having NO DECORATIONS. It is a veteran
- * in the `none` bucket with no prior judged award, so it sorts to the tail of
- * any decoration ordering and is never eligible for Rookie All Star.
- *
- * Before this rule one such team refused its WHOLE EVENT
- * (`MissingAwardProfileError`): a visiting team from outside the district, or
- * a team TBA lists with no rookie year, blanked every cell of every team at
- * that event on BOTH Locks tabs. 2026orore lost its whole simulation to one
- * guest team, frc3669.
- *
- * This is NOT `awardProfileFor`'s defaulting, which that function's own doc
- * comment rules out: a PUBLISHED profile that only lacks `priorJudgedAwards`
- * or `priorImpactWins` still passes through unchanged. Only a team with no profile at all reads
- * this one. The guarantee side (`districtLedgerStatus.ts`) keeps passing such
- * a team as a rookie, the widening direction, and is untouched.
- *
- * The constant itself lives in core (`ledgerSimulation.ts`) since 260927-syh,
- * so the publisher bake reads the same one. It is re-exported here.
+ * A team with no published profile counts as having no decorations, so one guest
+ * team cannot blank a whole event. The lock math still treats it as a rookie,
+ * the wider and safer side.
  */
 export { ZERO_AWARD_PROFILE };
 
@@ -869,26 +487,12 @@ export function awardProfileOrZero(team: DistrictTeam | undefined): DistrictAwar
 }
 
 /**
- * The end-of-qualification baseline, for the ONE case
- * `buildSimulationInputs` structurally cannot express: a position at which
- * every qualification row is already played, so the remaining set is EMPTY.
- * That function is addressed by a start MATCH KEY, and "one past the last row"
- * has no key.
- *
- * The arithmetic is deliberately identical to that function's own non-rewind
- * Ranking Score path — `Math.round(rp * denominator)` against TBA's own played
- * -match denominator — and is a recovery rather than a tolerance, for the
- * reason stated there: `rp` is rounded once at publish to 2 decimals, so the
- * product recovers the integer total exactly for any real qualification
- * schedule. A team with no published Ranking Score gets a zero baseline, which
- * with zero remaining matches simply places it last; that is honest rather than
- * invented, and it is why a finished qualification stage is expressed as ZERO
- * REMAINING MATCHES and never as a fifth flag (10-04 rejects a flag outright).
+ * The baseline once every qualification row is played, where there is no start
+ * key for `buildSimulationInputs`. `rp` is published at 2 decimals, so
+ * `round(rp * denominator)` recovers the integer total.
  */
 function finishedQualBaselines(artifact: EventArtifact): SimTeamBaseline[] {
-  // Over `simulatedTeams`, never the whole `teams[]`: a playoff-only demo robot
-  // was no part of the qualification ranking and must not widen `fieldSize`
-  // (quick task 261006-2t0). `asOfRewind.ts`'s restatement reads the same set.
+  // `simulatedTeams`, so a playoff only demo robot does not widen `fieldSize`.
   return simulatedTeams(artifact).map((team) => {
     if (team.rp === undefined) return { teamKey: team.teamKey, earnedRpSum: 0, matchesPlayed: 0 };
     const denominator = team.record === undefined ? 0 : team.record.wins + team.record.losses + team.record.ties;
@@ -897,20 +501,14 @@ function finishedQualBaselines(artifact: EventArtifact): SimTeamBaseline[] {
   });
 }
 
-/** TBA's `event_alliances.picks` as 10-04's supplied-alliance shape — validated by that module, never trusted here. */
+/** TBA's picks as supplied alliances; validated downstream. */
 function suppliedAlliances(artifact: EventArtifact): readonly SuppliedAlliance[] | undefined {
   const alliances = artifact.alliances;
   if (alliances === undefined || alliances.length === 0) return undefined;
   return alliances.map((alliance) => ({ allianceNumber: alliance.allianceNumber, picks: [...alliance.picks] }));
 }
 
-/**
- * The two things `playedBracketMatchesFor` reads off an event, STRUCTURALLY
- * (quick task 261009-2tr): its published alliances and its match rows. An
- * `EventArtifact` satisfies it, so the tab's callers pass the artifact
- * unchanged, and the corpus sweep (`scripts/measureChampJointLocks.ts`) builds
- * one from `data/corpus.sqlite` without an artifact.
- */
+/** What `playedBracketMatchesFor` reads, structurally, so scripts can build one without an artifact. */
 export interface BracketSourceEvent {
   readonly alliances?: readonly { readonly allianceNumber: number; readonly picks: readonly string[] }[];
   readonly matches: readonly {
@@ -924,13 +522,7 @@ export interface BracketSourceEvent {
   }[];
 }
 
-/**
- * A BACKUP ROBOT SEEN ON THE FIELD (quick task 261010-66y, CONTEXT D4): a team
- * on a side of a played playoff row that is in NO pick list, with the alliance
- * that side resolved to. TBA lists a backup as its alliance's fourth pick
- * after the fact (every one in the corpus is listed), which says nothing
- * about when it lists one live.
- */
+/** A team on a played playoff side that no pick list names. */
 export interface FieldBackup {
   readonly teamKey: string;
   readonly allianceNumber: number;
@@ -941,53 +533,19 @@ export interface PlayedBracketMatchesResult {
   readonly matches: readonly PlayedBracketMatch[];
   /** The match keys whose two sides could not both be resolved to exactly one alliance. */
   readonly unresolvedMatchKeys: readonly string[];
-  /**
-   * The field observed backups of the rows read, in row order, each team once
-   * per alliance. PRESENT ONLY WHERE THERE IS ONE, so a bracket whose every
-   * team is listed returns exactly what it returned before this field existed.
-   */
+  /** Present only when there is a backup. */
   readonly fieldBackups?: readonly FieldBackup[];
 }
 
 /**
- * The event artifact's PLAYED elimination rows as alliance-numbered decisions.
+ * Played elimination rows as alliance numbered decisions: the one place color
+ * becomes an alliance number.
  *
- * THE ONE PLACE COLOUR BECOMES AN ALLIANCE NUMBER. `bracket.ts` deliberately
- * refuses to know about red and blue — resolving a colour needs the event's own
- * pick lists, which are this module's data — so the mapping lives here and
- * nowhere else.
- *
- * A side resolves to an alliance only when every one of its teams that appears
- * in ANY pick list appears in the SAME one. That tolerance is deliberate and it
- * is what a backup robot needs: TBA's `picks` array carries a fourth entry for
- * one, the field shows three robots, and which three changes between matches.
- * A side whose teams span two alliances, or none, is a row this tab cannot map,
- * and the whole match is DISCLOSED rather than guessed at — a mis-mapped match
- * silently rewrites the placement of every set below it, which is why
- * `routePlayedBracket` refuses one outright.
- *
- * THE TOLERATED TEAM IS REPORTED (quick task 261010-66y, CONTEXT D4, reading
- * R13). A team on a resolved side that is in NO pick list is a backup TBA has
- * not listed yet, and it is returned in `fieldBackups` with that side's
- * alliance number. Only a row that carries a result is read for it (a tie
- * included: the robot was on the field), only a row both of whose sides
- * resolved, and only a row inside `onlyMatchKeys`, so a rewound stop learns
- * nothing from a row after its cut. A team is reported once per alliance; a
- * team reported for two alliances is a contradiction `dcmpBracketFactsFor`
- * refuses. The `matches` returned are not changed by any of it, and nothing
- * here reaches the run: the run's alliances, its milestones and so a team's
- * settled Playoffs value stay on the published pick lists.
- *
- * A row with no `actualWinner` is not played and is skipped without comment; a
- * tie has no winner in an elimination bracket and TBA publishes none. A tie is
- * replayed under the next match number, and that replay's row decides the set
- * once it is played: `bracketDecisionsFromPlayedMatches` numbers a set's
- * decided rows in match number order, so the missing tie leaves no gap (quick
- * task 261009-tx8, B4).
- *
- * `onlyMatchKeys`, when given, is a rewound stop's played playoff rows at or
- * before its cut (quick task 261007-3g2): a row whose key is not in it is
- * skipped BEFORE resolution, so it is neither played nor unresolved there.
+ * A side resolves when all its listed teams are on one alliance, which tolerates
+ * a backup robot; otherwise the match is disclosed, since a wrong mapping
+ * rewrites every later placement. Unlisted teams are returned in
+ * `fieldBackups`. A row with no winner is skipped (a tie's replay decides).
+ * `onlyMatchKeys` limits a rewound stop to rows at or before its cut.
  */
 export function playedBracketMatchesFor(artifact: BracketSourceEvent, onlyMatchKeys?: ReadonlySet<string>): PlayedBracketMatchesResult {
   const alliances = artifact.alliances;
@@ -1045,69 +603,24 @@ export function playedBracketMatchesFor(artifact: BracketSourceEvent, onlyMatchK
   return fieldBackups.length === 0 ? { matches, unresolvedMatchKeys } : { matches, unresolvedMatchKeys, fieldBackups };
 }
 
-/**
- * The bracket size a district event's playoffs are simulated at before its own
- * alliances are announced. NOT a point ceiling — every point ceiling on this
- * tab traces to `maxEventPoints(season, tier)`. CONTEXT's corpus-verified
- * correction states that every regular district event since 2023 uses the
- * eight-alliance bracket WITHOUT EXCEPTION; the only non-eight "district" rows
- * are divisioned district championship parents, which this tab never renders.
- * Once alliances ARE announced the published count is used instead.
- */
+/** Bracket size before alliances are announced. District events since 2023 all use eight. */
 const DEFAULT_DISTRICT_ALLIANCE_COUNT = 8;
 
-/**
- * The smallest number of picks a FINISHED district alliance carries: a
- * captain, a first pick and a second pick. TBA's `picks` array may carry a
- * fourth entry (a backup robot) and never more.
- *
- * Mirrors `ledgerSimulation.ts`'s own `DRAFTED_ALLIANCE_SIZE`, which is
- * module-private there. Restated rather than exported because the two mean
- * different things: that one is how many robots a SIMULATED draft takes, this
- * one is how many a PUBLISHED alliance must already have before its list can
- * be called final.
- */
+/** Picks a finished alliance has at least (a fourth is a backup). */
 const DISTRICT_FINAL_ALLIANCE_PICKS = 3;
 
 /**
- * Whether a published alliance list describes a FINISHED selection, or one
- * still in progress.
- *
- * WHY THIS GATE EXISTS. `event_alliances` appears on the event artifact while
- * selection is still running, and it grows: a list of four alliances, or of
- * eight alliances each holding only its captain, is what "selection is
- * underway" looks like on the wire. Handed to `simulateDistrictEvent` as
- * `allianceCount`, a truncated list takes the `!usesEightAllianceBracket`
- * branch and prices elimination points from `divisionedDcmpPlayoffPmf`, whose
- * own doc comment scopes it to the sixteen DIVISIONED district championship
- * parent events and to nothing else — its two- and four-alliance populations
- * are `micmp`/`necmp`/`oncmp`/`txcmp` only. A regular district event would be
- * priced from base values its own bracket cannot produce.
- *
- * `validateSuppliedAlliances` does not catch it: it requires only that
- * alliance numbers 1 through `allianceCount` are all present, which a
- * truncated list satisfies, and it rejects a pick list only at 0 and above 4.
- *
- * NOT-YET-FINAL IS THE HONEST ANSWER. The list is dropped, the count stays at
- * the eight-alliance bracket every regular district event since 2023 runs, and
- * the draft is simulated as it is before any alliance is announced. The event
- * is named in the disclosed-gap list rather than absorbed.
- *
- * `expectedCount` IS AN ARGUMENT rather than the literal eight it used to be
- * (quick task 260925-xab). An undivisioned district championship such as
- * `2026pncmp` runs the same eight-alliance bracket, but a divisioned DCMP
- * parent does not, so the caller supplies the bracket count it is about to
- * simulate at and this gate checks the published list against THAT.
+ * Whether selection is finished. The list appears while it is still growing, and
+ * a partial list passed as `allianceCount` would price playoffs from the
+ * divisioned DCMP pmf. `validateSuppliedAlliances` does not catch that. A list
+ * that is not final is dropped and disclosed.
  */
 function alliancesAreFinal(alliances: readonly SuppliedAlliance[], expectedCount: number): boolean {
   if (alliances.length !== expectedCount) return false;
   return alliances.every((alliance) => alliance.picks.length >= DISTRICT_FINAL_ALLIANCE_PICKS);
 }
 
-/**
- * EACH LISTED PICK'S SECURED PLAYOFF MINIMUM at a position (quick task 261012-mw2), from the event's published
- * alliances and its decisive playoff rows at or before the position. Empty wherever nothing may be credited.
- */
+/** Each listed pick's secured minimum at the position. Empty where nothing may be credited. */
 export function securedElimByTeamFor(event: BracketSourceEvent, season: number, tier: DistrictTier, onlyMatchKeys?: ReadonlySet<string>): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
   const alliances = event.alliances;
@@ -1149,7 +662,7 @@ export function securedElimByTeamFor(event: BracketSourceEvent, season: number, 
   }
   if (rows.length === 0) return out;
   for (const [teamKey, points] of securedPlayoffPoints(season, tier, alliances.length, rows)) {
-    // LISTED PICKS ONLY: a backup no list names keeps its whole open cell, as its Playoffs cell says.
+    // Listed picks only: a backup no list names keeps its whole open cell, as its Playoffs cell says.
     if (points > 0 && allianceByTeam.has(teamKey)) out.set(teamKey, points);
   }
   return out;
@@ -1162,11 +675,9 @@ export function securedElimEntry(event: BracketSourceEvent, season: number, tier
 }
 
 /**
- * HOW AN OPEN PLAYOFFS CATEGORY ENTERS THE LOCK BOUNDS (quick task 261012-mw2): the ONE rule for it, written here
- * once so that every reader of an open Playoffs category applies the same one (this module's header figure and
- * `rowCountedPoints` below do). An exact settled value is TBA's own number: the floor is the larger of it and the
- * secured minimum. Otherwise the secured minimum joins the floor and the rest of the most the category can still
- * pay (the decided placement's maximum, or the whole ceiling) stays the ceiling.
+ * The one rule for how an open Playoffs category enters the lock bounds. Exact
+ * settled: the floor is the larger of TBA's number and the secured minimum.
+ * Otherwise the minimum is the floor and the rest of the most is the ceiling.
  */
 export function openPlayoffBounds(row: { readonly settledElim?: SettledPlayoffs | undefined; readonly securedElim?: number | undefined }, wholeCeiling: number): { readonly floor: number; readonly ceiling: number } {
   const settled = row.settledElim;
@@ -1177,27 +688,14 @@ export function openPlayoffBounds(row: { readonly settledElim?: SettledPlayoffs 
 }
 
 /**
- * WHAT A PLAYOFFS CATEGORY THAT READS FINAL COUNTS BEYOND TBA'S NUMBER (quick task 261012-mw2): the LARGER of the
- * posted number and the secured minimum is the floor, and the posted number is already in every figure the caller
- * starts from, so this is only the part of the secured minimum above it. 0 wherever TBA's number is at or above
- * the secured minimum, which the corpus gate holds for every final number of 2023 to 2026, and 0 where no secured
- * minimum is supplied. It is above 0 only while a number that reads final is older than the rows the tab has read.
+ * What a final Playoffs category counts beyond TBA's posted number. Above 0 only
+ * while that number is older than the played rows.
  */
 export function securedBeyondPosted(row: { readonly earned?: { readonly elim: number } | undefined; readonly securedElim?: number | undefined }): number {
   return Math.max(0, (row.securedElim ?? 0) - (row.earned?.elim ?? 0));
 }
 
-/**
- * WHAT THE LOCK MATH COUNTS FOR ONE ROW AT THE POSITION (quick task 261012-mw2): the earned points of every category
- * that is final in the row's stage, and the row's Playoffs category at its floor (open: the one bounds rule's floor;
- * final: whatever the secured minimum holds beyond TBA's number). It is the two bounds rules above applied to one
- * row and written forward (a status module reaches a team's floor the other way, by taking every open category out
- * of the team's point total).
- *
- * DISPLAY ONLY. It is the least an event total can end at under those rules, and it exists so that a printed event
- * total, and through the sum over a team's rows a printed grand total, can be held at or above what the lock math
- * counts. No status, range state, projection or distribution reads it.
- */
+/** What the lock math counts for one row. Display only, to keep printed totals at or above it. */
 export function rowCountedPoints(row: Pick<DistrictLedgerEventRow, "stage" | "earned" | "settledElim" | "securedElim">): number {
   let counted = 0;
   if (row.earned !== undefined) {
@@ -1211,98 +709,37 @@ export interface BuildDistrictEventInputOptions {
   readonly season: number;
   readonly eventArtifact: EventArtifact;
   readonly districtArtifact: DistrictArtifact;
-  /**
-   * WHAT HAS HAPPENED ON THE FIELD at this position (the state's own
-   * reading). It decides everything the run conditions on that is a fact of
-   * the event itself: the published alliances, the alliance count, the
-   * partial list check, and whether a bracket is there to be read.
-   */
+  /** What has happened on the field. Decides alliances, their count and the bracket. */
   readonly stage: DistrictStageFinality;
   /**
-   * WHICH OF TBA'S NUMBERS ARE FINAL at this position (quick task 261009-vp9,
-   * the number reading). It gates only the two inputs that are TBA's own
-   * numbers off the district artifact: the playoff points are taken as known
-   * only where `pointsFinal.elim`, and the award points only where
-   * `pointsFinal.award`. While the playoff number is not final the bracket is
-   * conditioned on its played rows instead, even where `stage.elim` says the
-   * playoffs are done on the field, so a stale playoff number is never read
-   * as the result.
-   *
-   * Absent reads `stage` for all three, which is byte for byte the shipped
-   * behaviour.
+   * Which of TBA's numbers are final. Gates known playoff and award points, so a
+   * stale number is never read as the result. Absent reads `stage`.
    */
   readonly pointsFinal?: DistrictStageFinality;
-  /**
-   * The first qualification row still to be played at this position, or `null`
-   * when qualification is finished at this position. Task 4's slider supplies
-   * a rewound key; the "now" position supplies the first unplayed row's key.
-   */
+  /** The first unplayed qualification row, or `null` when qualification is done. */
   readonly startMatchKey: string | null;
   /**
-   * Whether this position conditions the bracket on EVERY elimination match
-   * already played in the loaded artifact. True only at the LIVE position.
-   *
-   * WHY IT IS THE CALLER'S CALL AND NOT A DERIVATION. Only the caller knows
-   * whether it is at "now": `stage` alone cannot say, because the stage at an
-   * `alliance` step, at a round step and of a live event mid-bracket are the
-   * same four booleans. A rewound position CAN sit part way through a bracket
-   * since the round stops (quick task 261007-3g2), but it must read only the
-   * rows at or before its own cut, which `asOfPlayedElimMatchKeys` carries;
-   * reading every played row there would leak later results into the stop.
-   *
-   * Absent reads as false: a caller that has not thought about it gets the
-   * shipped behaviour rather than a bracket conditioned on rows its position
-   * may not have seen.
+   * Condition the bracket on every played elimination match. True only at the
+   * live position: a rewound stop must not see later results, and `stage` cannot
+   * tell the two apart.
    */
   readonly conditionOnPlayedElims?: boolean;
-  /**
-   * A REWOUND STOP'S PLAYED PLAYOFF ROWS (quick task 261007-3g2): the match
-   * keys at or before its cut, from `asOfRewind.ts` in the as-of order. When
-   * present and `conditionOnPlayedElims` is not true, the bracket is
-   * conditioned on exactly these rows' results and the rest is simulated.
-   * Absent passes none, the shipped rewound behaviour.
-   */
+  /** A rewound stop's played playoff rows at or before its cut. */
   readonly asOfPlayedElimMatchKeys?: readonly string[];
-  /**
-   * The point tier this event is priced at. Defaults to `"district"`, which is
-   * byte for byte the shipped behaviour; the Champ Locks tab supplies `"dcmp"`
-   * for the District Championship so the SAME code path prices it at the 3x
-   * ceilings (quick task 260925-xab).
-   */
+  /** Point tier, default `"district"`. The Champ tab passes `"dcmp"`. */
   readonly tier?: DistrictTier;
   /**
-   * A REWOUND STOP'S AS-OF BASELINES (quick task 261005-5g0). When present the
-   * qualification split is the caller's (`asOfRewind.ts`, in the as-of order)
-   * and `startMatchKey` is not read: `baselines` are these, `remainingMatches`
-   * is empty and `ratings` is empty, because the Web Worker prices the
-   * remaining rows and the draft ratings from the as-of state and fills both
-   * in (`districtSimulationProtocol.ts`). Nothing here then reads a stored
-   * per row prediction or `teams[].metrics`. Absent is the shipped path.
+   * A rewound stop's baselines. When present `startMatchKey` is not read, and the
+   * Web Worker fills in the remaining matches and ratings.
    */
   readonly asOfBaselines?: readonly SimTeamBaseline[];
-  /**
-   * THE ONE AWARD SLATE (quick task 261014-qje, Q-01; the DCMP slate of
-   * 261014-i8i before it), built by the caller at the same position:
-   * `districtAwardSlateAt` at the district tier, `dcmpAwardSlateAt` at the
-   * dcmp tier. A district role slate is fitted to this event's actual award
-   * field (`districtEligibilityForField`: the roster plus the award only
-   * teams, a guest the district list does not carry reading chance 1).
-   * Absent, an event whose awards are not posted reads unavailable
-   * (`MissingAwardSlateError`).
-   */
+  /** Built by the caller at the same position. Without it, an event with unposted awards reads unavailable. */
   readonly awardSlate?: AwardSlateInput;
 }
 
 /**
- * Assembles ONE event's `simulateDistrictEvent` input by mirroring
- * `buildSimulationInputs` per event and adding the four members that function
- * does not produce: the ratings map (through 10-02's metrics helper, so the
- * `total`/`sigma` key indexing exists in exactly one place), the award-profile
- * map, the alliance count, and `fieldSize`.
- *
- * The known-stage members are supplied only for stages already CLOSED at this
- * position, which is what makes rewinding reopen them by construction rather
- * than by a special case.
+ * One event's `simulateDistrictEvent` input. Known stage members are supplied
+ * only for stages closed at this position, so a rewind reopens them.
  */
 export function buildDistrictEventSimulationInput(options: BuildDistrictEventInputOptions): DistrictEventInputResult {
   const { eventKey, season, eventArtifact, districtArtifact, stage, startMatchKey, tier = "district" } = options;
@@ -1339,18 +776,11 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
 
   const awardProfiles = new Map<string, DistrictAwardProfile>();
   const districtTeamByKey = new Map(districtArtifact.teams.map((team) => [team.teamKey, team] as const));
-  // EVERY roster team gets a profile: a team with none, including a guest from
-  // outside the district, reads the zero profile rather than refusing the
-  // whole event. See `ZERO_AWARD_PROFILE`.
+  // Every roster team gets a profile; see `ZERO_AWARD_PROFILE`.
   for (const teamKey of rosterKeys) awardProfiles.set(teamKey, awardProfileOrZero(districtTeamByKey.get(teamKey)));
 
-  // THE AWARD ONLY TEAMS (quick task 260927-vmb): a team the district artifact
-  // registers for this event at this tier, once the schedule is KNOWN (at least
-  // one qualification row), but on neither the roster nor any qualification
-  // row. The posted schedule settles its qualification, selection and playoff
-  // points at zero; its award is still open, so the event's own simulation
-  // draws it in the same field as the roster. With zero qualification rows
-  // nothing is derived, which is the before the schedule posts guarantee.
+  // Award only teams: registered, schedule posted, but on no qualification row.
+  // They earn no match points and only their award is drawn.
   const awardOnlyTeams: string[] = [];
   if (qualRows.length > 0) {
     const scheduled = new Set<string>(rosterKeys);
@@ -1367,19 +797,11 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
     for (const teamKey of awardOnlyTeams) awardProfiles.set(teamKey, awardProfileOrZero(districtTeamByKey.get(teamKey)));
   }
 
-  // The event artifact publishes no official field size of its own (that field
-  // lives on the TEAM artifact's per-event row), so the roster length is the
-  // fallback every time — recorded per event in the disclosed-gap list rather
-  // than absorbed, because 10-04 rejects a rank above its field size and a
-  // silently clamped rank would print a wrong point value.
+  // The event artifact has no field size, so use the roster length and disclose it.
   const fieldSize = rosterKeys.length;
 
   const published = suppliedAlliances(eventArtifact);
-  // THE BRACKET COUNT A FINISHED LIST IS CHECKED AGAINST. A district event
-  // always runs the eight-alliance bracket; a dcmp event is checked against its
-  // OWN published list length, so an undivisioned DCMP such as `2026pncmp`
-  // (eight alliances) passes and a divisioned parent is checked against the
-  // count it actually publishes rather than against a literal eight.
+  // A dcmp event is checked against its own published list length.
   const expectedAllianceCount = tier === "district" ? DEFAULT_DISTRICT_ALLIANCE_COUNT : (published?.length ?? DEFAULT_DISTRICT_ALLIANCE_COUNT);
   // A published list that is not yet FINAL is dropped rather than handed on as
   // a two- or four-alliance bracket — see `alliancesAreFinal`.
@@ -1387,23 +809,14 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
   const alliances = allianceListIsPartial ? undefined : published;
   const allianceCount = stage.alliance && alliances !== undefined ? alliances.length : DEFAULT_DISTRICT_ALLIANCE_COUNT;
 
-  // THE TWO INPUTS THAT ARE TBA'S NUMBERS follow the number reading (quick
-  // task 261009-vp9). Everything above read `stage`, the field.
+  // TBA's numbers follow the number reading, not the field's `stage`.
   const points = options.pointsFinal ?? stage;
   const knownElimPoints = points.elim ? earnedPointsMap(districtArtifact, eventKey, "elim") : undefined;
   const knownAwardPoints = points.award ? earnedPointsMap(districtArtifact, eventKey, "award") : undefined;
 
-  // THE PARTIALLY-PLAYED BRACKET. Only where the playoffs are genuinely under
-  // way: the alliances must be final (a partial list was already dropped above,
-  // and a bracket cannot be read against rosters that are still being picked)
-  // and the playoff stage must still be open. Then the live position reads
-  // every played row, a rewound stop reads only the rows at or before its cut
-  // (quick task 261007-3g2), and anything else reads none, which is exactly
-  // the shipped behaviour.
-  //
-  // "Still open" is the NUMBER's reading (quick task 261009-vp9): until the
-  // playoff points are final the played rows are the only honest source, so
-  // a bracket the field has finished is read in full from its own rows.
+  // A partly played bracket: live reads every played row, a rewound stop only
+  // rows before its cut. "Open" is the number's reading, so until points are
+  // final the rows are the source.
   const bracketUnderWay = stage.alliance && !points.elim && alliances !== undefined;
   const playedElims: PlayedBracketMatchesResult = !bracketUnderWay
     ? { matches: [], unresolvedMatchKeys: [] }
@@ -1413,11 +826,7 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
         ? playedBracketMatchesFor(eventArtifact, new Set(options.asOfPlayedElimMatchKeys))
         : { matches: [], unresolvedMatchKeys: [] };
 
-  // THE WEIGHTED PICK DRAFT (quick task 261014-ol6, Jacob's SHIP IT after
-  // 261014-mji measured it against the fixed SPR draft). Set at EVERY stage:
-  // the run ignores it where `knownAlliances` is supplied, so the rule stays
-  // one line with no stage branch. The season's pmf is a pure function of the
-  // event key's season, so it is not folded into `districtRunSignature`.
+  // Weighted pick draft, set at every stage (ignored with `knownAlliances`).
   const pickPositionPmf = pickPositionPmfForSeason(season);
 
   const input: DistrictLedgerEventInput = {
@@ -1444,9 +853,7 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
               : options.awardSlate,
         }),
     ...(pickPositionPmf !== undefined ? { pickPositionPmf } : {}),
-    // THE PER RUN RECORD (quick task 261014-qv2), at the district tier only:
-    // the District Locks advancement run reads every team at this event from
-    // one shared run. The dcmp tier is never read jointly.
+    // Per run totals for the district advancement run.
     ...(tier === "district" ? { recordEventTotalByRun: true as const } : {}),
   };
 
@@ -1461,7 +868,7 @@ export function buildDistrictEventSimulationInput(options: BuildDistrictEventInp
   };
 }
 
-/** `teamKey -> the artifact's own earned points` for one event and one category — the known-stage maps 10-04 consumes. */
+/** `teamKey` to earned points for one event and category. */
 function earnedPointsMap(artifact: DistrictArtifact, eventKey: string, category: DistrictCategory): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
   for (const team of artifact.teams) {
@@ -1471,71 +878,31 @@ function earnedPointsMap(artifact: DistrictArtifact, eventKey: string, category:
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Distribution sources
-// ---------------------------------------------------------------------------
+// Distribution sources.
 
 /** Every distribution the tab has for one event, whether simulated or baked, keyed by team then category. */
 export interface DistrictEventDistributions {
   readonly eventKey: string;
   readonly byTeam: ReadonlyMap<string, Readonly<Record<DistrictCellKind, DistrictPointDistribution | undefined>>>;
-  /**
-   * How far each team's alliance has already got in this event's bracket, as
-   * 10-04's run reported it. Absent for a BAKED event, which has not started, so
-   * there is no bracket to have got anywhere in.
-   */
+  /** Bracket progress per team. Absent for a baked event. */
   readonly playoffMilestoneByTeam?: ReadonlyMap<string, AllianceBracketMilestone>;
-  /**
-   * Which route onto a playoff alliance each team took, as 10-04's run recorded
-   * it. Absent for a BAKED event, whose sidecar carries pmfs and nothing else, so
-   * that event's Alliance selection cell keeps the shipped wording.
-   */
+  /** Selection routes per team. Absent for a baked event. */
   readonly selectionRoutesByTeam?: ReadonlyMap<string, DistrictSelectionRoutes>;
-  /**
-   * Whether every draw drew the same draft (quick task 261014-ol6): the
-   * ranking was fixed AND the picks were not drawn, which for the shipped
-   * weighted pick draft means the alliances were supplied. Absent for a baked
-   * event, which is priced before a match is played.
-   */
+  /** Every draw drew the same draft (alliances supplied). */
   readonly draftFixed?: boolean;
-  /**
-   * The structural captain facts of a fixed ranking with a drawn draft (quick
-   * task 261015-3oo), forwarded from the core's `captainFacts` untouched:
-   * rank 1 captains alliance 1, and a team ranked 2k or lower never captains.
-   * Absent wherever the core reports none.
-   */
+  /** From the core's `captainFacts`, unchanged. */
   readonly captainFacts?: DistrictCaptainFacts;
-  /**
-   * THE DCMP'S BRACKET FACTS for the Champ Locks joint lock proof (quick task
-   * 261009-2tr): the published alliances and the played playoff rows at the
-   * position, built from the run's OWN INPUT (`dcmpBracketFactsFor`), never
-   * from the Monte Carlo result. Present only on the District Championship,
-   * and only where the facts are complete (`dcmpBracketFactsFor`'s gates).
-   */
+  /** DCMP only, built from the run's input, and only where complete. */
   readonly dcmpBracket?: DcmpBracketFacts;
-  /**
-   * The registered teams this run priced from AWARDS ALONE, because they are on
-   * no posted qualification row (quick task 260927-vmb). Their Qualification,
-   * Alliance selection and Playoffs cells read a grey zero, and their event
-   * total is their award draw. Set only when the run had at least one; never
-   * set for a BAKED event, whose pre event bake prices every registered team
-   * as a full participant, which is the unchanged before the schedule posts
-   * behaviour.
-   */
+  /** Registered teams priced from awards alone. Never set for a baked event. */
   readonly awardOnlyTeams?: ReadonlySet<string>;
-  /** Each listed pick's secured playoff minimum at the position, from the played rows (quick task 261012-mw2). Present only where a team has one above 0. */
+  /** Secured minimums, only above 0. */
   readonly securedElimByTeam?: ReadonlyMap<string, number>;
-  /**
-   * Every team's event total in every run (quick task 261014-qv2), present only
-   * for an event this session simulated or baked with `recordEventTotalByRun`.
-   * Absent for a published sidecar, whose pmfs carry no run. The advancement
-   * run reads it to draw every team at this event from one shared run
-   * (`buildAdvancementChanceRun`). Never published.
-   */
+  /** Every team's event total per run, for the advancement run. Never published. */
   readonly eventTotalByRun?: DistrictEventTotalByRun;
 }
 
-/** A District Championship's bracket facts at a position: the eight published alliances and the played playoff rows, as alliance numbered decisions. */
+/** A District Championship's bracket facts at a position. */
 export interface DcmpBracketFacts {
   readonly eventKey: string;
   readonly alliances: readonly SuppliedAlliance[];
@@ -1557,54 +924,25 @@ export interface DcmpBracketFactsOptions {
   readonly playedMatches: readonly PlayedBracketMatch[];
   /** Played rows that could not be resolved to one alliance per side. Any at all refuses the facts. */
   readonly unresolvedMatchCount: number;
-  /**
-   * Which dcmp tier event this is (quick task 261009-kt3, reading R12): a
-   * single championship (absent, today's gates byte for byte), a DIVISION of a
-   * divisioned championship (its Awards may be final while the finals' are
-   * open), or the FINALS among the division winners (no qualification, exactly
-   * `expectedAllianceCount` alliances).
-   */
+  /** A single championship (absent), a division, or the finals among division winners. */
   readonly role?: DcmpBracketRole;
   /** The finals' alliance count (2 or 4) for the `finals` role. */
   readonly expectedAllianceCount?: number;
-  /**
-   * The backups the played rows show on the field that no pick list names
-   * (`playedBracketMatchesFor`'s `fieldBackups` for the SAME rows as
-   * `playedMatches`). Absent or empty, the facts are the listed ones.
-   */
+  /** Unlisted backups seen in the same rows as `playedMatches`. */
   readonly fieldBackups?: readonly FieldBackup[] | undefined;
 }
 
-/** A dcmp tier event's role in its championship (quick task 261009-kt3). */
+/** A dcmp event's role in its championship. */
 export type DcmpBracketRole = "championship" | "division" | "finals";
 
 /**
- * The DCMP bracket facts the joint proof may read, or `undefined` (quick task
- * 261009-2tr, CONTEXT D1). Only for a dcmp tier event of a season this
- * bracket describes, at a position whose Qualification and Alliance selection
- * are final and whose Awards are open, with a FINISHED list of exactly the
- * alliances 1 to 8 (`alliancesAreFinal`) and every played row resolved.
- * Anything less returns `undefined` and the tab keeps its shipped statuses.
+ * Bracket facts for the Champ Locks joint proof, only with Qualification and
+ * Alliance selection final, Awards open, a finished list and every row resolved.
  *
- * A BACKUP SEEN ON THE FIELD JOINS ITS ALLIANCE (quick task 261010-66y,
- * CONTEXT D4, reading R13). Each `fieldBackups` entry is appended to the end
- * of its alliance's picks, so the proof reads it exactly as a listed fourth
- * that TBA has not confirmed with alliance points. WHY: the proof reads a
- * backup's playoff points only through a LISTED pick and gives seats only on
- * ALIVE alliances. A backup that has already played for an alliance now
- * decided, and that TBA has not listed, would otherwise be an unpicked rival
- * with no playoff points from that alliance. As a listed pick with no settled
- * Playoffs value it keeps its alliance alive (`championshipRouting`), which
- * is the safe side. The facts are REFUSED, so the proof does not run and the
- * shipped test stands, wherever the field contradicts the pick lists:
- *   - a team is named for two alliances (seen on two, or listed by another);
- *   - one alliance gains two backups;
- *   - an alliance would exceed `MAX_WINNING_ALLIANCE_SIZE`;
- *   - the alliance named is not in the list.
- * A backup its own alliance already lists is a listed pick and adds nothing.
- * Only `alliances` changes here. The run's input, its milestones and a team's
- * settled Playoffs value never read a field backup, so an unlisted backup
- * stays unsettled with the whole Playoffs ceiling on both tabs.
+ * An unlisted backup joins its alliance's picks, so it is not read as an
+ * unpicked rival with no playoff points, and its alliance stays alive (the safe
+ * side). The facts are refused if the field contradicts the pick lists. The
+ * run's input never sees field backups.
  */
 export function dcmpBracketFactsFor(options: DcmpBracketFactsOptions): DcmpBracketFacts | undefined {
   const { eventKey, season, tier, stage, alliances, playedMatches, unresolvedMatchCount } = options;
@@ -1629,11 +967,7 @@ export function dcmpBracketFactsFor(options: DcmpBracketFactsOptions): DcmpBrack
   };
 }
 
-/**
- * A copy of the alliances with each field observed backup appended to its
- * alliance's picks, or `undefined` where the field contradicts the pick lists
- * (the four refusals of `dcmpBracketFactsFor`).
- */
+/** Alliances with each backup appended, or `undefined` on a contradiction. */
 function alliancesWithFieldBackups(alliances: readonly SuppliedAlliance[], fieldBackups: readonly FieldBackup[]): SuppliedAlliance[] | undefined {
   const out = alliances.map((alliance) => ({ allianceNumber: alliance.allianceNumber, picks: [...alliance.picks] }));
   if (fieldBackups.length === 0) return out;
@@ -1685,17 +1019,9 @@ export interface DcmpBracketFactsAtPositionOptions {
 }
 
 /**
- * The bracket facts of a dcmp tier event at a position, from the run's request
- * or the event artifact (quick task 261009-kt3, reading R12). The played rows:
- * the request's while the event's Playoffs are open; EVERY played row of the
- * artifact once its Playoffs are final at the position (every playoff row is
- * at or before such a position); none otherwise. The alliances: the request's
- * `knownAlliances`, else the artifact's own list once Alliance selection is
- * final. The rows used are always a subset of the rows played at the position.
- * Any unresolved row refuses the facts. The gates are `dcmpBracketFactsFor`'s.
- * The field observed backups (quick task 261010-66y, R13) follow the rows:
- * this function's own reading where it reads every played row, the request's
- * where it reads the request's rows, and none where it reads none.
+ * The bracket facts at a position. Played rows are the request's while Playoffs
+ * are open and every artifact row once final, so never more than were played at
+ * the position.
  */
 export function dcmpBracketFactsAtPosition(options: DcmpBracketFactsAtPositionOptions): DcmpBracketFacts | undefined {
   const { stage, eventArtifact, request } = options;
@@ -1731,11 +1057,7 @@ export function dcmpBracketFactsAtPosition(options: DcmpBracketFactsAtPositionOp
   });
 }
 
-/**
- * Every listed pick's bracket milestone from the published alliances and the
- * played rows, exactly as `ledgerSimulation.ts` maps supplied alliances: each
- * pick gets its alliance's milestone. An unroutable list returns an empty map.
- */
+/** Each listed pick's milestone, mapped as `ledgerSimulation.ts` does. Unroutable lists give an empty map. */
 export function dcmpBracketMilestonesByTeam(
   alliances: readonly SuppliedAlliance[],
   playedMatches: readonly PlayedBracketMatch[]
@@ -1760,7 +1082,7 @@ function emptyCellRecord(): Record<DistrictCellKind, DistrictPointDistribution |
   return { qual: undefined, alliance: undefined, elim: undefined, award: undefined, eventTotal: undefined, grandTotal: undefined };
 }
 
-/** One simulated event's result, reshaped into the per-team cell record the row builder reads. Reshaping happens here and not at the Worker boundary. */
+/** One simulated result reshaped into per team records. */
 export function distributionsFromResult(result: DistrictLedgerResult): DistrictEventDistributions {
   const byTeam = new Map<string, Record<DistrictCellKind, DistrictPointDistribution | undefined>>();
   const put = (teamKey: string, cell: DistrictCellKind, counts: ArrayLike<number>): void => {
@@ -1781,9 +1103,7 @@ export function distributionsFromResult(result: DistrictLedgerResult): DistrictE
     byTeam,
     playoffMilestoneByTeam: result.playoffMilestones,
     selectionRoutesByTeam: result.selectionRoutes,
-    // THE ONE PLACE THE WEB READS THE CORE'S RANKING FACT (quick task
-    // 261014-ol6): a fixed ranking is a fixed draft only when the picks were
-    // not drawn.
+    // A fixed ranking is a fixed draft only when picks were not drawn.
     draftFixed: result.rankingFixed && result.randomDraft !== true,
     ...(result.captainFacts !== undefined ? { captainFacts: result.captainFacts } : {}),
     ...(result.awardOnlyTeams !== undefined && result.awardOnlyTeams.length > 0
@@ -1793,17 +1113,12 @@ export function distributionsFromResult(result: DistrictLedgerResult): DistrictE
   };
 }
 
-/**
- * One baked sidecar's roster-indexed rows, decoded into the same per-team cell
- * record. Typed on the three fields it reads, so a GENERATED event baked in
- * the Web Worker at a rewound stop (`bakeDistrictEvent`'s own outcome) decodes
- * through this same path (quick task 261005-5g0).
- */
+/** One baked sidecar's rows, or an in browser bake's, as the same record. */
 export function distributionsFromPreSim(artifact: {
   readonly eventKey: string;
   readonly roster: readonly string[];
   readonly rows: readonly DistrictPreSimArtifact["rows"][number][];
-  /** A bake run in this session with `recordEventTotalByRun` (quick task 261014-qv2); never on a published sidecar. */
+  /** Only on an in session bake, never a published sidecar. */
   readonly eventTotalByRun?: DistrictEventTotalByRun;
 }): DistrictEventDistributions {
   const byTeam = new Map<string, Record<DistrictCellKind, DistrictPointDistribution | undefined>>();
@@ -1825,15 +1140,13 @@ export function distributionsFromPreSim(artifact: {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Cell construction
-// ---------------------------------------------------------------------------
+// Cell construction.
 
 export function districtCellId(eventKey: string, cell: DistrictCellKind): string {
   return `${eventKey}:${cell}`;
 }
 
-/** The grand-total drawer's cell id — one per team, with no event key of its own. */
+/** The grand total drawer's cell id. */
 export const GRAND_TOTAL_CELL_ID = "grand";
 
 function summaryFor(cell: DistrictCellKind, distribution: DistrictPointDistribution): PointCellSummary {
@@ -1843,15 +1156,7 @@ function summaryFor(cell: DistrictCellKind, distribution: DistrictPointDistribut
   return pointCellSummary(distribution.counts, distribution.denominator);
 }
 
-/**
- * ONE open cell, with the form rule applied in exactly one place.
- *
- * Exported for `champLedgerRows.ts`, whose District points row convolves
- * several events' cells into one and must carry the SAME form assignment — a
- * second copy of `MEDIAN_FORM_CELLS` in that module is precisely how a
- * Qualification cell would come to print a chance on one tab and a median on
- * the other (quick task 260925-xab).
- */
+/** One open cell, the one place the form rule applies. Exported so the champ tab matches. */
 export function openDistrictLedgerCell(
   id: string,
   cell: DistrictCellKind,
@@ -1863,21 +1168,7 @@ export function openDistrictLedgerCell(
 
 const openCell = openDistrictLedgerCell;
 
-/**
- * The finishes the bracket has ruled out for a Playoffs cell, from the
- * bracket's own progress.
- *
- * `undefined` for an alliance that is still alive short of a top four finish,
- * and for an event with no bracket progress at all: nothing is ruled out, so the
- * drawer lists every row and the best guess may name any finish.
- *
- * `undefined` for a DECIDED placement too. `buildDistrictLedgerRows` settles a
- * decided placement as a grey cell before this function is reached (quick task
- * 261008-26o), so the guard only keeps the function total.
- *
- * The kind carries no point value, so no threshold is computed here; the point
- * values come from `playoffPoints` where the rows are built.
- */
+/** The finishes ruled out by bracket progress; `undefined` when none are, or when the placement is decided. */
 function playoffMilestoneFor(milestone: AllianceBracketMilestone | undefined): DistrictPlayoffMilestone | undefined {
   if (milestone === undefined || milestone.kind === "alive" || milestone.kind === "decided") return undefined;
   // A top four finish is secured for `topFour`; a place in the final for `finals`.
@@ -1898,32 +1189,10 @@ export interface SettledPlayoffPointsOptions {
 }
 
 /**
- * THE PLAYOFF POINTS A TEAM KNOCKED OUT OF THE PLAYOFFS IS SETTLED AT, or
- * `undefined` where nothing is settled (quick task 261008-26o).
- *
- * Settled ONLY where the team's alliance's bracket placement is DECIDED at the
- * position: the played sets fix it, and the alliance cannot earn another
- * playoff point. Finalists, alliances still alive and a position whose
- * playoffs are already final return `undefined`; the last because the shipped
- * final cell already prints TBA's number.
- *
- * A team left off every alliance is NOT settled at zero, even once selection
- * is final: a backup robot is called from that pool during the playoffs and is
- * paid the alliance's placement points, so its playoff points stay open until
- * the playoffs are final.
- *
- * THE VALUE is the artifact's own `elim` where the event's playoffs are final
- * at Now and TBA has a row (every rewound stop over a finished event), and
- * `exact`, with no ceiling; otherwise the PRINTED points are the decided
- * placement's points at this tier, from `playoffPoints`, which is not TBA's
- * number, so it is not `exact`, and the CEILING the lock math reads is the
- * most that placement can pay, from `maxPlayoffPointsByPlacement` (quick task
- * 261009-2tr, CONTEXT D7): 75 for second place at a 2026 DCMP, where the cell
- * prints 60. That 75 is what the manual's wording would allow a losing
- * finalist that won one Finals match, not what TBA has paid one: 329 of 329
- * measured rows sit at the base value, and the 13 rows at base 25 are on the
- * winning alliance (quick task 261009-tx8, see `SettledPlayoffs.ceiling`). It
- * is kept because a ceiling that is too high only delays a lock.
+ * The playoff points of a team whose placement is decided, else `undefined`.
+ * An unpicked team is not settled at zero: it can still be called as a backup.
+ * `exact` when TBA's final `elim` is in; otherwise `points` is the table value
+ * and `ceiling` is the most the placement can pay.
  */
 export function settledPlayoffPoints(options: SettledPlayoffPointsOptions): SettledPlayoffs | undefined {
   const { season, tier, final, elimFinalAtNow, earned, milestone } = options;
@@ -1938,29 +1207,10 @@ export function settledPlayoffPoints(options: SettledPlayoffPointsOptions): Sett
 }
 
 /**
- * WHETHER A TEAM IS ON NO ALLIANCE at the position (quick task 261008-3il):
- * the run reported routes, the DRAFT is a fact, alliance selection is final at
- * the position, and no pick slot (the backup slot included) took the team in
- * any draw. Every draw takes exactly one route, so that is `notSelectedDraws`
- * being every draw.
- *
- * THE DRAFT, NOT MERELY THE RANKING (quick task 261014-ol6). The shipped draft
- * draws its picks, so a fixed ranking alone leaves every pick a chance: a
- * team left out of every drawn draft is still a chance, not a fact. The flag
- * therefore needs `draftFixed`, which is true only where the alliances were
- * supplied. Selection over on the field with no published list reads a chance.
- *
- * Read from the run's routes and from the FIELD's reading of selection, never
- * from the artifact's own alliance points. Whether TBA posts alliance points
- * during an event is NOT VERIFIED (quick task 261009-vp9): no live district
- * weekend has been observed, so this note asserts neither that they arrive
- * within minutes nor that they arrive only when the event ends. It does not
- * need to know: `selectionFinal` is what has happened on the field (the
- * state's own reading), which is true as soon as the match feed shows the
- * alliances, while the row's Alliance selection NUMBER can still read open.
- * A baked event reports no routes and is never not picked. The Playoffs cell
- * stays open either way: a backup robot is called from this pool and paid its
- * alliance's placement points.
+ * Whether a team is on no alliance: draft fixed (alliances supplied), selection
+ * over on the field and `notSelectedDraws` covering every draw. A fixed ranking
+ * alone is not enough, since picks are drawn. The cell stays open for a backup
+ * call.
  */
 export function teamNotPickedAtPosition(
   routes: DistrictSelectionRoutes | undefined,
@@ -1973,79 +1223,33 @@ export function teamNotPickedAtPosition(
 }
 
 /**
- * HOW A SETTLED PLAYOFFS CATEGORY ENTERS THE LOCK BOUNDS, the one rule both
- * status modules apply in place of the open category's ceiling. The caller
- * has already taken the earned `elim` out of the floor, as for any open
- * category.
- *
- * An EXACT value joins the floor and adds no ceiling: rewound over a finished
- * event it is TBA's own `elim`, so the floor is unchanged. A value that is not
- * exact joins only the CEILING, at the most the placement can still pay
- * (`settled.ceiling`, quick task 261009-2tr, CONTEXT D7), never at the printed
- * `points`: TBA prorates a team that sat out part of the playoffs down, so the
- * printed value is not a guarantee, and the manual's wording (section 11.1.3,
- * 5 points for each Finals match won) would allow a losing finalist more than
- * the table's second place, so the bound is the placement's maximum. TBA has
- * not paid a losing finalist above the table: all 329 measured rows sit at
- * the base value and the 13 rows at base 25 are on the winning alliance
- * (quick task 261009-tx8). The 25 (75) maximum is kept as the safe side. A
- * knocked out rival's ceiling falls from the whole Playoffs ceiling to its
- * placement's maximum.
+ * How a settled Playoffs category enters the lock bounds (the caller has already
+ * taken `elim` out of the floor). Exact joins the floor. Otherwise only the
+ * ceiling, at `settled.ceiling`: TBA can prorate down, so the printed value is
+ * no guarantee.
  */
 export function settledElimBounds(settled: SettledPlayoffs): { readonly floor: number; readonly ceiling: number } {
   return settled.exact ? { floor: settled.points, ceiling: 0 } : { floor: 0, ceiling: settled.ceiling };
 }
 
-// ---------------------------------------------------------------------------
-// The row builder
-// ---------------------------------------------------------------------------
+// The row builder.
 
 export interface BuildDistrictLedgerRowsOptions {
   readonly artifact: DistrictArtifact;
-  /** `eventKey -> the distributions the tab holds for it`, simulated or baked. Absent means the tab has none, so that event's open cells render unavailable. */
+  /** Distributions per event, simulated or baked. Absent renders unavailable. */
   readonly distributions: ReadonlyMap<string, DistrictEventDistributions>;
-  /**
-   * `eventKey -> the stage at the current position`: which categories'
-   * NUMBERS are final there. Absent falls back to the live stage of the row's
-   * own `state` block and the artifact's own rows (`deriveLiveStage`), which
-   * is the "now" answer (quick task 261009-vp9).
-   */
+  /** Which numbers are final per event. Absent uses `deriveLiveStage`. */
   readonly stageByEvent?: ReadonlyMap<string, DistrictStageFinality>;
-  /**
-   * `eventKey -> what has happened on the FIELD at the current position`
-   * (quick task 261009-vp9). Read for ONE decision only: whether selection is
-   * over, for the not picked note. A tab supplies it at a rewound stop beside
-   * `stageByEvent`. Absent, the note reads `stageByEvent` where one is
-   * supplied, as it always has, and the row's own state at Now.
-   */
+  /** What has happened on the field. Read only for the not picked note. */
   readonly fieldStageByEvent?: ReadonlyMap<string, DistrictStageFinality>;
-  /** Events the Worker refused to price, with the error class that refused — their open cells render unavailable rather than blank. */
+  /** Events the Worker refused. */
   readonly unavailableEvents?: readonly { readonly eventKey: string; readonly name: string }[];
   readonly gaps?: Partial<DistrictLedgerGaps>;
-  /**
-   * The tier whose events this pass builds rows for. Defaults to `"district"`,
-   * which is byte for byte the shipped behaviour — `districtLedgerRows.test.ts`
-   * passes untouched, which is the proof.
-   *
-   * It drives exactly THREE things and nothing else: which events are collected
-   * (`tierEvents(team, tier)`), which ceilings the cells are drawn on
-   * (`maxEventPoints(season, tier)`) and which tier the Playoffs rows are
-   * priced at. The Champ Locks tab runs this builder twice over the same
-   * distributions, once per tier, and folds the two passes (quick task
-   * 260925-xab).
-   */
+  /** Tier to build rows for, default `"district"`: events, ceilings and Playoffs pricing. */
   readonly tier?: DistrictTier;
   /**
-   * THE TAB'S OWN PENDING CONDITION (quick task 261007-4qr): true while its
-   * event artifacts or a baked sidecar are still loading, or its run has not
-   * landed for the current inputs. Each tab passes the SAME expression that
-   * holds its Status column at Pending, so the cells and the column cannot
-   * disagree. While true, an open cell, event total or grand total with no
-   * distribution yet carries `pending: true`, unless its event is in
-   * `unavailableEvents` (refused, which is not loading).
-   *
-   * Absent reads as false, the shipped behaviour: the output is then exactly
-   * what it was before this option existed.
+   * True while data or a run is still loading; pass the same expression that
+   * holds the Status column at Pending.
    */
   readonly distributionsPending?: boolean;
 }
@@ -2056,21 +1260,14 @@ export interface DistrictLedgerRowsResult {
 }
 
 /**
- * Builds every team's rows, cells, totals and projection at one position, then
- * sorts.
- *
- * THE SORT: descending by the median of the predicted grand total, with a
- * finished team ordered by its actual district-tier total, breaking ties by the
- * earned total and then by team number. The tie-break asserts NOTHING about
- * which of two equal-projection teams is better, because the published data
- * cannot establish that — `rankRows.ts`'s own framing — and no secondary
- * ordering by interval width or by any other statistic is ever introduced.
+ * Every team's rows at one position, sorted by median grand total, then earned
+ * total, then team number. The data cannot say more about ties, so no other key
+ * is added.
  */
 export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions): DistrictLedgerRowsResult {
   const { artifact, distributions, stageByEvent, unavailableEvents = [], tier = "district" } = options;
   const season = artifact.year;
-  // What the artifact's own rows prove about each event, built once (quick
-  // task 261009-vp9). Every row's stage below is the NUMBER reading.
+  // What the artifact's rows prove per event.
   const presenceByEvent = categoryPointsPresenceByEvent(artifact.teams, season);
   const ceilings = maxEventPoints(season, tier);
   const categoryCeiling: Readonly<Record<DistrictCategory, number>> = {
@@ -2081,38 +1278,20 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
   };
   const eventTotalCeiling = ceilings.qual + ceilings.alliance + ceilings.elim + ceilings.award;
   const unavailableByKey = new Map(unavailableEvents.map((entry) => [entry.eventKey, entry.name] as const));
-  // WHETHER AN EVENT'S MISSING DISTRIBUTION IS STILL ARRIVING rather than
-  // absent (quick task 261007-4qr). A refused event is never pending: its
-  // absence is the answer, not a wait.
+  // A refused event is never pending.
   const pendingEvent = (eventKey: string): boolean => options.distributionsPending === true && !unavailableByKey.has(eventKey);
 
   const teamsWithoutAwardProfile = new Set(options.gaps?.teamsWithoutAwardProfile ?? []);
   const teamsWithUnavailableGrandTotal = new Set(options.gaps?.teamsWithUnavailableGrandTotal ?? []);
-  // Collected HERE rather than passed in: it is a fact about the distributions
-  // this builder actually read, so deriving it anywhere else would be a second
-  // opinion about which cells got routes.
+  // Collected here, from the distributions actually read.
   const eventsWithUnknownSelectionRoutes = new Set(options.gaps?.eventsWithUnknownSelectionRoutes ?? []);
 
   const built: DistrictLedgerTeam[] = [];
 
   /**
-   * ONE team's whole entry. Extracted from the loop below so a refusal
-   * attributable to ONE TEAM costs that team its grand total and nothing more
-   * (phase 10 review, WR-09).
-   *
-   * Three of the functions reached from here document themselves as throwing
-   * rather than fabricating — `convolveDistrictGrandTotal`
-   * (`NegativeDistrictShiftError` for a negative rookie-bonus-plus-adjustments
-   * shift or a non-positive denominator) and `pointCellSummary`/`pointQuantile`
-   * (`EmptyDistributionError` for a histogram carrying no mass at all). Each of
-   * those inputs arrives PER TEAM, so each is attributable per team.
-   *
-   * `maxEventPoints` is deliberately NOT in here: it is keyed on the season and
-   * the tier only, so an unregistered season is a refusal about the WHOLE table
-   * and is left to propagate to the tab's error boundary (`ErrorBoundary`,
-   * wrapped around `DistrictLedgerContent`). Degrading every team one at a time
-   * for a fact that is the same for all of them would print a whole table of
-   * "not available" where one honest message belongs.
+   * One team's entry, separate so a refusal for one team costs only its grand
+   * total. `maxEventPoints` is left outside: a season refusal covers the whole
+   * table and goes to the error boundary.
    */
   const buildTeam = (team: DistrictTeam): DistrictLedgerTeam => {
     const entries = tierEvents(team, tier);
@@ -2125,9 +1304,7 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
     let earnedAtPosition = 0;
 
     for (const entry of entries) {
-      // THE NUMBER READING (quick task 261009-vp9): a category is final here
-      // only once its points are in. The grey cells, `row.stage` and the two
-      // finalities handed to `settledPlayoffPoints` all follow it.
+      // The number reading: final only once points are in.
       const derived = deriveLiveStage(entry.state, presenceByEvent.get(entry.eventKey));
       const overridden = stageByEvent?.get(entry.eventKey);
       const final: DistrictStageFinality = overridden ?? derived.final;
@@ -2138,12 +1315,9 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
         finished: final.qual && final.alliance && final.elim && final.award,
       };
       const record = distributions.get(entry.eventKey)?.byTeam.get(team.teamKey);
-      // A REGISTERED TEAM ON NO POSTED QUALIFICATION ROW (quick task
-      // 260927-vmb). Its event's own run priced it from awards alone.
+      // Registered but on no qualification row: priced from awards alone.
       const awardOnly = distributions.get(entry.eventKey)?.awardOnlyTeams?.has(team.teamKey) === true;
-      // A TEAM KNOCKED OUT OF THE PLAYOFFS (quick task 261008-26o): its
-      // alliance's placement is decided, so its Playoffs cell is settled while
-      // the event's own Playoffs stage stays open.
+      // A knocked out team's Playoffs cell is settled.
       const settledElim = settledPlayoffPoints({
         season,
         tier,
@@ -2153,20 +1327,14 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
         milestone: distributions.get(entry.eventKey)?.playoffMilestoneByTeam?.get(team.teamKey),
       });
       const eventPending = pendingEvent(entry.eventKey);
-      // THE SECURED MINIMUM (quick task 261012-mw2), wherever a caller supplies one, and never for a team priced from
-      // awards alone. The row carries it whether its Playoffs read open or final here: open, it is the category's
-      // floor; final, or beside TBA's own settled number, the floor is the LARGER of TBA's number and this one.
+      // Secured minimum, never for an award only team.
       const securedRaw = awardOnly ? undefined : distributions.get(entry.eventKey)?.securedElimByTeam?.get(team.teamKey);
       const securedElim = securedRaw !== undefined && securedRaw > 0 ? securedRaw : undefined;
       if (entry.earned !== undefined) earnedDistrictTotal += entry.earned.total;
       earnedAtPosition += earnedAtStage(entry.earned, final, stageByEvent !== undefined);
       if (!awardOnly) {
-        // THE HEADER SAYS WHAT THE LOCK MATH COUNTS (quick task 261012-mw2, D4): the Playoffs category at its floor,
-        // less whatever of it the figure above already holds. FINAL at the position, the figure holds TBA's number,
-        // and the floor is the larger of that number and the secured minimum. OPEN and rewound, the category's own
-        // number is not in the figure, so the floor is added whole. OPEN at Now, the figure is the published total,
-        // which already holds any number TBA has posted for the category, so only what the floor counts beyond that
-        // number is added. The same points are never counted twice.
+      // The header counts what the lock math counts, never the same points twice:
+      // only the floor beyond what the figure above already holds.
         if (final.elim) earnedAtPosition += securedBeyondPosted({ earned: entry.earned, securedElim });
         else {
           const held = openPlayoffBounds({ settledElim, securedElim }, categoryCeiling.elim).floor;
@@ -2178,33 +1346,19 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
       const cells: DistrictLedgerCell[] = DISTRICT_CATEGORIES.map((category) => {
         const id = districtCellId(entry.eventKey, category);
         if (awardOnly && category !== "award") {
-          // THE THREE ON FIELD CATEGORIES ARE SETTLED BY THE POSTED SCHEDULE,
-          // not by TBA's row: a team with no match to play earns nothing in
-          // them. The grey number is still the artifact's own value where TBA
-          // has published a row, and 0 before it has. Never an open category,
-          // and `row.stage` stays the event's, so floors, ceilings and the
-          // pooled lock read the same event facts they always did.
+          // An award only team earns nothing in the match categories. Still not
+          // an open category, so lock math is unaffected.
           return { id, cell: category, kind: "final", earned: entry.earned === undefined ? 0 : entry.earned[category] };
         }
         if (category === "elim" && settledElim !== undefined) {
-          // SETTLED BY THE BRACKET (quick task 261008-26o). Grey, never an open
-          // category, and `row.stage` stays the event's, exactly as the award
-          // only branch above. The status modules read `row.settledElim`.
-          //
-          // A value that is not TBA's own number yet, and is above zero,
-          // prints "up to N" (quick task 261010-66y, D6): TBA can still pay
-          // a robot that sat out less than the placement's value.
+          // Settled by the bracket: grey. Above zero but not TBA's number yet
+          // prints "up to N".
           const upTo = !settledElim.exact && settledElim.points > 0;
           return upTo ? { id, cell: category, kind: "final", earned: settledElim.points, upTo: true } : { id, cell: category, kind: "final", earned: settledElim.points };
         }
         if (final[category]) {
-          // THE GREY NUMBER IS ALWAYS THE ARTIFACT'S OWN `eventPoints[category]`,
-          // never a value derived from the simulation: 10-04's ranking
-          // comparator's team-key tiebreak is not TBA's official tiebreak, so a
-          // derived qualification-points value can honestly disagree with the
-          // earned one for tied teams. The settled Playoffs value above is the
-          // one exception, because a decided placement is a bracket fact the
-          // played sets fix, unlike a derived qualification rank.
+          // Grey numbers are TBA's own, never derived: the simulation's tiebreak
+          // is not TBA's official one.
           if (entry.earned === undefined) return { id, cell: category, kind: "unavailable" };
           return { id, cell: category, kind: "final", earned: entry.earned[category] };
         }
@@ -2215,9 +1369,7 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
         }
         const cell = openCell(id, category, distribution, categoryCeiling[category]);
         if (category === "alliance" && cell.kind === "open") {
-          // THE ROUTES, or the honest absence. A baked event has pmfs and no
-          // routes; that cell keeps the shipped wording and the event is named in
-          // the disclosed gaps.
+        // A baked event has no routes; it is disclosed.
           const selection = selectionRouteViewFor(distributions.get(entry.eventKey), team.teamKey, distribution.denominator);
           if (selection === undefined) {
             eventsWithUnknownSelectionRoutes.add(entry.eventKey);
@@ -2226,21 +1378,11 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
           return { ...cell, selection };
         }
         if (category !== "elim" || cell.kind !== "open") return cell;
-        // THE PLAYOFFS CELL'S ROUTE VIEW (quick task 261014-jfx): the same view
-        // the Alliance selection cell carries, so the cell can tell not picked
-        // from fifth to eighth. Not added to the disclosed gaps here: the Alliance
-        // selection cell already names an event that reports no routes.
+        // The same view, to tell not picked from fifth to eighth.
         const playoffSelection = selectionRouteViewFor(distributions.get(entry.eventKey), team.teamKey, distribution.denominator);
         const playoffCell = playoffSelection === undefined ? cell : { ...cell, selection: playoffSelection };
-        // A TEAM ON NO ALLIANCE once selection is final (quick task
-        // 261008-3il): still open, flagged so the cell reads not picked.
-        //
-        // THE ONE DECISION HERE THAT READS THE FIELD (quick task 261009-vp9):
-        // whether selection is over. A rewound stop reads the field map where
-        // the tab supplies one, and otherwise the supplied stage, as it
-        // always has. At Now it is the row's own state, never the number
-        // reading above: the alliances are picked on the field before their
-        // points reach the rows, and the run already knows them.
+        // Whether selection is over comes from the field, not the number
+        // reading: alliances are picked before their points reach the rows.
         const eventRuns = distributions.get(entry.eventKey);
         const selectionOverOnTheField = (
           options.fieldStageByEvent?.get(entry.eventKey) ??
@@ -2257,12 +1399,9 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
 
       const totalId = districtCellId(entry.eventKey, "eventTotal");
       let eventTotal: DistrictLedgerCell;
-      // An award only row is finished once its award is: the other three
-      // categories are already settled at zero by the schedule.
+      // An award only row is finished once its award is.
       if (stage.finished || (awardOnly && final.award)) {
-        // The artifact's own `total` is TBA's arithmetic over TBA's own
-        // components, so where the two ever disagree the published total is the
-        // quantity this tab prints.
+        // Prefer TBA's published total.
         eventTotal =
           entry.earned === undefined
             ? { id: totalId, cell: "eventTotal", kind: "unavailable" }
@@ -2281,8 +1420,7 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
       else if (eventTotal.kind === "open") eventTotalDistributions.push(eventTotal.distribution);
       else {
         everyEventTotalKnown = false;
-        // The grand total reads pending only when EVERY missing event total is
-        // still arriving; one refused or unpublished total makes it plain.
+      // Pending only when every missing total is still loading.
         if (eventTotal.pending !== true) everyMissingEventTotalPending = false;
       }
 
@@ -2309,10 +1447,7 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
         : { id: GRAND_TOTAL_CELL_ID, cell: "grandTotal", kind: "unavailable" };
       projection = earnedAtPosition + team.rookieBonus + team.adjustments;
     } else {
-      // `NegativeDistrictShiftError` is allowed to propagate rather than
-      // clamped: 10-04's corpus pass measured `adjustments` as 0 in all 16,345
-      // rows, so a negative shift has never been observed and clamping one to
-      // zero would fabricate a value rather than fall back.
+    // `NegativeDistrictShiftError` propagates; clamping would invent a value.
       const counts = convolveDistrictGrandTotal(
         eventTotalDistributions,
         Math.round(team.rookieBonus),
@@ -2321,14 +1456,10 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
       const distribution: DistrictPointDistribution = { counts, denominator: 1 };
       if (hasOpenCategory) {
         grandTotal = openCell(GRAND_TOTAL_CELL_ID, "grandTotal", distribution, grandCeiling);
-        // The continuous 50th percentile, for a team that still has something
-        // to earn.
+      // The median.
         projection = pointQuantile(counts, 0.5, 1);
       } else {
-        // A fully finished team has NO predicted distribution at all: the
-        // convolution is a point mass, and taking its quantile would reproduce
-        // the same number by a longer route while inviting a reader to think a
-        // prediction was involved.
+      // A finished team has no prediction.
         const earned = earnedDistrictTotal + team.rookieBonus + team.adjustments;
         grandTotal = { id: GRAND_TOTAL_CELL_ID, cell: "grandTotal", kind: "final", earned: earned };
         projection = earned;
@@ -2356,12 +1487,7 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
     try {
       built.push(buildTeam(team));
     } catch {
-      // DEGRADE PER TEAM, never per table. The team keeps its identity, its
-      // rows and its earned points, and loses exactly the thing that could not
-      // be built: every predicted number, including the grand total. It is
-      // NAMED in `gaps.teamsWithUnavailableGrandTotal` rather than absorbed —
-      // an absorbed refusal becomes a plausible, complete, wrong row, which is
-      // the whole reason these functions throw in the first place.
+      // Degrade per team and name it in the gaps.
       teamsWithUnavailableGrandTotal.add(team.teamKey);
       built.push(degradedLedgerTeam(team, tier, stageByEvent, presenceByEvent));
     }
@@ -2392,14 +1518,8 @@ export function buildDistrictLedgerRows(options: BuildDistrictLedgerRowsOptions)
 }
 
 /**
- * ONE EVENT'S EARNED POINTS AT THE POSITION (quick task 260927-6bf, finding 4).
- *
- * At "now" (`rewound` false) it is the artifact's own `total`, exactly as
- * before, so every now pin stands. Rewound, a finished event still reads its
- * published `total`, and an event the slider has reopened reads only the
- * categories FINAL at the position: the header's "earned" figure then says
- * what the team had earned at that position rather than what it earned by the
- * end of the season.
+ * One event's earned points at the position. Rewound, a reopened event counts
+ * only the categories final there.
  */
 function earnedAtStage(earned: DistrictEventPoints | undefined, final: DistrictStageFinality, rewound: boolean): number {
   if (earned === undefined) return 0;
@@ -2410,20 +1530,8 @@ function earnedAtStage(earned: DistrictEventPoints | undefined, final: DistrictS
 }
 
 /**
- * The row model for a team whose ordinary build REFUSED — the fallback
- * `buildDistrictLedgerRows`' per-team catch pushes.
- *
- * ARITHMETIC ONLY, no simulation and no summary: every cell is `unavailable`,
- * the earned totals are summed straight off the artifact's own published
- * `eventPoints[].total`, and the projection is the earned total at the
- * position plus the published rookie bonus and adjustments — the same expression the `!everyEventTotalKnown`
- * branch above already uses for a team the tab holds no distribution for. So
- * this function has nothing left in it that can throw, which is what makes the
- * catch that calls it a genuine floor rather than a second place to fail.
- *
- * The team KEEPS its rows: dropping them would change the table's shape for
- * one team and make a row count disagree with an event list. It loses only the
- * numbers that could not be built.
+ * Fallback row model for a team whose build refused. Arithmetic only, so it
+ * cannot throw; it keeps the rows and loses the predicted numbers.
  */
 function degradedLedgerTeam(
   team: DistrictTeam,
@@ -2436,7 +1544,7 @@ function degradedLedgerTeam(
   let earnedAtPosition = 0;
   const rows: DistrictLedgerEventRow[] = entries.map((entry) => {
     if (entry.earned !== undefined) earnedDistrictTotal += entry.earned.total;
-    // The number reading, as in the ordinary path (quick task 261009-vp9).
+    // The number reading, as above.
     const derived = deriveLiveStage(entry.state, presenceByEvent.get(entry.eventKey));
     earnedAtPosition += earnedAtStage(entry.earned, stageByEvent?.get(entry.eventKey) ?? derived.final, stageByEvent !== undefined);
     return {
@@ -2475,15 +1583,9 @@ function safeTeamNumber(teamKey: string): number {
   }
 }
 
-/**
- * The team-number search filter: a prefix match on the team NUMBER, keeping
- * every one of that team's rows or none of them. An empty query keeps every
- * team; a query matching nothing yields an empty list, which the table renders
- * as its own filtered-to-zero empty state rather than as an error.
- */
+/** Prefix search on team number. An empty query keeps everyone. */
 export function filterDistrictLedgerTeams(teams: readonly DistrictLedgerTeam[], query: string): DistrictLedgerTeam[] {
   const trimmed = query.trim();
   if (trimmed.length === 0) return [...teams];
   return teams.filter((team) => String(team.teamNumber).startsWith(trimmed));
 }
-

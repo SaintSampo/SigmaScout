@@ -1,39 +1,9 @@
 /**
- * The transitional-manifest tool. `v1/manifest/algorithms.json` is one
- * shared, algorithm-agnostic key — every other published page artifact
- * carries an algorithm segment in its own key and is therefore additive by
- * construction, but this one object is overwritten in place on every
- * `publishSeasons` run that does not pass `--skip-state`. During an
- * algorithm-id rename transition, that single-key overwrite would strand
- * one of two deployed readers no matter which order (manifest write,
- * client cutover) happens in. This tool composes a manifest that names
- * BOTH ids at once, so neither the deployed browser
- * (`useAlgorithmVersion`'s exact-id `find`) nor the deployed Worker
- * (`buildAlgorithmModules`'s exact-id filter against `LIVE_ALGORITHM_IDS`)
- * is ever left with an entry it does not carry.
+ * Writes `v1/manifest/algorithms.json` by hand. That one key is overwritten in place, so during
+ * an algorithm id rename it must name both ids at once, or the deployed browser or Worker loses
+ * the one it looks up.
  *
- * `ALGORITHMS_MANIFEST_KEY` is declared a third time here, deliberately, not
- * imported — `apps/worker/src/liveWindows.ts` and
- * `apps/web/src/lib/api/manifests.ts` each already declare the identical
- * literal for the same reason this file does: each is bundled for a
- * different runtime (the Worker's Cloudflare bundle, the browser's Vite
- * bundle, and this file's plain Node/tsx execution), and importing across
- * those boundaries would drag an incompatible module graph into a runtime
- * that cannot load it. All three must always read `"v1/manifest/algorithms.json"` —
- * `packages/harness/publish.ts`'s own literal is the fourth, and the one an
- * automated cross-check would compare all of these against.
- *
- * Standalone-script shape matching `scripts/replayRig.ts`: `parseArgs` from
- * `node:util`, deep relative imports with explicit `.js` extensions, a
- * `main()` guarded on being the process entry point, non-zero exit on
- * failure.
- *
- * Credential-free EXCEPT for the one real `putObject` call this tool exists
- * to make: `--dry-run` composes, validates and prints without ever touching
- * `r2Client.ts`'s `credentialsFromEnv`. This file never reads, prints or
- * interpolates `.env` or any value from it — `putObject` reads its own
- * credentials from `process.env`, exactly as `publish.ts` already does, and
- * this file never touches `process.env` directly.
+ * `--dry-run` composes and prints without needing credentials.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -47,21 +17,17 @@ import {
 } from "../packages/harness/manifestSchemas.js";
 import { putObject } from "../packages/harness/r2Client.js";
 
-// ---------------------------------------------------------------------------
 // Constants
-// ---------------------------------------------------------------------------
 
-/** See this file's header for why this literal is declared a fourth time rather than imported. */
+/** Declared again here, not imported: the Worker, web app and publisher each keep their own copy and all must match. */
 export const ALGORITHMS_MANIFEST_KEY = "v1/manifest/algorithms.json";
 
 const DEFAULT_ORIGIN = "https://data.sigmascout.org";
 const DEFAULT_BUCKET = "sigmascout-artifacts";
 
-// ---------------------------------------------------------------------------
-// composeManifest — the pure core, unit-testable, zero I/O
-// ---------------------------------------------------------------------------
+// Composition
 
-/** Thrown when `mutations.addEntry`'s id already appears in `source.algorithms` — a manifest with two entries for one id is a state no consumer's exact-id `find` can disambiguate. */
+/** A second entry for one id would leave consumers unable to tell them apart. */
 export class DuplicateAlgorithmIdError extends Error {
   constructor(id: string) {
     super(
@@ -73,7 +39,6 @@ export class DuplicateAlgorithmIdError extends Error {
   }
 }
 
-/** Thrown when the composed `algorithms` array would be empty — refusing to ever publish a manifest with no entries. */
 export class EmptyManifestError extends Error {
   constructor() {
     super("composeManifest: composed manifest would carry zero algorithm entries — refusing to publish an empty manifest");
@@ -81,15 +46,7 @@ export class EmptyManifestError extends Error {
   }
 }
 
-/**
- * Thrown when a post-write fetch of `ALGORITHMS_MANIFEST_KEY` back through
- * the public origin does not carry the same `algorithms` entries this run
- * just composed and PUT. This is the single shared,
- * algorithm-agnostic manifest every Worker cron tick and every browser page reads to
- * resolve which algorithms are live — a stale KV propagation racing the R2 write, a
- * truncated body, or a transient 5xx treated as success would otherwise degrade the
- * whole site silently, never surfacing here as a failure.
- */
+/** The manifest read back from the public origin does not match what was just written. */
 export class ManifestReadBackMismatchError extends Error {
   constructor(expected: readonly AlgorithmManifestEntry[], observed: readonly AlgorithmManifestEntry[]) {
     super(
@@ -103,33 +60,18 @@ export class ManifestReadBackMismatchError extends Error {
   }
 }
 
-/**
- * Structural equality over an `algorithms` array — both sides are always the product of
- * `AlgorithmsManifestSchema.parse` (in `composeManifest` and in `fetchLiveManifest`
- * respectively), which builds its output in the schema's own declared key order
- * regardless of input order, so a plain `JSON.stringify` comparison is stable here
- * rather than a false-negative risk from key-order drift.
- */
+/** `JSON.stringify` is safe here: both sides came through the schema, which fixes key order. */
 function algorithmsMatch(expected: readonly AlgorithmManifestEntry[], observed: readonly AlgorithmManifestEntry[]): boolean {
   return JSON.stringify(expected) === JSON.stringify(observed);
 }
 
 export interface ComposeManifestMutations {
-  /** Appended to the end of `source.algorithms` — a stable order, the added entry always last. */
+  /** Added as the last entry. */
   readonly addEntry?: AlgorithmManifestEntry;
-  /** Every entry whose `id` matches is removed. */
   readonly dropId?: string;
 }
 
-/**
- * Pure function: returns a NEW manifest carrying `source`'s own
- * `schemaVersion`/`generation`/`computedAt` (this tool composes, it does not
- * originate a new publish run) and a mutated `algorithms` array — `addEntry`
- * applied first, `dropId` second, so a single call may both add and drop in
- * one composition. The result is always parsed through
- * `AlgorithmsManifestSchema` before being returned, so a caller can never
- * receive (or PUT) a shape the schema rejects.
- */
+/** A new manifest keeping `source`'s generation and stamps. Adds first, then drops, then validates. */
 export function composeManifest(source: AlgorithmsManifest, mutations: ComposeManifestMutations): AlgorithmsManifest {
   let algorithms: AlgorithmManifestEntry[] = [...source.algorithms];
 
@@ -156,9 +98,7 @@ export function composeManifest(source: AlgorithmsManifest, mutations: ComposeMa
   });
 }
 
-// ---------------------------------------------------------------------------
-// I/O helpers
-// ---------------------------------------------------------------------------
+// I/O
 
 interface SavedManifestFile {
   readonly schemaVersion: number;
@@ -172,7 +112,7 @@ function readManifestFile(path: string): SavedManifestFile {
   return raw as SavedManifestFile;
 }
 
-/** Fetches the live manifest from the public artifact origin — no credential involved, matches `scripts/verifySubsetPublish.ts`'s own cache-busting discipline. */
+/** Cache busted read of the live manifest; no credentials. */
 async function fetchLiveManifest(origin: string): Promise<AlgorithmsManifest> {
   const url = `${origin}/${ALGORITHMS_MANIFEST_KEY}?cb=${randomUUID()}`;
   const res = await fetch(url, { cache: "no-store" });
@@ -183,7 +123,7 @@ async function fetchLiveManifest(origin: string): Promise<AlgorithmsManifest> {
   return AlgorithmsManifestSchema.parse(body);
 }
 
-/** Reads the entry named `id` out of a saved manifest file's `algorithms` array, verbatim (`params` included). Throws if the id is not present. */
+/** The entry `id` from a saved manifest file. Throws if absent. */
 function readEntryFromFile(path: string, id: string): AlgorithmManifestEntry {
   const saved = readManifestFile(path);
   const found = saved.algorithms.find((entry): entry is { id: string } => typeof entry === "object" && entry !== null && (entry as { id?: unknown }).id === id);
@@ -193,9 +133,7 @@ function readEntryFromFile(path: string, id: string): AlgorithmManifestEntry {
   return AlgorithmManifestEntrySchema.parse(found);
 }
 
-// ---------------------------------------------------------------------------
 // CLI
-// ---------------------------------------------------------------------------
 
 interface CliOptions {
   readonly fromLive: boolean;
@@ -274,10 +212,7 @@ export async function run(options: CliOptions): Promise<AlgorithmsManifest> {
   });
   console.log(`publishAlgorithmsManifest: published "${ALGORITHMS_MANIFEST_KEY}" to bucket "${options.bucket}" (${body.length} bytes).`);
 
-  // This object is the single, shared, algorithm-agnostic manifest every browser page and
-  // every Worker cron tick reads — a bad or truncated write here degrades the whole site silently.
-  // Re-fetch through the public origin (cache-busted, via the same `fetchLiveManifest` helper used
-  // above) and assert the entries actually landed as composed before declaring success.
+  // A bad write here breaks the whole site silently, so read it back through the public origin.
   const readBack = await fetchLiveManifest(options.origin);
   if (!algorithmsMatch(composed.algorithms, readBack.algorithms)) {
     throw new ManifestReadBackMismatchError(composed.algorithms, readBack.algorithms);
@@ -293,7 +228,7 @@ async function main(): Promise<void> {
   await run(options);
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point.
+// Run `main()` only as the entry point.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

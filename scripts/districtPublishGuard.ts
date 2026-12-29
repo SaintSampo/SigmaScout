@@ -1,58 +1,24 @@
 /**
- * The live facts guard of the offline district publisher (quick task 261009-ul3).
+ * Live facts guard of the offline district publisher.
  *
- * WHAT IT PROTECTS. During a live district event the Worker writes facts into
- * `v1/district/{districtKey}.json`: who won a qualifying award, which point rows
- * exist, how far each event has got. `scripts/publishDistricts.ts` rebuilds the
- * same object from the corpus. When the corpus is OLDER than what the Worker has
- * already written, the upload takes those facts back, and nothing notices: the
- * Worker's next rankings request answers 304, so it never merges them again.
- * This module compares the published artifact with the one about to be
- * uploaded and names every fact the upload would lose, so the publisher can
- * refuse before its first write.
+ * During a live event the Worker writes facts (award winners, point rows, event
+ * progress) into `v1/district/{districtKey}.json`. A publish from an older
+ * corpus would take them back, and the Worker would not merge them again (its
+ * next rankings request answers 304). So the publisher compares first and
+ * refuses to upload if any of these would be lost, per event:
+ * - `alliancesPicked`, `playoffsDone` or `awardsPosted` going from true to not true
+ * - `qualMatchesPlayed` going down
+ * - a `qualifyingAwards` entry (team, event, award type) disappearing
+ * - an `eventPoints` row (team, event) disappearing
  *
- * THE SIX FACTS, each per event. `alliancesPicked`, `playoffsDone` or
- * `awardsPosted` true in the published artifact and not true in this run.
- * `qualMatchesPlayed` lower in this run. A `qualifyingAwards` entry (team,
- * event, award type) gone. An `eventPoints` row (team, event) gone. Nothing
- * else is compared: a lower point value on a row that is still there is not a
- * lost fact, and neither is `qualMatchesTotal`.
+ * Only events named by both artifacts are compared. A missing object is a first
+ * publish, and an unparseable one is a shape change; neither is a regression.
  *
- * WHAT IS NOT A REGRESSION. A district with no published object is a first
- * publish. A published body that is not JSON, or that fails
- * `DistrictArtifactSchema`, is a shape change: it is named in the output and it
- * is not compared. An identical artifact and a newer one are clean.
+ * A read failure refuses any run that uploads, even with `--allow-regress`,
+ * because the override must list what it overrides. A dry run with
+ * `--check-live` only reports.
  *
- * WHICH EVENTS ARE COMPARED. An event is present in an artifact when any team
- * has an `eventPoints` row, a `remainingEvents` row or a `qualifyingAwards`
- * entry naming it. Only an event present in BOTH artifacts is compared. An
- * event only the published artifact names, or only this run names, is left
- * alone.
- *
- * ONE STATE PER EVENT, THE SAME FOLD ON BOTH SIDES. The state is not an event
- * level field. It sits on each (team, event) row, on `eventPoints` and on
- * `remainingEvents`, and it is optional. So an event's state is folded over
- * every row for that event that carries one: a flag is true when any such row
- * has it true, and `qualMatchesPlayed` is the largest value. Both producers
- * write one state to every row of an event, so the fold changes nothing for a
- * real artifact, and an identical artifact always compares clean.
- *
- * NO STATE ON THIS RUN'S SIDE IS THE STRICT SIDE. When the published fold
- * shows a true flag or a played count above zero and this run carries no state
- * for that event on any row, that is a regression, printed with this run's
- * value as `no state`. A published state of zero played and three false flags
- * against no state is not one: nothing is lost.
- *
- * A READ FAILURE REFUSES, AND THE OVERRIDE DOES NOT COVER IT. A 404 is a value
- * (the reader answers `null`). Any other read failure refuses a run that
- * uploads, with or without `--allow-regress`: the override still has to print
- * the list of facts it overrides, and that list cannot be built from an object
- * that was not read. In a dry run with `--check-live` (the `report` mode) a
- * read failure is printed and the check goes on, because that run uploads
- * nothing and never fails.
- *
- * This module does no I/O of its own and never reads the environment. The
- * reader and the logger are handed in, so every test runs without a network.
+ * No I/O and no environment here: the reader and logger are passed in.
  */
 import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
 
@@ -89,20 +55,20 @@ export class DistrictPublishRefusedError extends Error {
 }
 
 export interface LiveFactsOutcome {
-  /** Districts whose published artifact parsed and was compared. */
+  /** Districts compared against a published artifact. */
   readonly compared: number;
-  /** Districts with no published object: a first publish. */
+  /** Districts with no published object. */
   readonly notPublished: number;
-  /** Districts whose published body is not a district artifact this code can read: a shape change. */
+  /** Districts whose published body does not parse as a district artifact. */
   readonly unparsed: number;
-  /** Districts whose published object could not be read. Above zero in `report` mode only: `enforce` throws instead. */
+  /** Districts that could not be read. Only nonzero in `report` mode. */
   readonly unreadable: number;
   readonly regressions: readonly DistrictRegression[];
   /** `true` only when there were regressions and `--allow-regress` let the run go on. */
   readonly overridden: boolean;
 }
 
-/** How many published objects are read at once. Two passes over every district of ten seasons then cost a few seconds. */
+/** How many published objects are read at once. */
 const READ_CHUNK_SIZE = 16;
 
 const KIND_NAMES: Readonly<Record<DistrictRegressionKind, string>> = {
@@ -114,10 +80,10 @@ const KIND_NAMES: Readonly<Record<DistrictRegressionKind, string>> = {
   qualifyingAward: "recorded award winner",
 };
 
-/** The three flags, in the order their regressions are reported. */
+/** The three flags, in report order. */
 const STATE_FLAGS = ["alliancesPicked", "playoffsDone", "awardsPosted"] as const;
 
-/** One event's state, folded over every row that carries one. */
+/** One event's state, folded over every row that carries one: flags OR, played count max. State sits on rows, not on the event. */
 interface FoldedState {
   alliancesPicked: boolean;
   playoffsDone: boolean;
@@ -125,13 +91,13 @@ interface FoldedState {
   qualMatchesPlayed: number;
 }
 
-/** What one artifact says about one event, gathered in the artifact's own team order. */
+/** What one artifact says about one event, in team order. */
 interface EventFacts {
-  /** `undefined` when no row for this event carries a state block. */
+  /** `undefined` when no row carries a state block. */
   state: FoldedState | undefined;
-  /** The total of each team's `eventPoints` row here, keyed by team. Insertion order is team order. */
+  /** Each team's `eventPoints` total here. */
   readonly pointRows: Map<string, number>;
-  /** Keyed by team and award type, so a repeated entry is one fact. Insertion order is team order. */
+  /** Keyed by team and award type, so a repeated entry is one fact. */
   readonly awards: Map<string, { readonly teamKey: string; readonly awardType: number; readonly label: string }>;
 }
 
@@ -152,7 +118,7 @@ function foldState(facts: EventFacts, state: RowState | undefined): void {
   if (state.qualMatchesPlayed > facts.state.qualMatchesPlayed) facts.state.qualMatchesPlayed = state.qualMatchesPlayed;
 }
 
-/** Every event an artifact names, by the presence rule in this file's header, with the facts it holds there. */
+/** Every event an artifact names (by points, remaining event or award) with its facts. */
 function factsByEvent(artifact: DistrictArtifact): Map<string, EventFacts> {
   const byEvent = new Map<string, EventFacts>();
   const factsFor = (eventKey: string): EventFacts => {
@@ -180,12 +146,9 @@ function factsByEvent(artifact: DistrictArtifact): Map<string, EventFacts> {
 }
 
 /**
- * Every fact `live` (the published artifact) holds that `next` (this run's
- * artifact) would lose. Events are walked in ascending key order, and only the
- * events both artifacts name. Within an event the state facts come first (the
- * three flags, then the played count), then the point rows in the published
- * artifact's team order, then the award entries in that same order. An empty
- * list means the upload loses nothing.
+ * Every fact `live` holds that `next` would lose, in a stable order. No state
+ * on this run's side counts as a loss if `live` has a true flag or a played
+ * count above zero. An empty list means the upload loses nothing.
  */
 export function compareDistrictArtifacts(live: DistrictArtifact, next: DistrictArtifact): DistrictRegression[] {
   const liveFacts = factsByEvent(live);
@@ -198,7 +161,7 @@ export function compareDistrictArtifacts(live: DistrictArtifact, next: DistrictA
     const was = liveFacts.get(eventKey)!;
     const now = nextFacts.get(eventKey)!;
 
-    // The event state. Nothing can be lost when the published side carries none.
+    // Nothing can be lost when the published side has no state.
     if (was.state !== undefined) {
       for (const flag of STATE_FLAGS) {
         if (was.state[flag] && now.state?.[flag] !== true) {
@@ -217,15 +180,13 @@ export function compareDistrictArtifacts(live: DistrictArtifact, next: DistrictA
       }
     }
 
-    // A points row (team, event) the published artifact holds and this run does
-    // not. Row presence only. A team missing from this run has none.
+    // Row presence only: a lower point total is not a lost fact.
     for (const [teamKey, total] of was.pointRows) {
       if (now.pointRows.has(teamKey)) continue;
       regressions.push({ districtKey, eventKey, teamKey, kind: "eventPointsRow", live: `a row totalling ${total}`, next: "absent" });
     }
 
-    // A recorded award winner (team, event, award type) the published artifact
-    // holds and this run does not. A team missing from this run has none.
+    // Recorded award winners.
     for (const [id, award] of was.awards) {
       if (now.awards.has(id)) continue;
       regressions.push({
@@ -241,7 +202,7 @@ export function compareDistrictArtifacts(live: DistrictArtifact, next: DistrictA
   return regressions;
 }
 
-/** One fact as one line, with the prefix every other line of the publisher carries. */
+/** One fact as one log line. */
 export function formatDistrictRegression(regression: DistrictRegression): string {
   const where =
     `district ${regression.districtKey}, event ${regression.eventKey}` + (regression.teamKey === undefined ? "" : `, team ${regression.teamKey}`);
@@ -251,21 +212,11 @@ export function formatDistrictRegression(regression: DistrictRegression): string
 type ReadResult = { readonly ok: true; readonly body: string | null } | { readonly ok: false; readonly message: string };
 
 /**
- * Reads the published artifact of every district in `details`, compares each
- * with the artifact about to be uploaded, and prints what it found: one
- * summary line holding the stage, then one line per fact.
+ * Compares every district in `details` with its published artifact and logs a
+ * summary plus one line per fact.
  *
- * | mode    | allowRegress | a read fails                           | regressions found                         |
- * |---------|--------------|----------------------------------------|-------------------------------------------|
- * | enforce | false        | throws, naming the first failing key   | prints each line, throws                  |
- * | enforce | true         | the same throw                         | prints each line and one override line    |
- * | report  | ignored      | prints the key and the error, goes on  | prints each line, returns                 |
- *
- * Every throw is a `DistrictPublishRefusedError`. Reads go `READ_CHUNK_SIZE` at
- * a time and the results are handled in input order, so the output is the same
- * on every run. In `enforce` mode a read failure throws once its chunk has
- * settled, naming the first failing key in input order, and no later chunk is
- * read.
+ * `enforce` throws `DistrictPublishRefusedError` on a read failure, or on
+ * regressions unless `allowRegress`. `report` logs and never throws.
  */
 export async function guardLivePublish(args: {
   /** Printed, for example "before the bake". */
@@ -287,8 +238,7 @@ export async function guardLivePublish(args: {
 
   for (let start = 0; start < args.details.length; start += READ_CHUNK_SIZE) {
     const chunk = args.details.slice(start, start + READ_CHUNK_SIZE);
-    // Every read is caught into a result, so no rejection is left unhandled
-    // while the rest of its chunk is still in flight.
+    // Catch each read so no rejection goes unhandled while others are in flight.
     const results = await Promise.all(
       chunk.map(async (detail): Promise<ReadResult> => {
         try {

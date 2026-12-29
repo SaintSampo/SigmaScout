@@ -11,66 +11,44 @@ import type { DistrictStageFinality } from "./districtLedgerRows.js";
 import { DISTRICT_LEDGER_ALGORITHM_ID } from "./districtRunAssembly.js";
 
 /**
- * A REWOUND LOCKS STOP'S AS-OF STATE (quick task 261005-5g0), for both Locks
- * tabs: fetch the season object and the INDEX of every event in the fetch set,
- * resolve every team on a roster of an event with an open category at the stop,
- * fetch what the resolve names (other events' INDEX, logs of events in progress
- * at the cut, the season start object only when a team needs it) and repeat
- * until resolved (`asOfRewind.ts` `loadAsOfRewind`).
+ * The as-of state of a rewound Locks stop: fetches the season object and event
+ * indexes, then whatever `loadAsOfRewind` names, until resolved. With `enabled`
+ * false it fetches nothing and returns `undefined`.
  *
- * THE NOW CHAMPIONSHIP MODE (quick task 261014-j4i): the Champ Locks tab runs a
- * second instance at Now with `cutAtLatestTailOf` set, planning only the
- * unstarted championship. The cut comes from the season object (the latest tail
- * among the listed teams), so the key's anchor segment is a constant and a live
- * refetch moves only the fingerprint: the shipped `placeholderData` keeps the
- * previous plan standing, and the mode adds no pending window of its own.
+ * The Champ Locks tab also runs it at Now with `cutAtLatestTailOf`, to plan only
+ * the unstarted championship.
  *
- * LIVE IS UNTOUCHED: with `enabled` false this hook fetches nothing and
- * returns `undefined`, and `useDistrictLedgerData` takes the shipped path.
- *
- * Every object goes through the query cache under its own key
- * (`lib/api/asOf.ts`), so stepping between stops refetches only the objects the
- * new stop needs that the last one did not. An object the resolve reports out
- * of step with another is refetched FRESH once (`fetchOptions.fresh`), and an
- * unavailable plan is asked again on the live cadence while an event is live
- * (`asOfRewindRefetchInterval`).
+ * Every object goes through the query cache under its own key, so stepping
+ * between stops fetches only what is new.
  */
 
 export type AsOfRewindView =
   | { readonly status: "loading" }
   | { readonly status: "ready"; readonly result: AsOfRewindResult; readonly algorithmVersion: string }
-  /** A fetch failed outright (not a 404, which is an ordinary unpublished object): every candidate event is unavailable. */
+  /** A fetch failed outright (a 404 is not a failure): every candidate event is unavailable. */
   | { readonly status: "failed" };
 
 export interface UseAsOfRewindOptions {
-  /** True at a rewound stop only. */
+  /** True at a rewound stop, or for the Now championship load. */
   readonly enabled: boolean;
-  /** While the fetch set's event artifacts are still loading the timeline is not final, so nothing is planned yet. */
+  /** Nothing is planned while artifacts load, since the timeline is not final. */
   readonly artifactsLoading: boolean;
-  /** Fetch set events whose artifact did not load (`useDistrictEventArtifacts`' `missingEventArtifacts`): each reads unavailable at the stop. */
+  /** Events whose artifact did not load; each reads unavailable. */
   readonly unloadedEventKeys: readonly string[];
   readonly districtArtifact: DistrictArtifact;
   readonly timeline: DistrictTimeline;
   readonly positionIndex: number;
   readonly eventArtifacts: ReadonlyMap<string, EventArtifact>;
   readonly stageByEvent: ReadonlyMap<string, DistrictStageFinality>;
-  /** The raw `?at=` value: a Schedule milestone (`<eventKey>:schedule`) prices that event on its real schedule. */
+  /** The raw `?at=` value. `<eventKey>:schedule` prices that event on its real schedule. */
   readonly at: string | undefined;
-  /**
-   * Every event this tab may simulate, with its tier and week. An optional
-   * `roster` overrides a GENERATED plan's roster (`AsOfRewindInput.candidates`):
-   * the Champ Locks tab's unstarted championship, quick task 261007-mxf.
-   */
+  /** Every event this tab may simulate. `roster` overrides a generated plan's roster. */
   readonly candidates: readonly { readonly eventKey: string; readonly tier: DistrictTier; readonly week: number | null; readonly roster?: readonly string[] }[];
-  /**
-   * The Champ Locks tab's Now championship load (quick task 261014-j4i): the cut
-   * is the latest season tail among these teams (`AsOfRewindInput.cutAtLatestTailOf`)
-   * rather than the stop's own row.
-   */
+  /** Cut at the latest season tail among these teams instead of at the stop's own row. */
   readonly cutAtLatestTailOf?: readonly string[];
 }
 
-/** Whether a plan reads anything unavailable: the whole stop, or one event in it. */
+/** Whether the plan reads the whole stop, or any event in it, as unavailable. */
 export function asOfRewindHasUnavailable(result: AsOfRewindResult | undefined): boolean {
   if (result === undefined) return false;
   if (result.status === "unavailable") return true;
@@ -78,19 +56,15 @@ export function asOfRewindHasUnavailable(result: AsOfRewindResult | undefined): 
 }
 
 /**
- * How often the stop's plan is asked again. An UNAVAILABLE plan (an object
- * not published yet, or copies still out of step after a fresh refetch) must
- * not stick while any event in the fetch set is live: its as-of objects are
- * still being written, so it is asked again on the live artifacts' own
- * cadence. A finished district, or a plan with nothing unavailable, is never
- * re-asked on a timer (a refreshed artifact re-plans it through the key).
+ * An unavailable plan is asked again while an event is live, because its as-of
+ * objects are still being written. Otherwise there is no timer.
  */
 export function asOfRewindRefetchInterval(data: AsOfRewindResult | undefined, eventArtifacts: ReadonlyMap<string, EventArtifact>, nowMs: number): number | false {
   if (!asOfRewindHasUnavailable(data)) return false;
   return [...eventArtifacts.values()].some((artifact) => shouldPollEventArtifact(artifact, nowMs)) ? EVENT_POLL_INTERVAL_MS : false;
 }
 
-/** Each fetched event artifact's identity, so a refreshed artifact re-plans the stop. */
+/** Changes when an event artifact refreshes, so the stop re-plans. */
 function artifactsFingerprint(eventArtifacts: ReadonlyMap<string, EventArtifact>): string {
   return [...eventArtifacts]
     .map(([eventKey, artifact]) => `${eventKey}:${artifact.generation}:${artifact.computedAt}`)
@@ -98,7 +72,7 @@ function artifactsFingerprint(eventArtifacts: ReadonlyMap<string, EventArtifact>
     .join(",");
 }
 
-/** Where the artifacts fingerprint sits in the query key: the one part a same stop placeholder may differ in. */
+/** The fingerprint's index in the query key: the one part a placeholder may differ in. */
 const FINGERPRINT_KEY_INDEX = 5;
 
 export function useAsOfRewind(options: UseAsOfRewindOptions): AsOfRewindView | undefined {
@@ -108,18 +82,14 @@ export function useAsOfRewind(options: UseAsOfRewindOptions): AsOfRewindView | u
   const queryClient = useQueryClient();
 
   const open = useMemo(() => asOfCandidateEvents({ candidates, stageByEvent }), [candidates, stageByEvent]);
-  // THE STOP'S OWN IDENTITY, never its index: the `?at=` value the reader
-  // picked (a step id, or a Schedule alias) and the row its cut is read from.
-  // A live refetch that moves a row from its predicted time to its actual one
-  // reorders the timeline and shifts the stop's index; keyed on the index, the
-  // same stop refused its own placeholder and restarted the run (review R5).
+  // The stop's id, never its index: a live refetch can reorder the timeline and
+  // shift the index under the same stop.
   const stopId = options.at ?? timeline.positions[positionIndex]?.id ?? "";
   const anchorId = options.cutAtLatestTailOf !== undefined ? `latest-tail:${String(options.cutAtLatestTailOf.length)}` : asOfStopAnchorId(timeline, positionIndex);
   const fingerprint = useMemo(() => artifactsFingerprint(eventArtifacts), [eventArtifacts]);
   const openKeys = open.map((candidate) => candidate.eventKey).join(",");
   const unloadedKeys = [...options.unloadedEventKeys].sort().join(",");
-  // A roster override's size, per open candidate that carries one, so a
-  // district artifact that gains a team re-plans the stop. The LAST key
+  // So a team added to a roster override re-plans. Keep this the last key
   // segment, so FINGERPRINT_KEY_INDEX does not move.
   const rosterKeys = open
     .filter((candidate) => candidate.roster !== undefined)
@@ -159,11 +129,9 @@ export function useAsOfRewind(options: UseAsOfRewindOptions): AsOfRewindView | u
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     refetchInterval: (q) => asOfRewindRefetchInterval(q.state.data, eventArtifacts, Date.now()),
-    // A live event's artifact refetches every minute, which changes the
-    // fingerprint and so the key. The SAME stop's previous plan stands while
-    // the new one loads, so the run is not torn down and restarted each minute
-    // (its signature only moves if the plan does). A different stop never
-    // borrows another stop's plan.
+    // A live refetch changes the fingerprint, so keep the same stop's previous
+    // plan while the new one loads and the run does not restart. A different
+    // stop never borrows a plan.
     placeholderData: (previous, previousQuery) => {
       const key = previousQuery?.queryKey;
       if (previous === undefined || key === undefined) return undefined;

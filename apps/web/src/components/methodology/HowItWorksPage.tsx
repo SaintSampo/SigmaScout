@@ -22,7 +22,7 @@ type Side = "red" | "blue";
 const INK: Record<Side, string> = { red: "var(--alliance-red)", blue: "var(--alliance-blue)" };
 const SOFT: Record<Side, string> = { red: "var(--alliance-red-soft)", blue: "var(--alliance-blue-soft)" };
 
-/** One scale for every robot bar, and one for every alliance bar, so bars on the same figure compare. */
+/** One scale for all robot bars and one for all alliance bars, so they compare. */
 const ROBOT_AXIS_MAX = 130;
 const ALLIANCE_AXIS_MAX = 300;
 
@@ -30,7 +30,7 @@ function percent(value: number, max: number): number {
   return Math.max(0, Math.min(100, (value / max) * 100));
 }
 
-/** The soft bar is the expected range, the line the best guess, the ring the real score: the same marks a match row uses. */
+/** Expected range, best guess line and real score ring, as on a match row. */
 function Marks({ side, top, value, sd, actual, max, guess = true }: { side: Side; top: number; value: number; sd: number; actual?: number; max: number; guess?: boolean }) {
   const low = percent(value - sd, max);
   return (
@@ -87,11 +87,11 @@ function AllianceBars({ showActual }: { showActual: boolean }) {
   );
 }
 
-/** Winner accuracy for the newest scored season, one bar per algorithm. It reads the same small file the accuracy page reads. */
+/** Newest scored season's winner accuracy, from the accuracy page's file. */
 function Accuracy() {
   const season = COMPARE_SEASONS.at(-1);
   const query = useQuery({ ...compareQueryOptions({ year: season ?? 0 }), enabled: season !== undefined });
-  // A season with nothing scored yet publishes no accuracy, and gets no bar.
+  // A season with nothing scored gets no bar.
   const slices = (query.data?.slices ?? [])
     .flatMap((slice) => (slice.compLevelView === "combined" && slice.winnerAccuracy !== null ? [{ ...slice, winnerAccuracy: slice.winnerAccuracy }] : []))
     .sort((a, b) => b.winnerAccuracy - a.winnerAccuracy);
@@ -129,11 +129,7 @@ function Accuracy() {
   );
 }
 
-/**
- * The How it works page: one real match walked through in four steps, then
- * how often the calls are right, then the deeper pages. The example's figures
- * are fixed in `howItWorksContent.ts`; only the accuracy bars are fetched.
- */
+/** One real match in four steps. Only the accuracy bars are fetched. */
 export function HowItWorksPage() {
   const { red, blue } = HOW_EXAMPLE;
   return (

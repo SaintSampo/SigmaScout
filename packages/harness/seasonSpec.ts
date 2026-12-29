@@ -1,12 +1,7 @@
 /**
- * The one strict season-list grammar shared by the publish CLIs: a single
- * year (`"2026"`), a range (`"2022-2026"`), or a comma-separated list of
- * these (`"2019,2020,2022-2026"`). The result is ascending and de-duplicated.
- * Every error message names `flagName`, so each CLI reports its own flag.
- *
- * Dependency-free on purpose, so a small script can import it without pulling
- * in `publish.ts`. The lenient `parseSeasons` helpers in `scripts/` have
- * different semantics and are deliberately not built on this.
+ * The strict season list grammar of the publish CLIs: a year, a range, or a comma separated list of
+ * these. The result is ascending and de-duplicated. Errors name `flagName`.
+ * No imports, so a small script can use it without loading `publish.ts`.
  */
 export function parseSeasonSpec(spec: string, flagName: string): number[] {
   const terms = spec

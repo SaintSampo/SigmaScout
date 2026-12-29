@@ -1,102 +1,17 @@
 /**
- * Measures the SELECTION MODEL against the real draft, before 10-04 builds on
- * it.
+ * Measures how well the draft selection model agrees with real alliance selection.
  *
- * ---------------------------------------------------------------------------
- * THE CLAUSE THIS DISCHARGES
- * ---------------------------------------------------------------------------
+ * Captain rule: at each alliance's turn the captain is the highest ranked team not yet allied.
+ * Pick rule: greedy by the published SPR `total` at the end of qualifications, which is the
+ * number the browser reads. "The eight best ranked teams are the captains" is only a scored
+ * baseline and never filters an event, because it rarely matches the real set.
  *
- * 10-CONTEXT.md, "Alliance selection and captains": "The selection model's
- * agreement with actual pick order is measured on `event_alliances` in the
- * corpus before it ships and stated on the methodology page."
+ * Teacher forced: each turn sees the real draft so far and predicts one pick, so one miss does
+ * not spoil later turns. Each figure is shown with its coin floor.
  *
- * ---------------------------------------------------------------------------
- * THE MODEL, IN TWO INDEPENDENTLY-SCORED PARTS
- * ---------------------------------------------------------------------------
+ * The captain half needs no replay, so it runs over a wider window than the pick half.
  *
- *   THE PROGRESSIVE CAPTAIN RULE. At alliance `n`'s turn, the captain is the
- *   highest-ranked team not yet allied. The mechanic is real and not a fitted
- *   convenience: a top seed ACCEPTED as a higher alliance's first pick leaves
- *   the captain pool, and the next-highest unallied seed moves up into the
- *   vacated slot.
- *
- *   GREEDY BY PUBLISHED SPR for the first and second picks. The strength
- *   quantity is the published per-team `total` as of the end of that event's
- *   qualification matches, read through `scripts/publishedSprSnapshots.ts`,
- *   because that is the number a visitor's browser reads off the event
- *   artifact. Measuring against an internal rating would measure a different
- *   model.
- *
- * ---------------------------------------------------------------------------
- * THE NAIVE TOP-EIGHT RULE IS A LABELLED BASELINE, NEVER A FILTER
- * ---------------------------------------------------------------------------
- *
- * "The captains are the eight best-ranked teams" is carried here as a scored
- * BASELINE and is never used to gate an event, for a measured reason: the real
- * captain set equals qual ranks 1 through 8 at 3 of 491 eight-alliance district
- * events from 2023 through 2026. A gate on that equality would have skipped 488
- * events and reported an agreement rate computed over 3 — which is worse than
- * no number, because it looks like an answer.
- *
- * Captains here are SEEDED from the real `picks[0]`, whatever rank that team
- * holds. Never derived, never verified against a rank set, never a reason to
- * drop an event.
- *
- * ---------------------------------------------------------------------------
- * TEACHER FORCING, AND WHY
- * ---------------------------------------------------------------------------
- *
- * At each turn the model sees the REAL state of the draft so far and predicts
- * exactly one pick. Without it a single early miss invalidates every later turn
- * and the number measures CASCADE rather than the rule — a different quantity
- * reported under the right name.
- *
- * Every arm is reported against its own no-information floor: `1 / unalliedCount`
- * for a captain turn, `1 / availableCount` for a pick turn. An agreement rate
- * with no floor beside it has no scale.
- *
- * ---------------------------------------------------------------------------
- * TWO HALVES, TWO WINDOWS, TWO DENOMINATORS
- * ---------------------------------------------------------------------------
- *
- * The CAPTAIN half consumes no SPR and no replay — only `event_alliances` and
- * `event_rankings` — so it runs over the FULL 2023-plus window. The PICK-ORDER
- * half needs each team's published `total` at the qualification/playoff
- * boundary, which means a replay, so it runs over the narrower recorded window
- * that fits the node project's 30 s test timeout. Both windows are named in the
- * recorded command. Reporting one population's figure under the other's
- * denominator is the whole class of error this split exists to prevent.
- *
- * ---------------------------------------------------------------------------
- * DELIBERATELY NOT MEASURED HERE
- * ---------------------------------------------------------------------------
- *
- * No POINTS-LEVEL agreement: the selection point formulas are 10-01's file in
- * this same wave and 10-04 owns the joint that combines them.
- *
- * No DECLINES: `selectEventAlliancesForSeason` deliberately does not expose
- * `declines`. The decline the progressive rule cannot reproduce is COUNTED, not
- * absorbed — it shows up as a named miss in the captain block.
- *
- * ---------------------------------------------------------------------------
- * RELATIONSHIP TO 10-04
- * ---------------------------------------------------------------------------
- *
- * This script REPORTS the captain-rule figure (prints it, commits it as a
- * constant, hands it to 10-08). 10-04's `selectionModel.reconciliation.test.ts`
- * PINS the same figure, computed by the same rule on the same population: same
- * commitment schedule (predict, compare, then mark the real `picks[0]` and
- * `picks[1]` allied), same exclusion rule (an event carrying a rostered alliance
- * team with no `event_rankings` row), same denominators. If the two ever
- * disagree, one of them is measuring something else.
- *
- * ---------------------------------------------------------------------------
- * CREDENTIAL-FREE AND OFFLINE
- * ---------------------------------------------------------------------------
- *
- * Read-only corpus, no network request, no environment variable, no credential.
- * Its `package.json` entry (`measure:selection-agreement`) deliberately omits
- * the `--env-file=.env` flag that `ingest:*` and `publish:*` carry.
+ * Read only corpus, no network, no credentials.
  *
  * Usage:
  *   npx tsx scripts/measureSelectionAgreement.ts [--captain-seasons 2023-2026] [--seasons 2026] [--warmup-from 2026] [--json]
@@ -119,38 +34,23 @@ const CORPUS_PATH = "data/corpus.sqlite";
 /** The alliance count this measurement scores. Everything else is counted out under its own name. */
 export const SCORED_ALLIANCE_COUNT = 8;
 
-// ═══════════════════════════════════════════════════════════════════════════
-// RECORDED CONSTANTS
-//
-// What the committed script PRINTED on the date below, over the windows below.
-// Never edited after being seen: changing the rule means re-running the
-// command. The corpus-guarded describe in `measureSelectionAgreement.test.ts`
-// re-measures both halves and asserts the captain figures by INTEGER EQUALITY
-// (that half is pure SQL and integer arithmetic, so a tolerance would only hide
-// a real change) and the pick-order figures within 1e-4.
-//
-// 10-04's reconciliation pins the captain figures; 10-08 quotes them.
-// ═══════════════════════════════════════════════════════════════════════════
+// Recorded constants: the output of MEASURED_COMMAND. Do not edit them by hand;
+// rerun the command. `measureSelectionAgreement.test.ts` checks them against the corpus.
 
-/** The CAPTAIN half's window — no SPR, no replay, so the full range is affordable. */
+/** Captain window: no replay, so the full range is cheap. */
 export const MEASURED_CAPTAIN_WINDOW = "2023-2026";
-/** The PICK-ORDER half's window — needs a replay, so it is narrow enough for the 30 s node timeout. */
+/** Pick order window: needs a replay, so narrow enough for the 30 s test timeout. */
 export const MEASURED_PICK_ORDER_WINDOW = "2026";
-/** The pick-order half's warmup season. Equal to the scored season, i.e. no earlier warmup. */
 export const MEASURED_PICK_ORDER_WARMUP_FROM = 2026;
-/** The exact command that produced every recorded constant below. */
 export const MEASURED_COMMAND =
   "npx tsx scripts/measureSelectionAgreement.ts --captain-seasons 2023-2026 --seasons 2026 --warmup-from 2026";
-/** The date that command was run. */
 export const MEASURED_DATE = "2026-12-28";
 
-/** Eight-alliance district events in the captain window, before any exclusion. */
 export const MEASURED_EIGHT_ALLIANCE_EVENTS = 491;
-/** Events scored by the captain arms, after the unranked-roster-team exclusion. */
+/** Events scored by the captain arms. */
 export const MEASURED_USABLE_EVENTS = 485;
-/** Events excluded because a rostered alliance team carries no `event_rankings` row. */
+/** Events excluded because a rostered alliance team has no `event_rankings` row. */
 export const MEASURED_EVENTS_WITH_UNRANKED_ROSTER_TEAM = 6;
-/** The event keys of those exclusions. */
 export const MEASURED_EXCLUDED_EVENT_KEYS: readonly string[] = [
   "2023gaalb",
   "2024vapor",
@@ -159,61 +59,40 @@ export const MEASURED_EXCLUDED_EVENT_KEYS: readonly string[] = [
   "2026txfor",
   "2026txmca",
 ];
-/** Captain slots scored — the denominator of both captain arms' per-slot figures. */
 export const MEASURED_CAPTAIN_SLOTS = 3880;
-/** Slots the PROGRESSIVE rule named correctly. */
 export const MEASURED_PROGRESSIVE_CORRECT_SLOTS = 3879;
-/** Events where the progressive rule named every captain correctly. */
 export const MEASURED_PROGRESSIVE_PERFECT_EVENTS = 484;
-/** Every slot the progressive rule missed, by event key and alliance number. */
 export const MEASURED_PROGRESSIVE_MISSES: readonly string[] = ["2026milac alliance 8"];
-/** Slots the NAIVE top-eight rule named correctly, over the same usable-event population. */
+/** Over the same usable events. */
 export const MEASURED_NAIVE_CORRECT_SLOTS = 976;
-/** Events where the naive rule's captain SET equals the real captain set — a DIFFERENT denominator. */
+/** Events where the naive captain set equals the real one (a different denominator). */
 export const MEASURED_NAIVE_SET_EQUAL_EVENTS = 3;
-/** The denominator of the naive set-equality figure: every eight-alliance district event in the window. */
 export const MEASURED_NAIVE_SET_EQUALITY_DENOMINATOR = 491;
 
-/** Pick-order turns scored, pooled across both rounds. */
 export const MEASURED_PICK_TURNS = 2256;
-/** First-pick (round one) turns scored. */
 export const MEASURED_FIRST_PICK_TURNS = 1128;
-/** Second-pick (round two) turns scored. */
 export const MEASURED_SECOND_PICK_TURNS = 1128;
-/** Share of pooled turns where greedy-by-SPR named exactly the team the real alliance picked. */
 export const MEASURED_EXACT_AGREEMENT = 0.3390957446808511;
-/** Share of pooled turns where the real pick was in the model's top three. */
 export const MEASURED_TOP3_AGREEMENT = 0.6263297872340425;
-/** Exact agreement on first picks alone. */
 export const MEASURED_FIRST_PICK_EXACT_AGREEMENT = 0.44858156028368795;
-/** Exact agreement on second picks alone. */
 export const MEASURED_SECOND_PICK_EXACT_AGREEMENT = 0.2296099290780142;
-/** Mean 1-based position of the real pick inside the model's ordering. */
+/** Mean 1 based position of the real pick in the model's ordering. */
 export const MEASURED_MEAN_MODEL_RANK = 3.920656028368794;
-/** Median 1-based position of the real pick inside the model's ordering. */
 export const MEASURED_MEDIAN_MODEL_RANK = 2;
-/** 90th-percentile 1-based position of the real pick inside the model's ordering. */
 export const MEASURED_P90_MODEL_RANK = 10;
-/** The pooled no-information floor: the mean of `1 / availableCount` over the same turns. */
+/** Coin floor: the mean of `1 / availableCount`. */
 export const MEASURED_POOLED_COIN_FLOOR = 0.05901808119368394;
-/** The first-pick and second-pick no-information floors, stated separately because the pools differ in size. */
 export const MEASURED_FIRST_PICK_COIN_FLOOR = 0.03949582708257352;
-/** See `MEASURED_FIRST_PICK_COIN_FLOOR`. */
 export const MEASURED_SECOND_PICK_COIN_FLOOR = 0.07854033530479476;
-/** Top-3 agreement on first picks alone. */
 export const MEASURED_FIRST_PICK_TOP3_AGREEMENT = 0.7544326241134752;
-/** Top-3 agreement on second picks alone. */
 export const MEASURED_SECOND_PICK_TOP3_AGREEMENT = 0.49822695035460995;
-/** Events the pick-order half scored, after the boundary-SPR exclusion. */
 export const MEASURED_PICK_ORDER_EVENTS_SCORED = 141;
-/** Events dropped from the PICK-ORDER half only because a rostered team had no published `total` at the boundary. */
+/** Dropped from the pick half only: a rostered team had no published `total` at the boundary. */
 export const MEASURED_EVENTS_WITHOUT_BOUNDARY_SPR = 3;
-/** The captain arms' own no-information floor: the mean of `1 / unalliedCount` at each captain turn. */
+/** Mean of `1 / unalliedCount` over captain turns. */
 export const MEASURED_CAPTAIN_COIN_FLOOR = 0.03751894072315206;
 
-// ───────────────────────────── pure helpers ─────────────────────────────
-// Everything in this section is pure and unit-tested in
-// measureSelectionAgreement.test.ts.
+// Pure helpers.
 
 /** One draft turn. Round 1 is the first pick, round 2 the second. */
 export interface DraftTurn {
@@ -222,14 +101,8 @@ export interface DraftTurn {
 }
 
 /**
- * The REAL serpentine turn order: round one over alliances 1 through
- * `allianceCount` ascending, then round two over `allianceCount` down to 1.
- *
- * The direction is not a guess. 10-04's Fact 2 measured the real second pick's
- * mean qual rank falling monotonically from 24.83 at alliance 1 to 20.10 at
- * alliance 8 — alliance 8's second pick is the STRONGER one, which is only
- * possible if alliance 8 picks first in round two. Reversing round two is a
- * plausible and silent error that changes the answer.
+ * Serpentine order: round one over alliances ascending, then round two descending, so the last
+ * alliance picks first in round two.
  */
 export function draftTurns(allianceCount: number): DraftTurn[] {
   const turns: DraftTurn[] = [];
@@ -238,19 +111,12 @@ export function draftTurns(allianceCount: number): DraftTurn[] {
   return turns;
 }
 
-/**
- * Each alliance's REAL captain, in `alliance_number` order — its own `picks[0]`,
- * whatever rank that team holds. Seeded from real history, never derived, never
- * checked against a rank set.
- */
+/** Each alliance's real captain (`picks[0]`), whatever its rank. */
 export function captainsFromRealAlliances(alliances: readonly EventAllianceSelection[]): (string | undefined)[] {
   return alliances.map((alliance) => alliance.picks[0]);
 }
 
-/**
- * The PROGRESSIVE rule: the unallied team with the LOWEST rank number.
- * `undefined` when every ranked team is already allied.
- */
+/** The unallied team with the best rank, or `undefined` if none. */
 export function progressiveCaptainFor(
   rankByTeam: ReadonlyMap<string, number>,
   allied: ReadonlySet<string>
@@ -267,7 +133,7 @@ export function progressiveCaptainFor(
   return best;
 }
 
-/** The NAIVE baseline: ranks 1 through `allianceCount`, ascending. A fixed list, computed once per event. */
+/** Baseline: ranks 1 through `allianceCount`. */
 export function naiveTopEightCaptains(
   rankByTeam: ReadonlyMap<string, number>,
   allianceCount: number
@@ -276,11 +142,7 @@ export function naiveTopEightCaptains(
   return Array.from({ length: allianceCount }, (_, i) => byRank[i]?.[0]);
 }
 
-/**
- * The model's ordering of the currently-available teams: descending published
- * `total`, with an exact tie broken by ASCENDING TEAM KEY so the measurement is
- * reproducible rather than dependent on map insertion order.
- */
+/** Available teams by `total` descending, ties by team key so runs are reproducible. */
 export function modelOrderingAtTurn(
   available: readonly string[],
   totalByTeam: ReadonlyMap<string, number>
@@ -293,18 +155,12 @@ export function modelOrderingAtTurn(
   });
 }
 
-/**
- * The 1-based position of the real pick inside the model's ordering; `1` is an
- * exact hit. `undefined` — the honest absent signal, never a number — when the
- * real pick is not in the available pool at all, which is a real state and is
- * counted as `turnsUnmodelled`.
- */
+/** 1 based position of the real pick, or `undefined` if it was not available. */
 export function modelRankOfRealPick(ordering: readonly string[], realPick: string): number | undefined {
   const index = ordering.indexOf(realPick);
   return index === -1 ? undefined : index + 1;
 }
 
-/** One scored pick turn. */
 export interface TurnResult {
   readonly eventKey: string;
   readonly season: number;
@@ -314,7 +170,7 @@ export interface TurnResult {
   readonly availableCount: number;
 }
 
-/** Share of turns the model got exactly right. `undefined` — never NaN — for an empty set. */
+/** `undefined` for an empty set. */
 export function exactAgreement(results: readonly TurnResult[]): number | undefined {
   if (results.length === 0) return undefined;
   let hits = 0;
@@ -322,7 +178,7 @@ export function exactAgreement(results: readonly TurnResult[]): number | undefin
   return hits / results.length;
 }
 
-/** Share of turns where the real pick was in the model's top three. `undefined` for an empty set. */
+/** `undefined` for an empty set. */
 export function top3Agreement(results: readonly TurnResult[]): number | undefined {
   if (results.length === 0) return undefined;
   let hits = 0;
@@ -330,13 +186,12 @@ export function top3Agreement(results: readonly TurnResult[]): number | undefine
   return hits / results.length;
 }
 
-/** The no-information floor for one turn: one pick out of the available pool. */
 export function coinBaselineForTurn(availableCount: number): number {
   if (!Number.isFinite(availableCount) || availableCount <= 0) return 0;
   return 1 / availableCount;
 }
 
-/** The pooled floor: the mean of the per-turn floors. `undefined` for an empty set. */
+/** Mean of the per turn floors; `undefined` for an empty set. */
 export function pooledCoinFloor(results: readonly TurnResult[]): number | undefined {
   if (results.length === 0) return undefined;
   let sum = 0;
@@ -350,7 +205,7 @@ export interface RankStats {
   readonly p90: number;
 }
 
-/** Mean, median and 90th percentile of the model ranks. `undefined` for an empty set. */
+/** `undefined` for an empty set. */
 export function modelRankStats(results: readonly TurnResult[]): RankStats | undefined {
   if (results.length === 0) return undefined;
   const sorted = results.map((r) => r.modelRank).sort((a, b) => a - b);
@@ -362,11 +217,7 @@ export function modelRankStats(results: readonly TurnResult[]): RankStats | unde
   return { mean: sum / n, median, p90: sorted[p90Index]! };
 }
 
-/**
- * Every named counter. NOT one of them removes an event on the basis of how its
- * captains RANK — that counter is deliberately absent, and its absence is the
- * reason this measurement was rewritten.
- */
+/** Named counters. None of them drops an event because of how its captains rank. */
 export interface SelectionCensus {
   eventsConsideredCaptainWindow: number;
   eventsConsideredPickOrderWindow: number;
@@ -397,7 +248,6 @@ export function emptyCensus(): SelectionCensus {
   };
 }
 
-/** One captain slot's verdict for both arms. */
 export interface CaptainSlotResult {
   readonly eventKey: string;
   readonly season: number;
@@ -412,12 +262,8 @@ export interface CaptainSlotResult {
 }
 
 /**
- * Walks one event's alliances on the SAME commitment schedule 10-04 uses:
- * predict the captain, compare against the real `picks[0]`, and only THEN mark
- * the REAL `picks[0]` and `picks[1]` allied before the next alliance's turn.
- *
- * Both arms are scored on that one walk, so the two figures rest on one
- * population and one schedule.
+ * Walks one event's alliances: predict the captain, compare, then mark the real `picks[0]` and
+ * `picks[1]` allied. Both arms are scored on the same walk.
  */
 export function scoreEventCaptains(
   eventKey: string,
@@ -455,7 +301,7 @@ export function scoreEventCaptains(
       naivePredictionRank: naive[i] === undefined ? undefined : rankByTeam.get(naive[i]!),
     });
 
-    // COMMIT the REAL state, never the model's, and only after the comparison.
+    // Commit the real picks, never the model's, and only after comparing.
     allied.add(realCaptain);
     const firstPick = alliance.picks[1];
     if (firstPick === undefined) census.alliancesMissingFirstPick++;
@@ -466,16 +312,13 @@ export function scoreEventCaptains(
 }
 
 /**
- * The teacher-forced committed set at one turn.
+ * Teams already taken at one turn.
  *
- *   Round one, alliance `n`: the real captains of alliances 1 through `n` plus
- *   the real first picks of alliances 1 through `n - 1`. A FUTURE captain is
- *   still available at that moment, because in the real draft alliance `n + 1`'s
- *   captain is not determined until alliance `n` has picked — committing all
- *   eight captains up front would hand the model a pool the real draft never had.
+ * Round one, alliance `n`: captains 1 through `n` and first picks 1 through `n - 1`. Later
+ * captains are still available, since they are not decided yet.
  *
- *   Round two, alliance `n`: all captains, all first picks, and the second picks
- *   of alliances `allianceCount` down to `n + 1`.
+ * Round two, alliance `n`: all captains, all first picks, and the second picks of the alliances
+ * above `n`.
  */
 export function committedAtTurn(alliances: readonly EventAllianceSelection[], turn: DraftTurn): Set<string> {
   const committed = new Set<string>();
@@ -507,14 +350,14 @@ export function committedAtTurn(alliances: readonly EventAllianceSelection[], tu
   return committed;
 }
 
-/** The real pick a turn scores: round one scores `picks[1]`, round two scores `picks[2]`. The captain is seeded and never scored as a model pick. */
+/** Round one scores `picks[1]`, round two `picks[2]`. The captain is never scored. */
 export function realPickAtTurn(alliances: readonly EventAllianceSelection[], turn: DraftTurn): string | undefined {
   const alliance = alliances[turn.allianceNumber - 1];
   if (alliance === undefined) return undefined;
   return turn.round === 1 ? alliance.picks[1] : alliance.picks[2];
 }
 
-/** Scores one event's pick order, teacher-forced. */
+/** Scores one event's pick order. */
 export function scoreEventPickOrder(
   eventKey: string,
   season: number,
@@ -527,10 +370,8 @@ export function scoreEventPickOrder(
   for (const turn of draftTurns(alliances.length)) {
     const realPick = realPickAtTurn(alliances, turn);
     if (realPick === undefined) {
-      // `alliancesMissingFirstPick` is alliance-level and is shared with the
-      // captain half, which increments it for the same condition; the two halves
-      // run over different windows, so the printed figure is the union rather
-      // than a per-half count. `secondPickTurnsAbsent` is pick-order only.
+      // The captain half counts the same condition, over its own window, so this counter
+      // is a sum of both.
       if (turn.round === 2) census.secondPickTurnsAbsent++;
       else census.alliancesMissingFirstPick++;
       continue;
@@ -548,7 +389,7 @@ export function scoreEventPickOrder(
   return results;
 }
 
-// ───────────────────────────── corpus reads ─────────────────────────────
+// Corpus reads.
 
 interface DistrictEventRow {
   event_key: string;
@@ -556,11 +397,8 @@ interface DistrictEventRow {
 }
 
 /**
- * Every DISTRICT event for a season — an event with a non-null `district_key`.
- * That predicate, not `event_type == 1`, is what reproduces 10-04's population
- * of 491 eight-alliance events across 2023 through 2026: a District
- * Championship and its divisions are district events too, and they run the same
- * eight-alliance draft.
+ * Every district event of a season, by `district_key`. Not `event_type == 1`: district
+ * championships and their divisions run the same draft.
  */
 export function selectDistrictEventKeys(db: Corpus, season: number): string[] {
   const rows = db
@@ -569,7 +407,7 @@ export function selectDistrictEventKeys(db: Corpus, season: number): string[] {
   return rows.map((r) => r.event_key);
 }
 
-// ───────────────────────────── the measurement ─────────────────────────────
+// The measurement.
 
 export interface CaptainHalfResult {
   readonly slots: CaptainSlotResult[];
@@ -580,10 +418,7 @@ export interface CaptainHalfResult {
   readonly naiveSetEqualityDenominator: number;
 }
 
-/**
- * The CAPTAIN half. Reads only `event_alliances` and `event_rankings` — no SPR,
- * no replay — so it runs over the full window cheaply.
- */
+/** Reads only `event_alliances` and `event_rankings`. */
 export function measureCaptainHalf(db: Corpus, seasons: readonly number[], census: SelectionCensus): CaptainHalfResult {
   const slots: CaptainSlotResult[] = [];
   const excludedEventKeys: string[] = [];
@@ -608,9 +443,7 @@ export function measureCaptainHalf(db: Corpus, seasons: readonly number[], censu
       const rankByTeam = new Map<string, number>();
       for (const [teamKey, row] of rankRows) rankByTeam.set(teamKey, row.rank);
 
-      // The naive arm's SET-EQUALITY figure has its OWN denominator: every
-      // eight-alliance district event in the window, including the ones the
-      // per-slot population excludes.
+      // Set equality counts every eight alliance event, including ones excluded below.
       naiveSetEqualityDenominator++;
       const realCaptainSet = new Set(captainsFromRealAlliances(alliances).filter((t): t is string => t !== undefined));
       const naiveSet = new Set(naiveTopEightCaptains(rankByTeam, SCORED_ALLIANCE_COUNT).filter((t): t is string => t !== undefined));
@@ -622,8 +455,7 @@ export function measureCaptainHalf(db: Corpus, seasons: readonly number[], censu
         naiveSetEqualEvents++;
       }
 
-      // A rank-ordered rule cannot be scored on an event where some rostered
-      // alliance team has no `event_rankings` row.
+      // The rank rules cannot be scored if a rostered team has no rank.
       const rosterTeams = alliances.flatMap((a) => a.picks);
       if (rosterTeams.some((teamKey) => !rankByTeam.has(teamKey))) {
         census.eventsWithUnrankedRosterTeam++;
@@ -642,12 +474,7 @@ export function measureCaptainHalf(db: Corpus, seasons: readonly number[], censu
   return { slots, perfectEventsProgressive, usableEvents, excludedEventKeys, naiveSetEqualityDenominator, naiveSetEqualEvents };
 }
 
-/**
- * Per event, each team's published `total` at the QUALIFICATION/PLAYOFF
- * BOUNDARY: the value from its most recently played match at or before the
- * boundary, i.e. after its final qualification match. That is exactly what the
- * published event artifact carries for that team when the draft happens.
- */
+/** Each team's published `total` after its last qualification match at each event. */
 export function boundaryTotalsByEvent(
   db: Corpus,
   seasons: readonly number[],
@@ -656,19 +483,13 @@ export function boundaryTotalsByEvent(
   return boundaryTotalsFromRatings(boundaryRatingsByEvent(db, seasons, warmupFrom));
 }
 
-/** One team's published SPR pair at the qualification/playoff boundary. `sigma` is `undefined` when the replay carried none. */
+/** One team's published SPR at the end of qualifications. */
 export interface BoundaryRating {
   readonly total: number;
   readonly sigma: number | undefined;
 }
 
-/**
- * Per event, each team's published `total` AND `sigma` at the QUALIFICATION/
- * PLAYOFF BOUNDARY, from the SAME replay call and the SAME rule as
- * `boundaryTotalsByEvent` (which is now a projection of this, so there is one
- * rule): qualification rows only, `row.after`, kept only when `total` is
- * finite, a later row overwriting an earlier one (quick task 261014-mji).
- */
+/** `total` and `sigma` after the last qualification match; only finite totals are kept. */
 export function boundaryRatingsByEvent(
   db: Corpus,
   seasons: readonly number[],
@@ -691,7 +512,7 @@ export function boundaryRatingsByEvent(
   return byEvent;
 }
 
-/** The `total` projection of `boundaryRatingsByEvent`, the map `measurePickOrderHalf` reads. */
+/** The `total` part of `boundaryRatingsByEvent`. */
 export function boundaryTotalsFromRatings(
   ratings: ReadonlyMap<string, ReadonlyMap<string, BoundaryRating>>
 ): Map<string, Map<string, number>> {
@@ -709,12 +530,7 @@ export interface PickOrderHalfResult {
   readonly eventsScored: number;
 }
 
-/**
- * The PICK-ORDER half. Needs the replay, so it runs over the narrower window.
- * `precomputedBoundary` (quick task 261014-mji): an event to team to boundary
- * `total` map the caller already built (`boundaryTotalsFromRatings`); when
- * given, the replay is skipped. Absent, the replay runs as it always did.
- */
+/** Needs the replay. Pass `precomputedBoundary` to skip it. */
 export function measurePickOrderHalf(
   db: Corpus,
   seasons: readonly number[],
@@ -739,10 +555,8 @@ export function measurePickOrderHalf(
       const candidatePool = [...rankRows.keys()];
       const totalByTeam = boundary.get(eventKey) ?? new Map<string, number>();
 
-      // A rostered team with no published `total` at the boundary drops the
-      // event from THIS half only and is counted. Never substitute a default: a
-      // substituted strength is a different model. This gate never touches the
-      // captain arms, which read no SPR at all.
+      // A missing total drops the event from this half only. Never substitute a default:
+      // that would be a different model.
       const rosterTeams = alliances.flatMap((a) => a.picks);
       if (candidatePool.length === 0 || rosterTeams.some((teamKey) => !totalByTeam.has(teamKey))) {
         census.eventsWithoutBoundarySpr++;
@@ -758,7 +572,7 @@ export function measurePickOrderHalf(
   return { turns, eventsScored };
 }
 
-// ───────────────────────────── reporting ─────────────────────────────
+// Reporting.
 
 function share(value: number | undefined): string {
   return value === undefined || !Number.isFinite(value) ? "n/a" : `${(value * 100).toFixed(2)}%`;
@@ -988,9 +802,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point, so
-// the pure helpers above can be imported by the test file without opening a
-// corpus.
+// Run `main()` only as the entry point, so tests can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

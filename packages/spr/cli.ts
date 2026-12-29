@@ -1,7 +1,4 @@
-/**
- * BPR driver. Default action: walk-forward evaluation over the DESIGN years
- * (2016-2022). The 2023-2026 seasons are evaluated by `holdout.ts`.
- */
+/** Walk forward evaluation of the defaults over the design years (2016-2022). */
 import { pathToFileURL } from "node:url";
 import { loadMatches, type BprMatch } from "./data.js";
 import { runEval, formatResult } from "./evaluate.js";
@@ -23,21 +20,10 @@ export function matches(): BprMatch[] {
   return cached;
 }
 
-/**
- * Evaluate over an arbitrary subset of the design years. Used to hold a slice
- * of the design era out of tuning so the optimism of the search can be measured
- * inside the design era itself.
- */
 export interface EvalExtra {
   qualsOnly?: boolean;
   useRawScore?: boolean;
-  /**
-   * Per-SCORED-match hook, forwarded to `runEval`. Lets an ablation or a
-   * candidate comparison emit per-match predictions for a PAIRED bootstrap
-   * without every caller reimplementing the replay loop. Observational only:
-   * it is called after the prediction and before the update, and cannot
-   * influence either.
-   */
+  /** Called per scored match after predicting and before updating, for paired comparisons. Cannot affect either. */
   onScored?: (m: BprMatch, pRed: number) => void;
 }
 
@@ -59,9 +45,7 @@ function main(): void {
   console.log(formatResult(r, "BPR defaults - DESIGN years (2016-2022)"));
 }
 
-// Only run when invoked directly. tune.ts / ablate.ts / holdout.ts import this
-// module for evalDesign() and the year sets, and an unguarded main() would make
-// every one of them silently burn an extra full evaluation on import.
+// Run only when invoked directly, so importing this module does not run a full evaluation.
 const entry = process.argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
   main();

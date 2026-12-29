@@ -1,40 +1,11 @@
 /**
- * The level-1 output byte-identity gate: level-1 output — `pRedWin`,
- * `redScore`, `blueScore` — must be BYTE-IDENTICAL across the ranking-point
- * layer, on a bounded 2022 corpus slice, for every published algorithm.
- * The RP layer does not feed back into level 1 by construction
- * (`sigmaScoutLayer.ts`'s two-level framing: `foldPlayed` ATTACHES level-2
- * fields onto the prediction it is handed, it never mutates
- * `pRedWin`/`redScore`/`blueScore`), so ANY difference this gate finds is a
- * real cross-level leak, not a tolerance question — see
- * `computePredictionStreamDigest`'s own doc comment for why the digest is
- * never rounded or truncated.
+ * Level 1 output (`pRedWin`, `redScore`, `blueScore`) must be byte identical across the
+ * ranking point layer, on a 2022 slice, for every published algorithm. The digest is taken
+ * after `SigmaScoutLayer.foldPlayed`; a raw simulator stream could never show a leak.
  *
- * The digest is computed over the prediction AFTER `SigmaScoutLayer.foldPlayed`,
- * NOT over the raw `WalkForwardSimulator` output. Digesting the raw stream
- * would make this gate structurally unfalsifiable: the RP layer has no code
- * path into the simulator, so a cross-level leak could never show up in a
- * raw-stream digest, and this test would pass forever while proving
- * nothing.
- *
- * Resolution order mirrors `digest.test.ts` exactly: the real corpus (the
- * strongest check — it proves the committed FIXTURE and the corpus agree)
- * when `data/corpus.sqlite` exists, otherwise the committed
- * `packages/harness/fixtures/digest-slice.json`. Only when NEITHER source
- * is available does this suite skip, and then with an explicit message
- * naming both paths — never a silent pass. When BOTH are present, a second
- * assertion checks the corpus-derived and fixture-derived match lists are
- * deeply equal, so a stale committed fixture fails loudly rather than
- * silently certifying a slice that no longer matches it.
- *
- * A digest mismatch is a finding about the code, not a fixture to refresh —
- * regenerating, relaxing, or hand-editing the committed
- * `data/baselines/level1-digest-2026-09.json` to make a failing reproduction
- * test pass is PROHIBITED. Recorded `algorithmVersion` is checked against
- * the resolved one FIRST, and a mismatch fails with a message naming both
- * versions and stating the baseline predates the promotion — so a
- * deliberate version bump reads as "the baseline predates this version,"
- * never as a cross-level leak.
+ * Uses the corpus when present, else the committed fixture, and checks they agree when both
+ * exist. A digest mismatch is a finding about the code: never regenerate, relax or hand edit
+ * the baseline to make this pass.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -51,16 +22,7 @@ const CORPUS_PATH = "data/corpus.sqlite";
 const DIGEST_SLICE_FIXTURE_PATH = join("packages", "harness", "fixtures", "digest-slice.json");
 const LEVEL1_BASELINE_PATH = join("data", "baselines", "level1-digest-2026-09.json");
 
-/**
- * `data/baselines/level1-digest-2026-09.json` and the
- * `FROZEN_AT_09_01_STREAM_SHA256` pin below are FROZEN measurement records
- * — both still name the algorithm under its pre-rename wire id, the id in
- * force when they were recorded. `resolvePublishAlgorithms` resolves
- * `PUBLISHED_ALGORITHM_IDS`, whose premier member is `"spr"` — the SAME
- * module and the SAME digest-producing code, renamed. This one-entry alias
- * is what lets the frozen citation keep resolving to the live module it has
- * always meant, without rewriting the frozen record itself.
- */
+/** The frozen baseline records name SPR by its old id. This alias resolves it without editing the record. */
 const LEGACY_ALGORITHM_ID_ALIASES: Readonly<Record<string, string>> = { bpr: "spr" };
 
 function resolveByBaselineId<T extends { readonly id: string }>(resolved: readonly T[], baselineAlgorithmId: string): T | undefined {
@@ -98,7 +60,7 @@ function loadBaseline(): Level1DigestBaseline {
   return JSON.parse(readFileSync(LEVEL1_BASELINE_PATH, "utf8")) as Level1DigestBaseline;
 }
 
-/** Matches for the baseline's own recorded slice, from corpus and/or fixture — whichever is available. Same shape as `digest.test.ts`'s `resolveSliceMatches`. */
+/** The baseline slice's matches, from corpus and/or fixture. */
 function resolveSliceMatches(baseline: Level1DigestBaseline): { fromCorpus?: MatchResult[]; fromFixture?: MatchResult[] } {
   const result: { fromCorpus?: MatchResult[]; fromFixture?: MatchResult[] } = {};
 
@@ -157,9 +119,7 @@ describe("level-1 output byte-identity gate", () => {
           const algorithm = resolveByBaselineId(resolved, entry.algorithmId);
           expect(algorithm, `baseline entry "${entry.algorithmId}" is not among the currently resolved published algorithms`).toBeDefined();
 
-          // Version check FIRST — a deliberate version bump reads as "the
-          // baseline predates this promotion," never as a false positive
-          // cross-level leak.
+          // Version first, so a version bump does not read as a leak.
           expect(
             algorithm!.version,
             `algorithm "${entry.algorithmId}" is now at version "${algorithm!.version}" but the committed baseline recorded ` +
@@ -183,7 +143,7 @@ describe("level-1 output byte-identity gate", () => {
           ).toBe(entry.predictionStreamSha256);
         }
 
-        // Not vacuous: the RP layer actually ran on this digested stream.
+        // Not vacuous: the RP layer ran on this stream.
         expect(anyRpPmf, "no folded prediction across any algorithm carried a defined redRpPmf — the RP layer never ran on this slice").toBe(true);
       });
     }
@@ -222,9 +182,7 @@ describe("the gate's failure mode, demonstrated rather than asserted (this task'
       const realDigest = computePredictionStreamDigest(folded);
       expect(realDigest).toBe(entry.predictionStreamSha256);
 
-      // Observation 2: mutate ONE folded prediction's pRedWin and observe
-      // the digest assertion FAIL — the gate's failure mode has now been
-      // seen, not merely claimed.
+      // Mutate one pRedWin to see the gate fail.
       const mutated: PredictionRecord[] = folded.map((r, i) =>
         i === 0 ? { ...r, prediction: { ...r.prediction, pRedWin: r.prediction.pRedWin === 0.999 ? 0.001 : 0.999 } } : r
       );
@@ -234,60 +192,14 @@ describe("the gate's failure mode, demonstrated rather than asserted (this task'
   }
 });
 
-// ---------------------------------------------------------------------------
-// The CROSS-PHASE pin. Added because the obvious proxy for "this gate held
-// across the whole rewrite" turned out to be unusable, and silently so.
-// ---------------------------------------------------------------------------
-
 /**
- * The stream digests as 09-01 FROZE them, hardcoded here rather than read
- * from `data/baselines/level1-digest-2026-09.json`. That duplication is the
- * entire point: this pin must survive a legitimate re-freeze of that file.
- *
- * 09-10 planned to close the phase by asserting the baseline file was
- * byte-unchanged since 09-01 — `git log -- data/baselines/level1-digest-2026-09.json`
- * showing exactly one commit. At HEAD it shows THREE, and the extra two are
- * not a violation of anything:
- *
- *   47df877d  test(09-01)            opr 223a3e0d  epa 2f723c89  bpr ee9acfec
- *   3f36e582  quick-260911-j2w       opr 223a3e0d  epa 2f723c89  bpr ee9acfec
- *   57cef7a7  quick-260911-l2k       opr 223a3e0d  epa b30d7aa5  bpr ee9acfec
- *
- * Both mutations come from a CONCURRENT SESSION's quick tasks on the EPA
- * foul model — a different workstream that shares this checkout — and they
- * are two genuinely different things that the file-immutability proxy would
- * have reported identically:
- *
- *   - `3f36e582` moved EPA's VERSION 8.0.0 -> 9.0.0 and left the stream hash
- *     untouched. Benign by inspection: the version string is metadata, the
- *     prediction stream is the claim, and the claim did not move.
- *   - `57cef7a7` moved EPA's version 9.0.0 -> 10.0.0 AND the stream hash
- *     2f723c89 -> b30d7aa5. Level-1 output really did change — deliberately,
- *     by a named non-Phase-9 commit ("the foul term becomes a
- *     post-win-probability scalar") that re-froze this baseline in the SAME
- *     commit, which is the correct discipline for an intentional level-1
- *     change.
- *
- * So the file-immutability check cannot distinguish a cross-level leak from a
- * deliberate foreign change, and at HEAD it would fail for a reason that has
- * nothing to do with Phase 9. This pin replaces it with the assertion that
- * actually carries D-12's meaning: **the RP layer moved no level-1 output.**
- * `opr` and `bpr` are untouched by the EPA workstream, so their streams must
- * be bitwise what 09-01 froze — across the ENTIRE phase, through every
- * re-freeze of the baseline file. If a Phase 9 change ever leaks into level 1,
- * these two hashes move and this pin fails even if the baseline file was
- * re-frozen in the same breath.
- *
- * `epa` is deliberately NOT pinned to a literal: its stream legitimately
- * moved once, in a commit that is not this phase's. The main gate above still
- * checks it against whatever the baseline currently records, which is the
- * right check for an algorithm another workstream is actively changing.
+ * Stream digests hardcoded here on purpose, so this pin survives a legitimate re-freeze of
+ * the baseline file: if level 2 leaks into level 1, it still fails. `epa` is not pinned,
+ * since its level 1 model changes on its own; the main gate covers it.
  */
 const FROZEN_AT_09_01_STREAM_SHA256 = {
   opr: "223a3e0da5a81edff384367e67da2805cda502237336914386853967f66ff324",
-  // SPR 12.0.0 changed SPR's own level-1 model on purpose (own points, picks,
-  // season scale), so its stream is pinned to what 12.0.0 produces. The pin
-  // still does its job from here on: a level-2 change must not move it.
+  // SPR's pin is SPR 12.0.0, which changed level 1 on purpose. A level 2 change must not move it.
   bpr: "9316a15fd0bf2451b60f6385de853e1a2e7be7d82addcb4ff897df4e742cc576",
 } as const;
 

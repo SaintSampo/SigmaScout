@@ -11,33 +11,8 @@ import { eventKeyForSeason } from "@/lib/eventKey";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 
 /**
- * The year dropdown. Options are `SEASONS` — descending, current season
- * first — with NO fetch dependency, so no loading state and no error state.
- * Roughly five to eight options: shadcn `Select`'s own built-in scroll
- * handles overflow, no custom treatment.
- *
- * Mounted once at the root layout (`Ribbon`), so it is visible on every
- * route — `useSearch({ strict: false })` reads whatever the CURRENT route's
- * validated search happens to be rather than being coupled to one specific
- * route's own search type.
- */
-/**
- * `useNavigate()`'s search-updater type is resolved against the SPECIFIC
- * active route — but this component is mounted once at the root layout and
- * must work no matter which child route is currently active. TanStack
- * Router's typed search params have no single type that covers "any route
- * in the tree" for a cross-route search-updater call, so this narrow, local
- * cast is the documented escape hatch (mirrors `__root.test.tsx`'s
- * identical, already-reviewed cast) — the runtime behavior (spread `prev`,
- * override specific fields) is unaffected either way.
- *
- * Widened to carry an optional `to`/`params` alongside the search updater,
- * following `SearchBox.tsx`'s `SearchNavigate` precedent for a
- * globally-mounted component whose target route genuinely varies: on every
- * route family except an event detail page, `to`/`params` stay `undefined`
- * and this behaves exactly as a plain search-only navigation; on an event
- * detail route, a year change may instead rewrite the PATHNAME to the same
- * event code in the target season.
+ * A narrow cast: no search updater type covers "any route". `to`/`params` are
+ * set only on an event page, where a year change can rewrite the path.
  */
 type CrossRouteNavigate = (opts: {
   to?: "/event/$eventKey" | "/events";
@@ -45,32 +20,18 @@ type CrossRouteNavigate = (opts: {
   search: (prev: YearChangeableSearch) => YearChangeableSearch;
 }) => Promise<void>;
 
-/** Route shape: `/team/{number}`, the plain team number, never `frc{number}`. Matches with or without a trailing path segment so this stays correct if a future plan adds one (e.g. an event-detail sub-path). */
+/** `/team/{number}`, the plain number, never `frc{number}`. */
 const TEAM_ROUTE_PATTERN = /^\/team\/(\d+)(?:\/|$)/;
 
-/** Event detail route: `/event/{eventKey}`. Matches with or without a trailing path segment, same tolerance `TEAM_ROUTE_PATTERN` already carries. */
 const EVENT_DETAIL_ROUTE_PATTERN = /^\/event\/([^/]+)(?:\/|$)/;
 
-/** The two shapes `resolveYearChangeTarget` can resolve to — an allow-list hit on the mapped event, or the target season's Events list in every other case. */
 type YearChangeTarget = { to: "/event/$eventKey"; params: { eventKey: string } } | { to: "/events" };
 
 /**
- * Returns the event detail route and the swapped key when, and only when,
- * ALL of these hold: the pathname matches an event detail route;
- * `eventKeyForSeason` produces a candidate without throwing; the algorithms
- * manifest resolves a version for the currently-selected algorithm; and the
- * target season's PUBLISHED events artifact contains an entry whose
- * `eventKey` equals the candidate. This is an ALLOW-LIST membership test,
- * not a syntactic guess. In every other case (a non-event route, a thrown
- * key error, an unresolved version, a rejected fetch, or a genuine miss) it
- * returns the events-list route: a dead-end 404 is a worse answer than a
- * correct list. Both fetches are wrapped in one try/catch so a rejection
- * routes to the fallback rather than escaping as an unhandled rejection.
- *
- * Fetched only at click time via `queryClient.fetchQuery` against the SAME
- * query keys `routes/events.tsx`/`SearchBox.tsx` already use — deduped and
- * cached, never fired during render, so a reader who never opens the
- * dropdown pays nothing.
+ * The same event in the target season, but only if that season's published
+ * events list contains it. Every other case, errors included, goes to the
+ * events list: better than a 404. Fetches happen on click, under the same query
+ * keys the routes use.
  */
 export async function resolveYearChangeTarget(
   pathname: string,
@@ -100,34 +61,12 @@ export async function resolveYearChangeTarget(
 }
 
 /**
- * The constrained year dropdown, modelled directly on `AlgorithmSelect.tsx`'s
- * `useAlgorithmOptions` "upgrade in place, never remount" shape: render the
- * unconstrained/global list first, narrow once `activeYears` resolves,
- * degrade back to the global list in every unresolved case (loading, error,
- * non-team route, empty/absent `activeYears`).
+ * The years to offer. On a team page this narrows to the team's `activeYears`;
+ * otherwise, or while unknown, every season.
  *
- * `YearSelect` mounts once at the root layout, above the route tree, so it
- * cannot use a strict route hook for the team route's own typed params —
- * `useLocation()` reading the raw pathname is the same escape-hatch class as
- * this file's own `useSearch({ strict: false })` cast one line below.
- *
- * This hook must not issue a SECOND fetch of the team artifact: it builds
- * the EXACT SAME `teamQueryOptions` query key the `/team/$teamNumber` route
- * itself already queries with, and reads with `enabled: false` — TanStack
- * Query's cache is keyed, not per-call, so this observer subscribes to (and
- * re-renders when) the route's own already-enabled query resolves, without
- * ever triggering a fetch of its own.
- *
- * The algorithm-version lookup is INLINED here rather than calling
- * `AlgorithmSelect.tsx`'s `useAlgorithmVersion` directly, because that hook
- * has no `enabled` toggle — it would fire the manifest fetch unconditionally
- * on every route, including the vast majority where this hook needs no
- * version at all. Gating it on `isTeamRoute` here keeps this hook
- * self-contained and inert off a team route.
- *
- * Exported (not module-private) so `YearSelect.test.tsx` can assert the
- * narrow-over-time behaviour directly via `renderHook`, decoupled from
- * Radix `Select`'s own conditional (open-only) content mounting.
+ * Reads the team route's own query with `enabled: false`, so it never fetches
+ * the artifact itself. The version lookup is inlined because
+ * `useAlgorithmVersion` cannot be disabled off a team route.
  */
 export function useConstrainedYears(): readonly number[] {
   const location = useLocation();
@@ -148,11 +87,11 @@ export function useConstrainedYears(): readonly number[] {
   if (!isTeamRoute || data === undefined) return SEASONS;
   const { activeYears } = data;
   if (activeYears === undefined || activeYears.length === 0) return SEASONS;
-  // Render descending, matching the global dropdown's own SEASONS order —
-  // the published array's own order is not a sort guarantee.
+  // The published array's order is not guaranteed.
   return [...activeYears].sort((a, b) => b - a);
 }
 
+/** The year dropdown. `SEASONS` needs no fetch. Mounted once in the ribbon, on every route. */
 export function YearSelect() {
   const search = useSearch({ strict: false }) as YearChangeableSearch & { algorithm: PublishedAlgorithmId };
   const location = useLocation();
@@ -162,17 +101,13 @@ export function YearSelect() {
 
   function handleChange(value: string) {
     const newYear = Number(value);
-    // Reselecting the already-selected value is a no-op — no navigation, no
-    // refetch, no duplicate history entry.
+    // Reselecting adds no history entry.
     if (newYear === search.year) return;
 
-    // The common path (every route except an event detail page) must NOT
-    // become async or acquire a fetch.
+    // Every other route must stay synchronous and fetch nothing.
     if (!EVENT_DETAIL_ROUTE_PATTERN.test(location.pathname)) {
       void navigate({
-        // `applyYearChange` (searchParams.ts) preserves filters/sort/column
-        // state and re-resolves the sort key through the same
-        // resolveSortKey the algorithm-change path uses.
+        // `applyYearChange` keeps filters and sort.
         search: (prev) => applyYearChange(prev, newYear),
       });
       return;
@@ -190,21 +125,12 @@ export function YearSelect() {
 
   return (
     <Select value={String(search.year)} onValueChange={handleChange}>
-      {/* Ribbon control treatment: translucent white on the dark green bar. */}
       <SelectTrigger
         aria-label="Year"
         className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
-        {/*
-          Explicit children, not Radix's own item-derived label. Radix
-          `Select.Value` only auto-derives its displayed text by portaling a
-          MATCHING, currently-rendered `SelectItem`'s text into this node —
-          when the routed year isn't in the constrained `years` list, no
-          `SelectItem` for it exists to bubble from, and the trigger would
-          render blank. Passing `search.year` directly here decouples the
-          CLOSED trigger's displayed value from which options happen to be
-          OPEN-state selectable.
-        */}
+        {/* Explicit children: a routed year outside `years` has no `SelectItem`,
+              so Radix would render the closed trigger blank. */}
         <SelectValue>{search.year}</SelectValue>
       </SelectTrigger>
       <SelectContent>

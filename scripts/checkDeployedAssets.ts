@@ -1,46 +1,23 @@
 /**
- * POST-DEPLOY CHECK for the web app (quick task 260917-hul): does a deployed
- * build actually reach a browser?
+ * Post-deploy check: can a browser actually load the deployed web app?
  *
- * On 2026-09-17 sigmascout.org served a blank page to every real visitor while
- * `curl` reported a healthy site. The edge held `index.html`
- * (`content-type: text/html`, status 200) under `/assets/index-<hash>.js` and
- * `/assets/index-<hash>.css` — but ONLY for requests carrying an `Origin`
- * header. Browsers always send `Origin` for those files, because Vite emits
- * `<script type="module" crossorigin>`; a plain `curl` of the very same URL
- * seconds later returned the correct file. Every naive check passed while the
- * site was down. See
- * `docs/records/pages-deploy-can-poison-asset-cache.md` for the
- * reproduction, and for why the routing-level fixes were all rejected.
+ * The Cloudflare edge can cache `index.html` under an `/assets/` URL for requests that
+ * carry an `Origin` header only. Browsers send it (Vite emits `crossorigin`), plain curl
+ * does not, so the site looks healthy while blank. See
+ * `docs/records/pages-deploy-can-poison-asset-cache.md`.
  *
- * So this script requests every asset TWICE — once bare, once shaped like a
- * browser (`Origin` plus `Sec-Fetch-Dest`/`Sec-Fetch-Mode`/`Sec-Fetch-Site`) —
- * and fails when the two disagree, or when either is served as HTML. The exact
- * variant key the edge used is NOT documented; sending the full browser-shaped
- * header set is a deliberate net cast wide, not a claim about the mechanism.
- *
- * It is READ-ONLY over the network: GET only, no writes, no auth. **It needs no
- * `.env` and must keep needing none** — it reads nothing but public URLs, so it
- * is safe to run anywhere, by anyone, as the last step of a deploy.
- *
- * USAGE
+ * So every asset is requested twice, bare and shaped like a browser, and the check fails
+ * when the two disagree or either is HTML. Read only, and it must keep needing no `.env`.
  *
  *   pnpm check:deployed-assets
  *   tsx scripts/checkDeployedAssets.ts [--base https://sigmascout.org] [--json]
- *
- * Exits 0 on PASS, 1 on FAIL. The manual one-liner it automates is:
- *
- *   curl -sI <asset-url> -H "Origin: https://sigmascout.org" | grep -i content-type
- *
- * The network lives entirely in `fetchVariant`, which takes its `fetch` as an
- * argument, so `checkDeployedAssets.test.ts` exercises every verdict offline.
  */
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 
 export const DEFAULT_BASE = "https://sigmascout.org";
 
-/** The remedy, quoted where a failure is printed so nobody has to go find the todo. */
+/** Printed with a failure that a cache purge would fix. */
 export const POISONED_CACHE_REMEDY =
   "REMEDY: Cloudflare dashboard -> Caching -> Configuration -> Purge Everything. " +
   "A single-file purge may NOT clear this: Cloudflare's own docs say a dashboard single-file purge does not " +
@@ -69,10 +46,9 @@ export interface AssetResult {
   /** Empty means this asset is well. Every message names the URL. */
   readonly failures: readonly string[];
   /**
-   * True when this asset's failure is cache-shaped — HTML served under an asset
-   * URL, or the two variants disagreeing — as opposed to a plain 404 or a dead
-   * socket. Only these are answered by Purge Everything, and printing that
-   * remedy under an unrelated failure would send an operator to the wrong lever.
+  /**
+   * True when the failure is cache shaped (HTML under an asset URL, or the two variants
+   * disagreeing). Only then is the purge remedy the right advice.
    */
   readonly poisoned: boolean;
 }
@@ -80,16 +56,12 @@ export interface AssetResult {
 export interface CheckReport {
   readonly base: string;
   readonly ok: boolean;
-  /** The `GET <base>` that the asset list came from. */
+  /** The `GET <base>` the asset list came from. */
   readonly document: VariantResult;
   readonly assets: readonly AssetResult[];
   /** Failures of the check itself rather than of one asset (document unreachable, no assets referenced). */
   readonly documentFailures: readonly string[];
 }
-
-// ---------------------------------------------------------------------------
-// Pure helpers
-// ---------------------------------------------------------------------------
 
 /** `text/html; charset=utf-8` -> `text/html`. Null stays null. */
 export function mediaType(contentType: string | null): string | null {
@@ -108,14 +80,9 @@ export function assetKind(url: string): AssetKind {
 }
 
 /**
- * Every same-origin `/assets/` URL the document references, in document order,
- * de-duplicated.
- *
- * Deliberately every `src`/`href` under `/assets/` rather than only the three
- * tags the incident touched (module script, modulepreload, stylesheet) — a
- * future build that code-splits differently must not quietly fall out of
- * coverage. Cross-origin references (the artifact host) are skipped: this
- * checks the Pages deploy, not R2.
+ * Every same-origin `/assets/` URL the document references, in order, without repeats.
+ * All `src`/`href` attributes, so a new code split cannot drop out of coverage.
+ * Cross origin references (R2) are skipped.
  */
 export function extractAssetUrls(html: string, base: string): string[] {
   const baseOrigin = new URL(base).origin;
@@ -172,12 +139,7 @@ function describe(variant: VariantResult): string {
 }
 
 /**
- * The verdict for one asset, from its two already-fetched variants.
- *
- * `cf-cache-status` and `Age` are reported on every failure because they are
- * what made the 2026-09-17 diagnosis possible: two different `Age` values on
- * one URL is what proved there were two distinct cached objects behind it.
- */
+/** The verdict for one asset from its two fetched variants. */
 export function judgeAsset(url: string, plain: VariantResult, origin: VariantResult): AssetResult {
   const failures: string[] = [];
   let poisoned = false;
@@ -238,10 +200,6 @@ export function formatReport(report: CheckReport): string {
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------------------
-// The check
-// ---------------------------------------------------------------------------
-
 function browserHeaders(base: string, kind: AssetKind): Record<string, string> {
   const dest = kind === "script" ? "script" : kind === "style" ? "style" : "empty";
   return {
@@ -254,14 +212,9 @@ function browserHeaders(base: string, kind: AssetKind): Record<string, string> {
 }
 
 /**
- * One GET, headers discarded from the body's point of view: the body is
- * cancelled rather than read, since only the status and headers matter and an
- * asset can be hundreds of kilobytes.
- *
- * GET rather than HEAD on purpose — a browser issues GET, and the point of this
- * check is to see what a browser would see. No cache-busting query string
- * either: the poisoned object IS the thing under test, and `?x=1` made it
- * vanish on 2026-09-17.
+/**
+ * GET, not HEAD, and no cache busting query: the cached object a browser gets is the
+ * thing under test. The body is cancelled unread.
  */
 async function fetchVariant(fetchImpl: FetchLike, url: string, label: VariantLabel, headers: Record<string, string>): Promise<VariantResult> {
   try {
@@ -309,9 +262,7 @@ export async function checkDeployedAssets(options: CheckOptions = {}): Promise<C
 
   const urls = extractAssetUrls(html, base);
   if (urls.length === 0) {
-    // Never a vacuous pass: a build whose HTML references no assets is itself a
-    // broken deploy, and "zero assets, zero failures" is exactly the shape of a
-    // check that silently stops checking.
+    // Never a vacuous pass: HTML that references no assets is itself a broken deploy.
     documentFailures.push(`${base}: the document references no same-origin /assets/ URL, so there is nothing to verify — a deployed SPA always references at least its module script`);
   }
 
@@ -325,10 +276,6 @@ export async function checkDeployedAssets(options: CheckOptions = {}): Promise<C
   const ok = documentFailures.length === 0 && assets.every((asset) => asset.failures.length === 0);
   return { base, ok, document, assets, documentFailures };
 }
-
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
 
 export async function main(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { base: { type: "string", default: DEFAULT_BASE }, json: { type: "boolean", default: false } }, strict: true });

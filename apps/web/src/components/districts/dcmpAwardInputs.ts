@@ -1,12 +1,7 @@
 /**
- * THE WEB'S AWARD SLATE INPUTS at one position (quick task 261014-i8i for the
- * DCMP tier; quick task 261014-qje added the district tier, Q-01).
- *
- * A module of its own so neither `champLedgerChances.ts` nor
- * `districtRunAssembly.ts` imports the other: both read the same awards final
- * closure and the same eligibility from here, and the rule itself lives in
- * `packages/core/districts/dcmpAwardEligibility.ts`, its weights in the one
- * award model (`packages/core/districts/awardSlate.ts`).
+ * The web's award slate inputs at one position. Its own module so that
+ * `champLedgerChances.ts` and `districtRunAssembly.ts` share it without
+ * importing each other.
  */
 import { dcmpAwardEligibility, type DcmpAwardEligibility } from "../../../../../packages/core/districts/dcmpAwardEligibility.js";
 import { buildDcmpAwardSlate, type DcmpAwardSlateInput } from "../../../../../packages/core/districts/dcmpAwardSlate.js";
@@ -18,10 +13,8 @@ import { dcmpEventKeysFor } from "./champLedgerRows.js";
 import { awardProfileOrZero, deriveStageFromState, tierEvents, type DistrictStageFinality } from "./districtLedgerRows.js";
 
 /**
- * Whether an event's awards are final at the position: the position's own
- * stage where `stageByEvent` supplies one, else the event entry's own `state`
- * (the first entry met, district tier then DCMP tier, in team order), else
- * false. Covers both tiers' entries.
+ * Whether an event's awards are final at the position: `stageByEvent` where it
+ * has the event, else the event entry's own `state`, else false.
  */
 export function dcmpAwardFinalAt(
   artifact: DistrictArtifact,
@@ -44,12 +37,7 @@ function profileOfArtifact(artifact: DistrictArtifact): (teamKey: string) => Ret
   return (teamKey) => awardProfileOrZero(byKey.get(teamKey));
 }
 
-/**
- * The DCMP Impact, Engineering Inspiration and Rookie All Star eligibility at
- * one position, weighted by the one award model's class weights (quick task
- * 261014-qje, Q-11; no separate champ weighting remains). A team with no
- * award profile reads the zero profile.
- */
+/** DCMP Impact, Engineering Inspiration and Rookie All Star eligibility at one position. */
 export function dcmpEligibilityAt(
   artifact: DistrictArtifact,
   stageByEvent: ReadonlyMap<string, DistrictStageFinality> | undefined
@@ -63,14 +51,9 @@ export function dcmpEligibilityAt(
 }
 
 /**
- * THE DCMP AWARD SLATE one DCMP tier request carries at one position (quick
- * task 261014-i8i). Built by `buildDcmpAwardSlate` from the SAME eligibility
- * the champ draws read (`dcmpEligibilityAt`) and the season's own
- * `champCutoffTuning` count mode, so the per event run and the champ draws read
- * one eligibility and one count model at one position. `cmpSlots` absent reads
- * 0, the champ draws' own fallback. `target` is a real DCMP tier key, or
- * `"wholeChampionship"` for the simulated DCMP bake that stands for a whole
- * championship.
+ * The DCMP award slate for one request. It reads the same eligibility and count
+ * mode as the champ draws. `"wholeChampionship"` is for the simulated DCMP that
+ * stands for a whole championship.
  */
 export function dcmpAwardSlateAt(
   artifact: DistrictArtifact,
@@ -90,16 +73,10 @@ export function dcmpAwardSlateAt(
 }
 
 /**
- * THE DISTRICT AWARD SLATE one district tier request carries at one position
- * (quick task 261014-qje, Q-01 and Q-05). Eligibility through the one rule
- * (`districtAwardEligibility`) over the artifact's district teams, the event
- * weeks the artifact carries and the awards final closure at the position;
- * weights from the one award model, a team with no profile reading the zero
- * profile. The slate lists every artifact team entered at the event at the
- * district tier; the input builder fits it to the event's actual award field
- * (`districtEligibilityForField`), so a guest from outside the district reads
- * chance 1. Throws `UnknownAwardSlateSeasonError` for a season with no district
- * tier table and `UnknownSeasonAwardListError` for an undeclared season list.
+ * The district award slate for one request. It lists every artifact team entered
+ * at the event; the input builder later fits it to the real award field. Throws
+ * `UnknownAwardSlateSeasonError` or `UnknownSeasonAwardListError` for a season
+ * with no table or list.
  */
 export function districtAwardSlateAt(
   artifact: DistrictArtifact,

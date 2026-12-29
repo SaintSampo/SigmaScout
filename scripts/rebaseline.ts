@@ -1,29 +1,20 @@
 /**
- * One-command re-baseline: ingest -> Worker deploy -> publish -> D1 seed ->
- * verify -> prune superseded generations.
+ * One command re-baseline: ingest, Worker deploy, publish, D1 seed, verify, prune.
  *
  *   pnpm rebaseline                  (the whole chain, current season)
  *   pnpm rebaseline --year 2026
  *   pnpm rebaseline --skip-ingest --skip-deploy
  *   pnpm rebaseline --from seed      (resume: ingest | deploy | publish | seed | verify | prune)
  *
- * WHY THE ORDER. The Worker deploys BEFORE the publish: a new manifest can
- * carry probe windows and a state-baseline contract an older Worker does not
- * understand, while a newer Worker facing an older seed only refuses to fold
- * (`state-generation-mismatch`) until the seed lands. The four seed files go
- * in the order `publish:seasons` wrote them, `seed-cursors.sql` last, because
- * that file carries the markers that switch folding back on. See
- * docs/worker-operations.md "Re-baselining".
+ * The Worker deploys before the publish: a new manifest can carry things an older
+ * Worker does not understand, while a newer Worker on an older seed only refuses
+ * to fold until the seed lands. See docs/worker-operations.md "Re-baselining".
  *
- * A step that fails stops the chain and prints the `--from` flag that resumes
- * it. The prune is the one soft step: `pruneR2Generations.ts` refuses a
- * generation written within its recent-write window, which is every
- * generation this same run just superseded, so a refusal there is reported
- * and the run still exits 0. The window is one hour: rerun `pnpm rebaseline --from prune` after it.
+ * A failed step stops the chain and prints the `--from` flag that resumes it. A
+ * failed prune does not: `pruneR2Generations.ts` refuses generations written in
+ * the last hour, so rerun `pnpm rebaseline --from prune` later.
  *
- * Credentials never pass through this file. Every child reads `.env` itself
- * (`tsx --env-file`, `wrangler --env-file`); nothing here reads the
- * environment or echoes a value from it.
+ * Never read the environment here. Every child loads `.env` itself.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,7 +31,7 @@ const D1_DATABASE = "sigmascout-state";
 const SEED_DIR = "reports/publish";
 /** Applied in this order; the cursors file must be last (it carries the state-baseline markers). */
 const SEED_FILES = ["seed-opr.sql", "seed-epa.sql", "seed-spr.sql", "seed-cursors.sql"] as const;
-/** Where the pre-publish manifest is parked so `--from prune` on a later day still knows what was superseded. */
+/** The pre-publish manifest is parked here so a later `--from prune` knows what was superseded. */
 const SUPERSEDED_PATH = resolve(REPO_ROOT, SEED_DIR, "rebaseline-superseded.json");
 const INGEST_PASSES = ["", "--rankings-only", "--alliances-only", "--event-teams-only", "--awards-only"] as const;
 
@@ -86,10 +77,9 @@ function ingest(year: number): void {
 }
 
 /**
- * One seed file's wrangler call. It runs from `apps/worker`, the package that installs wrangler,
- * exactly as the deploy step does: from the repo root `npx wrangler` finds no local binary and
- * waits forever on an install prompt. With the cwd moved, `--env-file` and `--file` are absolute
- * paths, so neither resolves against `apps/worker`. Quoted, in case the checkout path holds a space.
+ * Runs from `apps/worker`, which installs wrangler: from the repo root `npx wrangler`
+ * waits forever on an install prompt. Paths are absolute for that reason, and
+ * quoted in case the checkout path holds a space.
  */
 export function seedCommand(file: string, repoRoot: string = REPO_ROOT): { readonly command: string; readonly cwd: string } {
   const envFile = resolve(repoRoot, ".env");
@@ -108,8 +98,8 @@ function seed(): void {
     try {
       run("seed", command, cwd);
     } catch {
-      // `--file` uploads then imports as two steps; a first call can fail after the upload and a
-      // second then succeeds with "File already uploaded" (docs/worker-operations.md).
+      // `--file` uploads then imports. The first call can fail after the upload and a
+      // retry then succeeds (docs/worker-operations.md).
       console.log(`[rebaseline:seed] ${file} failed once, retrying`);
       run("seed", command, cwd);
     }
@@ -180,11 +170,11 @@ async function main(): Promise<void> {
 
   let before: AlgorithmsManifest | undefined;
   if (wants("publish")) {
-    // Whatever the PREVIOUS run could not prune (the one-hour guard) is old enough by now, so no
-    // run ever leaves a cleanup owed to a person: the next one collects it before adding its own.
+    // Prune first: what the last run could not prune (one hour guard) is old enough
+    // by now, so no cleanup is ever left to a person.
     if (wants("prune")) await prune();
     before = await fetchManifest();
-    // Merge, never overwrite: a second run before the first one's prune must not forget its orphans.
+    // Merge, never overwrite: a second run must not forget the first run's orphans.
     const prior = existsSync(SUPERSEDED_PATH) ? (JSON.parse(readFileSync(SUPERSEDED_PATH, "utf8")) as string[]) : [];
     writeFileSync(SUPERSEDED_PATH, `${JSON.stringify([...new Set([...prior, ...generationKeys(before)])], null, 2)}\n`, "utf8");
   }
@@ -199,7 +189,7 @@ async function main(): Promise<void> {
   console.log("\n[rebaseline] done. Commit docs/publish-budget.md if the publish rewrote it.");
 }
 
-// Guard: only run `main()` when this file is the process entry point, so a test can import `seedCommand`.
+// Run only as the entry point, so a test can import `seedCommand`.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((error: unknown) => {

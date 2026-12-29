@@ -17,10 +17,8 @@ export function phoneSortLabel(key: string): string {
 }
 
 /**
- * The Teams list on a phone: one row per team with its full name, its record
- * and one number, so nothing scrolls sideways. The number is whatever the
- * list is sorted by, in its tier colour; sorted by win rate it is the rating,
- * since the win rate is already on the row. The whole row opens the team.
+ * The phone list: no sideways scroll. The number is the sort value, or the
+ * rating when sorted by win rate, which is already on the row.
  */
 export function TeamsPhoneList({
   rows,

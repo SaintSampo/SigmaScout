@@ -1,211 +1,42 @@
 /**
- * THE MONOTONE PROPERTY of the Champ Locks joint lock proof (quick task
- * 261010-d7r).
+ * The monotone property of the Champ Locks joint lock proof: a team once shown Locked
+ * (or prequalified) stays so.
  *
- * THE RULE, Jacob's: "it is mission critical that no team is told they are
- * locked at any stop, and then later they are not locked. but also once a
- * team is locked, we should know it as soon as we can."
+ * A District Championship's facts land one at a time and in no fixed order, so checking
+ * sweep stops alone misses readings in between. An EDGE is two readings that differ by one
+ * fact: one more awards flag (or awards level), one stop further, or one more live tick.
+ * Every order of arrival is a path of edges, so checking every edge covers every order.
  *
- * WHAT THE SWEEPS DID NOT HAVE. `scripts/measureChampJointLocks.ts` checks
- * that every team shown Locked at a stop ends up qualified, and its take back
- * count compares one sweep stop with the next. A District Championship does
- * not arrive in sweep stops. Its facts land one at a time and in no fixed
- * order: one division's awards flag turns true before another's, a division
- * finishes while another is still in Round 2. A Locked given at one of those
- * in between readings and not held at the next is a Locked taken back, and
- * no sweep stop sits there to see it. Quick task 261010-66y measured eleven
- * such teams by hand. This file holds the property instead.
+ * Over each edge, read off the tab's own status code:
+ *   1. no held team is lost;
+ *   2. no pool team's margin (points slots minus its joint bound) drops;
+ *   3. no pool team's joint bound rises, Locked or not;
+ *   4. no team's floor drops.
  *
- * AN EDGE (planner reading R9). Every reading of a championship is a point of
- * a lattice: which facts are in. An EDGE is two readings that differ by
- * exactly one fact, with everything else fixed:
+ * Bounds are read exactly only up to `BOUND_SLACK` above the points slots. That is a cost
+ * limit: never change it to make a test pass. A rise wholly above the cap is not seen.
  *
- *   - a FLAG EDGE: one more key's Awards read final (a division's, or one
- *     championship's of two); in the live walks of group D, one more level
- *     of one key's awards (its Winner listed, its award points landed, its
- *     flag true);
- *   - a STOP EDGE: the same flags, one stop of the sweep further on;
- *   - a STEP EDGE (group D only): one more tick of a live walk, which is one
- *     more real fact through the merge's own two entry points.
+ * Groups:
+ *   A. awards order: every subset of divisions with Awards final, at every sweep stop;
+ *   B. divisions out of step: some have finished playoffs while others have not;
+ *   C. two championships, one finishing first (2026 California);
+ *   D. live walks from an artifact with no championship row, one fact at a time through
+ *      `applyDistrictRankings` and `applyDistrictEventState`;
+ *   E. the paid pick rule, with every bound exact.
  *
- * Every order in which the facts can arrive is a path of edges, so checking
- * every edge covers every order. Over each edge four things must hold:
+ * Each group also runs with its rule switched off (module mocks) and must then show the
+ * harm, which proves the test can fail. The awarded rule and the stop rule off lose Locked
+ * teams. The listed rule off only drops margins. The paid pick rule off only raises bounds
+ * on real walks and loses a Locked on group E's hand built case. The secured playoff
+ * credit has its own switch; nothing need be lost with it off. Rule off totals are pinned
+ * as the run shows and are not requirements, except that they must be above 0.
  *
- *   1. NO HELD TEAM IS LOST: a team shown Locked (or prequalified) before the
- *      edge is shown Locked (or prequalified) after it. This is read off the
- *      tab's own status code (`computeChampLedgerStatuses`), ceiling test and
- *      joint proof together.
- *   2. NO MARGIN DROPS: where the joint proof is applied on both sides, no
- *      pool team's margin (the points slots minus its joint bound) is smaller
- *      after the edge. A margin that drops is a bound that rose, which is the
- *      mechanism of a take back whether or not a Locked team sits on it yet.
- *   3. NO BOUND RISES (quick task 261010-l0s): where the joint proof is
- *      applied on both sides, no pool team's joint bound is higher after the
- *      edge, Locked or not. The points slots never rise over an edge of this
- *      file, so at this file's reading 3 follows from 2; it is counted on its
- *      own, by team bounds compared, so that a bound that rose is named as
- *      one. The last group of this file holds the counts.
- *   4. NO FLOOR DROPS (quick task 261012-mw2): no team's FLOOR, the points
- *      the lock math already counts for it (`floorByTeam` of the status
- *      model), is lower after the edge than before it, whatever the joint
- *      proof said on either side. That task put the playoff points a team in
- *      a bracket has already secured into its floor, so the edge that
- *      matters most is the tick a key's playoff points land: TBA's number
- *      must not be below what the floor already held. The group before the
- *      last holds the counts: 2,956,059 team floors compared over the rules
- *      on edges of groups A to D and none lower.
+ * A failure with the rules on means a guarantee was taken back or could be. Never move
+ * that pin: stop and report the edge, the team and both values.
  *
- * THE BOUNDS ARE READ EXACTLY UP TO 12 ABOVE THE POINTS SLOTS (planner reading
- * R8): `jointLockBound` is asked with that stop and the answer capped there.
- * A bound that high locks nobody on either side of an edge, so two bounds at
- * or above the cap read as equal. The figure is a cost limit, not a tolerance:
- * it is never widened or narrowed to make a test pass.
- *
- * WHAT THAT READING DOES NOT SEE. A bound that rises wholly ABOVE the cap,
- * under a team more than 12 from its points slots on both sides of an edge,
- * reads as equal here. The planner of quick task 261010-l0s read every
- * rules on edge of groups A to D once with every bound exact, the FIM
- * seasons and the walks with the finals key registered included: 8,785
- * edges with the proof running on both sides and 2,712,435 team bounds
- * (the same bounds the last group of this file counts at its own reading).
- * Before that task's two changes two things showed, neither under a team
- * shown Locked on any walk. With both changes no bound is higher over any
- * of those edges.
- *
- *   - 22 bounds rose by one over 22 edges, every one frc9710 at 2024 NE (65
- *     or more above its points slots), each at the edge where its OWN
- *     division award posts: its floor passed rivals the proof then counted
- *     twice. That task made every rival count once, and those read none.
- *     The last group of this file holds that lattice exact.
- *   - 20 bounds rose by one over 5 edges of the one event walks, each 14 or
- *     more above its points slots: 2024fnc 1, 2025fin 2, 2026fnc 1, and
- *     2026ca 8 at each of two edges. Every one is the tick a key's PLAYOFF
- *     POINTS LAND after its playoffs are done, where the decided winner
- *     lists a team that holds no alliance selection points and TBA then pays
- *     that team for the winner's playoffs. Until the tick the proof counts
- *     it through the winner's one fill in. After it the team was ahead of
- *     some teams by its own floor and the winner's spare seat still counted
- *     as open, since a pick was confirmed by its alliance selection points
- *     alone. The status code now also confirms a pick TBA has paid for its
- *     alliance's playoffs (`packages/core/districts/champJointLock.ts`, "A
- *     PICK TBA HAS PAID FOR AN ALLIANCE'S PLAYOFFS IS ON THAT ALLIANCE"),
- *     and those read none. Group E of this file holds the one event walks
- *     exact, with that rule on and with it switched off.
- *
- * THE GROUPS OF THIS FILE:
- *   A. THE AWARDS ORDER TEST. Every divisioned championship of 2023 to 2026,
- *      every stop of the joint sweep but Now, every subset of its divisions
- *      read with Awards final (the season's real posted award points) and the
- *      others with Awards open. Every flag edge and every stop edge. One more
- *      reading follows the sweep's last stop: the FINALS' Awards final too,
- *      every division's flag still free, which is where the finals' awards
- *      flag turns true before a division's.
- *   B. DIVISIONS OUT OF STEP. Some divisions (the set AHEAD) have finished
- *      their playoffs, every one of their rows played, while the others stand
- *      at a sweep stop before "Divisions final". Every subset of the ahead
- *      divisions is read with its Awards final. For the two division
- *      championships every ahead set is read; for the four FIM seasons one
- *      division ahead at a time, each of the four in turn (every ahead set
- *      there costs about 280 seconds a season; the planner of this task ran
- *      it once and read no Locked lost and no margin drop).
- *   C. TWO CHAMPIONSHIPS, ONE FINISHING FIRST (2026 California). One
- *      championship has finished its playoffs, every row played, while the
- *      other stands at each stop of the sweep in turn; the finished one's
- *      Awards read open and then final. And at the sweep's "Playoffs final,
- *      awards open" stop, every subset of the two championships read with
- *      Awards final.
- *   D. THE MICRO STEP LIVE WALKS. Groups A to C rewind a finished artifact:
- *      every reading there has the season's final rows under it. Group D
- *      walks a championship LIVE, from an artifact with no championship row,
- *      one real fact at a time through the merge's two entry points
- *      (`applyDistrictRankings`, `applyDistrictEventState`), and reads the
- *      tab's own row builder and status code at Now after every tick: each
- *      played playoff row, each category's points landing, each awards flag
- *      in every order, the finals facts before, between and after the flags.
- *      Its own header (above the group) lists the edges it walks and the
- *      ones it does not.
- *   E. THE PAID PICK RULE (quick task 261010-l0s, finding F2). The 32 one
- *      event walks of group D read again with EVERY bound exact, with the
- *      rules on and with the paid pick rule switched off; and one
- *      championship built by hand on the committed 2026 PNW fixture, where
- *      the tick the playoff points land takes a Locked back with the rule
- *      off and keeps it with the rule on.
- *
- * IT PROVES SOMETHING. Each group also runs with its rule switched off inside
- * this file and must then LOSE Locked teams. The switches are one module mock
- * of the core proof (`packages/core/districts/champJointLock.ts`), the module
- * the status code itself imports:
- *
- *   - while `awardedRuleOff` is set every input is handed to the proof
- *     without its `awardedRivals`, which is the proof of before quick task
- *     261010-d7r (a rival that already holds a posted award may be given a
- *     second judged award);
- *   - while `stopRuleOff` is set `jointProofStillRuns` answers as the code
- *     read before that task: the proof stops at the first key whose Awards
- *     read final (a divisioned championship's at its finals' Awards, two
- *     championships' at either one's);
- *   - while `listedRuleOff` is set every input is handed to the proof with
- *     no `listedOnly` on any pool rival, which is the proof of before that
- *     task's finding F-D (a listed pick that is not confirmed is read at its
- *     placed alliance's settled value AND on another alliance's seat);
- *   - while `paidRuleOff` is set `confirmedPicks` is told TBA paid nobody,
- *     which is the status code of before quick task 261010-l0s's paid pick
- *     rule (a pick is confirmed by its alliance selection points alone, so
- *     a backup TBA has paid for the winner's playoffs stays off the winner
- *     and the seat it holds stays open).
- *
- * THE CREDIT HAS ITS OWN SWITCH (quick task 261012-mw2), a second module mock,
- * of `packages/core/districts/securedPlayoffPoints.ts`: while `creditOff` is
- * set nobody is credited a secured playoff minimum, which is every reading of
- * before that task. It is not a rule of the proof, and nothing is required
- * to be lost with it off: the 26 divisioned walks of group D are read without
- * the credit too, and hold every requirement there as they did before it. It
- * is how this file shows what the credit added, and that the larger of the
- * two is what holds the forced awards flag reading of group D.
- *
- * The Locked teams lost in those runs are read off the status code's own
- * verdicts, so they show the mock reaches the import the tab uses. The
- * switched off totals are PINNED AS THE RUN SHOWS: they are a measurement of
- * the old reading, not a requirement, except that they must be above 0.
- *
- * WHAT EACH SWITCH COSTS IS NOT THE SAME THING, and the tests say which:
- * the awarded rule off and the stop rule off LOSE LOCKED TEAMS. The listed
- * rule off loses NO Locked team on any walk of group D, the only group it
- * reaches (a rewound reading carries no `listedOnly`): it only drops margins
- * (a bound rises under a team that stays Locked, or under a team that was
- * not Locked). A margin that drops is the mechanism of a take back, so the
- * rule is kept and held by a test, but no measured Locked rests on it. The
- * paid pick rule off loses no Locked team on any real walk either: every
- * bound it raises sits 14 or more above its points slots, which only group
- * E's exact reading sees. On the championship group E builds by hand it
- * does take a Locked back.
- *
- * A RULES ON FAILURE IS A FINDING, never a pin to move: a Locked lost, a
- * margin dropped, a bound higher or a floor lower with the rules on means a
- * guarantee was taken back or could be. Stop and report the edge, the team
- * and both values.
- *
- * THE SECURED PLAYOFF MINIMUM IN THIS FILE (quick task 261012-mw2). Groups A
- * to C read the joint sweep's own stop functions, which hand the status code
- * each listed pick's secured minimum from the rows played at the stop. Group
- * D's recipe hands it per key from the rows played so far in the walk
- * (`securedElimEntry`), and none at a finals key. WHAT IT ADDED ON THE LIVE
- * WALKS, read with the credit switched off over the 26 walks of the
- * divisioned championships: teams shown Locked, summed over every reading of
- * a walk, are 16,568 with the credit against 15,251 without it where the
- * finals key is on no row, and 27,338 against 26,021 where it is registered
- * (1,317 more in each); and on the tick D2's absent finals reading switches
- * on, 30 more teams are shown Locked over the thirteen walks where 4 were.
- * The rule off measurements of groups A, B and C, four pins of group D and
- * one of group E moved with the credit, and each names its value of before.
- *
- * EVERY GROUP READS GITIGNORED LOCAL DATA (`data/local-publish/districts` and
- * `data/corpus.sqlite`, opened read only) and skips, with a message naming
- * what is absent, where the data is not there. With `REQUIRE_LOCAL_DATA=1` in
- * the environment the same group FAILS instead, so a verify step cannot pass
- * on a machine that silently ran nothing. No network, no credential. Group
- * E's hand built championship alone reads a committed fixture and always
- * runs.
+ * The groups read gitignored local data and skip with a message when it is absent. With
+ * `REQUIRE_LOCAL_DATA=1` they fail instead. No network, no credential. Group E's hand
+ * built case reads a committed fixture and always runs.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -237,40 +68,21 @@ import { computeChampLedgerStatuses, type ChampLedgerStatusModel } from "../apps
 import { CORPUS_PATH, LOCAL_DISTRICT_DIR, bracketFromCorpus, bracketsFromCorpus, championshipStops, statusesAtChampionshipStop, type ChampionshipStop } from "./measureChampJointLocks.js";
 
 /**
- * THE SWITCHES. The row builders and the status code run as shipped; only the
- * core proof is handed a different input while a switch is set.
- *
- * While `awardedRuleOff` is set the proof never learns which rivals already
- * hold a posted award: every input reaches it without `awardedRivals`.
- *
- * While `stopRuleOff` is set the one rule for when a proof stops answers "not
- * once the championship's own Awards are final", whatever the other keys
- * read: the reading before quick task 261010-d7r.
- *
- * While `listedRuleOff` is set the proof never learns which rivals hold a
- * settled Playoffs value only as a listed pick that is not confirmed: every
- * pool rival reaches it without `listedOnly`, its `extra` unchanged.
- *
- * While `paidRuleOff` is set the status code never learns which picks TBA has
- * paid for their alliance's playoffs: `confirmedPicks` is handed "nobody",
- * so a pick is confirmed by its alliance selection points alone.
- *
- * AND ONE SWITCH THAT IS NOT A RULE OF THE PROOF: THE CREDIT (quick task
- * 261012-mw2). While `creditOff` is set, `securedPlayoffPoints` answers with
- * an empty map (a second module mock, below the proof's). Every secured
- * playoff minimum goes through that one function (`securedElimByTeamFor` in
- * the rows module), in this file's own recipe and in the sweep's stop
- * functions alike, so with it set no row carries a credit and every reading
- * is the reading of before that task.
+ * The switches. Only the core proof's input changes; row builders and status code run as
+ * shipped. Each switch drops exactly one thing:
+ *   - `awardedRuleOff`: inputs lose `awardedRivals`;
+ *   - `stopRuleOff`: the proof stops once the championship's own Awards are final;
+ *   - `listedRuleOff`: pool rivals lose `listedOnly`;
+ *   - `paidRuleOff`: `confirmedPicks` is told TBA paid nobody;
+ *   - `creditOff`: `securedPlayoffPoints` answers empty, so no row carries a credit.
  */
 const ruleSwitch = vi.hoisted(() => ({ awardedRuleOff: false, stopRuleOff: false, listedRuleOff: false, paidRuleOff: false, creditOff: false }));
 
 vi.mock("../packages/core/districts/champJointLock.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../packages/core/districts/champJointLock.js")>();
   type Input = Parameters<typeof original.jointLockBoundAt>[0];
-  /** An input with no `listedOnly` on any pool rival, built once per input (the proof is asked once per team). */
   const withoutListedOnly = new WeakMap<Input, Input>();
-  /** The input the proof is handed: as given, or without what the switched off rule reads. Each switch drops exactly one thing. */
+  /** The input the proof is handed: as given, or without what the switched off rule reads. */
   const handed = (input: Input): Input => {
     if (ruleSwitch.awardedRuleOff && input.awardedRivals !== undefined) {
       return Object.fromEntries(Object.entries(input).filter(([key]) => key !== "awardedRivals")) as unknown as Input;
@@ -303,7 +115,6 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   const original = await importOriginal<typeof import("../packages/core/districts/securedPlayoffPoints.js")>();
   return {
     ...original,
-    // The credit off switch: nobody has secured anything, which is the reading of before quick task 261012-mw2.
     securedPlayoffPoints: (...args: Parameters<typeof original.securedPlayoffPoints>): ReturnType<typeof original.securedPlayoffPoints> =>
       ruleSwitch.creditOff ? new Map<string, number>() : original.securedPlayoffPoints(...args),
   };
@@ -317,12 +128,7 @@ afterEach(() => {
   ruleSwitch.creditOff = false;
 });
 
-/**
- * Which rules a run has on. `"on"` is the shipped code; each other mode switches exactly one thing off. `"creditOff"`
- * is the shipped proof with no secured playoff minimum credited to anybody (quick task 261012-mw2). Every cache of
- * this file carries the mode in its key, so a reading made with the credit off is never handed out as one made with
- * it.
- */
+/** `"on"` is the shipped code; each other mode switches one thing off. Every cache key here includes the mode. */
 type RuleMode = "on" | "awardedRuleOff" | "stopRuleOff" | "listedRuleOff" | "paidRuleOff" | "creditOff";
 
 /** Runs `body` under a rule mode, and switches everything back on whatever happens. */
@@ -343,10 +149,7 @@ function underRules<T>(mode: RuleMode, body: () => T): T {
   }
 }
 
-/**
- * A local data gated group whose data is absent: one skipped test naming what
- * is missing, or with `REQUIRE_LOCAL_DATA=1` one FAILING test.
- */
+/** A skipped test naming the missing data, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
 function localDataAbsent(what: string): void {
   if (process.env.REQUIRE_LOCAL_DATA === "1") {
     it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
@@ -360,23 +163,18 @@ function localDataAbsent(what: string): void {
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
 const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
-/** The district DETAIL files alone: `v1__districts__2026.json` is the per year index and carries no teams. */
+/** Detail files only: the per year index carries no teams. */
 const DISTRICT_DETAIL_FILE = /^v1__district__(\d{4})[a-z0-9]+\.json$/;
 const LOCAL_DISTRICT_FILES = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((name) => DISTRICT_DETAIL_FILE.test(name)).sort() : [];
 const TEST_TIMEOUT_MS = 600_000;
 
-/**
- * THE DIVISIONED CHAMPIONSHIPS OF 2023 TO 2026, by district key: the joint
- * sweep's own set. Named here so each can be its own test; the first test of
- * group A holds the list EQUAL to what the local artifacts carry, so a new
- * season or district fails loudly instead of being silently left out.
- */
+/** The divisioned championships, by district key. Group A's first test holds this equal to the local artifacts. */
 const FOUR_DIVISION = ["2023fim", "2024fim", "2025fim", "2026fim"] as const;
 const TWO_DIVISION = ["2023fit", "2023ne", "2023ont", "2024fit", "2024ne", "2024ont", "2025fit", "2025ne", "2025ont", "2026fit", "2026ne", "2026ont"] as const;
 const DIVISIONED = [...FOUR_DIVISION, ...TWO_DIVISION].sort();
 const MISSING_DIVISIONED = DIVISIONED.filter((districtKey) => !LOCAL_DISTRICT_FILES.includes(`v1__district__${districtKey}.json`));
 
-/** Bounds are read exactly up to this many above the points slots (planner reading R8). */
+/** Bounds are read exactly up to this many above the points slots. */
 const BOUND_SLACK = 12;
 
 interface DivisionedChampionship {
@@ -442,7 +240,7 @@ interface Reading {
   /** The teams shown Locked or prequalified. */
   readonly held: ReadonlySet<string>;
   readonly model: ChampLedgerStatusModel;
-  /** Each pool team's joint bound, exact up to `BOUND_SLACK` above the points slots and capped there. Empty where the proof did not run. */
+  /** Each pool team's joint bound, capped at `BOUND_SLACK` above the points slots. Empty where the proof did not run. */
   readonly bound: ReadonlyMap<string, number>;
 }
 
@@ -479,13 +277,13 @@ interface EdgeTally {
   /** Team margins dropped, over every edge. */
   marginDrops: number;
   largestDrop: number;
-  /** Team bounds compared: every pool team on both sides of an edge where the proof is applied on both (quick task 261010-l0s). */
+  /** Pool team bounds compared, where the proof is applied on both sides. */
   boundComparisons: number;
-  /** Team bounds HIGHER after an edge than before it, Locked or not. */
+  /** Team bounds higher after an edge than before it, Locked or not. */
   boundRises: number;
   /** Edges over which the proof went from applied to not applied. */
   appliedThenRefused: number;
-  /** Team FLOORS compared: every team with a floor on both sides of an edge, whatever the joint proof said (quick task 261012-mw2). */
+  /** Team floors compared, whatever the joint proof said. */
   floorComparisons: number;
   /** Team floors LOWER after an edge than before it. */
   floorDrops: number;
@@ -542,7 +340,7 @@ function checkEdge(tally: EdgeTally, kind: EdgeKind, where: string, before: Read
       );
     }
   }
-  // NO FLOOR DROPS (quick task 261012-mw2): every team with a floor on both sides, whatever the joint proof said.
+  // No floor drops.
   const floorsBefore = before.model.floorByTeam;
   const floorsAfter = after.model.floorByTeam;
   if (floorsBefore !== undefined && floorsAfter !== undefined) {
@@ -623,31 +421,16 @@ interface LatticeResult {
 const latticeCache = new Map<string, LatticeResult>();
 
 const ALL_FINAL_STAGE: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: true };
-/** The sweep's last stop before Now, and the one reading this file adds after it. */
+/** The sweep's last stop before Now. */
 const FINALS_DECIDED_STOP = "Finals decided, awards open";
 const FINALS_AWARDS_FINAL_READING = "Finals awards final";
 
 /**
- * THE AWARDS ORDER LATTICE of one divisioned championship: at every stop of
- * the joint sweep but Now, every subset of its divisions is read with Awards
- * FINAL (the season's real posted award points, which then sit in the floors)
- * and the others with Awards OPEN. A flag edge is one more division's flag at
- * the same stop; a stop edge is the same flags one stop on.
- *
- * At the stops from "Divisions final" on the sweep itself reads every
- * division's Awards final, so the subsets below it are readings the sweep
- * never takes: the divisions' playoffs done, the finals under way, and one or
- * more divisions' awards flags not yet true.
- *
- * ONE MORE READING follows the sweep's last stop ("Finals decided, awards
- * open"): the FINALS' Awards final too, every division's flag still free.
- * It is the finals' awards flag turning true before a division's (finding F-B
- * of quick task 261010-d7r). There the proof still runs while some division's
- * Awards are open, and is refused only at the one reading where every flag is
- * true, which is the artifact's own finished state.
- *
- * `scope` "intoTheFinalsAwards" reads the sweep's last stop and that one
- * reading alone: the only readings the stop rule changes.
+ * At every sweep stop but Now, every subset of the divisions is read with Awards final. A
+ * flag edge is one more division's flag; a stop edge is one stop on. One more reading
+ * follows the last stop: the finals' Awards final too, since that flag can turn true
+ * before a division's. `scope` "intoTheFinalsAwards" reads only the last stop and that
+ * reading, the only ones the stop rule changes.
  */
 function awardsOrderLattice(districtKey: string, mode: RuleMode, scope: "whole" | "intoTheFinalsAwards" = "whole", slack = BOUND_SLACK): LatticeResult {
   const cacheKey = `${districtKey}|${mode}|${scope}|${String(slack)}`;
@@ -733,8 +516,7 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
       () => {
         const { tally } = awardsOrderLattice(districtKey, "on");
         expectMonotone(districtKey, tally);
-        // The proof is applied at every reading but one: the finals' Awards final with every division's Awards final
-        // too, where every key's Awards are final and the proof stops.
+        // Only the reading where every key's Awards are final is refused: the proof stops there.
         expect(tally.joint).toEqual({ applied: tally.readings - 1, stageNotEligible: 1 });
       },
       TEST_TIMEOUT_MS
@@ -749,9 +531,8 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
         `[261010-d7r group A, rules on] championships ${String(DIVISIONED.length)} | stops ${String(stops)} | readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)} | applied then refused ${String(tally.appliedThenRefused)}`
       );
       expectMonotone("every divisioned championship", tally);
-      // `stops` counts the reading added after the sweep's last stop. The proof goes from applied to refused only
-      // over the edges into the one reading where every key's Awards are final: one flag edge per division and one
-      // stop edge, per championship.
+      // `stops` counts the added reading. The proof goes from applied to refused only over the edges into the
+      // one reading where every key's Awards are final.
       expect({ championships: DIVISIONED.length, stops, readings: tally.readings, joint: tally.joint, flagEdges: tally.edges.flag, stopEdges: tally.edges.stop, appliedThenRefused: tally.appliedThenRefused }).toEqual({
         championships: 16,
         stops: 156,
@@ -776,24 +557,10 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
       console.log(
         `[261010-d7r group A, awarded rule OFF] readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | flag edges with a margin drop ${String(tally.edgesWithADrop.flag)}, stop edges ${String(tally.edgesWithADrop.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`
       );
-      // THE REQUIREMENT: the mutation is caught, through the status code's own verdicts.
+      // The mutation is caught.
       expect(tally.lost.flag).toBeGreaterThan(0);
       expect(tally.edgesWithADrop.flag).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r. Pinned as the run shows; not a requirement.
-      // Quick task 261010-l0s (every rival counted once) moved it: the proof holds a little more at some readings
-      // and a little less is lost at others. Until then: 957 lost, 163 pairs, 1776 flag edges with a drop, 33,355
-      // team margins, and by district 118 at 2023fim, 4 at 2023fit and 239 at 2024fim. The paid pick rule of the
-      // same task then moved the team margins once more, 33,385 to 33,388, and nothing else here: from the stop a
-      // division's Playoffs are final, a backup TBA has paid is its alliance's confirmed pick.
-      // QUICK TASK 261012-mw2 moved it again. This reading runs the sweep's own stops, and their floors now hold
-      // the playoff points a team still in its bracket has secured, so the rule off reading starts from other
-      // floors. Until then: 952 lost, 161 pairs, 1786 flag edges with a drop, 33,388 team margins, and by
-      // district 116, 3, 6, 10, 237, 7, 9, 10, 215, 9, 0, 15, 287, 13, 10 and 5 in the order below. The rules on
-      // reading above did not move.
-      // Quick task 261012-nff (a prequalified team uses no district slot) was built beside it and moved 2024fim,
-      // where frc27 and frc5166 are prequalified and hold championship awards (on its own: 952 to 934 lost, 237 to
-      // 219 at 2024fim). With both, as executed on the merged code: 887 to 869 lost, 145 to 146 pairs, 34,337 to
-      // 34,339 team margins, and 243 to 225 at 2024fim. Re pinned at the merge on Jacob's decision.
+      // The rule off reading. Pinned as the run shows.
       expect({
         readings: tally.readings,
         lostOverFlagEdges: tally.lost.flag,
@@ -838,18 +605,16 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
   it(
     "THE TEST BITES: with the stop rule switched off (the proof stops at the finals' Awards whatever the divisions read) Locked teams are lost, every one over the stop edge into the finals' Awards final, pinned as the run shows",
     () => {
-      // The stop rule changes a reading only where the finals' Awards are final, so the sweep's last stop and the
-      // one reading after it are all that is read here. Every other reading is the rules on reading above.
+      // The stop rule changes a reading only where the finals' Awards are final.
       const on = latticeTotals("on", "intoTheFinalsAwards");
       const { tally, lostByDistrict } = latticeTotals("stopRuleOff", "intoTheFinalsAwards");
       console.log(
         `[261010-d7r group A, stop rule OFF] readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
-      // With the rules on these two stops lose nothing.
       expectMonotone("every divisioned championship, into the finals' Awards final", on.tally);
-      // THE REQUIREMENT: the mutation is caught, through the status code's own verdicts.
+      // The mutation is caught.
       expect(tally.lost.stop).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r (finding F-B). Pinned as the run shows.
+      // The rule off reading. Pinned as the run shows.
       expect({ readings: tally.readings, joint: tally.joint, lostOverFlagEdges: tally.lost.flag, lostOverStopEdges: tally.lost.stop, distinctPairsLost: tally.lostTeams.size }).toEqual({
         readings: 224,
         joint: { applied: 112, stageNotEligible: 112 },
@@ -857,10 +622,7 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
         lostOverStopEdges: 288,
         distinctPairsLost: 125,
       });
-      // 65 over the 12 two division championships; the four FIM seasons 24, 60, 49 and 90. Quick task 261012-nff
-      // (a prequalified team uses no district slot) moved two districts, each with a prequalified championship
-      // award holder: 2024fim 80 to 60 and 2024fit 2 to 4, so 306 to 288 lost and 129 to 125 pairs. Executed
-      // values, re pinned on Jacob's decision.
+      // Pinned as the run shows.
       expect(lostByDistrict).toEqual({
         "2023fim": 24,
         "2023fit": 8,
@@ -903,15 +665,10 @@ interface OutOfStepResult {
 const outOfStepCache = new Map<string, OutOfStepResult>();
 
 /**
- * DIVISIONS OUT OF STEP at one championship. For each set of divisions AHEAD
- * (never none, never all), those divisions have finished their playoffs with
- * every one of their rows played, while the others stand at each of the
- * sweep's stops before "Divisions final" in turn. Every subset of the ahead
- * divisions is read with its Awards final. A flag edge is one more ahead
- * division's flag at the same stop of the others; a stop edge is the others
- * one stop on at the same flags.
- *
- * `everyAheadSet` false reads one division ahead at a time, each in turn.
+ * For each set of divisions ahead (never none, never all), those have played out their
+ * playoffs while the others stand at each stop before "Divisions final". Every subset of
+ * the ahead divisions is read with Awards final. `everyAheadSet` false reads one division
+ * ahead at a time (the FIM seasons, where every set costs minutes).
  */
 function outOfStep(districtKey: string, everyAheadSet: boolean, mode: RuleMode): OutOfStepResult {
   const cacheKey = `${districtKey}|${String(everyAheadSet)}|${mode}`;
@@ -1040,14 +797,10 @@ describe("GROUP B, divisions out of step: some divisions finished, their awards 
       console.log(
         `[261010-d7r group B, awarded rule OFF] two division championships: readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
-      // THE REQUIREMENT: the mutation is caught.
+      // The mutation is caught.
       expect(tally.lost.flag + tally.lost.stop).toBeGreaterThan(0);
       expect(tally.marginDrops).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r. Pinned as the run shows; not a requirement.
-      // Quick task 261010-l0s (every rival counted once) moved it from 49 lost and 772 margins: with the rule off
-      // the proof holds more before a flag turns true, so more is lost when it does.
-      // Quick task 261012-mw2 moved it from 54 lost and 777 margins: the sweep's stops this reading runs now hold
-      // the secured playoff minimums in their floors. The rules on reading above did not move.
+      // The rule off reading. Pinned as the run shows.
       expect({ readings: tally.readings, lostOverFlagEdges: tally.lost.flag, lostOverStopEdges: tally.lost.stop, marginDrops: tally.marginDrops, largestDrop: tally.largestDrop }).toEqual({
         readings: 288,
         lostOverFlagEdges: 52,
@@ -1104,12 +857,8 @@ interface TwoChampionshipResult {
 const twoChampionshipCache = new Map<string, TwoChampionshipResult>();
 
 /**
- * ONE CHAMPIONSHIP FINISHING FIRST. For each championship A in turn, A has
- * finished its playoffs with every one of its rows played, while the other, B,
- * stands at each stop of the sweep but Now. A is read with its Awards OPEN
- * and then FINAL (its real posted award points then sit in the floors). A flag
- * edge is A's awards flag at the same stop of B; a stop edge is B one stop on
- * with A's flag unchanged.
+ * Each championship in turn has finished its playoffs while the other stands at each sweep
+ * stop but Now. The finished one is read with Awards open and then final.
  */
 function oneFinishingFirst(mode: RuleMode): TwoChampionshipResult {
   const cacheKey = `finishing|${mode}`;
@@ -1172,12 +921,7 @@ function oneFinishingFirst(mode: RuleMode): TwoChampionshipResult {
   return result;
 }
 
-/**
- * THE AWARDS LATTICE OF THE TWO CHAMPIONSHIPS at the sweep's "Playoffs final,
- * awards open" stop: every subset of the two read with Awards final. A flag
- * edge is one more championship's flag. With both final every key's Awards
- * are final and the proof stops, which is the artifact's own finished state.
- */
+/** At "Playoffs final, awards open", every subset of the two championships read with Awards final. */
 function twoChampionshipLattice(mode: RuleMode): TwoChampionshipResult {
   const cacheKey = `lattice|${mode}`;
   const cached = twoChampionshipCache.get(cacheKey);
@@ -1244,9 +988,9 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
       const { stops, tally, lines } = oneFinishingFirst("on");
       console.log(`[261010-d7r group C, rules on] one championship finishing first\n${lines.map((line) => `  ${line}`).join("\n")}\n  flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)}`);
       expectMonotone("2026 California, one championship finishing first", tally);
-      // Applied at every reading: the finished championship needs no bracket facts once its Awards are final.
+      // Applied everywhere: the finished championship needs no bracket facts once its Awards are final.
       expect(tally.joint).toEqual({ applied: tally.readings });
-      // Pinned as the run shows: seven stops, each championship finished in turn.
+      // Pinned as the run shows.
       expect({ stops, readings: tally.readings, flagEdges: tally.edges.flag, stopEdges: tally.edges.stop, appliedThenRefused: tally.appliedThenRefused }).toEqual({
         stops: 7,
         readings: 28,
@@ -1264,8 +1008,7 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
       const { tally, lines } = twoChampionshipLattice("on");
       console.log(`[261010-d7r group C, rules on] the awards lattice of the two championships\n${lines.map((line) => `  ${line}`).join("\n")}`);
       expectMonotone("2026 California, the awards lattice", tally);
-      // Applied with neither or one championship's Awards final; with both final the proof stops, and it refuses as
-      // it always has there (no facts are built for a championship whose Awards are final).
+      // With both final the proof stops: no facts are built for a championship whose Awards are final.
       expect(tally.joint).toEqual({ applied: 3, noBracketFacts: 1 });
       expect({ readings: tally.readings, flagEdges: tally.edges.flag, appliedThenRefused: tally.appliedThenRefused }).toEqual({ readings: 4, flagEdges: 4, appliedThenRefused: 2 });
     },
@@ -1280,12 +1023,9 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
       console.log(
         `[261010-d7r group C, stop rule OFF] one finishing first: readings ${String(finishing.tally.readings)} (${JSON.stringify(finishing.tally.joint)}) | Locked lost over flag edges ${String(finishing.tally.lost.flag)}, over stop edges ${String(finishing.tally.lost.stop)} | applied then refused ${String(finishing.tally.appliedThenRefused)}\n${finishing.lines.map((line) => `  ${line}`).join("\n")}\n  the lattice: ${JSON.stringify(lattice.tally.joint)} | Locked lost ${String(lattice.tally.lost.flag)}\n${finishing.tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
-      // THE REQUIREMENT: the mutation is caught, through the status code's own verdicts.
+      // The mutation is caught.
       expect(finishing.tally.lost.flag).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r (finding F-C). Pinned as the run shows.
-      // Quick task 261012-mw2 moved the Locked lost over flag edges from 91 to 87: the sweep's stops this reading
-      // runs now hold the secured playoff minimums in their floors. Nothing else of the record moved, and the
-      // rules on reading above did not move.
+      // The rule off reading. Pinned as the run shows.
       expect({
         joint: finishing.tally.joint,
         lostOverFlagEdges: finishing.tally.lost.flag,
@@ -1304,178 +1044,46 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
 // ---------------------------------------------------------------------------
 
 /**
- * THE MICRO STEP LIVE WALK of one championship (quick task 261010-d7r, D3
- * second half, and the further edges of CONTEXT D7).
+ * The live walk of one championship.
  *
- * THE WORLD. The season's own artifact (`source`) is rewound to before its
- * championship: every dcmp row, its points and the awards given there leave
- * it. What TBA has posted so far is then walked forward one fact at a time:
- * per key how much of its points the district rankings carry (`posted`), the
- * state the match feed shows (`states`), how many played playoff rows the tab
- * holds per key (`rows`, `finalsRows`, from the corpus bracket), and the
- * awards lists handed so far (`awards`, `settled`). A tick is one call of a
- * merge entry point, exactly as the Worker makes it: `applyDistrictRankings`
- * with the rankings payload, or `applyDistrictEventState` with the states of
- * the events the artifact already carries a row for. A played playoff row is
- * a fact of the field alone and moves no artifact.
+ * The season's artifact is rewound to before its championship, then walked forward one
+ * fact at a time. A tick is one merge entry point call, as the Worker makes it; a played
+ * playoff row is a fact of the field alone. After every tick the tab's own row builder and
+ * status code read Now, with `finalsMayBeAbsent` handed as the tab hands it (field proven
+ * by capacity).
  *
- * THE READING after every tick is the tab's own: `buildChampLedgerRows` at
- * the live position and `computeChampLedgerStatuses` with the rows' own
- * `fieldProven`, the calendar year set to the artifact's year, and
- * `finalsMayBeAbsent` handed exactly as the tab hands it: at every tick where
- * the field proof is complete BY CAPACITY (`champFieldProofAtNow`,
- * `completeBy === "capacity"`), in every variant. (The merges' published
- * verdict pass reads the real clock; the tab reads none of what it writes
- * but `prequalified`, which no tick changes.)
+ * The main line posts each key's rows and state, qualification, alliances, every playoff
+ * row interleaved, then playoff points. From there a lattice: each key rises through its
+ * awards levels (a division has one; other championship keys have three: Winner listed,
+ * award points landed, flag true), times the finals chain at a divisioned championship.
+ * The finals have two variants:
+ *   - `finalsOnNoRow`: the finals key is on no row until the finals pay;
+ *   - `finalsRegistered`: every team is registered at the finals key from the start.
+ * The corner is read by both orders of ticks and must match.
  *
- * THE MAIN LINE: per key its rows posted and its state written, qualification
- * done, alliances picked, alliance points per key, every played playoff row
- * one at a time with the keys interleaved, then per key its playoffs done and
- * its playoff points.
+ * Further edges, each must lose no Locked, drop no margin and lower no floor:
+ *   1. a finals row posting with no state block;
+ *   2. a Winner listed before the playoff points;
+ *   3. a division's awards before its playoff points (the flag rule in
+ *      `eventAwards.ts` must keep the flag false until a playoff point lands);
+ *   4. the field proof turning true mid playoffs. With the finals key on no row this is
+ *      the tick the absent finals reading switches on, and it may only add locks.
+ * The field proof never goes from proven to not proven. (The row model's `fieldProven`
+ * flag is a different thing.)
  *
- * THE LATTICE from there. Each key rises through its awards LEVELS: a
- * division has one (its award points landed and its flag true); a single
- * championship, and each championship of two, has three (its Winner listed,
- * its award points landed with every award listed, its flag true). A
- * divisioned championship also walks the FINALS CHAIN, and every tuple of
- * key levels is read at every position of the chain. A flag edge is one more
- * level of one key; a step edge is one more fact of the chain. That covers
- * every order of the flags and the finals facts before, between and after
- * them. Two finals variants:
+ * Forced readings, which the product's rules exclude; measured, not required:
+ *   - a division's awards flag written true before its playoff points. The floor takes the
+ *     larger of TBA's number and the secured minimum, so nothing is lost. The offline
+ *     publisher skips live districts, which keeps this from happening there;
+ *   - a proven field reading not proven again (capacity doubled).
  *
- *   - `finalsOnNoRow`: the finals key is on no row until the finals pay. Its
- *     chain: the finals rows post with their playoff points and NO STATE
- *     BLOCK, the state is written with the finals facts in hand, the Winner
- *     is listed, the finals' award points land, the finals' flag turns true.
- *     Since Task 4 of the quick task (its D2) this variant's proof runs from
- *     the tick the last division's alliance points land: the tab reads the
- *     division keys alone as a divisioned championship whose finals have not
- *     started, while the field is proven by capacity. Before it the proof
- *     read `unsupportedShape` up to the finals rows.
- *   - `finalsRegistered`: every team of the field holds a registration at
- *     the finals key from the start. Its chain: the finals start on the
- *     field, every finals row is played one at a time, the finals' playoffs
- *     are done, their points land, the Winner, the award points, the flag.
- *
- * THE CORNER (everything in) is read by the other order of ticks as well and
- * must read the same, and the last edge is into the source artifact itself.
- *
- * THE FURTHER EDGES (CONTEXT D7), each with the rules on and asserted to lose
- * no Locked team, drop no margin and lower no floor:
- *
- *   1. A FINALS ROW POSTING WITH NO STATE BLOCK: the first fact of the
- *      `finalsOnNoRow` chain, at every tuple of division flags.
- *   2. A WINNER LISTED BEFORE THE PLAYOFF POINTS: at a single championship
- *      and at each of two, the Winner is listed between "playoffs done" and
- *      "playoff points land"; at a divisioned one, at every tuple of
- *      division flags, between the finals' "playoffs done" and their points
- *      (`finalsRegistered`), and before the finals rows post at all
- *      (`finalsOnNoRow`).
- *   3. A DIVISION'S AWARDS BEFORE ITS PLAYOFF POINTS, through the merge's own
- *      flag rule: the division's award points are on the rows and its awards
- *      list has stood unchanged for an hour, and no playoff point is on any
- *      row there yet. The rule (`packages/core/districts/eventAwards.ts`)
- *      keeps the flag FALSE until a playoff point lands, and the test holds
- *      it to that. See "what is forced" below for the flag itself.
- *   4. THE FIELD PROOF TURNING TRUE MID PLAYOFFS: the last field fixing key's
- *      rows arrive only once the other keys are half way through their
- *      playoffs (a second walk from the start, read against the main line's
- *      end, which must read the same). Asserted to turn the field proof from
- *      not proven to proven on the tick that key's state is written. For a
- *      `finalsOnNoRow` championship this is THE TICK THAT SWITCHES THE ABSENT
- *      FINALS READING ON (D2 of the quick task): the proof refuses
- *      `fieldNotProven` before it and reads the division keys alone as a
- *      divisioned championship after it. Asserted per walk to switch on at
- *      exactly that tick, and over that edge a lock may only be added.
- *   Over every edge of the walk and of these, the field proof never goes
- *   from proven to not proven: asserted, on the core proof's own `proven`
- *   (`champFieldProofAtNow`). The row model's flag `fieldProven` is a
- *   different thing: it reads true before any field fixing key has started
- *   (nothing is unproven "after a start" yet) and false from the first key's
- *   state tick until the proof holds, by design.
- *
- * WHAT IS FORCED, MEASURED AND NOT REQUIRED (the product's own rules exclude
- * each; pinned as the run shows, under its own title):
- *
- *   - A DIVISION'S AWARDS FLAG TRUE BEFORE ITS PLAYOFF POINTS, by writing the
- *     flag by hand. A true flag closes every category of the event on the
- *     numbers its rows hold, and here they hold no playoff point.
- *     `eventAwards.ts` states this limit and waits for a playoff point
- *     because of it (quick task 261009-vp9). Not a rule of this task. That
- *     wait is the LIVE vantage of the flag rule, the Worker's. The offline
- *     publisher reads the same rule at its hindsight vantage, which asks for
- *     a judged award listed or award points and reads no playoff point, so
- *     a district publish run from a corpus taken DURING a live championship
- *     could raise a division's flag this way. Since quick task 261010-jyn
- *     that publisher skips a district while one of its events is live (and
- *     for the rest of the Worker's watch when it would raise a flag the
- *     published file holds false); not walked here.
- *
- *     SINCE QUICK TASK 261012-mw2 THIS READING LOSES NOTHING. In each finals
- *     variant, over its 56 forced edges:
- *
- *                                    before     TBA's number in     the larger
- *                                    that task  the credit's place  of the two
- *       Locked lost                  28         93                  0
- *       distinct pairs lost          22         85                  0
- *       margin drops                 498        772                 0
- *       lost as the flag is written  0          65                  0
- *
- *     Before that task the playoff points that landed after the flag were
- *     in no floor and no ceiling. The middle column is that task's first
- *     form, read by its planner and never committed: the credit sat in the
- *     floor while the Playoffs were open and TBA's number took its place
- *     once they read final, so the flag took the credit out of the floors
- *     (its planner read 684 floors lower at the forced edges). What is built
- *     counts the larger of TBA's number and the secured minimum wherever a
- *     Playoffs category reads final: the flag takes nothing out of a floor,
- *     and the points that land were already counted. It adds no assumption,
- *     since the credit already says TBA will pay at least that much. The
- *     test pins 0 exactly, with no floor lower, and reads the same walks
- *     with the credit switched off, where they lose the 28 again. It stays
- *     among the forced readings: the product's own rules still exclude the
- *     state.
- *   - A PROVEN FIELD READING NOT PROVEN AGAIN, by doubling the artifact's
- *     published championship capacity under the same rows. The joint proof
- *     then refuses (`fieldNotProven`) and whatever it alone held is lost.
- *     What excludes it is the field proof's own design
- *     (`packages/core/districts/dcmpFieldProof.ts`: the count asked for never
- *     rises while rows are only added), and the assertion above that it
- *     never happens on a walked path. THIS IS ALSO THE ONE WAY D2's OPTION
- *     CAN SWITCH OFF while the finals key is on no row: the option is handed
- *     while the field is proven by capacity, and with no finals row nothing
- *     else proves a live field, so "capacity no longer proves it" and "the
- *     field is not proven" are the same reading there. D2 has no switch in
- *     this file's rule mock: it is an earliness rule, and what holds it is
- *     the equivalence gate (group 13 of
- *     `scripts/champFieldStagedWalk.test.ts`) and these walks, two separate
- *     proofs.
- *
- * NOT WALKED, stated rather than implied:
- *
- *   - the published capacities (`dcmpSlots`, `cmpSlots`) changing during a
- *     championship (the capacity is doubled above only as the lever that
- *     forces the field proof);
- *   - an alliance list changing after a pick is made;
- *   - a row or a point being withdrawn;
- *   - a key's playoff points landing IN PART beside its award points (some
- *     on the rows, the deciding match's not). Every tick here lands a key's
- *     playoff points whole. The merge's flag rule asks for ANY playoff point
- *     on a row, and `eventAwards.ts` states its remaining assumption, not
- *     verified against a live event: TBA computes an event's point
- *     categories together;
- *   - a further recipient of an award type already listed, added after the
- *     list has settled (the first of the flag rule's stated limits);
- *   - the FIM seasons of 2023 to 2025 (about 40 seconds each per variant;
- *     the planner of the quick task ran them once and read nothing lost).
+ * Not walked: capacities changing, an alliance list changing after a pick, rows or points
+ * withdrawn, playoff points landing in part, a late recipient of a listed award type, and
+ * the 2023 to 2025 FIM seasons (about 40 seconds each per variant).
  */
 type MicroTeam = DistrictArtifact["teams"][number];
 type MicroRow = MicroTeam["eventPoints"][number];
-/**
- * How much of a championship key's points the district rankings carry so far.
- * `awardsBeforePlayoffs` is the order further edge 3 walks: qualification,
- * alliance selection and AWARD points on the rows, no playoff point yet.
- */
+/** How much of a key's points the rankings carry. `awardsBeforePlayoffs` is further edge 3: awards in, no playoff point. */
 type PointsStage = "qual" | "alliance" | "elim" | "all" | "awardsBeforePlayoffs";
 type StatePhase = "started" | "qualDone" | "picked" | "done";
 type MicroVariant = "oneEvent" | "finalsOnNoRow" | "finalsRegistered";
@@ -1496,10 +1104,10 @@ interface World {
 
 const MICRO_STAMP = { generation: "champ-joint-monotone-micro", computedAt: "2026-04-18T00:00:00.000Z" } as const;
 const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map();
-/** TBA's award types: the Winner, and the three consuming judged awards of a championship (Impact, Engineering Inspiration, Rookie All Star). */
+/** TBA award type 1 is the Winner. */
 const WINNER_ONLY = [1] as const;
 const EVERY_CHAMPIONSHIP_AWARD = [1, 0, 9, 10] as const;
-/** Any judged award type will do for a division's list: the flag rule reads only that it is neither Winner nor Finalist. */
+/** Any judged type will do: the flag rule reads only that it is neither Winner nor Finalist. */
 const A_JUDGED_AWARD_TYPE = 20;
 
 interface MicroChampionship {
@@ -1544,7 +1152,7 @@ interface MicroReading extends Reading {
   readonly proven: boolean;
   readonly shownLocked: number;
   readonly jointLocked: number;
-  /** D2: the tab read the finals as not started with the finals key on no row (`finalsMayBeAbsent` handed, and the key on no row). */
+  /** The finals were read as not started with the finals key on no row. */
   readonly finalsReadAbsent: boolean;
 }
 
@@ -1569,7 +1177,7 @@ interface MicroResult {
   readonly mainLineEdges: number;
   /** The corner read the same by both orders of ticks. */
   readonly cornerPathIndependent: boolean;
-  /** THE FURTHER EDGES of CONTEXT D7 (2 to 4 above; 1 is part of the walk). Empty tallies when the walk ran with a rule off. */
+  /** Further edges 2 to 4 (1 is part of the walk). Empty when a rule is off. */
   readonly winnerFirst: EdgeTally;
   readonly awardsFirst: EdgeTally;
   readonly lateRows: EdgeTally;
@@ -1579,9 +1187,9 @@ interface MicroResult {
   readonly fieldProofTakenBack: string[];
   /** Further edge 4: the field proof read not proven before the last key's state was written and proven after. `undefined` where there is one field fixing key. */
   readonly fieldProofTurnedTrueMidPlayoffs: boolean | undefined;
-  /** Further edge 4, `finalsOnNoRow` only: D2's absent finals reading over the same tick. `undefined` in the other variants and in a rule off run. */
+  /** Further edge 4, `finalsOnNoRow` only: the absent finals reading over the same tick. `undefined` otherwise. */
   readonly absentFinalsSwitch: AbsentFinalsSwitch | undefined;
-  /** Readings of the walk (not of the further or forced edges) where the finals were read absent. */
+  /** Walk readings (not further or forced edges) where the finals were read absent. */
   readonly walkReadingsWithFinalsReadAbsent: number;
   /** Further edge 3: the divisions whose flag the merge's rule kept false with no playoff point on a row, and raised on the tick the playoff points landed. */
   readonly flagHeldWithoutPlayoffPoints: number;
@@ -1595,7 +1203,7 @@ interface MicroResult {
   /** The main line's end: every key's playoff points landed, no award level up. */
   readonly atMainLineEnd: { readonly joint: string; readonly jointLocked: number; readonly shownLocked: number };
   readonly endShownLocked: number;
-  /** Teams shown Locked, summed over the readings of the walk: what a credit off run is read against (quick task 261012-mw2). */
+  /** Teams shown Locked, summed over the walk's readings, to compare a credit off run. */
   readonly walkShownLocked: number;
 }
 
@@ -1611,12 +1219,7 @@ function microWalk(districtKey: string, variant: MicroVariant, mode: RuleMode, s
     if (divisioned === (variant === "oneEvent")) throw new Error(`${districtKey}: the variant ${variant} does not fit a ${divisioned ? "divisioned" : "single or two"} championship`);
     const registered = variant === "finalsRegistered";
     const nowYear = source.year;
-    /**
-     * The further edges and the forced edges are read with the rules on, with the paid pick rule off (group E: some
-     * of what that rule closes sits on a further edge), and with the credit off (quick task 261012-mw2: the forced
-     * awards flag reading and D2's switch are read again without it). Every other rule off run is the ported walk
-     * alone.
-     */
+    /** Further and forced edges are read only in these modes. */
     const furtherEdges = mode === "on" || mode === "paidRuleOff" || mode === "creditOff";
     const where = `${districtKey} ${variant}`;
 
@@ -1659,7 +1262,7 @@ function microWalk(districtKey: string, variant: MicroVariant, mode: RuleMode, s
           recipient_list: source.teams.filter((team) => team.qualifyingAwards.some((award) => award.eventKey === eventKey && award.awardType === type)).map((team) => ({ team_key: team.teamKey })),
         }))
         .filter((entry) => entry.recipient_list.length > 0);
-    /** A division's judged awards: the artifact records none by type, so one judged entry naming every team that carries award points there. */
+    /** The artifact records no award types for a division, so one judged entry names every team with award points. */
     const judgedListAt = (eventKey: string): DistrictEventAwardInput[] => {
       const recipients = [...finalRow.get(eventKey)!.entries()].filter(([, row]) => row.award > 0).map(([teamKey]) => ({ team_key: teamKey }));
       return recipients.length === 0 ? [] : [{ award_type: A_JUDGED_AWARD_TYPE, recipient_list: recipients }];
@@ -1795,9 +1398,7 @@ function microWalk(districtKey: string, variant: MicroVariant, mode: RuleMode, s
       }
       const champRows = buildChampLedgerRows({ artifact, distributions, startedDcmpEventKeys: startedKeys, atLivePosition: true, nowYear });
       const fieldProof = champFieldProofAtNow(artifact, startedKeys, nowYear);
-      // As the tab passes it (`ChampLocksLedger.tsx`, D2 of the quick task): at the live position, and only while
-      // the field is proven by capacity. Handed in every variant; it changes a reading only where the finals key is
-      // on no row.
+      // As `ChampLocksLedger.tsx` passes it: only while the field is proven by capacity.
       const finalsMayBeAbsent = fieldProof.completeBy === "capacity";
       const model = computeChampLedgerStatuses({
         artifact,
@@ -2088,9 +1689,8 @@ function microWalk(districtKey: string, variant: MicroVariant, mode: RuleMode, s
       lateStep(`${short(late)} state written, alliances picked, the others mid playoffs`, stateTick(withRows(withState(lateWorld, late, stateFor(late, "picked")), late, 0)));
       fieldProofTurnedTrueMidPlayoffs = !beforeState.proven && latePrevious.proven;
       if (variant === "finalsOnNoRow") {
-        // D2's SWITCH TURNING ON: the same tick, read on its own. Before it the proof refuses (the field is not
-        // proven); after it the division keys alone are read as a divisioned championship whose finals have not
-        // started. A lock may only be added over it.
+        // The absent finals switch turning on: before the tick the proof refuses, after it the division keys are read
+        // as a divisioned championship whose finals have not started. A lock may only be added.
         let lost = 0;
         for (const teamKey of beforeState.held) if (!latePrevious.held.has(teamKey)) lost += 1;
         absentFinalsSwitch = {
@@ -2148,7 +1748,7 @@ function microWalk(districtKey: string, variant: MicroVariant, mode: RuleMode, s
   return result;
 }
 
-/** The single championships of 2023 to 2026 with a published capacity, by district key. The first test of group D holds the list EQUAL to what the local artifacts carry. */
+/** Single championships. Group D's first test holds this equal to the local artifacts. */
 const SINGLE = [
   "2023chs",
   "2023fin",
@@ -2183,7 +1783,7 @@ const SINGLE = [
   "2026win",
 ] as const;
 const MISSING_SINGLE = SINGLE.filter((districtKey) => !LOCAL_DISTRICT_FILES.includes(`v1__district__${districtKey}.json`));
-/** The FIM season the committed walks cover (planner reading R10: the other three run about 40 seconds each per variant). */
+/** The one FIM season walked; the others are too slow. */
 const MICRO_FIM = "2026fim";
 const FINALS_VARIANTS = ["finalsOnNoRow", "finalsRegistered"] as const;
 
@@ -2207,7 +1807,7 @@ interface MicroTotals {
   /** Further edge 4: the walks where the field proof turned true on the late key's state tick, and those where it did not. */
   readonly fieldProofTurnedTrue: number;
   readonly fieldProofDidNotTurnTrue: string[];
-  /** Further edge 4 at the `finalsOnNoRow` walks: D2's absent finals reading over the late key's state tick. */
+  /** Further edge 4 at the `finalsOnNoRow` walks: the absent finals reading over the late key's state tick. */
   readonly absentFinalsSwitch: { walks: number; turnedOn: number; lost: number; lockedAdded: number; joint: Record<string, number> };
   /** Readings of the walks where the finals were read absent (the finals key on no row, the option handed). */
   readonly walkReadingsWithFinalsReadAbsent: number;
@@ -2298,21 +1898,20 @@ function expectMicroWalk(result: MicroResult, fieldFixingKeyCount: number): void
     cornerMismatches: [],
     fieldProofTakenBack: [],
   });
-  // Further edge 4 is a real edge only where the field proof turns true on it.
+  // Further edge 4 is real only where the field proof turns true on it.
   expect(result.fieldProofTurnedTrueMidPlayoffs, `${label}: the field proof over the late key's state tick`).toBe(fieldFixingKeyCount >= 2 ? true : undefined);
-  // D2's SWITCH (the finals key on no row only): the absent finals reading turns on at exactly that tick, the proof
-  // refuses `fieldNotProven` before it, and no held team is lost over it: a lock may only be added.
+  // With the finals key on no row: the absent finals reading turns on at that tick and loses nobody.
   if (result.variant === "finalsOnNoRow") {
     expect(
       { label, turnedOn: result.absentFinalsSwitch?.turnedOn, jointBefore: result.absentFinalsSwitch?.jointBefore, lost: result.absentFinalsSwitch?.lost },
       `${label}: D2's absent finals reading over the late key's state tick`
     ).toEqual({ label, turnedOn: true, jointBefore: "fieldNotProven", lost: 0 });
-    // Not vacuous: the walk itself read the finals absent somewhere.
+    // Not vacuous.
     expect(result.walkReadingsWithFinalsReadAbsent, `${label}: readings of the walk with the finals read absent`).toBeGreaterThan(0);
   } else {
     expect({ label, absentFinalsSwitch: result.absentFinalsSwitch, readAbsent: result.walkReadingsWithFinalsReadAbsent }).toEqual({ label, absentFinalsSwitch: undefined, readAbsent: 0 });
   }
-  // Further edge 3: at every division the merge's own rule kept the flag false with no playoff point on a row, and raised it once they landed.
+  // Further edge 3: the flag stayed false with no playoff point and rose once they landed.
   const divisions = result.variant === "oneEvent" ? 0 : fieldFixingKeyCount;
   expect({ walked: result.divisionsWalkedAwardsFirst, held: result.flagHeldWithoutPlayoffPoints, raised: result.flagRaisedWithPlayoffPoints }, `${label}: the awards flag rule`).toEqual({ walked: divisions, held: divisions, raised: divisions });
   // Every further edge was walked.
@@ -2399,17 +1998,9 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
         fimNoRow: { readings: 184, edges: 358 },
         fimRegistered: { readings: 312, edges: 742 },
       });
-      // What the proof said over the walk. Since Task 4 of the quick task (its D2) a divisioned championship whose
-      // finals key is on no row is read as one whose finals have not started, once the field is proven by capacity.
-      // `unsupportedShape` is read at NO reading of these walks any more (before that task: 512 readings over the
-      // two division walks and 92 at 2026 FIM, every one up to the finals rows). The two finals variants now refuse
-      // for the same reasons the same number of times; the registered one only has more readings, its finals being
-      // played row by row. The proof goes from applied to refused only into the corner where every key's Awards are
-      // final (one edge per key and, at a divisioned championship, one finals edge), which loses nobody: the
-      // ceiling test holds what the proof held there.
-      //
-      // How many readings of each walk read the finals ABSENT (the option handed and the finals key on no row):
-      // none where the finals key is registered or there is no finals key. Pinned as the run shows.
+      // The proof refuses at the same readings in both finals variants. It goes from applied to refused only into the
+      // corner where every key's Awards are final, where the ceiling test holds what the proof held.
+      // The count of readings with the finals read absent is 0 where the finals key is registered or missing.
       expect({
         oneEvent: oneEvent.walkReadingsWithFinalsReadAbsent,
         twoNoRow: twoNoRow.walkReadingsWithFinalsReadAbsent,
@@ -2452,24 +2043,13 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
         absentFinalsSwitch: all.absentFinalsSwitch,
       }).toEqual({
         winnerFirst: { readings: 386, edges: 386 },
-        // 56 divisions: 12 championships of two and one of four, each in both finals variants.
+        // `fieldNotProven` is the proof refusing while the last key has no row or no state.
         awardsFirst: { readings: 112, edges: 112, divisions: 56, flagHeld: 56, flagRaised: 56 },
-        // 27 walks: California, and the 13 divisioned championships in both finals variants. `fieldNotProven` is the
-        // proof refusing while the last key is on no row or has no state. With the finals key on no row the proof
-        // read `unsupportedShape` after that tick too (377 readings) until Task 4 of the quick task; it now runs
-        // there, on the division keys alone.
         lateRows: { readings: 1235, edges: 1208, walksWhereTheFieldProofTurnedTrue: 27, joint: { noDistributions: 116, fieldNotProven: 337, applied: 782 } },
-        // D2's SWITCH TURNING ON, the 13 walks with the finals key on no row (the 12 two division championships and
-        // 2026 FIM): on at exactly the tick the field proof turns true in every one, the proof refusing
-        // `fieldNotProven` before it and applied after it, no held team lost over it, and 30 more teams shown Locked
-        // after it than before over the 13. Pinned as the run shows. It read 4 until quick task 261012-mw2: at that
-        // tick the other divisions are half way through their playoffs, their teams now carry the playoff points they
-        // have secured in their floors, and more of them are Locked on the tick the proof starts running.
+        // The absent finals switch over the walks with the finals key on no row. Pinned as the run shows.
         absentFinalsSwitch: { walks: 13, turnedOn: 13, lost: 0, lockedAdded: 30, joint: { "fieldNotProven then applied": 13 } },
       });
-      // THE CREDIT SWITCHED OFF (quick task 261012-mw2): the same thirteen walks with nobody credited a secured
-      // playoff minimum hold every rules on requirement, and read D2's switch as this test pinned it before that
-      // task. So the 26 more are the credit's, and the switch reaches the credit.
+      // With the credit off the same walks still hold every requirement, so the extra locks above are the credit's.
       const withoutTheCredit = microTotals([...twoDivisionWalks("finalsOnNoRow"), [MICRO_FIM, "finalsOnNoRow"]], "creditOff");
       expectMonotone("the credit off, the walks with the finals key on no row", withoutTheCredit.walk);
       expectMonotone("the credit off, the Winner before the playoff points", withoutTheCredit.winnerFirst);
@@ -2486,17 +2066,10 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const noRow = microTotals(twoDivisionWalks("finalsOnNoRow"), "awardedRuleOff");
       const registered = microTotals(twoDivisionWalks("finalsRegistered"), "awardedRuleOff");
       console.log(`[261010-d7r group D, awarded rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
-      // THE REQUIREMENT: the mutation is caught, through the status code's own verdicts.
+      // The mutation is caught.
       expect(registered.walk.lost.step + registered.walk.lost.flag).toBeGreaterThan(0);
       expect(registered.walk.marginDrops).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r. Pinned as the run shows; not a requirement.
-      // Every one is lost over a FLAG edge (a division's awards flag turning true), none over a step. With the finals
-      // key on no row the proof ran only from the finals rows on until Task 4 of the quick task, and fewer were lost
-      // then (94, and 1666 margins); it now runs from the alliance points on, so more of the flag edges have a proof
-      // on both sides. Quick task 261010-l0s's paid pick rule moved the margins dropped and nothing else here, 2029
-      // to 2035 and 3236 to 3245: no Locked more or fewer is lost. Quick task 261012-nff (a prequalified team uses
-      // no district slot) moved one Locked and four margins in each reading: 121 to 122 and 2035 to 2039, 202 to 203
-      // and 3245 to 3249. Executed values, re pinned on Jacob's decision.
+      // The rule off reading, all lost over flag edges. Pinned as the run shows.
       const pin = (totals: MicroTotals) => ({ ...microPin(totals.walk), lostOverStepEdges: totals.walk.lost.step, lostOverFlagEdges: totals.walk.lost.flag, marginDrops: totals.walk.marginDrops, largestDrop: totals.walk.largestDrop });
       expect({ noRow: pin(noRow), registered: pin(registered) }).toEqual({
         noRow: { readings: 848, edges: 1064, lostOverStepEdges: 0, lostOverFlagEdges: 122, marginDrops: 2039, largestDrop: 4 },
@@ -2512,14 +2085,10 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const noRow = microTotals(twoDivisionWalks("finalsOnNoRow"), "stopRuleOff");
       const registered = microTotals(twoDivisionWalks("finalsRegistered"), "stopRuleOff");
       console.log(`[261010-d7r group D, stop rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
-      // THE REQUIREMENT: the mutation is caught, through the status code's own verdicts.
+      // The mutation is caught.
       expect(noRow.walk.lost.step + noRow.walk.lost.flag).toBeGreaterThan(0);
       expect(registered.walk.lost.step + registered.walk.lost.flag).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r (finding F-B). Pinned as the run shows.
-      // Every one is lost over a STEP edge, the finals' awards flag turning true, and the same 65 in both variants
-      // (the awards order lattice of group A reads the same 65 over these twelve championships). It was 63 until
-      // quick task 261012-nff (a prequalified team uses no district slot), which moved 2024fit from 2 to 4.
-      // Executed values, re pinned on Jacob's decision.
+      // The rule off reading, all lost over step edges (the finals' flag turning true). Pinned as the run shows.
       const pin = (totals: MicroTotals) => ({ ...microPin(totals.walk), lostOverStepEdges: totals.walk.lost.step, lostOverFlagEdges: totals.walk.lost.flag, marginDrops: totals.walk.marginDrops, lostByDistrict: totals.lostByDistrict });
       const lostByDistrict = { "2023fit": 8, "2023ne": 4, "2023ont": 6, "2024fit": 4, "2024ne": 8, "2024ont": 4, "2025fit": 7, "2025ne": 4, "2025ont": 1, "2026fit": 1, "2026ne": 16, "2026ont": 2 };
       expect({ noRow: pin(noRow), registered: pin(registered) }).toEqual({
@@ -2541,22 +2110,13 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       console.log(
         `[261010-d7r group D, listed rule OFF] the 31 single championships: ${tallyLine(single.walk)} | margins dropped by district ${JSON.stringify(single.dropsByDistrict)}, the largest by ${String(single.walk.largestDrop)}\n  California: ${tallyLine(california.walk)}\n  two division, finals on no row: ${tallyLine(twoNoRow.walk)}\n  two division, finals registered: ${tallyLine(twoRegistered.walk)}\n  2026 FIM, both finals variants: ${tallyLine(fim.walk)}\n${single.walk.dropLines.slice(0, 30).map((line) => `  ${line}`).join("\n")}`
       );
-      // THE REQUIREMENT: the mutation is caught. WHAT IT COSTS, IN WORDS: a margin drops, and no Locked team is lost
-      // on any walk of this file. The rule keeps a bound from rising; no measured Locked rests on it.
+      // The mutation is caught: a margin drops. No Locked team is lost.
       expect(single.walk.marginDrops).toBeGreaterThan(0);
-      // The measurement of the reading before quick task 261010-d7r (finding F-D). Pinned as the run shows.
+      // The rule off reading. Pinned as the run shows.
       const pin = (totals: MicroTotals) => ({ lost: totals.walk.lost.step + totals.walk.lost.flag, marginDrops: totals.walk.marginDrops, dropsByDistrict: totals.dropsByDistrict });
-      // NO LOCKED TEAM IS LOST with this rule off, over every walk of this group.
+      // No Locked team is lost with this rule off.
       for (const totals of [single, california, twoNoRow, twoRegistered, fim]) expect(totals.walk.lost.step + totals.walk.lost.flag).toBe(0);
-      // 20 team margins over six of the 31 single championships, each by 1, each at a played row from Round 4 on
-      // (2023pnw and 2026fnc at the second Finals match). None at California, at a two division championship or at
-      // 2026 FIM.
-      //
-      // UNTIL QUICK TASK 261012-mw2 this read 25 over five championships (2023pnw 17, 2024fnc 1, 2024pch 2, 2026fnc
-      // 3, 2026win 2), each at the played row that places an alliance listing four teams, and the planner of quick
-      // task 261010-d7r read the same 25 and one more at 2025 FIM, which is not walked here. The secured minimums in
-      // the floors moved it: 2023pnw 17 to 12, 2024pch 2 to 3, 2026fnc 3 to 1, and one at 2026fma, which had none.
-      // Still no Locked team is lost with this rule off.
+      // Margins dropped, each by 1. Pinned as the run shows.
       expect({ single: { ...pin(single), largestDrop: single.walk.largestDrop }, california: pin(california), twoNoRow: pin(twoNoRow), twoRegistered: pin(twoRegistered), fim: pin(fim) }).toEqual({
         single: { lost: 0, marginDrops: 20, dropsByDistrict: { "2023pnw": 12, "2024fnc": 1, "2024pch": 3, "2026fma": 1, "2026fnc": 1, "2026win": 2 }, largestDrop: 1 },
         california: { lost: 0, marginDrops: 0, dropsByDistrict: {} },
@@ -2578,39 +2138,14 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       console.log(
         `[261010-d7r group D, FORCED awards flag before the playoff points] finals on no row: ${tallyLine(noRow.forcedFlag)} | distinct district and team pairs lost ${String(noRow.forcedFlag.lostTeams.size)}\n  finals registered: ${tallyLine(registered.forcedFlag)} | distinct district and team pairs lost ${String(registered.forcedFlag.lostTeams.size)}\n${[...registered.forcedFlag.lostLines, ...registered.forcedFlag.floorLines].slice(0, 12).map((line) => `  ${line}`).join("\n")}`
       );
-      // What excludes this edge is asserted above: the merge's own rule kept the flag false at every division.
+      // The merge's own rule kept the flag false at every division, which excludes this edge.
       expect(noRow.flagHeldWithoutPlayoffPoints).toBe(noRow.divisionsWalkedAwardsFirst);
       expect(registered.flagHeldWithoutPlayoffPoints).toBe(registered.divisionsWalkedAwardsFirst);
-      // 28 divisions in each finals variant, two forced edges each: the flag written true with no playoff point on
-      // any row, then the playoff and award points landing after it. A true flag closes the division's Playoffs on
-      // a number TBA has not posted. None is lost over the edge that writes the flag itself (counted edge by edge
-      // in the walk; the tally's own lines are capped, so the count is not read off them), and no lost line sits
-      // outside the forced steps.
+      // Two forced edges per division: the flag written with no playoff point, then the points landing.
       expect({ noRow: noRow.forcedFlagLostWritingTheFlag, registered: registered.forcedFlagLostWritingTheFlag }).toEqual({ noRow: 0, registered: 0 });
       for (const totals of [noRow, registered]) expect(totals.forcedFlag.lostLines.filter((line) => !line.includes('(FORCED)" then "'))).toEqual([]);
-      // THE READING, in each finals variant, pinned as the run shows:
-      //
-      //                                              before quick task   the credit, TBA's number   the larger
-      //                                              261012-mw2          in its place               of the two
-      //   Locked lost over its two edges             28                  93                         0
-      //   distinct district and team pairs lost      22                  85                         0
-      //   margin drops                               498                 772                        0
-      //   Locked lost at the tick that writes it     0                   65                         0
-      //   floors lower                               0                   684 at the forced edges    0
-      //
-      // BEFORE THAT TASK the Locked were lost when the playoff points landed after the flag: points no reading
-      // allowed for, in no floor and in no ceiling. THE MIDDLE COLUMN is the first form of that task, read by its
-      // planner and never committed: the credit in the floor while the Playoffs are open, and TBA's number in its
-      // place once they read final. The flag then took the credit OUT of the floors at the tick it was written,
-      // and that lost more. THE LARGER OF THE TWO is what is built: where a Playoffs category reads final its floor
-      // counts TBA's number or the secured minimum, whichever is larger, so the flag takes nothing out, the points
-      // that land are points the floors already held, and nothing is lost, no margin drops and no floor falls. It
-      // adds no assumption: the credit already says TBA will pay at least that much.
-      //
-      // THIS STAYS A FORCED READING WITH AN EXACT PIN OF 0, not a rules on requirement: it is still a state the
-      // product's own rules exclude. A Locked lost here would all the same be a finding to report, never a pin to
-      // move. (Until Task 4 of quick task 261010-d7r, its D2, the two variants together read 34 lost, 28 distinct
-      // pairs and 498 margins: with the finals key on no row the proof did not run at these ticks.)
+      // An exact pin of 0, though this is a forced state: where Playoffs read final the floor takes the larger of TBA's
+      // number and the secured minimum, so the flag takes nothing out. A Locked lost here would still be a finding.
       const pin = (totals: MicroTotals) => ({
         ...microPin(totals.forcedFlag),
         lost: totals.forcedFlag.lost.step,
@@ -2622,9 +2157,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
         noRow: { readings: 56, edges: 56, lost: 0, distinctPairsLost: 0, marginDrops: 0, floorsLower: 0 },
         registered: { readings: 56, edges: 56, lost: 0, distinctPairsLost: 0, marginDrops: 0, floorsLower: 0 },
       });
-      // THE CREDIT SWITCHED OFF: the same walks with nobody credited a secured playoff minimum read what this test
-      // pinned before that task, which shows that the larger of the two is what holds the reading above, and that
-      // the switch reaches every credit. They hold every rules on requirement as well.
+      // With the credit off this loses again, which shows the credit is what holds the reading above.
       const noRowOff = microTotals(noRowWalks, "creditOff");
       const registeredOff = microTotals(registeredWalks, "creditOff");
       console.log(
@@ -2644,10 +2177,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
         noRow: { readings: 56, edges: 56, lost: 28, distinctPairsLost: 22, marginDrops: 498, floorsLower: 0 },
         registered: { readings: 56, edges: 56, lost: 28, distinctPairsLost: 22, marginDrops: 498, floorsLower: 0 },
       });
-      // WHAT THE CREDIT ADDED ON THESE WALKS: teams shown Locked, summed over every reading of the walk, with the
-      // credit and without it. Pinned as the run shows: 1,317 more in each variant. Quick task 261012-nff (a
-      // prequalified team uses no district slot), merged after this task, adds 15 to all four counts and leaves the
-      // 1,317 as it was: 16,568, 15,251, 27,338 and 26,021 until then. Re pinned at the merge on Jacob's decision.
+      // Locks the credit added, summed over every reading. Pinned as the run shows.
       expect({
         noRow: { credit: noRow.walkShownLocked, creditOff: noRowOff.walkShownLocked },
         registered: { credit: registered.walkShownLocked, creditOff: registeredOff.walkShownLocked },
@@ -2665,23 +2195,8 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const all = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
       console.log(`[261010-d7r group D, FORCED field proof not proven again] ${tallyLine(all.unprovenAgain)} | distinct district and team pairs lost ${String(all.unprovenAgain.lostTeams.size)}\n${all.unprovenAgain.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`);
       expect(all.fieldProofTakenBack).toEqual([]);
-      // 85 forced readings: the main line's end of all 58 walks, and the tick the field proof turned true in the 27
-      // walks whose last key's rows arrive mid playoffs. The proof refuses at every one.
-      //
-      // Pinned as the run shows. Until Task 4 of the quick task (its D2) this read 596 lost and the proof went from
-      // applied to refused at 59 of the 85: with the finals key on no row the proof did not run at these ticks. It
-      // now runs there, so it goes from applied to refused at all 85 and what it held is lost with it: 765, the same
-      // 510 distinct pairs. THIS IS ALSO D2's OWN SWITCH TURNING OFF (the group's header): the cost of the earlier
-      // lock is that a proven field read unproven again, which no walked path does, would take more back.
-      //
-      // Quick task 261010-l0s's paid pick rule moved it to 770 and 515: at the main line's end of five one event
-      // walks the decided winner's paid backup is now held by the proof (2023pnw frc1983, 2024fnc frc6639, 2025fin
-      // frc1747, 2026ca frc3512, 2026fnc frc6639: each is on the winning alliance and holds its Winner award at the
-      // season's end), so this forced reading loses those five as well.
-      //
-      // Quick task 261012-mw2 moved it from 770 to 822, the same 515 distinct pairs: with the secured minimums in
-      // the floors the proof holds more teams while a bracket is under way, and this forced reading loses whatever
-      // the proof alone held. No floor falls over these edges: the capacity moves no floor.
+      // The main line's end of each walk, and the tick the field proof turned true. The proof refuses at every one, so
+      // what it alone held is lost. No floor moves: capacity moves none. Pinned as the run shows.
       expect({
         ...microPin(all.unprovenAgain),
         lost: all.unprovenAgain.lost.step,
@@ -2703,30 +2218,17 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
   );
 });
 
-// ---------------------------------------------------------------------------
-// GROUP E: the paid pick rule (quick task 261010-l0s, finding F2)
-// ---------------------------------------------------------------------------
+// GROUP E: the paid pick rule
 
 /**
- * WHAT GROUP E HOLDS. The tick a key's playoff points land after its playoffs
- * are done, in the window before the Winner award is listed. A team the
- * decided winner lists with no alliance selection points is counted through
- * the winner's fill in until that tick. At the tick TBA's payment enters its
- * floor, and the status code must then read it as the winner's member and
- * close the seat it holds (`confirmedPicks`). Before that rule it stayed off
- * the winner, the seat stayed open, and the fill in covered one rival more:
- * a bound rose by one under every team the paid pick had just passed.
- *
- * Groups A to D read a bound only up to 12 above the points slots, and every
- * one of those rises sat 14 or more above them on the real walks. So this
- * group reads the 32 one event walks again with EVERY bound exact, and by
- * hand builds the one championship where the rise does sit on a Locked team.
- *
- * `paidRuleOff` hands `confirmedPicks` "TBA paid nobody", which is the status
- * code of before the rule.
+ * Group E. When a key's playoff points land, a team the winner lists with no alliance
+ * selection points has been paid by TBA. `confirmedPicks` must then count it on the winner
+ * and close its seat, or bounds rise by one under every team it passed. Groups A to D cap
+ * bounds, so this reads the one event walks with every bound exact and builds by hand the
+ * case where the rise lands on a Locked team.
  */
 const EXACT = Infinity;
-/** The one event walks where the tick raised a bound before the rule (the planner's exact reading of all 32). */
+/** The one event walks where the tick raises a bound without the rule. */
 const PAID_PICK_DISTRICTS = ["2024fnc", "2025fin", "2026ca", "2026fnc"] as const;
 
 describe("GROUP E, the paid pick rule on the live walks: the tick a key's playoff points land, with EVERY bound read exactly (quick task 261010-l0s, finding F2)", () => {
@@ -2749,7 +2251,7 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
         for (const part of [result.walk, result.winnerFirst, result.awardsFirst, result.lateRows]) addTally(tally, part);
       }
       console.log(`[261010-l0s group E, one event walks read exactly] ${tallyLine(tally)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
-      // THE REQUIREMENT. A bound that rose with the rules on is a finding, never a pin to move.
+      // The requirement: a bound that rose with the rules on is a finding.
       expectMonotone("the 32 one event walks read exactly", tally);
       // Not vacuous. Pinned as the run shows.
       expect({ readings: tally.readings, edges: tally.edges.step + tally.edges.flag, compared: tally.boundComparisons }).toEqual({ readings: 1079, edges: 991, compared: 84_991 });
@@ -2760,7 +2262,7 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
   it(
     "the paid pick rule switched OFF, every bound exact: bounds rise again at the tick the playoff points land, by district, pinned as the run shows",
     () => {
-      // The walk and its further edges, as the rules on test above reads them (a paid pick rule off run walks both).
+      // The walk and its further edges.
       const partsOf = (result: MicroResult): EdgeTally[] => [result.walk, result.winnerFirst, result.awardsFirst, result.lateRows];
       const rises: Record<string, number> = {};
       const onTheWalkItself: Record<string, number> = {};
@@ -2781,15 +2283,9 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
         lines.push(...result.walk.riseLines.slice(0, 2));
       }
       console.log(`[261010-l0s group E, paid pick rule OFF] bounds higher ${JSON.stringify(rises)}, of them on the walk itself ${JSON.stringify(onTheWalkItself)} | edges ${String(edgesWithARise)} | Locked lost ${String(lost)}\n${lines.map((line) => `  ${line}`).join("\n")}`);
-      // IT PROVES SOMETHING: with the rule off the bounds rise. A measurement of the old reading, pinned as the run
-      // shows, except that it must be above 0. No Locked team is lost on these walks (every rise sits well above its
-      // points slots); the hand built championship below is where one is.
+      // Mutation check: with the rule off the bounds rise (pinned as the run shows).
       const total = Object.values(rises).reduce((sum, count) => sum + count, 0);
       expect(total).toBeGreaterThan(0);
-      // The planner of the quick task read 20, over these same 5 edges, on the code of before the rule (2024fnc 1,
-      // 2025fin 2, 2026ca 16 with 8 on the walk itself, 2026fnc 1), and this test pinned those until quick task
-      // 261012-mw2. With the secured minimums in the floors the same 5 edges read 26: 2025fin 3, 2026ca 20 with 10
-      // on the walk itself, 2026fnc 2. Still each by 1, and still no Locked team lost.
       expect({ rises, onTheWalkItself, total, edgesWithARise, lost, largestRise }).toEqual({
         rises: { "2024fnc": 1, "2025fin": 3, "2026ca": 20, "2026fnc": 2 },
         onTheWalkItself: { "2024fnc": 1, "2025fin": 3, "2026ca": 10, "2026fnc": 2 },
@@ -2798,30 +2294,29 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
         lost: 0,
         largestRise: 1,
       });
-      // The same four walks with the rule ON read none, on the walk and on its further edges (the test above read all 32).
+      // The same walks with the rule on read none.
       for (const districtKey of PAID_PICK_DISTRICTS) for (const part of partsOf(microWalk(districtKey, "oneEvent", "on", EXACT))) expect(part.boundRises, districtKey).toBe(0);
     },
     TEST_TIMEOUT_MS
   );
 });
 
-/** The committed 2026 PNW artifact (`data/fixtures/phase10`): a finished single championship, in the repository, so the group below needs no local data. */
+/** A committed finished single championship, so the group below needs no local data. */
 const PNW_FIXTURE_FILE = join(REPO_ROOT, "data", "fixtures", "phase10", "district-2026pnw.json");
 
 describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a Locked back with the paid pick rule off, and keeps it with the rule on (quick task 261010-l0s, finding F2)", () => {
   const DCMP_KEY = "2026pncmp";
-  /** A pool team with a championship row that no alliance picked: listed here as the winner's fourth, paid 60 by TBA. */
+  /** A pool team no alliance picked, listed here as the winner's fourth and paid 60 by TBA. */
   const FOURTH = "frc492";
   const PAID = 60;
-  /** The team whose Locked rests on the joint proof alone at this position. */
+  /** Its Locked rests on the joint proof alone at this position. */
   const HELD = "frc6696";
   const ALL_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: true };
 
   const read = (mode: RuleMode, playoffPointsLanded: boolean): ChampLedgerStatusModel =>
     underRules(mode, () => {
       const fixture = DistrictArtifactSchema.parse(JSON.parse(readFileSync(PNW_FIXTURE_FILE, "utf8")));
-      // The window between the playoff points and the awards: no Winner listed yet, and the fourth paid for the
-      // winner's playoffs. With the Playoffs open at the position those points are in no floor.
+      // Playoff points are in and no Winner is listed yet. With Playoffs open those points are in no floor.
       const artifact: DistrictArtifact = DistrictArtifactSchema.parse({
         ...fixture,
         teams: fixture.teams.map((team) => {
@@ -2830,7 +2325,7 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
           return { ...noWinner, pointTotal: team.pointTotal + PAID, eventPoints: team.eventPoints.map((row) => (row.eventKey === DCMP_KEY ? { ...row, elim: row.elim + PAID, total: row.total + PAID } : row)) };
         }),
       });
-      // The eight alliances, rebuilt from the fixture's own alliance selection points, and the winner listing the fourth.
+      // The alliances, rebuilt from the fixture's alliance selection points, with the winner listing the fourth.
       const picks = new Map<number, string[]>();
       for (const team of fixture.teams) {
         const row = team.eventPoints.find((entry) => entry.eventKey === DCMP_KEY);
@@ -2843,7 +2338,7 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
         picks.set(allianceNumber, list);
       }
       const alliances = [...picks.entries()].sort((a, b) => a[0] - b[0]).map(([allianceNumber, list]) => ({ allianceNumber, picks: allianceNumber === 1 ? [...list, FOURTH] : list }));
-      // The whole bracket played, as the fixture's own placements have it: alliance 1 won, 5 second, 3 third, 2 fourth.
+      // The whole bracket played, as the fixture's placements have it: alliance 1 won, 5 second, 3 third, 2 fourth.
       const upper = [1, 5, 2, 3, 4, 6, 1, 3, 5, 2, 1, 5, 5];
       const playedMatches: PlayedBracketMatch[] = [
         ...upper.map((winningAllianceNumber, index) => ({ compLevel: "sf" as const, setNumber: index + 1, matchNumber: 1, winningAllianceNumber })),
@@ -2883,7 +2378,7 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
   });
 
   it("the paid pick rule switched OFF: the same tick, read by the status code itself, takes the Locked back (the bound reads 21 of 21 points slots)", () => {
-    // Before the tick the switch changes nothing: nobody is paid while the Playoffs are open at the position.
+    // Before the tick the switch changes nothing.
     expect(view(read("paidRuleOff", false))).toEqual(view(read("on", false)));
     const after = view(read("paidRuleOff", true));
     expect({ bound: after.bound, pointsSlots: after.pointsSlots, winnerMembers: after.winnerMembers, winnerSpareSeats: after.winnerSpareSeats, fourthIsAMember: after.fourthIsAMember }).toEqual({
@@ -2893,14 +2388,12 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
       winnerSpareSeats: 1,
       fourthIsAMember: false,
     });
-    // THE TAKE BACK: shown Locked a tick earlier, and no longer.
+    // The take back.
     expect(after.status).not.toBe("locked");
   });
 });
 
-// ---------------------------------------------------------------------------
-// NO FLOOR DROPS (quick task 261012-mw2)
-// ---------------------------------------------------------------------------
+// No floor drops
 
 describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an edge than before it, the tick a key's playoff points land included (quick task 261012-mw2)", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
@@ -2916,9 +2409,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
   it(
     "over every flag edge, stop edge and step edge of groups A to D with the rules on, floors compared and none lower; none lower over the forced edges either; the counts pinned as the run shows",
     () => {
-      // Every tally below is the one its own group already built and asserted on (they are cached): this test adds
-      // no reading. It names the property on its own and holds how much was compared. A team's floor is compared
-      // wherever both readings carry one for it, whatever the joint proof said.
+      // Every tally here is cached from its own group; this adds no reading.
       const walks = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
       const rulesOn: Record<string, EdgeTally> = {
         "A, the awards order lattice": latticeTotals("on").tally,
@@ -2939,17 +2430,15 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
       const compared = Object.fromEntries(Object.entries(all).map(([label, tally]) => [label, tally.floorComparisons]));
       const total = Object.values(compared).reduce((sum, count) => sum + count, 0);
       console.log(`[261012-mw2 no floor drops] ${Object.entries(all).map(([label, tally]) => `${label}: ${String(tally.floorComparisons)} compared, ${String(tally.floorDrops)} lower`).join(" | ")} | in all ${String(total)}`);
-      // THE REQUIREMENT. A floor that fell with the rules on is a finding, never a pin to move.
+      // The requirement.
       expect(Object.fromEntries(Object.entries(rulesOn).map(([label, tally]) => [label, { lower: tally.floorDrops, lines: tally.floorLines }]))).toEqual(
         Object.fromEntries(Object.keys(rulesOn).map((label) => [label, { lower: 0, lines: [] }]))
       );
-      // THE FORCED EDGES, pinned at exactly 0 (measured, not a rules on requirement): the larger of the two holds
-      // the floors over a flag written before its playoff points, and a capacity moves no floor.
+      // Forced edges, pinned at 0 (measured, not required).
       expect(Object.fromEntries(Object.entries(forced).map(([label, tally]) => [label, { lower: tally.floorDrops, lines: tally.floorLines }]))).toEqual(
         Object.fromEntries(Object.keys(forced).map((label) => [label, { lower: 0, lines: [] }]))
       );
-      // Not vacuous: how many team floors were compared, pinned as the run shows. 2,956,059 over the rules on edges
-      // and 37,972 over the forced ones.
+      // Not vacuous: how many floors were compared.
       expect({ ...compared, total }).toEqual({
         "A, the awards order lattice": 1_280_928,
         "B, two division championships out of step": 63_872,
@@ -2969,9 +2458,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
   );
 });
 
-// ---------------------------------------------------------------------------
-// NO BOUND RISES, Locked or not (quick task 261010-l0s)
-// ---------------------------------------------------------------------------
+// No bound rises, Locked or not
 
 describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher after an edge than before it, Locked or not (quick task 261010-l0s)", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
@@ -2987,8 +2474,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher
   it(
     "over every flag edge, stop edge and step edge of groups A to D with the rules on, bounds compared and none higher, the counts pinned as the run shows",
     () => {
-      // Every tally below is the one its own group already built and asserted on (they are cached): this test adds
-      // no reading. It names the property on its own and holds how much was compared.
+      // Every tally here is cached from its own group; this adds no reading.
       const walks = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
       const tallies: Record<string, EdgeTally> = {
         "A, the awards order lattice": latticeTotals("on").tally,
@@ -3004,11 +2490,11 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher
       const compared = Object.fromEntries(Object.entries(tallies).map(([label, tally]) => [label, tally.boundComparisons]));
       const total = Object.values(compared).reduce((sum, count) => sum + count, 0);
       console.log(`[261010-l0s no bound rises] ${Object.entries(tallies).map(([label, tally]) => `${label}: ${String(tally.boundComparisons)} compared, ${String(tally.boundRises)} higher`).join(" | ")} | in all ${String(total)}`);
-      // THE REQUIREMENT. A bound that rose with the rules on is a finding, never a pin to move.
+      // The requirement.
       expect(Object.fromEntries(Object.entries(tallies).map(([label, tally]) => [label, { higher: tally.boundRises, lines: tally.riseLines }]))).toEqual(
         Object.fromEntries(Object.keys(tallies).map((label) => [label, { higher: 0, lines: [] }]))
       );
-      // Not vacuous: how many team bounds were compared, pinned as the run shows.
+      // Not vacuous: how many bounds were compared.
       expect({ ...compared, total }).toEqual({
         "A, the awards order lattice": 1_253_848,
         "B, two division championships out of step": 63_616,
@@ -3028,11 +2514,8 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher
   it(
     "2024 NE, the awards order lattice with EVERY bound read exactly: a team's own division award no longer raises its own bound (frc9710, at nine edges before quick task 261010-l0s), and no bound is higher over any edge",
     () => {
-      // THE ONE REAL CHAMPIONSHIP WHERE THE DEFECT OF THAT TASK SHOWS, and only above this file's own reading:
-      // frc9710, 85 above its points slots at "Alliances final". Its floor rises from 66 to 81 as necmp2's Awards
-      // turn final (its own judged award), which carries it past rivals the old proof then counted twice. At each of
-      // the nine stops, over the edge from no division's Awards final to necmp2's, its bound read one higher (116
-      // then 117 at "Alliances final", 87 then 88 at "Finals awards final"). With every rival counted once: none.
+      // frc9710 sits far above its points slots, so only the exact reading sees it: its own award lifts its floor past
+      // rivals that must be counted once, or its bound rises.
       const { tally } = awardsOrderLattice("2024ne", "on", "whole", Infinity);
       console.log(`[261010-l0s 2024 NE read exactly] readings ${String(tally.readings)} | flag edges ${String(tally.edges.flag)}, stop edges ${String(tally.edges.stop)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
       expect({ higher: tally.boundRises, lines: tally.riseLines }).toEqual({ higher: 0, lines: [] });

@@ -1,17 +1,4 @@
-/**
- * THE ONE PANE a blue cell opens on either Locks tab (sketch 025 variant A,
- * quick task 261006-lxp).
- *
- * It reads top down as an answer: the eyebrow names the cell and the team, the
- * headline answers what the click asked, the tiles back it with two or three
- * figures, the note says what "likely" means, and one chart shows it. A total
- * adds one source line under its chart. No captions and no computation
- * disclosure.
- *
- * Every word and number comes from `buildVerdictModel` in `ledgerVerdict.ts`;
- * this component only lays them out. Every string reaches the page as a React
- * text child, never as markup. Class lists are plain strings, never `cn()`.
- */
+/** The pane a blue cell opens. `buildVerdictModel` (`ledgerVerdict.ts`) supplies every word and number; this only lays them out. */
 import { DISTRICT_LEDGER_VERDICT_NOTE } from "./districtLedgerCopy.js";
 import { DistrictOutcomeList } from "./DistrictOutcomeList.js";
 import { DistrictPointHistogram } from "./DistrictPointHistogram.js";

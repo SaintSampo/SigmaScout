@@ -28,20 +28,12 @@ import {
 } from "./alliancePicksContent.js";
 
 /**
- * The body of `/methodology/alliance-picks` (quick task 261014-ol7). Every
- * word, label and figure comes from `alliancePicksContent.ts`; the pick table
- * chart reads `PICK_POSITION_COUNTS` through it, so the page cannot drift from
- * the shipped table.
+ * `/methodology/alliance-picks`. All text and figures come from
+ * `alliancePicksContent.ts`.
  *
- * Charts are hand drawn SVG on the site's own tokens, sized in real pixels
- * from the measured container width (the `TeamsBubbleChart.tsx` pattern), so
- * axis text stays 12px on a phone instead of shrinking with a viewBox. The site
- * has one (light) theme, so the tokens carry it.
- *
- * Colour: nothing in either chart is clickable, so neither uses the accent.
- * The pick bars are the Simulation tab's neutral histogram treatment. The two
- * calibration series are told apart by SHAPE first (a hollow ring against a
- * filled dot) and by ink second, never by hue alone.
+ * Charts are SVG sized in real pixels, so text stays 12px on a phone. No accent
+ * colour, since nothing is clickable. The two calibration series differ by
+ * shape first, never by hue alone.
  */
 
 const PARAGRAPH_CLASS = "max-w-[72ch] text-role-body text-[var(--color-text-primary)]";
@@ -49,7 +41,7 @@ const PANEL_CLASS = "event-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-
 const CAPTION_CLASS = "max-w-[72ch] text-role-label text-[var(--color-text-muted)]";
 const AXIS_TEXT = { fontSize: 12, fill: "var(--color-text-muted)" } as const;
 
-/** Measures the container's real width; jsdom measures 0, so the fallback keeps tests drawing a real chart. */
+/** jsdom measures 0, so the fallback keeps tests drawing a chart. */
 function useMeasuredWidth(fallback: number): [RefObject<HTMLDivElement | null>, number] {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(fallback);
@@ -71,12 +63,7 @@ interface TooltipState {
   readonly text: string;
 }
 
-/**
- * A pointer only duplicate of a table row, so `aria-hidden` (the table view is
- * the accessible copy). It hangs off the left of its anchor on the left half
- * of the chart and off the right on the right half, so it never runs out of
- * the panel without measuring itself.
- */
+/** A pointer only copy of a table row, so `aria-hidden`. Flips side at mid chart to stay in the panel. */
 function ChartTooltip({ tip, width }: { tip: TooltipState | null; width: number }) {
   if (tip === null) return null;
   const leftHalf = tip.x < width / 2;
@@ -125,7 +112,7 @@ function SmallTable({ head, rows, testId }: { head: readonly string[]; rows: rea
   );
 }
 
-/** Same disclosure for both charts: the accessible table view, closed by default. */
+/** The accessible table view for a chart. */
 function TableView({ label, children }: { label: string; children: ReactNode }) {
   return (
     <details className="text-role-body">
@@ -135,20 +122,14 @@ function TableView({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-/** A bar with rounded top corners only, so it sits flat on the baseline. */
 function topRoundedBar(x: number, y: number, w: number, h: number, radius: number): string {
   if (h <= 0) return "";
   const r = Math.min(radius, w / 2, h);
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
 
-// ---------------------------------------------------------------------------
-// The pick table chart
-// ---------------------------------------------------------------------------
-
 const PICK_CHART_HEIGHT = 240;
 const PICK_MARGIN = { left: 40, right: 8, top: 12, bottom: 40 } as const;
-/** Smallest gap between two x axis labels, in pixels. */
 const PICK_LABEL_GAP = 22;
 
 export function PickTableChart() {
@@ -289,16 +270,11 @@ export function PickTableChart() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// The said versus happened chart
-// ---------------------------------------------------------------------------
-
 const CAL_MARGIN = { left: 56, right: 20, top: 16, bottom: 44 } as const;
 
-/** Space kept between a note and the perfect line, in pixels. */
 const NOTE_CLEARANCE = 8;
 
-/** A safe overestimate of a 12px semibold note's width: no layout pass is needed to keep it off the line. */
+/** A safe overestimate of a note's width, so no layout pass is needed. */
 function noteWidth(text: string): number {
   return text.length * 7;
 }
@@ -337,11 +313,8 @@ export function CalibrationChart() {
       : { x: xFor(hoveredMark.point.said), y: yFor(hoveredMark.point.happened) - 8, text: calibrationTooltip(hoveredMark.model, hoveredMark.point) };
 
   const [fixedZero, fixedHundred] = CALIBRATION_FIXED_ORDER;
-  // The two notes go in the empty triangles either side of the perfect line,
-  // placed from where that line runs rather than at a fixed offset: on a phone
-  // a fixed offset put both notes across the line and onto the filled points.
-  // "1 in 5 picked" sits above the line, "1 in 10 not picked" below it, each
-  // tied to its hollow point by a short leader.
+  // Notes go either side of the perfect line, placed from the line itself: fixed
+  // offsets overlap the points on a phone.
   const diagonalY = (px: number): number => yFor(((px - CAL_MARGIN.left) / plotW) * 100);
   const zeroNote: AnnotationPlacement | null =
     fixedZero === undefined
@@ -495,10 +468,6 @@ export function CalibrationChart() {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// The page
-// ---------------------------------------------------------------------------
 
 export function AlliancePicksPage() {
   return (

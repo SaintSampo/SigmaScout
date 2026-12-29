@@ -1,25 +1,10 @@
 /**
- * Content-as-data for the `/methodology/acknowledgments` page.
- * `AcknowledgmentsPage.tsx` maps this array to `<section>` elements — the
- * single source of names, links and prose — so
- * `methodology.acknowledgments.test.tsx` can iterate this constant
- * structurally rather than hand-typing a second copy.
+ * Text for `/methodology/acknowledgments`.
  *
- * Audience: the same FRC community (students, mentors, scouts) the rest of
- * the site is written for. Voice is Jacob's pick from sketch 014: third
- * person, flat and factual, one sentence per fact, in the manner of
- * Statbotics' own blurbs. The rendered copy carries NO hyphen or dash
- * characters ("district points", not "district-points").
- *
- * Every claim below must stay traceable to a real, checkable fact about
- * this repo or the credited project — do not add a claim that cannot be
- * verified against the current codebase.
- *
- * Two hard prohibitions honored throughout: no claim that SigmaScout is
- * better than, beats, or outperforms any project it credits, and no
- * accuracy figure, Brier score, or percentage of its own — all of that
- * lives on the fetched accuracy-comparison page. No claim about any third
- * party's licence, terms of use, or required attribution.
+ * Voice: third person, flat, one sentence per fact, no hyphens or dashes in the
+ * copy. Every claim must be checkable. No claim that SigmaScout beats a project
+ * it credits, no accuracy figures, and nothing about third party licences or
+ * terms.
  */
 export interface AcknowledgmentEntry {
   readonly id: string;
@@ -67,7 +52,7 @@ export const ACKNOWLEDGMENTS_ENTRIES: readonly AcknowledgmentEntry[] = [
   },
 ] as const;
 
-/** The entry after whose paragraphs the internal link to the accuracy-comparison route renders. */
+/** The accuracy page link renders after this entry's paragraphs. */
 export const ACKNOWLEDGMENTS_ACCURACY_LINK_ENTRY_ID = "statbotics";
 
 export const ACKNOWLEDGMENTS_PACKAGES: readonly { readonly package: string; readonly label: string }[] = [
@@ -82,5 +67,4 @@ export const ACKNOWLEDGMENTS_PACKAGES: readonly { readonly package: string; read
 
 export const ACKNOWLEDGMENTS_BUILT_WITH_TITLE = "Built with";
 
-/** Rendered on the same line as the package list, after it. */
 export const ACKNOWLEDGMENTS_BUILT_WITH_HOSTING = "Hosted on Cloudflare.";

@@ -1,32 +1,21 @@
 /**
- * THE AS-OF EVENT RUNNER (quick task 261005-5g0): one rewound stop's event,
- * priced or baked from the model as it stood at the stop. Handed to
- * `runDistrictWorkerJob` by the as-of Worker entry
- * (`districtAsOfSimulation.worker.ts`) only, so the Live Worker chunk and the
- * main bundle carry none of the pricer, the bake or the schedule generator.
- *
- * - REAL: `buildAsOfPricer` from the block's tuples, `priceRowsForSimulation`
- *   over the remaining rows (rounded as a stored row is), `ratingsFor` over the
- *   roster, then `simulateDistrictEvent`.
- * - GENERATED: the pricer's `predictFor` (the all-or-nothing roster gate) and
- *   `ratingsFor`, then `bakeDistrictEvent` with `scripts/publishDistricts.ts`'s
- *   own parameters. Its rows decode through `distributionsFromPreSim`.
- *
- * Plain TypeScript, called directly by Vitest, for the reason
- * `districtSimulationProtocol.ts` states for itself.
+ * Runs one event of a rewound Locks stop from the model as it stood then. A
+ * `real` event prices its remaining rows and simulates. A `generated` event
+ * bakes schedules as `scripts/publishDistricts.ts` does. Only the as-of Worker
+ * imports this, to keep it out of the Live chunk and main bundle.
  */
 import { simulateDistrictEvent, type DistrictLedgerEventInput } from "../../../../packages/core/districts/ledgerSimulation.js";
 import { buildAsOfPricer, priceRowsForSimulation, type AsOfPricer } from "../../../../packages/harness/asOfPricing.js";
 import { bakeDistrictEvent, type DistrictBakeSkipReason } from "../../../../packages/harness/districtBake.js";
 import type { DistrictAsOfBlock, DistrictAsOfEventRequest, DistrictAsOfRunner } from "./districtSimulationProtocol.js";
 
-/** The `name` a GENERATED event's unavailable entry carries when the all-or-nothing roster gate refuses (`predictFor` returned nothing). */
+/** Entry name when some roster team cannot be priced. */
 export const AS_OF_ROSTER_UNPRICED_ERROR_NAME = "AsOfRosterUnpricedError";
 
-/** The `name` a GENERATED event's unavailable entry carries when `bakeDistrictEvent` skips it. */
+/** Entry name when `bakeDistrictEvent` skips the event. */
 export const AS_OF_BAKE_SKIPPED_ERROR_NAME = "DistrictBakeSkipped";
 
-/** Raised inside the runner, and isolated by the job into a per event unavailable entry, when a GENERATED event cannot be baked. */
+/** The job turns this into one event's unavailable entry. */
 export class AsOfBakeSkippedError extends Error {
   readonly reason: DistrictBakeSkipReason | "roster-unpriced";
   constructor(eventKey: string, reason: DistrictBakeSkipReason | "roster-unpriced", detail: string) {
@@ -40,11 +29,7 @@ function asOfPricerFor(block: DistrictAsOfBlock): AsOfPricer {
   return buildAsOfPricer({ season: block.season, vars: block.vars, league: [...block.league], teams: new Map(block.teams) });
 }
 
-/**
- * A REAL event's finished input: the remaining rows priced from the as-of
- * state and the roster rated by the same pricer. Exported so a test can compare
- * exactly what the Worker simulates.
- */
+/** A real event's input, priced and rated by the as-of pricer. Exported for tests. */
 export function prepareAsOfRealInput(event: DistrictAsOfEventRequest): {
   readonly input: DistrictLedgerEventInput;
   readonly excludedMatchKeys: readonly string[];
@@ -58,7 +43,7 @@ export function prepareAsOfRealInput(event: DistrictAsOfEventRequest): {
   };
 }
 
-/** Runs one as-of event: REAL simulates, GENERATED bakes. Throws a typed error for the job to isolate. */
+/** Throws a typed error for the job to isolate. */
 export const runAsOfEvent: DistrictAsOfRunner = (event, draws, seed) => {
   const block = event.asOf;
   if (block.mode === "real") {
@@ -74,11 +59,9 @@ export const runAsOfEvent: DistrictAsOfRunner = (event, draws, seed) => {
     const missing = pricer.teamsWithoutSigma(roster);
     throw new AsOfBakeSkippedError(event.eventKey, "roster-unpriced", `${String(missing.length)} roster team(s) have no Sigma Score at the stop`);
   }
-  // `scripts/publishDistricts.ts`'s own call, parameter for parameter: the
-  // schedule and draw counts are the bake's defaults
-  // (`DISTRICT_BAKE_SCHEDULE_COUNT` x `DISTRICT_BAKE_DRAWS_PER_SCHEDULE`), and
-  // the seeds come from the event key and the algorithm version inside it.
-  // The job's own draw count and seed are the joint run's and are not used.
+  // Same parameters as `scripts/publishDistricts.ts`. Schedule and draw counts
+  // are the bake's defaults and seeds come from the event key and algorithm
+  // version, so the job's `draws` and `seed` are not used here.
   const outcome = bakeDistrictEvent({
     districtKey: bake.districtKey,
     eventKey: event.eventKey,
@@ -95,10 +78,9 @@ export const runAsOfEvent: DistrictAsOfRunner = (event, draws, seed) => {
     algorithmVersion: bake.algorithmVersion,
     matchesPerTeam: bake.matchesPerTeam,
     predict,
-    // A generated event prices its awards from the request's slate, either tier (quick tasks 261014-i8i and 261014-qje).
+    // A generated event prices its awards from the request's slate.
     ...(event.input.awardSlate === undefined ? {} : { awardSlate: event.input.awardSlate }),
-    // The per run record for the joint advancement draw (quick task
-    // 261014-qv2), forwarded only when the request asked for it.
+    // Per run record for the joint advancement draw, only when asked.
     ...(event.input.recordEventTotalByRun === true ? { recordEventTotalByRun: true as const } : {}),
   });
   if (outcome.status === "skipped") throw new AsOfBakeSkippedError(event.eventKey, outcome.reason, outcome.detail);

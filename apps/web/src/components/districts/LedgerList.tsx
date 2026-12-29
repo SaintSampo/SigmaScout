@@ -72,13 +72,7 @@ function Cell({ cell, openCellId, onToggle }: { cell: ListCell; openCellId: stri
   );
 }
 
-/**
- * The Locks table on a phone: the same shape in a narrow space. Each team is
- * a block with one row per event and five number columns, so nothing scrolls
- * sideways. A blue number opens its detail under the team. The tab builds
- * every word and figure; this only lays them out, in the order and with the
- * folding the wide table uses.
- */
+/** The Locks table on a phone: one block per team, no sideways scroll. The tab builds every word; this only lays it out. */
 export function LedgerList({
   teams,
   season,

@@ -1,119 +1,37 @@
 /**
- * THE SWEEP for the District Locks tab's settled playoffs rule (quick task
- * 261009-txb, CONTEXT D1 to D3).
+ * Sweeps the District Locks tab's settled playoffs rule: at every playoff round stop of every
+ * district tier event, 2023 to 2026, no team may be told it is locked and later not be.
  *
- *   "It is mission critical that no team is told they are locked at any stop,
- *   and then later they are not locked."                    (Jacob, 2026-10-08)
+ * Each stop runs twice through the tab's own functions. "blunt" passes no distributions (the rule
+ * `measureLedgerTenets.ts` measures). "settled" passes one entry, for the stop's event only, with
+ * `playoffMilestoneByTeam` and `securedElimByTeam` built from corpus alliances and the played rows
+ * up to the stop. No Monte Carlo runs.
  *
- * WHAT IS MEASURED, AND WHY. Quick task 261008-26o made the District Locks tab
- * settle a knocked out alliance's playoff points as soon as its bracket
- * placement is decided, and feeds that into the lock math
- * (`settledPlayoffPoints`, `settledElimBounds`, read by
- * `districtLedgerStatus.ts`). The shipped sweep
- * (`scripts/measureLedgerTenets.ts`) passes no
- * bracket facts, so at the district tier that rule had never been run against
- * history. This script runs it at every playoff round stop of every district
- * tier event of every 2023 to 2026 district season with a published
- * `dcmpSlots`. It measures; it changes no lock math.
+ * Stops per event: Alliances final, after Rounds 1 to 5 (the played rows of Rounds 1 to n), and
+ * Playoffs final with awards open.
  *
- * THE TWO RUNS, at every stop, both through the tab's OWN functions
- * (`buildDistrictLedgerRows`, `computeDistrictLedgerStatuses`):
+ * Tenets (any violation exits 1):
+ *   A  a team shown Locked on points, in either run, is `locked` or `lockedAward` at the end.
+ *   B  a team shown Locked out, in either run, did not qualify on points.
+ *   C  no team Locked under the blunt rule is unlocked under the settled rule at the same stop.
+ *   D  under the settled rule, a team Locked at a stop stays Locked at every later stop.
+ *   E  under the settled rule, no secured playoff minimum is above what TBA finally paid.
+ *   F  under the settled rule, a row's earned figure plus what the point total holds outside its
+ *      event rows (rookie bonus, adjustments) is the floor `districtLockBounds` gives.
  *
- *   blunt    no distributions at all: the rule the shipped sweeps measure.
- *   settled  one distributions entry, for the stop's own event only, carrying
- *            its `playoffMilestoneByTeam` and, since quick task 261012-mw2,
- *            its `securedElimByTeam`, and nothing else, built from the
- *            corpus alliances and the played rows up to the stop by the
- *            helpers the browser uses (`playedBracketMatchesFor`,
- *            `dcmpBracketMilestonesByTeam`, `securedElimEntry`). Every other
- *            event sits where the timeline puts it, with no bracket facts.
- *            No Monte Carlo runs.
+ * The yardstick for A and B is `districtTierFinalVerdicts(artifact)`. The published
+ * `districtLock.status` is only a census: old local artifacts rank the all tier total in it. The
+ * blunt rule's take back count is a reference column and never moves the exit code.
  *
- * THE STOPS, per event, on the tab's own timeline built with no event
- * artifacts (as both shipped sweeps build theirs): Alliances final, after
- * Round 1 to Round 5 (a round with no played row has no stop; every round stop
- * reads the event's Alliance selection position with the played rows of Rounds
- * 1 to n), and Playoffs final with the awards open.
+ * Coverage limit: every swept event is finished, so settled rows are always exact. The inexact
+ * branch of `settledPlayoffPoints` (live, mid playoffs) is not covered.
  *
- * THE SIX TENETS. Any violation of any of them sets exit code 1.
- *
- *   A  a team shown `Locked` on points, in either run, is `locked` or
- *      `lockedAward` in the final standing.
- *   B  a team shown `Locked out`, in either run, did not qualify on points in
- *      the final standing.
- *   C  no team Locked under the blunt rule is not Locked under the settled
- *      rule at the same stop.
- *   D  no take back, Jacob's sentence above in its literal form: under the
- *      settled rule, a team shown Locked (on points or by award) at a stop of
- *      an event is shown Locked at every later stop of that event.
- *   E  (quick task 261012-mw2) under the settled rule, no secured playoff
- *      minimum on a row is above the playoff points TBA finally paid that
- *      team at that event. Checked on every row that carries one, at every
- *      stop. This is the floor that must never be too high.
- *   F  (quick task 261012-mw2) under the settled rule, the earned figure a
- *      team's row prints, with what its point total holds outside its event
- *      rows (the rookie bonus and the adjustments, which the header has
- *      never counted), is the floor `districtLockBounds` gives it.
- *
- * Tenets A and B use the outcome rules of `scripts/measureLedgerTenets.ts`
- * (`outcomeForLockedShown`, `outcomeForLockedOutShown`), imported and never
- * restated: only `violation` fails, and the award qualified and unresolved tie
- * outcomes are counted under their own names. The blunt rule's own take back
- * count is a reference column: it is reported and never moves the exit code.
- *
- * THE YARDSTICK DECISION (confirmed 2026-10-09). The district tier final
- * standing scores tenets A and B: `districtTierFinalVerdicts(artifact)`, the
- * shipped district sweep's own default. The artifact's published
- * `districtLock.status` is printed as a CENSUS that never moves the exit code,
- * because the local artifacts in `data/local-publish/districts` were written
- * 2026-09-25, before quick task 261007-il9, and on them that field still ranks
- * the all tier total. Scored against it, both runs would report rows that are
- * a property of the stale field and not of either rule.
- *
- * THE COVERAGE LIMIT. Every swept event is finished, so every settled row a
- * finished season can produce is the `exact` kind (TBA's own `elim`). The
- * branch of `settledPlayoffPoints` that is not exact (live, mid playoffs,
- * where the placement maximum joins only the ceiling) is not reachable from
- * finished seasons and is NOT covered by this sweep.
- *
- * FIRST RUN, 2026-10-09 at 9e979118: tenets A and B zero; tenets C and D 41
- * rows each, on the same 41 team stops, every one a team Locked by the pooled
- * argument alone. The pooled pool still counts the whole playoff pool of an
- * event whose settled playoff points are already in the decided alliances'
- * floors, so those points sit on both sides of the pooled test. Quick task
- * 261009-uhb fixes that; nothing here does. Every other total lives in this
- * task's SUMMARY.
- *
- * ACCEPTANCE RUN, 2026-10-09 at 27344328, after quick task 261009-uhb: 418
- * events, 2,926 stops, Locked on points 36,982 blunt and 37,484 settled (502
- * gained, none lost), and zero violations of tenets A, B, C and D, with no
- * take back under the blunt rule: `VIOLATIONS: none`, exit 0.
- *
- * QUICK TASK 261012-mw2, 2026-10-12: the settled run's floors also hold the
- * playoff points a team still in the bracket has secured. As that task
- * executed the sweep: 418 events, 2,926 stops, Locked on points 36,982 blunt
- * and 38,771 settled (1,789 gained over the blunt rule, none lost; 1,287 more
- * than the settled rule of before, none lost), tenets A to F all 0,
- * `VIOLATIONS: none` and `SKIPPED (0)`. Secured minimums in floors: 13,628
- * rows holding 176,335 points (counted where the Playoffs are open at the
- * stop and no exact settled value stands on the row). Headers checked
- * against the floor: 676,354. Tenets E and F each fail on a copy of the 2026
- * NE artifact doctored in memory (`measureLedgerSettledTenets.test.ts`): E
- * at five stops with frc2067 paid 0 at 2026cthar, F at all seven with that
- * row's total 5 above the sum of its categories.
- *
- * SOURCES: `data/local-publish/districts` for the district artifacts, and
- * `data/corpus.sqlite`, opened READ ONLY, for each event's alliances
- * (`event_alliances.picks`) and played playoff rows (`matches`, sf and f). No
- * network, no credential: the `package.json` entry
- * (`measure:ledger-settled-tenets`) carries no env file flag. When the corpus
- * is absent the script prints that it skipped and exits 0.
+ * Reads `data/local-publish/districts` and `data/corpus.sqlite` (read only). No network or
+ * credential. Skips with exit 0 when the corpus is absent.
  *
  * Usage:
  *   npx tsx scripts/measureLedgerSettledTenets.ts [--district <districtKey>] [--json]
  *   pnpm measure:ledger-settled-tenets
- *
- * Exit code 1 on any tenet A, B, C, D, E or F violation.
  */
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -163,10 +81,6 @@ const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Ma
 const BRACKET_ALLIANCES = 8;
 const BRACKET_ROUND_COUNT = 5;
 
-// ---------------------------------------------------------------------------
-// Stops
-// ---------------------------------------------------------------------------
-
 export interface SettledStop {
   readonly label: string;
   /** The timeline position whose stage the stop reads. */
@@ -182,19 +96,16 @@ function isPlayoffRow(match: BracketRow): boolean {
   return match.compLevel === "sf" || match.compLevel === "f";
 }
 
-/** The round (1 to 5) a row belongs to, or `undefined` for the final and for a row this bracket does not carry. */
+/** The round (1 to 5) of a row; `undefined` for the final and for a row outside this bracket. */
 function roundOfRow(match: BracketRow): number | undefined {
   const setId = bracketSetIdFor(match.compLevel, match.setNumber);
   return setId === undefined ? undefined : bracketRoundOfSet(setId);
 }
 
 /**
- * One district tier event's stops, `dcmpStops`' rule at the district tier
- * (CONTEXT D1). The round stops share the event's Alliance selection position,
- * where its Playoffs and Awards categories are open, and differ only in the
- * played rows they read: Rounds 1 to n. A round with no played row has no
- * stop, and a row with no round (the final) joins only the last stop, which
- * sits at the event's Playoffs position. No Now stop: D1 lists none.
+ * One district tier event's stops. Round stops share the Alliance selection position (Playoffs and
+ * Awards open) and differ only in the played rows they read. A round with no played row has no
+ * stop, and the final's rows join only the last stop.
  */
 export function settledStops(timeline: DistrictTimeline, eventKey: string, bracket: BracketSourceEvent): SettledStop[] {
   const played = bracket.matches.filter((match) => isPlayoffRow(match) && match.actualWinner !== undefined);
@@ -217,12 +128,8 @@ export function settledStops(timeline: DistrictTimeline, eventKey: string, brack
 }
 
 /**
- * Why an event is NOT swept, or `undefined` for a sweepable one. Tested in
- * this order: no alliances in the corpus, not an eight alliance bracket, no
- * played playoff row, a played row the bracket refuses to route.
- *
- * A bracket that ROUTES without deciding every placement (a tied row decides
- * nothing) is swept, not skipped, and counted in the census.
+ * Why an event is not swept, or `undefined`. A bracket that routes without deciding every
+ * placement (a tied row decides nothing) is still swept and counted in the census.
  */
 export function bracketSkipReason(bracket: BracketSourceEvent | undefined): string | undefined {
   const alliances = bracket?.alliances;
@@ -239,10 +146,8 @@ export function bracketSkipReason(bracket: BracketSourceEvent | undefined): stri
 }
 
 /**
- * TENET D, pure. The stops in order, each with the teams shown Locked there
- * (on points or by award). One row per (team, later stop) at which a team
- * Locked at an earlier stop is not Locked, so a team taken back at two stops
- * gives two rows. Rows come in stop order, then by team key.
+ * Tenet D. One row per (team, later stop) where a team Locked earlier is not Locked, in stop
+ * order, then team key.
  */
 export function takeBackRows(
   stops: readonly { readonly label: string; readonly locked: ReadonlySet<string> }[]
@@ -263,10 +168,6 @@ export function takeBackRows(
   return rows;
 }
 
-// ---------------------------------------------------------------------------
-// Statuses at a stop
-// ---------------------------------------------------------------------------
-
 /** What every stop of one district season shares: the tab's own timeline and its Now memo. */
 export interface SettledDistrictContext {
   readonly timeline: DistrictTimeline;
@@ -276,10 +177,8 @@ export interface SettledDistrictContext {
 }
 
 /**
- * The two memos exactly as `sweepDistrict` (`measureLedgerTenets.ts`) builds
- * them, first team seen wins: the district's district tier event list, and
- * each event's Now stage from its `state` block alone. The timeline is built
- * with no event artifacts, as both shipped sweeps build theirs.
+ * The same memos `sweepDistrict` (`measureLedgerTenets.ts`) builds, first team seen wins. The
+ * timeline has no event artifacts.
  */
 export function settledDistrictContext(artifact: DistrictArtifact): SettledDistrictContext {
   const eventsByKey = new Map<string, { eventKey: string; eventName: string; week: number | null }>();
@@ -297,12 +196,7 @@ export function settledDistrictContext(artifact: DistrictArtifact): SettledDistr
   return { timeline, nowStageByEvent, eventKeys: [...eventsByKey.keys()].sort() };
 }
 
-/**
- * The tab's statuses at one stop. `withSettled` false passes no distributions
- * (the blunt rule). True passes ONE entry, for this event only, carrying its
- * `playoffMilestoneByTeam` from the corpus alliances and the stop's played
- * rows, which is the only thing the settled rule reads.
- */
+/** The tab's statuses at one stop. `withSettled` adds the one distributions entry the settled rule reads. */
 export function statusesAtSettledStop(
   artifact: DistrictArtifact,
   context: SettledDistrictContext,
@@ -336,10 +230,6 @@ export function statusesAtSettledStop(
   const statuses = computeDistrictLedgerStatuses({ artifact, teams: rows.teams });
   return { statuses, teams: rows.teams };
 }
-
-// ---------------------------------------------------------------------------
-// The sweep
-// ---------------------------------------------------------------------------
 
 export type SettledRun = "blunt" | "settled";
 
@@ -398,7 +288,7 @@ export interface SettledStopRecord {
   readonly settledRows: number;
   readonly settledExact: number;
   readonly settledPoints: number;
-  /** The settled run's rows whose floor holds a secured playoff minimum, and their points sum (quick task 261012-mw2). */
+  /** The settled run's rows whose floor holds a secured playoff minimum, and their points sum. */
   readonly securedRows: number;
   readonly securedPoints: number;
   /** Teams of the settled run whose header was checked against its floor. */
@@ -446,12 +336,8 @@ interface ScoredRun {
 }
 
 /**
- * Sweeps one event: both runs at every stop, tenets A and B per display,
- * tenet C per stop, tenet D across the stops.
- *
- * `finalVerdicts` IS THE YARDSTICK tenets A and B are scored against, and it
- * is read from this map and from nowhere else, which is how the corrupted
- * yardstick test proves the checker can fail.
+ * Sweeps one event. Tenets A and B are scored against `finalVerdicts` and nothing else, so a test
+ * can corrupt it to prove the checker can fail.
  */
 export function sweepSettledEvent(
   artifact: DistrictArtifact,
@@ -559,7 +445,7 @@ export function sweepSettledEvent(
     const blunt = scoreRun("blunt", stop, bluntModel.statuses);
     const settled = scoreRun("settled", stop, settledModel.statuses);
 
-    // TENET C: Locked under the blunt rule (either chip), not Locked under the settled rule here.
+    // Tenet C.
     for (const teamKey of sortedDifference(blunt.lockedAny, settled.lockedAny)) {
       violations.push(violation("C", "settled", stop.label, teamKey, blunt.lockedHowByTeam.get(teamKey) ?? null));
     }
@@ -576,10 +462,7 @@ export function sweepSettledEvent(
       }
     }
 
-    // TENETS E AND F (quick task 261012-mw2), under the settled rule. E: no secured playoff minimum in a floor is
-    // above the playoff points TBA finally paid at that event. F: the earned figure a team's row prints, with what
-    // its point total holds outside its event rows (the rookie bonus and the adjustments), is the floor the lock
-    // math counts.
+    // Tenets E and F.
     let securedRows = 0;
     let securedPoints = 0;
     let headerChecked = 0;
@@ -587,7 +470,7 @@ export function sweepSettledEvent(
       for (const row of team.rows) {
         if (row.securedElim === undefined) continue;
         if (row.securedElim > (row.earned?.elim ?? 0)) violations.push(violation("E", "settled", stop.label, team.teamKey, null));
-        // Counted where the secured minimum is what the floor holds: the Playoffs open at the stop and no exact settled value.
+        // Count only rows where the secured minimum is what the floor holds.
         if (row.stage.final.elim || row.settledElim?.exact === true) continue;
         securedRows += 1;
         securedPoints += row.securedElim;
@@ -621,7 +504,7 @@ export function sweepSettledEvent(
     });
   }
 
-  // TENET D: under the settled rule, a lock shown at a stop is shown at every later stop of the event.
+  // Tenet D.
   for (const row of takeBackRows(settledLockedByStop)) {
     const how = settledHowByStop.get(row.firstLockedStop)?.get(row.teamKey) ?? null;
     violations.push(violation("D", "settled", row.stop, row.teamKey, how, row.firstLockedStop));
@@ -645,11 +528,7 @@ export function sweepSettledEvent(
   };
 }
 
-/**
- * Sweeps one district season: every district tier event either swept or
- * recorded as skipped with its reason. `finalVerdicts` defaults to the
- * district tier final standing, the yardstick.
- */
+/** Sweeps one district season: every event is swept or recorded as skipped with its reason. */
 export function sweepSettledDistrict(
   artifact: DistrictArtifact,
   bracketFor: (eventKey: string) => BracketSourceEvent | undefined,
@@ -683,10 +562,6 @@ export function sweepSettledDistrict(
     violations: events.flatMap((event) => event.violations),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------
 
 function pad(value: string | number, width: number): string {
   return String(value).padStart(width);

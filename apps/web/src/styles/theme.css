@@ -2,38 +2,28 @@
 @import "tw-animate-css";
 
 /*
- * Every colour is a token, never a hex literal in component code. shadcn's
- * semantic vars (used by the generated `src/components/ui/*` primitives) are
- * `var(--color-*)` ALIASES of this file's tokens, never the reverse.
- *
- * `--color-accent` is the one accent: full strength for
- * `--color-primary`/`--color-ring`, and Tailwind's `/10` modifier for the
- * search dropdown's highlighted row, never a second baked colour.
+ * Every colour is a token; component code writes no hex. shadcn's semantic
+ * vars alias these tokens, never the reverse. `--color-accent` is the only
+ * accent.
  */
 @theme {
-  /* Accent green-800 #2E7D32 (4.90:1 on page, 5.13:1 with white); the seed
-   * #4CAF50 fails WCAG as ink so it is never used. Accent means "interactive
-   * and/or currently active", nothing else. */
-  --color-bg-page: #f8fafc; /* Dominant (60%) — slate-50, deliberately still neutral */
-  /* Surfaces are neutral white; green is ink, not paint, so the tier palette
-   * stays the loudest colour in any table. The one green SURFACE is the
-   * ribbon (--ribbon-* below). */
-  --color-bg-surface: #ffffff; /* Secondary (30%) — white cards on the slate-50 page */
-  --color-bg-inset: #f1f5f9; /* slate-100 — chips, skeletons, tab rails, hover fills on white cards */
-  --color-accent: #2e7d32; /* Accent (10%) — Material green-800, WCAG-checked ink */
-  --color-destructive: #dc2626; /* red-600 */
-  /* slate-600, 7.25:1 on --color-bg-page: clears AA for 12px suffix text
-   * that must stay legible while receding behind the primary value. */
+  /* Green-800 passes contrast as text; the lighter seed #4CAF50 fails, so never
+   * use it. Accent means interactive or active, nothing else. */
+  --color-bg-page: #f8fafc;
+  /* Surfaces stay neutral: green is ink, not paint, so the tier colours stand out. */
+  --color-bg-surface: #ffffff;
+  --color-bg-inset: #f1f5f9;
+  --color-accent: #2e7d32;
+  --color-destructive: #dc2626;
+  /* slate-600, 7.25:1 on the page: passes AA for 12px text. */
   --color-text-muted: #475569;
-  --color-text-primary: #0f172a; /* slate-900 — body/heading text */
+  --color-text-primary: #0f172a;
 
-  --color-border: #e2e8f0; /* slate-200 — neutral hairline alongside the white surface */
+  --color-border: #e2e8f0;
   --color-input: var(--color-border);
 
-  /* Ribbon: the site's one green surface. The light green (Material
-   * green-300) passes contrast on this dark ground, never on white; it marks
-   * the Σ and the active nav underline. Ribbon-only, except that
-   * `.event-chip--champs` reuses `--ribbon-bg`. Nothing else may. */
+  /* Ribbon: the one green surface. Its light green passes only on this dark
+   * ground, never on white. Only `.event-chip--champs` may reuse `--ribbon-bg`. */
   --ribbon-bg: #14532d;
   --ribbon-ink: #ffffff;
   --ribbon-ink-muted: rgba(255, 255, 255, 0.72);
@@ -41,50 +31,31 @@
   --ribbon-control-bg: rgba(255, 255, 255, 0.1);
   --ribbon-control-border: rgba(255, 255, 255, 0.25);
 
-  /* FRC alliance colours + the match-table "loser ink" (validated ΔE 29.9
-   * protan). Domain vocabulary, not a palette choice: never adjust these to
-   * match the site's accent. */
+  /* FRC alliance colours and the loser ink. Never adjust them to match the accent. */
   --alliance-red: #DC2626;
   --alliance-red-soft: rgba(220, 38, 38, 0.3);
   --alliance-blue: #2563EB;
   --alliance-blue-soft: rgba(37, 99, 235, 0.3);
   --loser-ink: #94A3B8;
 
-  /* Ground, not figure: the team's alliance line rides a 10% tint, its own
-   * number a 20% tint on top (so its effective tint is deeper, by intent),
-   * and the numbers stay `--color-text-primary`. `color-mix`-derived so an
-   * alliance-colour change carries through. Contrasts: 15.28:1 (red 10%),
-   * 15.50:1 (blue 10%), 13.06:1 (20% own number). */
+  /* The team's alliance line gets a 10% tint, its own number 20% more on top.
+   * Numbers stay primary ink (13:1 or better). */
   --alliance-red-ground: color-mix(in srgb, var(--alliance-red) 10%, transparent);
   --alliance-blue-ground: color-mix(in srgb, var(--alliance-blue) 10%, transparent);
   --alliance-red-ground-own: color-mix(in srgb, var(--alliance-red) 20%, transparent);
   --alliance-blue-ground-own: color-mix(in srgb, var(--alliance-blue) 20%, transparent);
 
-  /* Predicted bonus dot, three tiers (sketch 019 variant F, revised
-   * 2026-09-17): `unlikely` (p < 1/3) draws the border only, `tossup`
-   * (1/3 <= p <= 2/3) a 135deg hatch of the alliance's 30% soft tint against
-   * the surface, `likely` (p > 2/3) the SAME 30% soft ground an actual
-   * `earned` dot of that side draws — no separate "predicted likely" colour
-   * exists, and the earlier 60%/25% fill tokens are gone. Every non-unknown
-   * dot's letter is `--color-text-primary`, not an alliance-tinted ink;
-   * `unknown` keeps its own muted dashed colours.
-   *
-   * Contrast of --color-text-primary against each ground, composited on
-   * white: ~11.0:1 on the red 30% ground (composited #F4BEBE), ~11.5:1 on
-   * the blue 30% ground (composited #BED0F9), and ~17.9:1 on the bare
-   * surface between the hatch stripes — all clear 4.5:1 by a wide margin. */
+  /* Predicted bonus dot: `unlikely` (p < 1/3) border only, `tossup` a hatch,
+   * `likely` (p > 2/3) the same 30% ground as an earned dot. Primary ink passes
+   * 4.5:1 on every ground (about 11:1 at worst). */
 
   /*
-   * Rarity-tier tokens for `MetricValue.tsx`'s boxed metric cells. Common
-   * (0-50th percentile) gets only an edge, no fill or foreground. The edge
-   * is about 1.4:1 on white, under WCAG 1.4.11's 3:1 non-text floor, which is
-   * acceptable ONLY because the ring is redundant; that does not transfer to
-   * a tier whose ring would be its only signal.
+   * Rarity tiers for `MetricValue`'s boxes. Common has only an edge, about 1.4:1
+   * on white: below the 3:1 floor, fine only because the ring is redundant.
    *
-   * THE RARE PAIR'S IDENTITY HUE IS SKY (`#0EA5E9`), and that is load-bearing:
-   * a classic blue measures ΔE 1.3 under deuteranopia against the epic
-   * purple, making Rare and Epic the same colour to roughly 6% of male
-   * users. Re-validate any change with the dataviz skill's palette validator.
+   * Rare is sky (#0EA5E9) on purpose: a classic blue is nearly identical to the
+   * epic purple under deuteranopia. Check any change with the dataviz palette
+   * validator.
    */
   --tier-common-edge: #CBD5E1;
   --tier-rare-bg: #E0F2FE;
@@ -95,57 +66,34 @@
   --tier-legendary-fg: #B45309;
 
   /*
-   * Bubble-chart MARK tokens: solid dots where a tier's colour is the only
-   * signal. The identity hues fail the 3:1 non-text floor as small dots on
-   * white (sky 2.77:1, amber 2.15:1), so the marks reuse the darker
-   * `--tier-*-fg` values (rare 5.93:1, epic 6.98:1, legendary 5.02:1). Epic
-   * vs rare CVD separation (7.8 deutan / 13.0 tritan) is in the WARN band,
-   * legal only because `TeamsBubbleChart.tsx`'s text-labelled key row adds a
-   * secondary encoding. `--tier-neutral-mark` is a chroma-free slate that
-   * clears ΔE 16.1 against rare while staying quiet. Re-run the dataviz
-   * skill's `validate_palette.js` before changing any of these four.
+   * Bubble chart dots, where colour is the only signal. The identity hues are too
+   * faint as small dots on white, so these use the darker `--tier-*-fg` values.
+   * Epic and rare are only in the CVD warning band, allowed because the chart has
+   * a text key. Run `validate_palette.js` before changing any of the four.
    */
   --tier-neutral-mark: #7D8DA3;
   --tier-rare-mark: #0369A1;
   --tier-epic-mark: #7E22CE;
   --tier-legendary-mark: #B45309;
 
-  /*
-   * Compare page calibration-chart series colours: a validated trio used
-   * verbatim. `--compare-algo-epa` is indistinguishable from `--tier-epic-fg`
-   * under CVD and neither may move, so `comparePalette.test.ts` keeps the two
-   * colour systems off one rendered surface.
-   */
+  /* Calibration chart series. `--compare-algo-epa` looks like `--tier-epic-fg` to
+   * colour blind readers, so `comparePalette.test.ts` keeps the two apart. */
   --compare-algo-opr: #EA580C;
   --compare-algo-epa: #7C3AED;
   --compare-algo-spr: #0D9488;
 
-  /*
-   * Simulation tab rank-distribution marks (histogram bar, 10th-90th band,
-   * median tick): neutrals, not accent, since nothing here is clickable.
-   *
-   * The `18%` in `--sim-band-overlay` is `SIM_GEOMETRY.BAND_OPACITY` in
-   * `lib/simAxis.ts` (pinned by `simAxis.test.ts`); never apply
-   * `BAND_OPACITY` again as a CSS opacity, which would make the band invisible.
-   */
+  /* Rank distribution marks: neutral, since nothing is clickable. The 18% is
+   * `SIM_GEOMETRY.BAND_OPACITY`; never apply it again as CSS opacity. */
   --sim-hist-bar: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
   --sim-band-overlay: color-mix(in srgb, var(--color-text-muted) 18%, transparent);
   --sim-median-tick: var(--color-text-primary);
 
-  /* Start-match picker's selected-row background: a `color-mix` of
-   * `--color-accent`, not a new hue. */
   --sim-picker-selected-bg: color-mix(in srgb, var(--color-accent) 8%, transparent);
 
   /*
-   * District/Champ Locks status chips: green = locked on district points,
-   * blue = locked by an award, red = eliminated, purple = prequalified.
-   *
-   * A separate vocabulary from `--color-accent`/`--alliance-*`/`--tier-*` so
-   * a repaint of one never moves the other; values that match an existing
-   * AA-passing ink (rose-700, purple-700) are restated, not referenced. The
-   * locked green is the accent's green-800, a deliberate exception to the
-   * accent-reservation rule. The award blue is blue-700, darker than
-   * `--alliance-blue`, so it clears AA as small text on its tint.
+   * Locks status chips: green locked on points, blue locked by award, red
+   * eliminated, purple prequalified. Kept separate from the accent, alliance and
+   * tier tokens so repainting one never moves another.
    */
   --lock-status-locked-bg: rgba(76, 175, 80, 0.16);
   --lock-status-locked-fg: #2e7d32;
@@ -156,14 +104,12 @@
   --lock-status-prequalified-bg: rgba(147, 51, 234, 0.12);
   --lock-status-prequalified-fg: #7e22ce;
 
-  /* shadcn semantic aliases, each a `var(--color-*)` reference back to a token above. */
+  /* shadcn aliases. */
   --color-background: var(--color-bg-page);
   --color-foreground: var(--color-text-primary);
   --color-primary: var(--color-accent);
-  /* Text on a solid --color-accent fill: white on green-800 clears AA. */
   --color-primary-foreground: #ffffff;
-  /* The INSET tint, not the surface: a badge/skeleton/hover fill aliased to
-   * the white surface would be invisible on the white cards it sits on. */
+  /* The inset tint: white would be invisible on white cards. */
   --color-secondary: var(--color-bg-inset);
   --color-secondary-foreground: var(--color-text-primary);
   --color-accent-foreground: var(--color-text-primary);
@@ -173,7 +119,6 @@
   --color-popover-foreground: var(--color-text-primary);
   --color-ring: var(--color-accent);
 
-  /* Spacing scale, multiples of 4 */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
@@ -182,34 +127,24 @@
   --spacing-2xl: 48px;
   --spacing-3xl: 64px;
 
-  /* shadcn preset radius (6px), Tailwind v4's own "md" step, so Tailwind's radius scale is not overridden. */
+  /* shadcn's 6px, so Tailwind's radius scale is untouched. */
   --radius: 0.375rem;
 
-  /* Override Tailwind's `--font-sans` token, never a plain
-   * `body { font-family }` rule: Vite's production CSS minifier drops that
-   * rule, while the custom-property value survives. `Inter Variable` is the
-   * family name `@fontsource-variable/inter` registers. */
+  /* Override the token, not `body { font-family }`: Vite's CSS minifier drops that rule. */
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 /*
- * `overflow-y: scroll` on `html` reserves the scrollbar gutter so switching
- * tabs never shifts a centered layout sideways, AND keeps the scrollbar
- * `html`'s own rather than the viewport's, so Radix's Select/Dropdown scroll
- * lock (`body { overflow: hidden }`) cannot remove it and leave an empty
- * double-width strip.
+ * `overflow-y: scroll` on `html` keeps the gutter, so switching tabs never
+ * shifts the layout, and Radix's scroll lock cannot remove the scrollbar.
  */
 html {
   overflow-y: scroll;
 }
 
 /*
- * react-remove-scroll-bar (inside Radix's scroll lock) adds a compensating
- * `margin-right: <gap>px !important` to `body[data-scroll-locked]`. With the
- * rule above the scrollbar is never removed, so that margin would stack on
- * the reserved gutter. The library applies `margin-right` (not
- * `padding-right`) and never reads `--removed-body-scroll-bar-size`, so this
- * higher-specificity rule is the override that works.
+ * Radix's scroll lock adds `margin-right` to the body to replace the scrollbar.
+ * The rule above keeps the scrollbar, so cancel the margin.
  */
 html body[data-scroll-locked] {
   margin-right: 0 !important;
@@ -220,21 +155,17 @@ body {
   color: var(--color-text-primary);
 }
 
-/* Alternate-row striping: a row-tracking aid for the Compare page's two wide numeric tables. */
+/* Row stripes for the Compare page's wide tables. */
 .zebra-rows tbody tr:nth-child(even) {
   background-color: var(--color-bg-inset);
 }
 
-/* These tables size to their CONTENT (`w-auto` at the call site), so the
- * cells need their own padding; numeric columns right-align under
- * right-aligned headers. */
+/* These tables size to content, so cells carry their own padding. */
 .zebra-rows th,
 .zebra-rows td {
   padding-inline: var(--spacing-md);
 }
-/* Headers WRAP here, overriding `TableHead`'s `whitespace-nowrap`, so a long
- * header like "Brier score (lower is better)" lets the table fit rather
- * than scroll. */
+/* Let long headers wrap rather than scroll. */
 .zebra-rows thead th {
   white-space: normal;
 }
@@ -244,44 +175,33 @@ body {
 }
 
 /*
- * `touch-action` permits only the keywords listed, so `pan-x` alone blocks
- * vertical page scrolling and pinch-zoom, and Tailwind's `touch-pan-x`/
- * `touch-pan-y` overwrite each other. This utility lists both axes plus
- * `pinch-zoom` in one declaration.
- *
- * `overscroll-x-contain` alongside this class is a separate property that
- * stops the PAGE panning sideways (`e2e/no-page-pan.spec.ts`); never weaken it.
- * Touch emulation does not prove iOS Safari gesture handling: verify on a
- * real phone.
+ * `touch-action` allows only what it lists, and Tailwind's pan utilities
+ * overwrite each other, so list both axes and pinch zoom here. Keep
+ * `overscroll-x-contain` beside it: it stops the page panning sideways. Test on
+ * a real phone; emulation does not prove iOS.
  */
 @utility touch-pan-xy {
   touch-action: pan-x pan-y pinch-zoom;
 }
 
-/* Digit columns (rank, team #, metric values, win rate, week number) align
- * vertically. */
 .numeric-cell {
   font-feature-settings: "tnum";
 }
 
-/* Tap target: 44×44px minimum for icon-only controls on mobile (WCAG
- * 2.5.5/2.5.8), as minimums rather than padding so a small glyph can sit in
- * a large hit area. */
+/* 44px minimum tap target; min sizes so a small glyph can have a big hit area. */
 .tap-target {
   min-width: 44px;
   min-height: 44px;
 }
 
-/* Two weights only: 400 (regular) and 600 (semibold) — no 500 or 700
- * anywhere in this file. */
+/* Two weights only: 400 and 600. */
 .text-role-body {
   font-size: 14px;
   font-weight: 400;
   line-height: 1.5;
 }
 
-/* `.text-role-body` is unlayered, so it beats Tailwind's `@layer utilities`
- * and `font-semibold` alone would render at 400; this pairing makes it land. */
+/* `.text-role-body` is unlayered and beats Tailwind utilities, so semibold needs this. */
 .text-role-body.font-semibold {
   font-weight: 600;
 }
@@ -304,7 +224,6 @@ body {
   line-height: 1.2;
 }
 
-/* Page title: one per page, in PageHeader. Steps up on wider screens. */
 .text-role-title {
   font-size: 26px;
   font-weight: 600;
@@ -317,7 +236,7 @@ body {
   }
 }
 
-/* The single biggest number on a page, such as a team's rating. */
+/* A page's biggest number. */
 .text-role-hero {
   font-size: 40px;
   font-weight: 600;
@@ -325,19 +244,14 @@ body {
   letter-spacing: -0.03em;
 }
 
-/* The ± suffix: the one deliberate exception, Body's weight (400) at
- * Label's size (12px). */
+/* The ± suffix: body weight at label size. */
 .text-role-spread-suffix {
   font-size: 12px;
   font-weight: 400;
   line-height: 1.3;
 }
 
-/*
- * Table column headers, applied by `ui/table.tsx`'s `TableHead`. Declared
- * AFTER `.text-role-label` on purpose: many header call sites also pass
- * `text-role-label`, and at equal specificity the later rule wins.
- */
+/* Table headers. Must come after `.text-role-label`, which many of them also carry. */
 .th-cell-label {
   font-size: 11px;
   font-weight: 600;
@@ -346,9 +260,7 @@ body {
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
-/* Sortable headers wrap their label in a <button>, and the UA stylesheet
-   sets `text-transform: none` on buttons; re-inherit so sortable and inert
-   headers read identically. */
+/* Buttons reset `text-transform`; inherit so sortable headers match. */
 .th-cell-label button {
   text-transform: inherit;
   font-size: inherit;
@@ -356,11 +268,7 @@ body {
   color: inherit;
 }
 
-/*
- * The standard content card. No `overflow` on purpose: several hosts are
- * scroll containers, and an unlayered `overflow: hidden` would beat their
- * layered utilities and kill scrolling.
- */
+/* The standard card. No `overflow`: it would beat the utilities of hosts that scroll. */
 .data-card {
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border);
@@ -368,11 +276,7 @@ body {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/*
- * Event-type chips, one vocabulary for officialness: filled = official
- * season, dark = Championship, dashed + muted = unofficial (Week 0 and
- * offseason). `.event-row-unofficial` mutes the whole row.
- */
+/* Event type chips: filled official, dark Championship, dashed unofficial. */
 .event-chip {
   display: inline-block;
   border-radius: 5px;
@@ -398,24 +302,16 @@ body {
 }
 .event-row-unofficial,
 .event-row-unofficial a {
-  color: #94a3b8; /* slate-400 — recedes without disappearing; links keep their underline affordance on hover */
+  color: #94a3b8;
 }
 
-/* Primary navigation: Body's size at Label's weight, so it introduces no
- * new size or weight — the scale stays 14/20/28 and the two-weight rule
- * (400/600) holds. */
 .text-role-nav {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
 }
 
-/*
- * The RIBBON's own nav size, separate from `.text-role-nav` (also worn by the
- * tab strips on white). Beside the 28px wordmark 14px reads as secondary;
- * 17px is the largest size that keeps the links, both dropdowns and the
- * search box on one row at 1024px.
- */
+/* Ribbon nav size, apart from the tab strips. 17px is the largest that keeps one row at 1024px. */
 .text-role-ribbon-nav {
   font-size: 17px;
   font-weight: 600;
@@ -423,16 +319,12 @@ body {
   letter-spacing: -0.005em;
 }
 
-/*
- * The rarity-tier box, applied by `MetricValue.tsx` and `TierKeyRow.tsx`.
- * Geometry is shared by every tier; colour comes only from the modifier.
- */
+/* The rarity tier box. Modifiers give the colour. */
 .metric-tier {
   display: inline-block;
   padding: 3px 8px;
   border-radius: 5px;
-  /* Keeps a COLUMN of boxes aligned despite varying digit counts; 58px holds
-   * the worst-case value string ("-284.89" at 14px tabular-nums). */
+  /* Keeps a column of boxes aligned; fits "-284.89". */
   min-width: 58px;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -449,19 +341,12 @@ body {
   background: var(--tier-legendary-bg);
   color: var(--tier-legendary-fg);
 }
-/*
- * Common's hairline ring, no fill or foreground. `box-shadow: inset`, never
- * `border`: a border would add 2px to Common cells only and misalign every
- * column that mixes tiers.
- */
+/* `box-shadow`, not `border`: a border would widen only Common cells and misalign columns. */
 .metric-tier--common {
   box-shadow: inset 0 0 0 1px var(--tier-common-edge);
 }
 
-/*
- * The split pill: Total's half left, Sigma's half right, no gap. Colour comes
- * from the `.metric-tier--*` modifiers, so each half tiers independently.
- */
+/* The split pill: Total left, Sigma right, each tiered on its own. */
 .metric-pill {
   display: inline-flex;
   align-items: stretch;
@@ -492,14 +377,8 @@ body {
   color: var(--color-text-muted);
 }
 
-/*
- * Bubble-chart tones, shared by the SVG dots (`fill`) and the key-row
- * swatches (`background-color`) so the two cannot drift.
- *
- * `fill-opacity: 0.8` only lets a lower tone show through an upper one
- * (BUBBLE_TONE_DRAW_ORDER); same-tone dots are one path and do not darken
- * where they overlap. This chart is not a density plot and no copy may say so.
- */
+/* Bubble tones, shared by the SVG dots and key swatches. `fill-opacity` only
+ * lets lower tones show through; this is not a density plot. */
 .bubble-tone {
   fill-opacity: 0.8;
 }
@@ -520,18 +399,13 @@ body {
   background-color: var(--tier-legendary-mark);
 }
 
-/* Event section cards (`EventSection.tsx`), paired with `shadow-sm` at the call site so each event reads as a separate object. */
 .event-card {
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
-/*
- * Alternating match-row stripe (`MatchTable.tsx`, `EventMatchTable.tsx`).
- * BOTH states are painted, never `transparent`: without a card ancestor the
- * tinted row would vanish against the identically coloured page.
- */
+/* Both row states are painted: with no card behind, a tinted row would vanish into the page. */
 .match-row-untinted {
   background-color: var(--color-bg-surface);
 }
@@ -539,32 +413,16 @@ body {
   background-color: var(--color-bg-page);
 }
 
-/*
- * The boundary between a match row's observed half (Match, Result, Actual)
- * and its forecast half (Prediction, Confidence, the plot, Call). Applied to
- * both the header `th` and every body `td` of the Prediction column
- * (`MatchTable.tsx`, `EventMatchTable.tsx`), so under the tables'
- * `borderSpacing: 0` the rule reads as one continuous line from the header
- * down through the last row rather than a series of separate segments.
- */
+/* Line between a match row's results and its forecast. */
 .match-table-rule {
   border-left: 1px solid var(--color-border);
 }
 
 /*
- * The shared three-slot row grid (260917-jaf): a label slot, then one row
- * per alliance, so the Match cell's roster lines, the Prediction cell's
- * score lines, the Actual cell's score lines and the plot's band/tick/dot
- * marks (`matchAxis.ts`'s `MATCH_GEOMETRY`, derived from the same
- * `MATCH_ROW_GRID`) all sit on the same two horizontal centres. The two row
- * heights come from the table element's own inline custom properties
- * (`--match-label-h`, `--match-line-h`, set once from `MATCH_ROW_GRID` in
- * TypeScript) rather than being restated here, so CSS can never drift from
- * the number the plot math uses.
- *
- * No child of a slot may be taller than `--match-line-h` (22px) — the roster
- * pill is 21px, `.bonus-dot` is 14px — or `align-items: center` alone cannot
- * keep every cell's slot N starting at the same y as every other cell's.
+ * The shared row grid: a label slot, then one row per alliance, so every cell
+ * and plot mark share two centres. Heights come from `MATCH_ROW_GRID` through
+ * inline custom properties. No child of a slot may be taller than
+ * `--match-line-h`, or the slots stop lining up.
  */
 .match-row-grid {
   display: grid;
@@ -580,15 +438,12 @@ body {
 .match-row-grid__blue {
   grid-row: 3;
 }
-/* Per-match content that belongs to neither alliance (Result/Confidence/Call
-   chips, the unplayed Actual cell's scheduled-time span) centres on the two
-   alliance rows as one block, ignoring the label row. */
+/* Content for neither alliance centres across both alliance rows. */
 .match-row-grid__both {
   grid-row: 2 / span 2;
   align-self: center;
 }
 
-/* Alliance chip (`MatchTable.tsx`'s Confidence column), on the same `--alliance-*` tokens as the plotted marks. */
 .alliance-chip {
   display: inline-block;
   border-radius: 999px;
@@ -604,44 +459,26 @@ body {
   color: var(--alliance-blue);
 }
 
-/*
- * Match table roster lines: the wrapper carries "my alliance" at 10%, the
- * own-number span "me" at 20% on top. Both lines get the wrapper so the gap
- * is uniform whether or not a line is marked.
- */
 .match-alliance-nums {
   display: inline-flex;
   gap: 10px;
 }
-/*
- * Even-width roster lines in the event table: a fixed LINE width with
- * `space-between` makes red and blue occupy the same box. With tabular
- * figures a `ch` is one digit, so 17ch fits three 5-digit numbers with 1ch
- * per gap; the 4px `gap` is the floor.
- */
+/* Fixed line width so red and blue match: 17ch fits three 5 digit numbers. */
 .match-alliance-nums--even {
   width: 17ch;
   gap: 4px;
   justify-content: space-between;
 }
 .match-alliance-num {
-  /* Horizontal padding on EVERY number, so the own number's ground does not
-     shift spacing relative to the unmarked line. */
+  /* Padding on every number, so the own number's ground does not shift it. */
   padding: 0 1px;
   border-radius: 3px;
 }
 .match-alliance-nums--mine {
   /*
-   * HORIZONTAL padding only: `MATCH_GEOMETRY.Y_RED`/`Y_BLUE` centre each
-   * alliance band on its roster line, and (260917-jaf) `.match-row-grid`
-   * below is the shared grid that keeps the roster line, the predicted
-   * line, the actual line and the band on that same centre — any vertical
-   * padding, margin or line-height here pushes the blue line off its slot
-   * and out of that alignment.
-   *
-   * `margin-left: -5px` keeps the marked line's first digit aligned with the
-   * unmarked line. The pill radius is not `var(--radius)` so it never reads
-   * as a tier box.
+   * Horizontal padding only: any vertical padding, margin or line height pushes
+   * the line off its grid slot and the plot band. The negative margin keeps the
+   * first digit aligned. Not `var(--radius)`, so it never reads as a tier box.
    */
   padding: 0 5px;
   margin-left: -5px;
@@ -660,16 +497,8 @@ body {
   background-color: var(--alliance-blue-ground-own);
 }
 
-/*
- * Per-bonus RP dots (`BonusRpDots.tsx`). An actual `earned` dot and a
- * predicted `likely` dot draw the SAME 30% alliance ground — no separate
- * "predicted likely" look exists. A predicted `tossup` draws a 135deg hatch
- * of that same 30% tint against the surface; a predicted `unlikely` draws an
- * alliance-coloured outline only. An actual `missed` shrinks to a small
- * letterless pip. `unknown` stays full size, DASHED and muted for either
- * kind, because a hollow dot would assert "will not earn this bonus"
- * without data to support it (see `lib/bonusRp.ts`'s `bonusDotTier`).
- */
+/* Per bonus RP dots. `unknown` stays dashed for actual or predicted: a hollow
+ * dot would claim "will not earn" without data. */
 .bonus-dot {
   display: inline-flex;
   align-items: center;
@@ -686,9 +515,6 @@ body {
   background-color: transparent;
 }
 
-/* One dark letter on every non-unknown dot — earned, missed, and all three
-   predicted tiers, both sides — rather than an alliance-tinted ink; see the
-   `@theme` block above for the measured contrast on each ground. */
 .bonus-dot--earned,
 .bonus-dot--missed,
 .bonus-dot--predicted {
@@ -704,12 +530,7 @@ body {
   background-color: var(--alliance-blue-soft);
 }
 
-/* Actual "not earned": a small letterless pip, not a hollow full-size dot.
-   `font-size: 0` hides the letter visually while keeping it in the DOM, so
-   the `title`/`aria-label` and the text content both still name the bonus.
-   Margins keep the drawn mark plus its gutter spanning the full 14px slot,
-   so the row never reflows. Never matches `.bonus-dot--unknown` (still full
-   size, dashed, with its letter) or any predicted dot. */
+/* Missed: a small pip. The letter stays in the DOM, and margins keep the 14px slot. */
 .bonus-dot--missed {
   width: 6px;
   height: 6px;
@@ -723,12 +544,7 @@ body {
   border-color: var(--alliance-blue);
 }
 
-/* Predicted: one of three categorical tiers rather than a continuous fill
-   (see the `@theme` block above for the measured contrast figures).
-   `unlikely` deliberately shares its outline-only look with an actual
-   `missed` dot's border colour — alliance-coloured, no fill — because both
-   mean "this alliance is not on track for the bonus" and a reader should
-   not need to learn two different empty looks for the same idea. */
+/* Predicted unlikely deliberately shares the missed dot's outline colour. */
 .bonus-dot--predicted.bonus-dot--red {
   border-color: var(--alliance-red);
 }
@@ -756,7 +572,6 @@ body {
   background-color: var(--alliance-blue-soft);
 }
 
-/* Unknown: dashed and desaturated so it reads as "not answered", not "no". */
 .bonus-dot--unknown {
   border-style: dashed;
   border-color: var(--color-border);
@@ -764,7 +579,6 @@ body {
   background-color: transparent;
 }
 
-/* Video column control and player (`MatchVideoCell.tsx`): a small mark, never a filled green chip. */
 .match-video-trigger {
   display: inline-flex;
   align-items: center;
@@ -792,7 +606,6 @@ body {
   max-width: 640px;
 }
 
-/* 16:9, sized to the dialog's width; the iframe fills it. */
 .match-video-frame {
   position: relative;
   width: 100%;
@@ -806,11 +619,7 @@ body {
   border: none;
 }
 
-/*
- * Calibration-chart series classes. Tailwind v4 only reliably keeps a custom
- * property in the build when something in THIS file consumes it, so
- * `CalibrationChart.tsx` applies these classes, never a raw `var()` string.
- */
+/* Tailwind v4 keeps a custom property only when this file uses it, hence classes. */
 .compare-algo-opr {
   color: var(--compare-algo-opr);
 }
@@ -821,11 +630,7 @@ body {
   color: var(--compare-algo-spr);
 }
 
-/*
- * Rank-distribution mark classes, consuming the `--sim-*` tokens in this
- * file for the same build-retention reason. Colour only: an opacity here
- * would be the double application forbidden above.
- */
+/* Same reason. Colour only: no opacity here. */
 .sim-hist-bar {
   background-color: var(--sim-hist-bar);
 }
@@ -836,11 +641,7 @@ body {
   background-color: var(--sim-median-tick);
 }
 
-/*
- * Match-result chips. Win/loss wear the emerald/rose pair reserved for this
- * meaning (distinct from alliance red/blue and the accent green); a tie wears
- * muted ink.
- */
+/* Match result chips. Emerald and rose are reserved for win and loss. */
 .result-chip {
   display: inline-block;
   border-radius: 5px;
@@ -851,21 +652,18 @@ body {
 }
 .result-chip--win {
   background-color: rgba(5, 150, 105, 0.14);
-  color: #047857; /* emerald-700 */
+  color: #047857;
 }
 .result-chip--loss {
   background-color: rgba(225, 29, 72, 0.12);
-  color: #be123c; /* rose-700 */
+  color: #be123c;
 }
 .result-chip--tie {
   background-color: var(--color-bg-inset);
   color: var(--color-text-muted);
 }
 
-/*
- * District/Champ Locks status chips. The status word stays visible, never
- * colour alone; `contending` and `unknown` render as plain text with no chip.
- */
+/* Locks status chips. The word always shows, never colour alone. */
 .lock-status-chip {
   display: inline-block;
   border-radius: 5px;
@@ -882,7 +680,7 @@ body {
   padding: 2px 10px;
   font-size: 13px;
 }
-/* A check before the word: Locked is the one status that is proven. */
+/* Locked is the one proven status, so it gets a check. */
 .lock-status-chip--locked::before {
   content: "\2713\00a0";
 }
@@ -899,23 +697,9 @@ body {
   color: var(--lock-status-prequalified-fg);
 }
 
-/*
- * The District Locks tab's four extra chip modifiers (phase 10, plus Declined
- * from quick task 261005-04t).
- *
- * THIS BLOCK ADDS NO PALETTE ENTRY. Locked out reuses the SHIPPED rose pair
- * above verbatim (Jacob's explicit red for that status; this page has no
- * alliance colour to collide with), Prequalified reuses the shipped purple pair
- * and Locked the shipped green one, and In range / Out of range are
- * outline-only chips built from `--color-text-primary`, `--color-text-muted`
- * and `--color-border`, all three already defined. Declined is drawn by the
- * Out of range rule itself, as a second selector on it, so the two share one
- * declaration block and cannot drift; it has no rule of its own. The dataviz
- * palette validator therefore has nothing new to check. If a future change
- * ever does introduce a literal colour VALUE here, that validator must run
- * first.
- */
-/* Out is the quiet end of the list, so it is muted, not red. */
+/* Extra District Locks chips. Reuse shipped tokens; a new literal colour needs
+ * the palette validator first. Declined shares the Out of range rule. */
+/* Out is muted, not red. */
 .lock-status-chip--locked-out {
   background-color: var(--color-bg-inset);
   color: var(--color-text-muted);
@@ -934,14 +718,7 @@ body {
   color: var(--color-text-muted);
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
-/*
- * THE CHAMP TAB'S WITHHELD CALL (quick task 260927-6bf): "Pending" while the
- * simulated cutoff runs, "No call" where none can be drawn. NO PALETTE ENTRY
- * and no colour of either range chip: the Out of range chip's muted ink with
- * its outline DASHED, so the word and the dash both say the call is not made.
- * The minimum width is the Out of range chip's own, so the cell does not
- * change size when the call settles.
- */
+/* "Pending" or "No call": dashed outline, same width as Out of range so the cell does not resize. */
 .lock-status-chip--withheld {
   background-color: transparent;
   color: var(--color-text-muted);
@@ -953,35 +730,16 @@ body {
 }
 
 /*
- * ---------------------------------------------------------------------------
- * The District Locks LEDGER (sketch 021 variant A).
- * ---------------------------------------------------------------------------
- *
- * THIS BLOCK ADDS NO PALETTE ENTRY and writes no literal colour. Every value
- * below is a shipped token or a `color-mix` derived from one, the same way
- * `--sim-hist-bar` and `--sim-picker-selected-bg` are derived:
- *
- * - a FINAL cell is `--color-bg-inset` under `--color-text-muted`;
- * - an OPEN cell is the SHIPPED SKY rare pair (`--tier-rare-bg` /
- *   `--tier-rare-fg`) with an inset ring mixed from `--tier-rare-mark`. Sky is
- *   load-bearing (see the tier palette's own note: a classic blue collapses
- *   onto the epic purple under deuteranopia), and on THIS tab the rare pair
- *   carries no tier meaning, so it is free to mean "still open, click for the
- *   histogram" — the sketch's own blue;
- * - `--district-ledger-faint` is `--color-text-muted` mixed toward the page, a
- *   measured 4.83:1 on white, so the sketch's faint ink stays above the AA 4.5
- *   floor rather than landing at the sketch's own sub-AA #7d8da3.
- *
- * The grey/blue split is never hue alone: a grey cell holds ONE integer and is
- * inert, a blue cell holds TWO lines and is a real `<button>`.
+ * The District Locks ledger. No new palette entry. A final cell is grey; an
+ * open cell is the sky rare pair, which carries no tier meaning here. The split
+ * is never hue alone: a grey cell holds one number and is inert, a blue cell
+ * holds two lines and is a button.
  */
 :root {
   --district-ledger-faint: color-mix(in srgb, var(--color-text-muted) 82%, transparent);
 }
 
-/* A number in the ledger. An earned one is plain ink with no box; a guess is
- * the one boxed thing on the page, so it stands out and reads as clickable.
- * Both sit on the right edge of their column. */
+/* An earned number is plain ink; a guess is boxed and clickable. */
 .district-ledger-cell {
   display: flex;
   flex-direction: column;
@@ -1011,20 +769,18 @@ body {
 .district-ledger-cell--open:hover {
   background-color: var(--tier-rare-bg);
 }
-/* The open drawer's own cell keeps a ring, so a reader can see which
- * number the histogram below belongs to. */
+/* Ring the open drawer's cell. */
 .district-ledger-cell--open[aria-expanded="true"] {
   background-color: var(--tier-rare-bg);
   box-shadow: inset 0 0 0 2px var(--tier-rare-mark);
 }
-/* The season total is the number a reader came for, so it is one step larger. */
 .district-ledger-cell--grand {
   font-size: 17px;
 }
 .district-ledger-cell__figure {
   white-space: nowrap;
 }
-/* The small line wraps inside its column: "picked in 53 of 100 runs" on one line would push the last columns off the screen. */
+/* Wraps, or the last columns go off screen. */
 .district-ledger-cell__small {
   max-width: 104px;
   font-size: 11px;
@@ -1033,7 +789,7 @@ body {
   white-space: normal;
   color: var(--color-text-muted);
 }
-/* The honest absence: no fill at all, so it never reads as an earned value. */
+/* No fill, so it never reads as earned. */
 .district-ledger-cell--unavailable {
   display: block;
   padding-right: 8px;
@@ -1042,19 +798,14 @@ body {
   color: var(--color-text-muted);
 }
 
-/* Row rhythm: a hairline above each team's first row, a dashed hairline
- * between that team's own two event rows, and no rule anywhere else. */
 .district-ledger-table tbody tr {
   border-bottom: 0;
 }
-/* The boxed cell carries its own height, so the row needs half the shared
- * vertical cell padding to keep the sketch's rhythm. */
+/* Half the shared padding: the boxed cell has its own height. */
 .district-ledger-table tbody td {
   padding-block: var(--spacing-xs);
 }
-/* Nine columns at 1280px: the boxed cell already carries its own inset, so a
- * numeric column needs half the shared cell padding to keep the grand total on
- * screen rather than behind the scroll. */
+/* Half padding keeps the grand total on screen at 1280px. */
 .district-ledger-table td.numeric-cell,
 .district-ledger-table th.text-center {
   padding-inline: 4px;
@@ -1068,14 +819,12 @@ body {
 .district-ledger-table thead th {
   background: var(--color-bg-inset);
 }
-/* A green edge down a locked team's block; a muted ground under a team that is out. */
 .district-ledger-table tbody tr.district-ledger-row--team-start[data-group="locked"] > td:first-child {
   box-shadow: inset 4px 0 0 var(--lock-status-locked-fg);
 }
 .district-ledger-table tbody tr[data-group="out"] > td {
   background: var(--color-bg-page);
 }
-/* The cutoff zone: a dashed band across the table, among the teams it falls between. */
 .district-ledger-table tbody tr.district-ledger-row--zone > td {
   border-block: 2px dashed var(--color-text-muted);
   background: var(--color-bg-inset);
@@ -1098,7 +847,6 @@ body {
   border-top: 1px dashed var(--color-border);
 }
 
-/* The team cell's three lines. */
 .district-ledger-team-number {
   font-size: 15px;
   font-weight: 600;
@@ -1112,8 +860,6 @@ body {
   color: var(--color-text-muted);
 }
 
-/* The event cell: the name in muted ink, the week as a faint suffix, the stage
- * word as a faint second line. */
 .district-ledger-event-name {
   font-weight: 600;
 }
@@ -1129,20 +875,16 @@ body {
   white-space: normal;
 }
 
-/* The status chip filters in the controls card. */
 .district-ledger-chip-button {
   display: inline-flex;
   align-items: center;
   min-height: 28px;
   cursor: pointer;
 }
-/* A filter switched off keeps its word and its colour, dimmed. */
 .district-ledger-chip-button[aria-pressed="false"] {
   opacity: 0.4;
 }
 
-/* The legend's two swatches, drawn from the same two cell fills so the key and
- * the cells cannot drift apart. */
 .district-ledger-swatch {
   display: inline-block;
   width: 26px;
@@ -1159,7 +901,6 @@ body {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier-rare-mark) 40%, transparent);
 }
 
-/* The five definitions as ONE wrapping row, the status word in full ink. */
 .district-ledger-defs {
   font-size: 12px;
   line-height: 1.4;
@@ -1181,29 +922,14 @@ body {
  * The Locks drawer, verdict first (sketch 025 variant A)
  * ---------------------------------------------------------------------------
  *
- * Quick task 261006-lxp. What a blue cell opens on either Locks tab: a
- * summary column (eyebrow, headline, figure tiles, note) beside one chart,
- * then a source line. Every size, gap, radius and breakpoint below is the
- * sketch's own `.A` rule.
- *
- * THIS BLOCK ADDS NO PALETTE ENTRY and writes no literal colour. The sketch's
- * colours map onto shipped tokens:
- *
- * - the drawer's pale wash is `--tier-rare-bg` mixed into the surface, which
- *   lands within two per channel of the sketch's own wash;
- * - the sketch's soft blue band is `--tier-rare-mark` at 22 percent, and its
- *   blue figures are the rare pair's own ink;
- * - the bars and the median tick are the shipped `--sim-hist-bar` and
- *   `--sim-median-tick`, and faint ink is `--district-ledger-faint`.
+ * Sizes are the sketch's. No new palette entry and no literal colour.
  */
 :root {
   --district-ledger-drawer-bg: color-mix(in srgb, var(--tier-rare-bg) 22%, var(--color-bg-surface));
   --district-ledger-band: color-mix(in srgb, var(--tier-rare-mark) 22%, transparent);
 }
 
-/* The drawer row's own cell: the wash and the sketch's padding. This outranks
- * the shared cell padding rule by specificity, and theme.css is unlayered, so it
- * also beats the cell's utility classes. */
+/* Outranks the shared cell padding, and beats cell utilities since this file is unlayered. */
 .district-ledger-table tbody tr.district-ledger-row--drawer > td {
   background: var(--district-ledger-drawer-bg);
   padding: 14px 16px 16px;
@@ -1215,8 +941,7 @@ body {
   gap: 12px 32px;
   align-items: start;
   text-align: left;
-  /* LOAD-BEARING: the shared table cell carries a no wrap utility, and the
-   * headline and the source line must wrap. */
+  /* Needed: the table cell sets no wrap. */
   white-space: normal;
 }
 @media (max-width: 760px) {
@@ -1274,7 +999,6 @@ body {
   min-width: 0;
 }
 
-/* The histogram: one responsive SVG, its fills and strokes from these classes. */
 .district-ledger-verdict-hist__svg {
   display: block;
   width: 100%;
@@ -1346,7 +1070,7 @@ body {
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-text-primary) 18%, transparent) 0 1px, transparent 1px 4px);
 }
 
-/* The outcome bars: one grid, each row a subgrid, so every column lines up. */
+/* Each row is a subgrid, so columns line up. */
 .district-ledger-verdict-outcomes {
   display: grid;
   grid-template-columns: max-content 1fr max-content max-content;
@@ -1395,7 +1119,6 @@ body {
   color: var(--district-ledger-faint);
 }
 
-/* The source line under a total's chart. */
 .district-ledger-verdict__source {
   margin-top: 8px;
   font-size: 12px;
@@ -1419,46 +1142,19 @@ body {
  * The Locks milestone picker (sketch 024 variant Q)
  * ---------------------------------------------------------------------------
  *
- * Every rule below ports one sketch 024 Q rule LITERALLY: sizes, paddings,
- * gaps, radii, font sizes, weights, opacities, the transition and the
- * keyframes are the sketch's own. Only these change:
- *
- * - colours are shipped tokens (surface, border, text, muted, accent), the
- *   sketch's faint ink is `--district-ledger-faint`, and the sketch's `--r` is
- *   `var(--radius)`, which is also 6px;
- * - four derived tokens below stand in for the sketch's accent-soft, track,
- *   chrome and live colours, each built from a shipped token, so this block
- *   adds no palette entry and writes no literal colour;
- * - the stepper has one column per stop, thirteen since quick task 261007-3g2
- *   (FIRST's five playoff rounds and the Finals replace the sketch's Playoffs
- *   half stop). The count is the `--locks-picker-stops` custom property the
- *   component sets from `DISTRICT_MILESTONE_KEYS`: the grid repeats it, the
- *   line insets half a column, and the fill (`/ (count - 1)`) and the now
- *   marker (`/ count`) are inline in the component;
- * - the sketch's page-wide rules (the body font, `:focus-visible`, the 520px
- *   rule and reduced motion) are scoped to the picker;
- * - Tailwind's preflight zeroes borders, margins and padding and makes button
- *   backgrounds transparent, so every border, margin, padding and background
- *   the sketch set, or took from the browser's own defaults, is written out.
- *
- * The site has no dark theme, so only the sketch's light values are ported.
+ * Sizes are the sketch's; colours are shipped tokens, with no literal colour.
+ * The stepper has one column per stop, from `--locks-picker-stops`. Preflight
+ * zeroes borders, margins, padding and button backgrounds, so each one is
+ * written out, and `appearance: auto` restores the browser's button default.
  */
 :root {
-  /* the sketch's --accent-soft: its accent green at 16 percent over transparent */
   --locks-picker-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  /* the sketch's --track, the same slate as the border */
   --locks-picker-track: var(--color-border);
-  /* the sketch's --chrome, the stop hover fill */
   --locks-picker-chrome: var(--color-bg-inset);
-  /* the sketch's --live, the red now marker and the live dot */
   --locks-picker-live: var(--color-destructive);
 }
 
-/* ports body { font: 14px/1.5; color: var(--text) }, scoped to the picker.
- * The max-width is the sketch's own content width: its 880px main, less the
- * 32px main gutter, less the 32px card padding, is 814px, so the stops sit at
- * the sketch's pitch on a wide page. Below that the picker stays fluid. */
-/* The whole card's width: the timeline is the page's main control, so its thirteen stops get all the room there is. */
+/* The max width gives the stops the sketch's spacing on a wide page. */
 .locks-picker {
   display: flex;
   flex-direction: column;
@@ -1467,25 +1163,21 @@ body {
   line-height: 1.5;
   color: var(--color-text-primary);
 }
-/* ports :focus-visible */
 .locks-picker :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
-/* ports .row */
 .locks-picker-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
-/* ports the inline style="margin-top:6px" on Q's arrow row */
 .locks-picker-row--nav {
   margin-top: 0;
   padding-top: 10px;
   border-top: 1px solid var(--color-border);
 }
-/* ports .lbl */
 .locks-picker-lbl {
   font-size: 12px;
   font-weight: 600;
@@ -1493,12 +1185,9 @@ body {
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
-/* ports .spacer */
 .locks-picker-spacer {
   flex: 1;
 }
-/* ports .pill. `appearance: auto` is the browser's own button default, which
- * the sketch relied on and preflight overrides. */
 .locks-picker-pill {
   appearance: auto;
   display: inline-flex;
@@ -1514,19 +1203,16 @@ body {
   cursor: pointer;
   white-space: nowrap;
 }
-/* ports .pill[aria-pressed="true"] */
 .locks-picker-pill[aria-pressed="true"] {
   border-color: var(--color-accent);
   color: var(--color-accent);
   font-weight: 600;
   background: var(--locks-picker-accent-soft);
 }
-/* ports .pill:disabled */
 .locks-picker-pill:disabled {
   opacity: 0.45;
   cursor: default;
 }
-/* ports .live-dot */
 .locks-picker-live-dot {
   width: 8px;
   height: 8px;
@@ -1535,7 +1221,6 @@ body {
   box-shadow: 0 0 0 0 var(--locks-picker-live);
   animation: locks-picker-pulse 1.8s infinite;
 }
-/* ports @keyframes pulse */
 @keyframes locks-picker-pulse {
   0% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--locks-picker-live) 60%, transparent);
@@ -1547,8 +1232,6 @@ body {
     box-shadow: 0 0 0 0 transparent;
   }
 }
-/* The run progress bar's indeterminate sweep (quick task 261007-481): a 30
- * percent wide fill travelling from off the left edge to fully off the right. */
 @keyframes locks-progress-sweep {
   0% {
     transform: translateX(-100%);
@@ -1557,8 +1240,6 @@ body {
     transform: translateX(333.333%);
   }
 }
-/* ports .ibtn. The padding and `appearance: auto` are the browser's own button
- * defaults, which the sketch relied on and preflight overrides. */
 .locks-picker-ibtn {
   appearance: auto;
   display: inline-grid;
@@ -1573,18 +1254,15 @@ body {
   color: var(--color-text-primary);
   flex: none;
 }
-/* ports .ibtn svg */
 .locks-picker-ibtn svg {
   width: 14px;
   height: 14px;
   fill: currentColor;
 }
-/* ports .ibtn:disabled */
 .locks-picker-ibtn:disabled {
   opacity: 0.4;
   cursor: default;
 }
-/* ports .nav */
 .locks-picker-nav {
   display: flex;
   flex-wrap: wrap;
@@ -1593,7 +1271,6 @@ body {
   width: 100%;
   min-width: 0;
 }
-/* ports .nav .nx */
 .locks-picker-next {
   font-size: 12px;
   color: var(--color-text-muted);
@@ -1602,7 +1279,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* ports select.ev. No appearance reset: Q is a native select with its native arrow. */
+/* A native select with its native arrow. */
 .locks-picker-select {
   min-height: 38px;
   padding: 4px 8px;
@@ -1613,18 +1290,14 @@ body {
   font-weight: 600;
   max-width: 100%;
 }
-/* ports .stp */
 .locks-picker-stepper {
   margin-top: 0;
 }
-/* ports .stp-g, .stp-t: one column per stop. The count comes from the TSX
-   (LocksMilestonePicker.tsx sets --locks-picker-stops from DISTRICT_MILESTONE_KEYS). */
 .locks-picker-groups,
 .locks-picker-track {
   display: grid;
   grid-template-columns: repeat(var(--locks-picker-stops), minmax(0, 1fr));
 }
-/* ports .stp-g span */
 .locks-picker-groups > span {
   font-size: 11px;
   color: var(--district-ledger-faint);
@@ -1636,12 +1309,11 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* ports .stp-t */
 .locks-picker-track {
   position: relative;
   margin-top: 4px;
 }
-/* ports .stp-line (centre of the first stop to centre of the last: half a column in from each side, the count from the TSX) */
+/* From the centre of the first stop to the centre of the last. */
 .locks-picker-line {
   position: absolute;
   left: calc(100% / (2 * var(--locks-picker-stops)));
@@ -1651,7 +1323,6 @@ body {
   background: var(--locks-picker-track);
   border-radius: 2px;
 }
-/* ports .stp-line i */
 .locks-picker-line-fill {
   position: absolute;
   left: 0;
@@ -1661,7 +1332,6 @@ body {
   border-radius: 2px;
   transition: width 0.15s;
 }
-/* ports .stp-b. `appearance: auto` is the browser's own button default, as on the pill. */
 .locks-picker-stop {
   appearance: auto;
   position: relative;
@@ -1676,11 +1346,9 @@ body {
   min-height: 48px;
   border-radius: var(--radius);
 }
-/* ports .stp-b:hover:not(:disabled) */
 .locks-picker-stop:hover:not(:disabled) {
   background: var(--locks-picker-chrome);
 }
-/* ports .stp-b .dot */
 .locks-picker-dot {
   width: 16px;
   height: 16px;
@@ -1689,12 +1357,10 @@ body {
   background: var(--color-bg-surface);
   z-index: 1;
 }
-/* ports .stp-b.done .dot */
 .locks-picker-stop--done .locks-picker-dot {
   background: var(--color-accent);
   border-color: var(--color-accent);
 }
-/* ports .stp-b[aria-pressed="true"] .dot */
 .locks-picker-stop[aria-pressed="true"] .locks-picker-dot {
   width: 20px;
   height: 20px;
@@ -1703,32 +1369,26 @@ body {
   background: var(--color-bg-surface);
   border: 5px solid var(--color-accent);
 }
-/* ports .stp-b .t */
 .locks-picker-stop-label {
   font-size: 12px;
   color: var(--color-text-muted);
   white-space: nowrap;
 }
-/* ports .stp-b[aria-pressed="true"] .t */
 .locks-picker-stop[aria-pressed="true"] .locks-picker-stop-label {
   color: var(--color-accent);
   font-weight: 600;
 }
-/* ports .stp-b:disabled */
 .locks-picker-stop:disabled {
   cursor: default;
 }
-/* ports .stp-b:disabled .dot */
 .locks-picker-stop:disabled .locks-picker-dot {
   border-style: dashed;
   opacity: 0.55;
 }
-/* ports .stp-b:disabled .t */
 .locks-picker-stop:disabled .locks-picker-stop-label {
   color: var(--district-ledger-faint);
   opacity: 0.7;
 }
-/* ports .stp-now */
 .locks-picker-now {
   position: absolute;
   top: -2px;
@@ -1742,7 +1402,6 @@ body {
   pointer-events: none;
   z-index: 2;
 }
-/* ports .stp-now::after */
 .locks-picker-now::after {
   content: "";
   width: 2px;
@@ -1750,19 +1409,16 @@ body {
   background: var(--locks-picker-live);
   border-radius: 1px;
 }
-/* ports .stp-cap */
 .locks-picker-caption {
   font-size: 12px;
   color: var(--district-ledger-faint);
   margin: 4px 0 0;
 }
-/* ports @media (max-width:520px) { .stp-b .t { font-size: 11px } } */
 @media (max-width: 520px) {
   .locks-picker-stop-label {
     font-size: 11px;
   }
-  /* A stop with a narrow word (data-short) prints it instead of its sub word at
-     phone width; the pressed colour and weight inherit. */
+  /* A `data-short` stop prints its short word at phone width. */
   .locks-picker-stop-label[data-short] {
     font-size: 0;
   }
@@ -1771,12 +1427,7 @@ body {
     font-size: 11px;
   }
 }
-/* The Locks run progress bar, the controls card's last row while the tab waits
- * on its per event simulation (quick task 261007-481, Jacob 2026-10-07: "add a
- * minimal progress bar for when the simulation is running"). The colours are
- * RunControl's track and fill, held as tokens so the TSX writes no colour. It
- * sits inside this block so the block's literal colour ban covers it, and
- * before the reduced motion block so those overrides win on source order. */
+/* Run progress bar. Keep it inside this block and before the reduced motion rules. */
 :root {
   --locks-progress-track: var(--color-border);
   --locks-progress-fill: var(--color-accent);
@@ -1799,8 +1450,6 @@ body {
   width: 30%;
   animation: locks-progress-sweep 1.2s ease-in-out infinite;
 }
-/* ports @media (prefers-reduced-motion: reduce), scoped to the picker; it also
- * stills the run progress bar, whose sweep becomes a static soft bar */
 @media (prefers-reduced-motion: reduce) {
   .locks-picker *,
   .locks-picker *::after,
@@ -1816,17 +1465,13 @@ body {
 }
 /* end of the Locks milestone picker block */
 
-/* Home page podium: a one-off medal vocabulary, NOT the tier palette, even where a value coincides. */
+/* Podium medals, not the tier palette. */
 .podium-step { border-radius: 8px 8px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding: 10px 14px 12px; }
 .podium-step--gold { background: #fef3c7; color: #b45309; }
 .podium-step--silver { background: #e2e8f0; color: #475569; }
 .podium-step--bronze { background: #ffedd5; color: #9a3412; }
 
-/*
- * Match-table Call column: the Result chips' emerald/rose ink, one
- * correctness vocabulary. A fixed square keeps every glyph on one centre,
- * and an unplayed row gets the neutral badge rather than an empty cell.
- */
+/* Call column, using the result chips' ink. Unplayed rows get a neutral badge. */
 .call-badge {
   display: inline-flex;
   align-items: center;
@@ -1842,14 +1487,8 @@ body {
 .call-none { background-color: var(--color-bg-inset); color: var(--color-text-muted); }
 
 /*
- * Compare page: the winning accuracy / Brier value in a season row wears the
- * Legendary tier tokens, borrowing its "best of the group" meaning (this
- * table has no percentile tiers to collide with). A near-tie gets no pill.
- *
- * The negative inline margin cancels the pill's own padding, so a pill takes
- * the same layout width as a bare value: the column cannot change width when
- * the leader moves between views, and a leader's digits stay aligned with the
- * rest of its column. The fill bleeds into the cell's own padding.
+ * The season's winning value borrows the Legendary tokens; a near tie gets no
+ * pill. The negative margin cancels the padding so column widths do not change.
  */
 .compare-leader-pill {
   display: inline-block;

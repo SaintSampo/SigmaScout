@@ -13,11 +13,7 @@ export function tbaEventUrl(eventKey: string): string | undefined {
   return `${TBA_EVENT_URL_PREFIX}${eventKey}`;
 }
 
-/**
- * A `YYYY-MM-DD` date in the reader's own wording, or "" when absent. The
- * date has no time of day, so it is read as UTC: any zone west of that would
- * otherwise show the day before.
- */
+/** `YYYY-MM-DD` to the reader's format, or "". Read as UTC, or zones west of it show the day before. */
 export function formatEventStartDate(startDate: string | undefined): string {
   if (startDate === undefined) return "";
   const date = new Date(startDate);
@@ -30,13 +26,9 @@ export function formatEventStartDate(startDate: string | undefined): string {
 }
 
 /**
- * Date, place and week, joined with middots. A fact the file does not carry
- * is left out; there are no placeholder dashes.
- *
- * Week 0 is a real week, so the week is tested for presence, never truthiness.
- * A null week, or one past the season's last week (Championship, offseason),
- * shows nothing: the event file does not say which of those it is, and a
- * guessed label would be wrong for one of them.
+ * Date, place and week; missing facts are left out. Week 0 is real, so test for
+ * presence. A null or out of season week shows nothing, since the file does not
+ * say which it is.
  */
 export function eventMetaLine(parts: { startDate?: string; location?: string | null; week?: number | null }): string {
   const segments: string[] = [];
@@ -51,13 +43,8 @@ export function eventMetaLine(parts: { startDate?: string; location?: string | n
 }
 
 /**
- * The top of an event page: its name, one line of when and where, a link out
- * to The Blue Alliance, and the page's tabs. The name wraps on a narrow
- * screen and is never cut short.
- *
- * Until the event's file loads, the key stands in for the name and an empty
- * line holds the meta line's place. It is one component for both states so
- * the tabs are not rebuilt when the file lands.
+ * The event page's header and tabs. One component for loading and loaded, so the
+ * tabs are not rebuilt when the file lands.
  */
 export function EventHeader({ eventKey, artifact, tabs }: { eventKey: string; artifact: EventArtifact | undefined; tabs?: ReactNode }) {
   const metaLine = artifact === undefined ? "" : eventMetaLine({ startDate: artifact.startDate, location: artifact.location, week: artifact.week });

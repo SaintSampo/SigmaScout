@@ -1,34 +1,12 @@
 /**
- * The Worker keeps its own event calendar.
+ * The Worker's own event calendar. Hourly it asks TBA for the season's events, so one added or moved
+ * since the last publish is still watched: it adds, moves and drops windows, writes stub pages and
+ * Events list rows. It only touches probe (`inferred`) windows; measured windows are the
+ * publisher's. Only the D1 state's season is listed, since the tick refuses other seasons.
  *
- * The live-windows manifest decides which events the tick watches. The offline
- * publisher writes it from the corpus, so an event TBA added or moved after the
- * last publish used to stay unwatched until someone republished the manifest
- * and its stub pages by hand. Once an hour this module asks TBA for the
- * season's event list and closes that gap itself:
- *
- *   - an event with no window gets a probe window (`probeWindowFor`, the same
- *     rule the publisher uses) and a stub event page per algorithm;
- *   - every event with a probe window gets a row on the Events list if it has
- *     none. Only those: TBA keeps listing events that never ran, and the
- *     publisher leaves them off the list on purpose;
- *   - a probe window whose event moved is moved with it;
- *   - a probe window whose event TBA no longer lists is dropped;
- *   - windows that can never be live or watched again are dropped.
- *
- * It only ever touches PROBE windows. A measured window comes from real match
- * times in the corpus and stays the publisher's.
- *
- * Only the season the D1 state belongs to is listed (`stateSeasonOf`): the tick
- * refuses events of any other season, so a window for one would only fail.
- *
- * ORDER IS THE SAFETY PROPERTY. Stub pages are written before the manifest, so
- * a window never goes live without a page behind it; a failed stub write
- * leaves the manifest alone and the next run starts over. The manifest is put
- * back only if it is still the object that was read, so a publish that lands
- * in between wins and the next run reconciles against it.
- *
- * It never throws: a calendar failure must not cost the tick that follows it.
+ * Order is the safety property: stub pages are written before the manifest, so no window goes live
+ * without a page, and the manifest is put back only if unchanged since it was read. It never
+ * throws, so a calendar failure cannot cost the tick.
  */
 import { tbaEventListSchema } from "../../../packages/ingest/schemas.js";
 import { normalizeEvent, type CorpusEvent } from "../../../packages/ingest/normalize.js";
@@ -70,10 +48,8 @@ export interface CalendarPlan {
 }
 
 /**
- * The new window list for `season`, from the current windows and TBA's event
- * list. Pure. A district key is taken from TBA only when a current window
- * already carries it, so the manifest never names a district the publisher has
- * not built.
+ * The new window list for `season`. A district key is used only if a current window already has it,
+ * so the manifest never names a district the publisher has not built.
  */
 export function planCalendar(current: readonly LiveWindowEntry[], events: readonly (CorpusEvent & { readonly tbaDistrictKey: string | null })[], season: number, nowMs: number): CalendarPlan {
   const retentionClock = (districtKey: string | null | undefined): number => (districtKey != null ? nowMs - DISTRICT_AWARDS_WATCH_MS : nowMs);
@@ -124,10 +100,8 @@ export function planCalendar(current: readonly LiveWindowEntry[], events: readon
 }
 
 /**
- * One algorithm's share of a run: the Events list gains a row for every
- * windowed event it lacks, and every newly windowed event gets a stub page
- * unless a page is already there. Tier cuts are copied from the season's most played event,
- * and are empty before the season's first match, as the publisher writes them.
+ * One algorithm's share: a list row for every windowed event that lacks one, and a stub page for
+ * each new event. Tier cuts come from the most played event, or are empty before any match.
  */
 async function writeAlgorithmPages(
   env: Env,
@@ -180,8 +154,7 @@ async function writeAlgorithmPages(
       stateProv: e.stateProv,
       districtKey: e.districtKey,
     }));
-  // The list keeps its own stamp: the browser hides long-past unplayed events
-  // by the list's `computedAt`, and adding a row is no reason to move that.
+  // Keep the list's `computedAt`: the browser hides long past unplayed events by it.
   if (newRows.length > 0) await writeArtifactObject(env, counter, "events", listParams, { ...list, events: [...list.events, ...newRows] });
   return { stubsWritten, listRowsAdded: newRows.length };
 }

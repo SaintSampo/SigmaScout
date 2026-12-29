@@ -1,30 +1,9 @@
 /**
- * The Metric History tab's Recharts chart. Default export —
- * `MetricHistoryTab.tsx` dynamically `import()`s this module so Recharts is
- * never in the eager bundle.
+ * The Metric History chart: Total by match, with a ± Sigma band for SPR.
+ * Default export so Recharts is imported lazily.
  *
- * Plots only `TOTAL_KEY` — component metric trajectories are deferred, not
- * this chart's job. The band (an `Area`, Total ± Sigma, one standard
- * deviation) renders only when `drawsSigmaBand` holds: `algorithmId`
- * publishes Sigma Score and at least one row carries a published per-match
- * `sigma` entry. OPR and EPA never publish Sigma Score, so they never show a
- * band; a not-yet-republished SPR artifact shows none either, silently — no
- * explanatory text anywhere in this file.
- *
- * The band is built from `sigma`, never `spread` — `spread` is the
- * algorithm's own confidence in its rating and must never reach the screen;
- * `metricHistorySeries.ts`'s `MetricSeriesPoint` no longer even carries a
- * `spread` field, so this file cannot regress onto it by accident.
- *
- * Sizing: not `ResponsiveContainer` — Recharts' own `ResizeObserver`-driven
- * auto-sizing never resolves under jsdom (this repo's stubbed
- * `ResizeObserver` never calls back, per `src/test/setup.ts`'s own comment),
- * exactly the problem `TeamsTable.tsx`'s `scrollHeight` state already solved
- * once. Mirrors that same measure-with-a-sane-fallback pattern: a
- * `useLayoutEffect` reads the container's real width where one exists (a
- * real browser) and falls back to `DEFAULT_CHART_WIDTH` where one does not
- * (jsdom always measures 0), so both environments render a real, non-zero
- * chart.
+ * No `ResponsiveContainer`: its `ResizeObserver` never fires under jsdom, so the
+ * width is measured by hand with a fallback.
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, XAxis, YAxis } from "recharts";
@@ -32,13 +11,7 @@ import { TOTAL_KEY } from "@/lib/metricKeys";
 import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
 import { buildMetricSeries, detectEventBands, drawsSigmaBand, METRIC_HISTORY_LEGEND_HEIGHT_PX, niceYAxis, sigmaBandFor } from "./metricHistorySeries.js";
 
-/**
- * The band's fill token: this is a passive, non-interactive shaded region,
- * never the accent (accent means interactive/active only). The Line's own
- * stroke and width are named here too, and exported, so the legend's
- * swatches below (and their own tests) reuse the exact same tokens rather
- * than a second, independently hand-tuned pair.
- */
+/** Exported so the legend swatches and tests use the same tokens. The band is passive, so it is not the accent colour. */
 export const BAND_FILL = "var(--color-text-muted)";
 export const BAND_FILL_OPACITY = 0.18;
 export const LINE_STROKE = "var(--color-text-primary)";
@@ -48,7 +21,7 @@ export interface MetricHistoryChartProps {
   rows: readonly MetricHistoryRow[];
   algorithmId: string;
   season: number;
-  /** Display name per event key — from `artifact.events`, since `metricHistory[]` rows carry only `eventKey` (grouping data), not a human-readable name. */
+    /** Event names by key; `metricHistory` rows carry only the key. */
   eventNameByKey: Readonly<Record<string, string>>;
 }
 
@@ -62,67 +35,34 @@ interface ChartDatum {
 
 const DEFAULT_CHART_WIDTH = 640;
 const CHART_HEIGHT = 280;
-/** ~px per character at the 12px label size — conservative so a computed fit never overflows its band. */
+/** Pixels per character at 12px, on the safe side. */
 const EVENT_LABEL_CHAR_WIDTH_PX = 6.4;
 const EVENT_LABEL_PADDING_PX = 8;
 
-/**
- * The Y axis's tick strings and its width share one source — the same domain
- * values that drive both — rather than an independently hand-tuned formatter
- * and a hand-tuned width magic-numbered against a "typical" team's short
- * labels. Neither touches a published datum: Recharts generates these tick
- * values itself via floating-point interval arithmetic over the domain, and
- * the plotted `value`/`band` series below is untouched.
- */
 const Y_AXIS_TICK_DECIMALS = 2;
 const Y_AXIS_CHAR_WIDTH_PX = 9;
 const Y_AXIS_WIDTH_PADDING_PX = 24;
 const MIN_Y_AXIS_WIDTH_PX = 48;
 
-/**
- * Rounds a Recharts-generated tick value to `Y_AXIS_TICK_DECIMALS` and
- * strips trailing zeros — `toFixed` first (correctly rounds, e.g.
- * `(-1349.99999997).toFixed(2)` is `"-1350.00"`), then round-tripping through
- * `Number`/`toString` collapses that to `"-1350"` rather than leaving a
- * padded `"-1350.00"` on every tick.
- */
+/** Two decimals with trailing zeros stripped. */
 function formatYAxisTick(value: number): string {
   return Number(value.toFixed(Y_AXIS_TICK_DECIMALS)).toString();
 }
 
-/**
- * The widest tick label Recharts could plausibly render is bounded by the
- * widest value actually reachable on this axis — the plotted `value` line
- * AND the `band` area (drawn from `value - spread` to `value + spread`),
- * since both share this one YAxis. A domain of only `value` would
- * underestimate the axis's real range whenever a spread pushes the visible
- * extreme further than the line itself does.
- */
+/** Sized from every value on the axis, band edges included, not just the line. */
 function computeYAxisWidth(domainValues: readonly number[]): number {
   if (domainValues.length === 0) return MIN_Y_AXIS_WIDTH_PX;
   const longestLabelLength = domainValues.reduce((max, value) => Math.max(max, formatYAxisTick(value).length), 0);
   return Math.max(MIN_Y_AXIS_WIDTH_PX, longestLabelLength * Y_AXIS_CHAR_WIDTH_PX + Y_AXIS_WIDTH_PADDING_PX);
 }
 
-/**
- * Truncation is width-aware — each band label gets as many characters as its
- * own band's pixel width can hold, instead of a fixed cap that chops names
- * inside bands with room for far more. The full name stays on the SVG
- * <title> either way.
- */
+/** Fits the label to its band's width. The full name stays in the SVG `<title>`. */
 function truncateEventLabel(name: string, bandWidthPx: number): string {
   const maxChars = Math.max(4, Math.floor((bandWidthPx - EVENT_LABEL_PADDING_PX) / EVENT_LABEL_CHAR_WIDTH_PX));
   return name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
 }
 
-/**
- * A custom Recharts label renderer (rather than a plain string `label`
- * prop) so the truncated on-chart text can carry a real accessible
- * full-text affordance: a native SVG `<title>` element, which browsers
- * surface as a hover tooltip and assistive tech reads as the element's
- * accessible name — the same job `title` does on the plain-HTML event
- * section headers, on the different rendering path Recharts requires.
- */
+/** A custom label so the truncated name can carry a `<title>` with the full one. */
 function eventBandLabel(fullName: string) {
   return function EventBandLabel(props: { viewBox?: { x: number; y: number; width: number; height: number } }) {
     const { viewBox } = props;
@@ -139,17 +79,7 @@ function eventBandLabel(fullName: string) {
   };
 }
 
-/**
- * `MetricHistoryChart` — the Recharts `ComposedChart`: `ReferenceArea`
- * bands for alternating event blocks, an `Area` for the variance band, and
- * a `Line` for the value, in that order so later marks paint over earlier
- * ones. Zero points renders a plain labelled axis and no line (E9 empty);
- * exactly one point renders a single dot with no line segment (E9
- * zero-one-many) — Recharts' own default `Line` behavior for a one-point
- * series already produces exactly that (a single-command path, no `L`
- * segment), so no special-casing is needed beyond gating the `Line`/`Area`
- * on `points.length > 0`.
- */
+/** Event background bands, then the Sigma band, then the line, so later marks paint on top. */
 export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }: MetricHistoryChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>(DEFAULT_CHART_WIDTH);
@@ -167,11 +97,7 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
   }, []);
 
   const points = buildMetricSeries(rows, TOTAL_KEY);
-  // The band draws only when this algorithm publishes Sigma Score and at
-  // least one row actually carries a published per-match sigma — OPR, EPA and
-  // a not-yet-republished SPR artifact draw none, silently. One predicate
-  // feeds the Area below, the Y domain (via `data`), and the legend, so none
-  // of the three can disagree about whether a band is coming.
+    // One flag for the Area, the Y domain and the legend, so they cannot disagree.
   const drawBand = drawsSigmaBand(rows, algorithmId);
   const bands = detectEventBands(points);
 
@@ -185,10 +111,7 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
 
   const xDomain: [number, number] | [string, string] = points.length === 0 ? [0, 1] : ["dataMin", "dataMax"];
 
-  // Every finite value actually reachable on the Y axis — the line's own
-  // `value` plus the band's `[low, high]` pair — feeds BOTH the tick
-  // formatter and (below, once the rendered domain is known) the axis width,
-  // so they can never disagree (see the constants' own doc comment above).
+    // All values on the Y axis: the line and both band edges.
   const yAxisDomainValues: number[] = [];
   for (const datum of data) {
     if (datum.value !== null) yAxisDomainValues.push(datum.value);
@@ -196,49 +119,24 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
   }
   let yAxisWidth = computeYAxisWidth(yAxisDomainValues);
 
-  // With a bare ["dataMin", "dataMax"] domain the line/band would reach the
-  // literal top of the plot — exactly the strip the event-band labels render
-  // in — so late-season data would cover the event names. Reserve headroom:
-  // the top ~12% of the value range stays data-free. Zero-range data (one
-  // flat value) pads by 1 so the domain never collapses.
+    // Headroom keeps the data clear of the event labels at the top of the plot.
+    // Flat data pads by 1 so the domain never collapses.
   let yDomain: [number, number] | undefined;
   let yTicks: number[] | undefined;
   if (yAxisDomainValues.length > 0) {
     const dataMin = Math.min(...yAxisDomainValues);
     const dataMax = Math.max(...yAxisDomainValues);
     const headroom = dataMax > dataMin ? (dataMax - dataMin) * 0.12 : 1;
-    // The axis always includes metric = 0, so the baseline the reader
-    // measures against is zero rather than whichever value this team happened
-    // to bottom out at. A truncated axis exaggerates differences — a team
-    // drifting 118 -> 124 fills the plot exactly like one climbing 0 -> 124
-    // when the domain starts at the data minimum. This chart's whole job is
-    // showing a metric's trajectory, which is a magnitude claim, so the zero
-    // baseline is load-bearing rather than decorative.
-    //
-    // Clamped on both ends, not just the floor: totals can go genuinely
-    // negative, and for an all-negative team zero is the ceiling.
-    // `Math.min`/`Math.max` against 0 covers all three shapes — all-positive,
-    // all-negative, and straddling — without a sign branch.
-    //
-    // Headroom is still computed from the data range, not the zero-extended
-    // range, because it exists to keep the event-band label strip clear of
-    // the plotted line: extending the floor to 0 moves no data toward the top
-    // of the plot, so scaling headroom by the widened range would reserve
-    // space proportional to a distance the marks never travel.
+        // The axis always includes zero, since a cut off axis exaggerates change.
+        // Totals can be negative, hence both clamps. Headroom uses the data range,
+        // not the range stretched to zero.
     const yMaxExtended = Math.max(0, dataMax + headroom);
     const yMinExtended = Math.min(0, dataMin);
-    // Rounded outward to a nice step with an explicit tick ladder through
-    // zero. A Sigma band's lower edge below zero would otherwise anchor every
-    // tick label to that arbitrary edge (see `niceYAxis`).
+        // Nice steps through zero (see `niceYAxis`).
     const axis = niceYAxis(yMinExtended, yMaxExtended);
     yDomain = axis.domain;
     yTicks = axis.ticks;
-    // The width above was measured against the raw domain values, but the
-    // headroom just extended the rendered domain past every one of them — so
-    // a headroom extension crossing a digit boundary could produce a top tick
-    // label wider than the width reserved for it. Recompute the width from
-    // the values plus both extended bounds, so the space reserved matches the
-    // domain the axis actually renders.
+        // Widen again: the headroom may have added a digit.
     yAxisWidth = computeYAxisWidth([...yAxisDomainValues, yMaxExtended, yMinExtended, ...axis.ticks]);
   }
 
@@ -276,19 +174,12 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
             tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
             label={{ value: "Total", angle: -90, position: "insideLeft", fill: "var(--color-text-muted)", fontSize: 12 }}
           />
-          {/* Accepted consequence: a low Total with a wide Sigma can push the band's lower edge — and so the axis, via `yAxisDomainValues` above — below zero. That is the honest ±1 SD, not a bug to clamp away. */}
+                    {/* The band may dip below zero for a low Total with a wide Sigma. That is the honest ±1 SD; do not clamp it. */}
           {drawBand && <Area dataKey="band" stroke="none" fill={BAND_FILL} fillOpacity={BAND_FILL_OPACITY} connectNulls={false} isAnimationActive={false} />}
           {points.length > 0 && <Line dataKey="value" stroke={LINE_STROKE} strokeWidth={LINE_WIDTH_PX} connectNulls={false} isAnimationActive={false} />}
         </ComposedChart>
       </div>
-      {/*
-        The legend draws only alongside the band it labels — never for
-        OPR/EPA, never for a not-yet-republished SPR artifact — so it cannot
-        claim a Total ± Sigma reading the chart beside it does not actually
-        show. Its height is the one constant the Tab's skeleton spacer also
-        reads, so the chart landing after its lazy import never shifts
-        anything below it.
-      */}
+            {/* Only shown with the band it labels. Fixed height, shared with the tab's skeleton, to avoid layout shift. */}
       {drawBand && (
         <div
           data-testid="metric-history-legend"

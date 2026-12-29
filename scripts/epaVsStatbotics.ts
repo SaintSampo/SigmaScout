@@ -1,42 +1,21 @@
 /**
- * Verifies EPA runs walk-forward at any point in a season, and that
- * spot-checked teams land within a documented tolerance of published
- * Statbotics numbers. A committed, re-runnable comparison.
+ * Compares our walk forward EPA with published Statbotics numbers, per team and
+ * on winner prediction. The statistics live in
+ * `packages/harness/epaStatboticsCompare.ts`.
  *
- * Statistics live in `packages/harness/epaStatboticsCompare.ts` — a pure,
- * network-free, corpus-free module this script calls into rather than
- * duplicating.
- *
- * Our comparable value, per team, is `total` — no subtraction here. EPA's
- * own published `total` (`epa.ts`'s `teamMetrics()`) already excludes
- * `foulsCommitted`, exactly the no-foul figure Statbotics publishes as
- * `epa.total_points` (verified: `frc254`/2024 total_points 51.71 == auto
- * 15.94 + teleop 29.48 + endgame 6.28). Demo team keys (raw
- * `frc9970`-`frc9999` and the shared pseudo key) never enter the join, on
- * either side (`epaStatboticsCompare.ts`'s `joinTeams`).
+ * Our value per team is `total`, which already excludes `foulsCommitted`, like
+ * Statbotics `epa.total_points`. Demo team keys are never joined.
  *
  * Usage:
- *   npx tsx scripts/epaVsStatbotics.ts                                    # full range, offseason-inclusive, writes reports/epa-vs-statbotics/
+ *   npx tsx scripts/epaVsStatbotics.ts                                    # full range with offseason, writes reports/epa-vs-statbotics/
  *   npx tsx scripts/epaVsStatbotics.ts --seasons 2022-2026 --no-offseason --out reports/epa-vs-statbotics-nooff
- *   npx tsx scripts/epaVsStatbotics.ts --check                            # re-measures the default range and checks it against the committed baseline
+ *   npx tsx scripts/epaVsStatbotics.ts --check                            # checks the default range against the committed baseline
  *
- * The offseason-excluded invocation above names the full 2022-2026 range:
- * the two arms must cover the same seasons or they are not an A/B at all
- * (`epaVersion` below is the OTHER half of that same guarantee — see its
- * own doc comment).
+ * The two arms (with and without offseason) must cover the same seasons.
+ * The published table uses `officialOnly` (each team's total as of its last
+ * official match, which is what the site shows). The other arms gate `--check`.
  *
- * The published agreement table compares `officialOnly` — each team's
- * `total` as of its own LAST OFFICIAL match, the same rule
- * (`packages/harness/publish.ts`'s `lastOfficialMetricsByTeam`) the Teams
- * list and team-page header use — against Statbotics, since that is the
- * number a visitor actually sees. `allTeams` and `minMatchesFiltered`
- * remain as separate arms that still gate `--check` against the committed
- * baseline.
- *
- * This script reads the corpus READ-ONLY and touches NO credential of any
- * kind: no network request needs auth (Statbotics is unauthenticated), no
- * environment variable is read, and its `package.json` entry deliberately
- * omits `--env-file`. `.env` is never read, printed, copied or interpolated.
+ * Reads the corpus read-only and uses no credentials.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -63,57 +42,36 @@ import {
 
 export const CORPUS_PATH = join("data", "corpus.sqlite");
 export const STATBOTICS_TEAM_YEARS_CACHE_PATH = join("reports", "epa-vs-statbotics", "statbotics-team-years-cache.json");
-/** A SEPARATE cache from the team-years cache above — a different Statbotics endpoint (`statboticsReference`'s season-level accuracy/Brier, not the per-team `/v3/team_years` rows), so the two caches never collide on one file. */
+/** Separate from the team years cache: a different Statbotics endpoint. */
 export const STATBOTICS_YEAR_REFERENCE_CACHE_PATH = join("reports", "epa-vs-statbotics", "statbotics-year-reference-cache.json");
 export const DEFAULT_BASELINE_PATH = join("data", "baselines", "epa-vs-statbotics-2026-09.json");
 
 const DEFAULT_SEASONS_RANGE = "2022-2026";
 const DEFAULT_MIN_MATCHES = 12;
 const DEFAULT_OUT_DIR = join("reports", "epa-vs-statbotics");
-/** Fixed seed for the deterministic 15-team spot-check sample — a re-run must print the identical named rows. */
+/** Fixed so a re-run prints the same spot check teams. */
 const SPOT_CHECK_SEED = 20260904;
-
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
 
 interface CliOptions {
   readonly seasons: readonly number[];
   readonly minMatches: number;
   readonly includeOffseason: boolean;
   /**
-   * Seasons replayed ONLY to warm the carried EPA state, never reported on.
-   * The replay carries state across every season boundary, so the FIRST
-   * reported season otherwise cold-starts every team — which is exactly
-   * wrong for a Statbotics comparison, since Statbotics always has that
-   * season's real carry-in. Kept separate from `seasons` rather than
-   * widening it because the per-team arm fetches `/v3/team_years` for every
-   * REPORTED season, and a warmup season has no reason to spend that
-   * request.
+   * Seasons replayed only to warm the carried EPA state, never reported on.
+   * Without them the first reported season cold starts every team, which
+   * Statbotics never does.
    */
   readonly warmupSeasons: readonly number[];
-  /** Score surrogate-affected matches too, to match Statbotics' documented match population. A comparability arm; default false. */
+  /** Also score surrogate affected matches, as Statbotics does. Default false. */
   readonly scoreSurrogates: boolean;
   readonly outDir: string;
   readonly check: boolean;
 }
 
 /**
- * Parses `--seasons` into an ascending, de-duplicated season list.
- *
- * Accepts a comma-separated list of ranges AND bare years, matching the
- * spelling `publish:seasons` already uses (`2016-2020,2022-2026`). A single
- * range (`2022-2026`) is still accepted unchanged, so every existing
- * invocation and the `DEFAULT_SEASONS_RANGE` keep their exact behaviour.
- *
- * The gapped form exists for one concrete reason: the replay carries EPA
- * state across each season boundary, so measuring 2022 from a 2022 start
- * cold-starts every team in the one season whose carry-in Statbotics
- * actually has. Reaching a warm 2022 requires naming 2016-2020 and
- * 2022-2026 while SKIPPING 2021 — `componentMapForSeason` has no 2021 map
- * (the season had no on-field play with a TBA score breakdown), so a
- * contiguous 2016-2026 range throws. This function is what makes the warm
- * measurement expressible at all.
+ * Parses `--seasons`: comma separated years and ranges, returned ascending and
+ * unique. Gaps matter: 2021 has no component map, so a warm 2022 needs
+ * `2016-2020,2022-2026`.
  */
 export function parseSeasonRange(raw: string): number[] {
   const parts = raw.split(",").map((p) => p.trim()).filter((p) => p.length > 0);
@@ -145,9 +103,7 @@ export function parseSeasonRange(raw: string): number[] {
     );
   }
 
-  // Ascending order is load-bearing, not cosmetic: `replayEpaSeasonFinals`
-  // walks this list in order and carries EPA state from one season into the
-  // next, so an out-of-order list would carry backwards in time.
+  // Must be ascending: the replay carries EPA state from season to season.
   return [...seasons].sort((a, b) => a - b);
 }
 
@@ -175,10 +131,6 @@ function parseCliOptions(): CliOptions {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Replay driver
-// ---------------------------------------------------------------------------
-
 function uniqueTeamKeysInOrder(matches: readonly MatchResult[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -193,49 +145,22 @@ function uniqueTeamKeysInOrder(matches: readonly MatchResult[]): string[] {
   return result;
 }
 
-/**
- * One season's replay output this script needs: the season-FINAL `EpaState`
- * (unchanged contract — see `replayEpaSeasonFinals`'s own doc comment on
- * `finalStates` vs `carryStates`) PLUS the `PredictionRecord[]` that same
- * replay already produces. Keeping both off ONE pass means no second
- * replay and no second corpus read to get the win-probability arm.
- */
+/** One season's replay output, all from a single pass. */
 export interface SeasonReplayResult {
   readonly finalState: EpaState;
   readonly records: readonly MultiAlgorithmPredictionRecord[];
   /**
-   * Each involved team's `total` value as of its own LAST OFFICIAL match
-   * within this season's replay — the exact rule
-   * `packages/harness/publish.ts`'s `lastOfficialMetricsByTeam` already
-   * establishes for the Teams-list snapshot and the team-page header ("As of
-   * last official match"), mirrored here via `onMatchComplete` rather than
-   * reinvented. A team's entry is overwritten only on an official-event
-   * match, so a team with no official match this season is simply ABSENT
-   * from this map — never zero, and never carried forward from offseason
-   * play alone.
+   * Each team's `total` as of its last official match this season. A team with
+   * no official match is absent, never zero.
    */
   readonly officialTotals: ReadonlyMap<string, number>;
 }
 
 /**
- * One threaded, chronological replay across `seasons` (cold-starting
- * positionally at index 0, per `seasonBoundaryFor`'s own contract), capturing
- * `epa`'s season-FINAL state AND its per-match prediction records at EVERY
- * season in the range — the replay is already chronological and visits each
- * boundary, so one pass produces every season's comparison rather than only
- * the last.
- *
- * Two as-of instants are in play here, and this function deliberately uses
- * BOTH:
- *
- *   - The value each entry's `finalState` carries is `finalStates` — that is
- *     the MEASURED quantity this script compares against Statbotics, and the
- *     committed baseline in `data/baselines/epa-vs-statbotics-2026-09.json`
- *     is documented as the offseason-inclusive production arm. Rewinding it
- *     would change what the measurement MEANS, not what the model does.
- *   - The value it THREADS across each boundary is `carryStates`, matching
- *     every other season loop, so the replay this script measures is the
- *     same replay the publisher performs.
+ * One chronological replay across `seasons`, keeping each season's final state
+ * and prediction records. `finalState` is the measured value and includes
+ * offseason play (the baseline assumes that). What carries across a season
+ * boundary is `carryStates`, the same as the publisher.
  */
 function replayEpaSeasonFinals(seasons: readonly number[], includeOffseason: boolean): Map<number, SeasonReplayResult> {
   const resultsBySeason = new Map<number, SeasonReplayResult>();
@@ -273,9 +198,7 @@ function replayEpaSeasonFinals(seasons: readonly number[], includeOffseason: boo
       const records = simulator.runAll([epa], teams, initialStates, onMatchComplete);
       carriedStates = records.carryStates;
       const finalState = records.finalStates.get(epa.id) as EpaState;
-      // `records` is an array with two extra properties bolted on
-      // (`finalStates`/`carryStates`, both already read above) — spreading it
-      // here keeps only the plain array this function's own contract needs.
+      // Spread drops the extra `finalStates`/`carryStates` properties.
       resultsBySeason.set(season, { finalState, records: [...records], officialTotals });
       console.log(`epaVsStatbotics: season ${season} replayed — ${stream.length} matches`);
     }
@@ -286,22 +209,9 @@ function replayEpaSeasonFinals(seasons: readonly number[], includeOffseason: boo
 }
 
 /**
- * Maps one season's replayed EPA records into `HarnessPredictionInput[]`,
- * mirroring `packages/harness/publish.ts`'s own field-for-field mapping at
- * its `harnessPredictions` call site rather than reinventing it. `eventKey`
- * is carried as a REAL field off the match, never derived by splitting
- * `matchKey` — matching `HarnessPredictionInput.eventKey`'s own doc comment's
- * warning against that shortcut.
- *
- * `isOffseason` reads `match.eventType` directly rather than joining against
- * a separately-queried `events.is_offseason` set (`publish.ts`'s own
- * `offseasonEventKeys`): `packages/corpus/schema.sql` documents
- * `is_offseason` itself as `-- derived: event_type == 99 (D-06)`, so the two
- * are the same fact, and this script does not otherwise need a second corpus
- * query just to restate it.
- *
- * Exported and pure — no corpus, no network — so it is unit-testable with a
- * synthetic record.
+ * Maps replayed records to `HarnessPredictionInput[]`, the same way
+ * `publish.ts` does. `eventKey` comes off the match, never from splitting
+ * `matchKey`.
  */
 export function mapRecordsToHarnessPredictionInput(
   records: readonly MultiAlgorithmPredictionRecord[],
@@ -319,31 +229,15 @@ export function mapRecordsToHarnessPredictionInput(
     predictedBlueScore: r.prediction.blueScore,
     actualWinner: r.match.winner,
     isOffseason: r.match.eventType === OFFSEASON_EVENT_TYPE,
-    // `scoreSurrogates` declares a surrogate-affected match as ordinary so
-    // `aggregateScores` scores it, which is a COMPARABILITY arm and nothing
-    // else. Statbotics' documented `matchPopulation` is "all qualification +
-    // elimination matches" and ours excludes surrogate-affected ones, a
-    // difference visible in the counts. Default OFF, so every other caller
-    // and the published path keep the exclusion. This deliberately does NOT
-    // touch `score.ts` — the exclusion rule there is correct for
-    // SigmaScout's own reporting and is not being relitigated; only what
-    // this one comparison declares about its own records changes.
+    // `scoreSurrogates` marks surrogate matches as ordinary so they are scored,
+    // to match Statbotics' match population. Only for this comparison.
     isSurrogateAffected: options.scoreSurrogates === true ? false : r.match.redSurrogates.length > 0 || r.match.blueSurrogates.length > 0,
-    // Read off the record's own stamp, same as every other producer — this
-    // script's `WalkForwardSimulator` construction is deliberately left on
-    // the default (no-op) cold-start index, so this is always `false`
-    // today, but the vocabulary stays single-source rather than a second
-    // hardcoded literal.
+    // Always false here: the simulator uses the default cold start index.
     isColdStart: r.coldStart === true,
   }));
 }
 
-/**
- * Selects the `"combined"` `compLevelView` slice for one (algorithmId,
- * season) pair, loudly: a missing combined slice here means `aggregateScores`
- * was handed the wrong season set or algorithm id, and a silent fallback
- * (e.g. an empty-figures default) would hide exactly that bug.
- */
+/** The `"combined"` slice for one algorithm and season. Throws rather than hide a wrong season set or id. */
 export function selectCombinedSlice(slices: readonly ScoreSlice[], algorithmId: string, season: number): ScoreSlice {
   const slice = slices.find((s) => s.algorithmId === algorithmId && s.season === season && s.compLevelView === "combined");
   if (!slice) {
@@ -354,19 +248,12 @@ export function selectCombinedSlice(slices: readonly ScoreSlice[], algorithmId: 
   return slice;
 }
 
-/**
- * The version stamp `main()` writes onto `EpaVsStatboticsReport.epaVersion` —
- * a named export purely so `scripts/epaVsStatbotics.test.ts` can assert it
- * against a live `epa.version` import without running `main()`'s own
- * corpus/network-touching driver. Equality only, never a hand-typed literal
- * and never a pattern match — a future `epa.ts` version bump must flow
- * through here automatically.
- */
+/** The version stamped on the report. Exported so a test can check it without running `main()`. */
 export function currentEpaVersion(): string {
   return epa.version;
 }
 
-/** Our comparable value per team: `total`, straight from `teamMetrics()` (see file header — EPA's own `total` is the no-foul figure). Demo keys are excluded here too, defensively — `joinTeams` also excludes them, but a caller inspecting `ours` directly should not see them either. */
+/** Our value per team: `total`. Demo keys are dropped. */
 function ourTeamValuesFromState(state: EpaState): OurTeamValue[] {
   const metrics = epa.teamMetrics(state);
   const values: OurTeamValue[] = [];
@@ -382,19 +269,10 @@ function theirTeamRowsFromStatbotics(rows: readonly StatboticsTeamYearRow[]): Th
   return rows.map((row) => ({ teamKey: `frc${row.team}`, value: row.totalPoints, matchCount: row.matchCount }));
 }
 
-/**
- * Converts a season's LAST-OFFICIAL-MATCH totals map
- * (`SeasonReplayResult.officialTotals`) into the same `OurTeamValue[]` shape
- * `compareSeason` already accepts for every other arm. Pure and exported so
- * the shape is unit-testable without a replay, the corpus, or the network.
- */
+/** The official only totals in the shape `compareSeason` takes. */
 export function officialOnlyTeamValues(officialTotals: ReadonlyMap<string, number>): OurTeamValue[] {
   return [...officialTotals.entries()].map(([teamKey, value]) => ({ teamKey, value }));
 }
-
-// ---------------------------------------------------------------------------
-// Report shape
-// ---------------------------------------------------------------------------
 
 export interface SpotCheckRow {
   readonly teamKey: string;
@@ -403,17 +281,7 @@ export interface SpotCheckRow {
   readonly difference: number;
 }
 
-/**
- * One season's winner-prediction comparison: our own `aggregateScores`
- * `"combined"`-view figures alongside Statbotics' own published season
- * figures. `ourWinnerAccuracy`/`ourBrierScore` are nullable, matching
- * `ScoreSlice`'s own contract (a slice with zero scored matches carries
- * `null` for both, honestly, rather than a fabricated number).
- * `statboticsBrierScore` is nullable too, matching
- * `StatboticsReference.mse`'s own optionality (unreachable in practice today
- * — every fallback constant this project carries also carries `mse` — but
- * the type says so rather than assuming it).
- */
+/** One season's winner prediction figures, ours and Statbotics'. Ours are `null` when nothing was scored. */
 export interface WinProbabilityComparison {
   readonly ourWinnerAccuracy: number | null;
   readonly ourBrierScore: number | null;
@@ -429,12 +297,8 @@ export interface SeasonReportEntry {
   readonly allTeams: SeasonComparison;
   readonly minMatchesFiltered: SeasonComparison;
   /**
-   * The same `compareSeason` join and the same min-matches(12) filter as
-   * `minMatchesFiltered`, but against each team's `officialOnlyTeamValues`
-   * — its rating as of its own last official match, rather than the
-   * season-final total. This is the arm the published comparison page
-   * reads: it is the number the Teams list and the team-page header
-   * actually show a visitor, and `minMatchesFiltered` is not.
+   * Like `minMatchesFiltered`, but using each team's rating as of its last
+   * official match. The published comparison page reads this arm.
    */
   readonly officialOnly: SeasonComparison;
   readonly spotCheck: readonly SpotCheckRow[];
@@ -444,24 +308,15 @@ export interface SeasonReportEntry {
 export interface EpaVsStatboticsReport {
   readonly measuredAt: string;
   /**
-   * The `epa` algorithm module's OWN `version` field (`epa.ts`'s `version:
-   * "6.0.0+baseline"` today) — never a hand-typed version string. This is
-   * what makes a mixed-model-version publish detectable downstream
-   * (`scripts/publishEpaComparison.ts`'s own version-equality gate): two
-   * report files carrying different `epaVersion` values were measured under
-   * two different models and must never compose into one artifact.
+   * `epa.version`, never typed by hand. `publishEpaComparison.ts` refuses to
+   * combine reports with different versions.
    */
   readonly epaVersion: string;
   readonly seasons: readonly number[];
   readonly includeOffseason: boolean;
   /**
-   * Seasons replayed only to warm the carried EPA state, never reported on.
-   * Recorded so a reader can tell a warm figure from a cold one.
-   *
-   * OPTIONAL, and omitted entirely when no warmup was requested, so the report
-   * this script writes on its default invocation stays byte-identical to the one
-   * `publishEpaComparison` has always published. A new REQUIRED key here would
-   * land in a published artifact.
+   * Warmup seasons, if any. Optional and omitted when empty, because a new
+   * required key would land in the published artifact.
    */
   readonly warmupSeasons?: readonly number[];
   readonly minMatches: number;
@@ -477,7 +332,7 @@ function printSeasonRow(entry: SeasonReportEntry): void {
   );
 }
 
-/** Flattens the statistics `checkAgainstTolerance` gates on for one season's min-matches-filtered arm — the baseline is built from this arm (see `docs/models/epa-vs-statbotics.md`: low-match teams are noisy on both sides). */
+/** The statistics `--check` gates on, from the min matches arm (low match teams are noisy). See `docs/models/epa-vs-statbotics.md`. */
 function toFlatStatistics(comparison: SeasonComparison): Record<string, number> {
   if (comparison.ourStandardDeviation === undefined || comparison.theirStandardDeviation === undefined) {
     throw new Error(
@@ -525,28 +380,15 @@ function runCheck(seasonEntries: readonly SeasonReportEntry[]): boolean {
   return passed;
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
 async function main(): Promise<void> {
   const options = parseCliOptions();
 
-  // The replay must see warmup seasons BEFORE the reported ones, in ascending
-  // order, because `replayEpaSeasonFinals` carries EPA state forward season by
-  // season. Reporting still reads `options.seasons` alone, so a warmup season
-  // contributes its carry and nothing else — no slice, no Statbotics fetch, no
-  // report entry.
+  // Warmup seasons contribute their carry only.
   const replaySeasons = [...new Set([...options.warmupSeasons, ...options.seasons])].sort((a, b) => a - b);
   const replayResultsBySeason = replayEpaSeasonFinals(replaySeasons, options.includeOffseason);
 
-  // One `aggregateScores` call over EVERY requested season's records at
-  // once — `corpusSeasons` is the run's own full requested season list (per
-  // that option's own contract: a caller must declare its full season set,
-  // never narrow it silently), and `eligibility` is the
-  // `ELIGIBILITY_NOT_CLAIMED` sentinel because this measurement makes no
-  // headline-eligibility claim of its own — the sentinel is the strictest
-  // available answer, not a convenience default.
+  // One call over every requested season: `corpusSeasons` must be the full list.
+  // No headline eligibility claim is made here.
   const allPredictions: HarnessPredictionInput[] = options.seasons.flatMap((season) => {
     const replayed = replayResultsBySeason.get(season);
     if (!replayed) throw new Error(`epaVsStatbotics: no replayed records for season ${season}`);
@@ -602,7 +444,7 @@ async function main(): Promise<void> {
     epaVersion: currentEpaVersion(),
     seasons: options.seasons,
     includeOffseason: options.includeOffseason,
-    // Spread-or-nothing: a cold-start run writes no `warmupSeasons` key at all.
+    // A cold start run writes no `warmupSeasons` key.
     ...(options.warmupSeasons.length > 0 ? { warmupSeasons: options.warmupSeasons } : {}),
     minMatches: options.minMatches,
     seasonEntries,

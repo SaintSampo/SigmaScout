@@ -1,20 +1,9 @@
 /**
- * The pure pre-schedule sidecar builder. Builds one event's `v1/presim/...`
- * sidecar: K synthetic qualification schedules, each a pairing structure from
- * `generatedSchedules.ts` with the roster shuffled onto its slots, each priced
- * through the caller's `predict` closure, plus the baked default rank
- * distribution the Simulation tab renders on first paint.
+ * Builds one event's pre-schedule sidecar: synthetic qualification schedules,
+ * priced through the caller's `predict`, plus the baked rank distribution.
  *
- * PURITY CONTRACT: no corpus read, no R2 call, no filesystem access and no
- * wall-clock read. Every value that varies between runs is passed in
- * (`generation`, `computedAt`) or derived from a pure hash (of
- * `eventKey`/`algorithmVersion`/schedule index for shuffles and baked draws,
- * of roster size/matches per team/schedule index for pairing structures), so
- * republishing the same corpus twice produces byte-identical sidecars.
- *
- * This module holds no pricing math: it only calls the caller's `predict`,
- * already bound to the right walk-forward state, so every published pmf comes
- * from the same RP path real matches use.
+ * Pure: no I/O and no clock. Seeds are hashes of fixed inputs, so republishing
+ * the same corpus gives byte identical files.
  */
 import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
@@ -32,18 +21,9 @@ import {
 } from "../core/algorithms/simulation/rankSimulation.js";
 import type { Prediction, UpcomingMatch } from "../core/algorithms/types.js";
 
-/**
- * A pmf that goes missing PARTWAY through a schedule is corruption: whether an
- * algorithm models ranking points cannot flip between two structurally
- * identical synthetic matches. An absent pmf on the first-match probe in
- * `buildPreScheduleArtifact` is the ordinary answer and returns `null` instead.
- */
+/** A pmf missing partway through a schedule is corruption. One missing on the first match just means no RP model (`null`). */
 export class PreSchedulePricingError extends Error {
-  /**
-   * `missing` names what vanished: the base `redRpPmf`/`blueRpPmf` pair, or the
-   * RP decomposition once the first priced prediction showed this algorithm
-   * carries it.
-   */
+  /** `missing` names what vanished. */
   constructor(syntheticMatchKey: string, missing: "redRpPmf/blueRpPmf" | "the RP decomposition" = "redRpPmf/blueRpPmf") {
     super(
       `buildPreScheduleArtifact: predict returned no ${missing} for synthetic match "${syntheticMatchKey}" after pricing earlier matches successfully — a pmf that goes missing partway through a schedule is corruption, not an RP-less algorithm`
@@ -52,12 +32,7 @@ export class PreSchedulePricingError extends Error {
   }
 }
 
-/**
- * Builds the fourth `toSimMatchInput` argument from a `Prediction`'s RP
- * decomposition, or `undefined` unless all five fields are present (a partial
- * set is not a usable coupled-draw input). The outcome RPs pass through
- * unrounded (exact small integers); the pmfs go through `roundPmf` like `rp`/`bp`.
- */
+/** The coupled draw input, or `undefined` unless all five RP decomposition fields exist. Outcome RPs are small integers, so only the pmfs are rounded. */
 function buildOutcomeInput(prediction: Prediction): SimMatchOutcomeInput | undefined {
   if (
     prediction.matchOutcomePmf === undefined ||
@@ -80,13 +55,11 @@ function buildOutcomeInput(prediction: Prediction): SimMatchOutcomeInput | undef
 export interface PreScheduleBuildParams {
   readonly eventKey: string;
   readonly season: number;
-  /** TBA `event_type`, carried through to every synthetic `UpcomingMatch` — load-bearing, not decorative: the RP fold gates pmf production on `isRpEligibleEventType(match.eventType)`. */
+  /** Required: the RP fold gates pmf production on `isRpEligibleEventType`. */
   readonly eventType: number;
   /**
-   * The real event's TBA week, 0-indexed as the corpus stores it, or `null`
-   * when TBA gives none. Required rather than defaulted: `0` is a real week
-   * (Statbotics' week 1), so a fabricated `0` would enrol synthetic matches
-   * in the week-1 calibration population.
+   * TBA week, 0 indexed, or `null`. Never default to 0: that is a real week and
+   * would put synthetic matches in the week 1 calibration population.
    */
   readonly week: number | null;
   readonly algorithmId: string;
@@ -98,15 +71,11 @@ export interface PreScheduleBuildParams {
   readonly drawsPerSchedule: number;
   readonly generation: string;
   readonly computedAt: string;
-  /** Already bound to the right walk-forward state by the caller; pure, so calling it is side-effect-free. */
+  /** Already bound to the right walk-forward state; pure. */
   readonly predict: (match: UpcomingMatch) => Prediction;
 }
 
-/**
- * FNV-1a 32-bit (http://www.isthe.com/chongo/tech/comp/fnv/). Every seed in
- * this module comes through here, from strings built only of fixed inputs and
- * a salt, so changing nothing changes nothing.
- */
+/** FNV-1a 32 bit. Every seed here comes through this. */
 function fnv1a32(input: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
@@ -117,23 +86,20 @@ function fnv1a32(input: string): number {
 }
 
 /**
- * How many (roster size, matches per team) cells the shared structure memo holds.
- * An all-seasons presim run (2016 to 2026, EPA and SPR) reaches 171 distinct cells, 74.4 MB of
- * encoded structures in total (largest cell 1.22 MB, median 0.44 MB); at 128 cells it evicted and
- * regenerated cells it had already built 16 times. 2026 alone reaches 65 to 72. 512 holds every
- * cell with room to spare, and the memory it can reach is the census's, not 512 times the largest.
+ * Cells of (roster size, matches per team) kept. An all seasons presim run
+ * reaches 171 (74 MB); a cap of 128 evicted and regenerated, 512 holds all.
  */
 export const SCHEDULE_STRUCTURE_CACHE_CELLS = 512;
 
-/** A slot index shares its code unit with the surrogate flag: the flag is the top bit, the index the bits below it. */
+/** The surrogate flag is the top bit of a slot's code unit. */
 const NARROW_SURROGATE_BIT = 0x80;
 const WIDE_SURROGATE_BIT = 0x8000;
-/** Rosters up to this size encode one byte per slot; larger ones (up to `MAX_SCHEDULE_TEAMS`) two. */
+/** Larger rosters need two bytes per slot. */
 const NARROW_MAX_TEAMS = NARROW_SURROGATE_BIT;
 
 type EncodedStructure = Uint8Array | Uint16Array;
 
-/** Six code units per match, red then blue, each the slot index with the surrogate flag in its top bit. */
+/** Six code units per match, red then blue. */
 function encodeStructure(structure: readonly ScheduleMatch[], numTeams: number): EncodedStructure {
   const wide = numTeams > NARROW_MAX_TEAMS;
   const flagBit = wide ? WIDE_SURROGATE_BIT : NARROW_SURROGATE_BIT;
@@ -171,17 +137,9 @@ function decodeStructure(encoded: EncodedStructure): ScheduleMatch[] {
 }
 
 /**
- * A bounded LRU memo of generated pairing structures, shared by event shape:
- * schedule `k`'s structure depends only on (numTeams, matchesPerTeam, k), so a
- * full-season publish generates each one once.
- *
- * TRANSPARENT: `get` returns exactly what `generateSchedule` would with the
- * `generate|numTeams|matchesPerTeam|k` seed, so cache state and eviction can
- * never change a published byte. Every read returns freshly built arrays, so a
- * caller mutating what it got cannot reach the cache.
- *
- * Structures are held as typed arrays (see `encodeStructure`); at most
- * `maxCells` cells are kept, evicting the least recently used.
+ * Bounded LRU memo of pairing structures, shared across events of one shape.
+ * Transparent: the result depends only on (numTeams, matchesPerTeam, k), so the
+ * cache can never change a published byte. Reads return fresh arrays.
  */
 export class ScheduleStructureCache {
   readonly maxCells: number;
@@ -194,12 +152,12 @@ export class ScheduleStructureCache {
     this.maxCells = maxCells;
   }
 
-  /** The number of (numTeams, matchesPerTeam) cells currently held. Never above `maxCells`. */
+  /** Cells held, never above `maxCells`. */
   get cellCount(): number {
     return this.#cells.size;
   }
 
-  /** Whether the cell for this shape is currently held. Asking does not refresh its recency. */
+  /** Does not refresh recency. */
   hasCell(numTeams: number, matchesPerTeam: number): boolean {
     return this.#cells.has(`${numTeams}|${matchesPerTeam}`);
   }
@@ -211,15 +169,13 @@ export class ScheduleStructureCache {
     const cellKey = `${numTeams}|${matchesPerTeam}`;
     let cell = this.#cells.get(cellKey);
     if (cell !== undefined) {
-      // Least-recently-used order is the map's insertion order: re-inserting
-      // moves this cell to the most recent end.
+      // Map insertion order is the LRU order.
       this.#cells.delete(cellKey);
       this.#cells.set(cellKey, cell);
       const encoded = cell.get(k);
       if (encoded !== undefined) return decodeStructure(encoded);
     }
-    // Generated BEFORE any cell is created, so a roster the generator refuses
-    // throws without inserting an empty cell or evicting a live one.
+    // Generate before touching any cell, so a refused roster changes nothing.
     const structure = generateSchedule(
       numTeams,
       matchesPerTeam,
@@ -239,10 +195,9 @@ export class ScheduleStructureCache {
   }
 }
 
-/** The one memo `buildPreScheduleArtifact` reads, capped at `SCHEDULE_STRUCTURE_CACHE_CELLS`. */
 export const SHARED_STRUCTURE_CACHE = new ScheduleStructureCache(SCHEDULE_STRUCTURE_CACHE_CELLS);
 
-/** Seeded Fisher–Yates over `[0..count)`: `slots[structureSlot]` is the roster index occupying that slot. */
+/** `slots[structureSlot]` is the roster index in that slot. */
 function seededShuffle(count: number, rng: () => number): number[] {
   const slots = Array.from({ length: count }, (_, i) => i);
   for (let i = count - 1; i > 0; i--) {
@@ -255,9 +210,8 @@ function seededShuffle(count: number, rng: () => number): number[] {
 }
 
 /**
- * The one implementation of surrogate handling on the `simulateRanks` side: a
- * surrogate plays the match (so `predict` prices it) but earns no ranking
- * credit, so it is excluded from the team-key lists handed to `simulateRanks`.
+ * The only place surrogates are handled for `simulateRanks`: they play (so
+ * `predict` prices the match) but get no ranking credit.
  */
 export function toSimMatchInput(
   upcoming: UpcomingMatch,
@@ -274,14 +228,13 @@ export function toSimMatchInput(
   };
 }
 
-/** One synthetic match, fully built: the leak-free `UpcomingMatch` handed to `predict`, plus its roster-index encoding for the published artifact. */
+/** A synthetic match as `predict` sees it, plus its roster indices. */
 interface SyntheticMatch {
   readonly upcoming: UpcomingMatch;
   readonly r: readonly number[];
   readonly b: readonly number[];
 }
 
-/** Builds schedule `k`'s full synthetic match list from its pairing structure and that schedule's shuffle. */
 function buildScheduleMatches(
   params: PreScheduleBuildParams,
   sortedRoster: readonly string[],
@@ -296,8 +249,7 @@ function buildScheduleMatches(
     const redTeams = r.map((rosterIndex) => sortedRoster[rosterIndex]!);
     const blueTeams = b.map((rosterIndex) => sortedRoster[rosterIndex]!);
     const upcoming: UpcomingMatch = {
-      // `_presim{k}_qm{n}` is structurally incapable of colliding with a
-      // real TBA match key (TBA's are `{eventKey}_qm{n}` / `_sf{s}m{n}` etc.).
+      // `_presim` keys cannot collide with a real TBA match key.
       matchKey: `${params.eventKey}_presim${k}_qm${n}`,
       eventKey: params.eventKey,
       compLevel: "qm",
@@ -314,50 +266,28 @@ function buildScheduleMatches(
   });
 }
 
-/**
- * `buildPricedSyntheticSchedules`' return: the sorted roster, the block the
- * sidecar publishes verbatim, and the parallel `simulateRanks`-side inputs.
- */
 export interface PricedSyntheticSchedules {
-  /** The published roster and the index space for every `r`/`b` array and every baked histogram. */
+  /** Published roster and the index space for `r`/`b` and the histograms. */
   readonly sortedRoster: readonly string[];
-  /** Exactly what `PreScheduleArtifact["schedules"]` carries, per schedule: its seed and its priced matches. */
   readonly schedules: PreScheduleArtifact["schedules"];
-  /** One entry per schedule, one `SimMatchInput` per structure match, surrogate team keys already filtered out by `toSimMatchInput`. */
+  /** Per schedule, with surrogates already filtered out. */
   readonly simInputsBySchedule: readonly (readonly SimMatchInput[])[];
 }
 
 /**
- * Builds and prices `params.scheduleCount` synthetic qualification schedules,
- * or `null` when the bound algorithm does not model ranking points (decided by
- * the schedule-0 probe, before anything else is priced).
+ * Builds and prices the schedules, or `null` for an algorithm without ranking
+ * points. Shared with `districtBake.ts`: rebuilding from the published `r`/`b`
+ * would put surrogates back and lose the RP decomposition.
  *
- * EXPORTED, and that is a decision rather than a convenience.
- * `packages/harness/districtBake.ts` needs the SAME priced synthetic
- * schedules this function builds, and the two ways it could have got them are
- * not equivalent. Reconstructing them from the published `r`/`b` arrays would
- * silently re-include surrogates — `toSimMatchInput`'s own doc comment
- * declares itself "the one implementation of surrogate handling on the
- * `simulateRanks` side", and a reconstruction would put that guarantee in a
- * second place — and it would lose the RP decomposition (`outcome`) entirely,
- * because the sidecar never publishes it. Two builders would also be two
- * copies of the seed, salt, ordering and rounding rules that make every presim
- * sidecar this repo has already published reproducible byte for byte.
- *
- * Pairing structures come from `SHARED_STRUCTURE_CACHE`; the shuffle seeds stay
- * per event. A `GeneratedScheduleError` propagates for a roster outside the
- * generator's range, so callers check roster size first.
+ * Throws `GeneratedScheduleError` for a roster outside the generator's range.
  */
 export function buildPricedSyntheticSchedules(params: PreScheduleBuildParams): PricedSyntheticSchedules | null {
-  // Sorting makes republish determinism independent of corpus row order: this
-  // sorted array is the published roster and the index space for every `r`/`b`
-  // array and baked histogram.
+  // Sorted so the output does not depend on corpus row order.
   const sortedRoster = [...params.roster].sort();
-  // Schedule 0's structure only, so an RP-less algorithm touches one structure.
+  // Only schedule 0, so an algorithm without RP touches one structure.
   const firstStructure = SHARED_STRUCTURE_CACHE.get(sortedRoster.length, params.matchesPerTeam, 0);
 
-  // An absent pmf on the first synthetic match is the ordinary "no RP model"
-  // answer, not an error.
+  // No pmf on the first match means no RP model.
   const firstSeed = fnv1a32(`${params.eventKey}|${params.algorithmVersion}|shuffle|0`);
   const firstSlots = seededShuffle(sortedRoster.length, mulberry32(firstSeed));
   const firstScheduleMatches = buildScheduleMatches(params, sortedRoster, firstStructure, 0, firstSlots);
@@ -365,9 +295,7 @@ export function buildPricedSyntheticSchedules(params: PreScheduleBuildParams): P
   if (firstPrediction.redRpPmf === undefined || firstPrediction.blueRpPmf === undefined) {
     return null;
   }
-  // Whether this algorithm carries the RP decomposition is decided once, from
-  // the first priced prediction. Absent throughout is an ordinary answer; the
-  // decomposition is never a precondition for building a sidecar.
+  // Decided once, from the first prediction.
   const firstHasDecomposition = buildOutcomeInput(firstPrediction) !== undefined;
 
   const schedules: PreScheduleArtifact["schedules"][number][] = [];
@@ -413,28 +341,19 @@ export function buildPricedSyntheticSchedules(params: PreScheduleBuildParams): P
 }
 
 /**
- * Builds one event's pre-schedule sidecar, or `null` when the bound algorithm
- * does not model ranking points (detected on the first priced synthetic match,
- * before anything else is priced).
- *
- * The priced schedules come from `buildPricedSyntheticSchedules` — the one
- * builder, shared with the district bake. This function owns only the baked
- * rank-histogram loop and the assembly.
- *
- * The result has passed `PreScheduleArtifactSchema.parse` (not `safeParse`), so
- * a builder bug can never reach R2.
+ * One event's sidecar, or `null` for an algorithm without ranking points. The
+ * result is checked with `parse`, so a builder bug cannot reach R2.
  */
 export function buildPreScheduleArtifact(params: PreScheduleBuildParams): PreScheduleArtifact | null {
   const priced = buildPricedSyntheticSchedules(params);
   if (priced === null) return null;
   const { sortedRoster, schedules, simInputsBySchedule } = priced;
 
-  // The baked default result. Baselines are zero for everyone: before schedule
-  // release nobody has played, so the distribution comes from the pmfs alone.
+  // Baselines are zero: before the schedule is released nobody has played.
   const baselines: SimTeamBaseline[] = sortedRoster.map((teamKey) => ({ teamKey, earnedRpSum: 0, matchesPlayed: 0 }));
   const totals: number[][] = sortedRoster.map(() => new Array<number>(sortedRoster.length).fill(0));
   for (let k = 0; k < params.scheduleCount; k++) {
-    // A distinct salt, so the draw stream never aliases the shuffle stream.
+    // A distinct salt, so draws never alias the shuffle stream.
     const bakedSeed = fnv1a32(`${params.eventKey}|${params.algorithmVersion}|baked|${k}`);
     const result = simulateRanks(simInputsBySchedule[k]!, baselines, params.drawsPerSchedule, mulberry32(bakedSeed));
     for (let teamIndex = 0; teamIndex < sortedRoster.length; teamIndex++) {

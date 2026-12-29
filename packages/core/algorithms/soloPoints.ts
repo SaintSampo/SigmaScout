@@ -1,16 +1,11 @@
 /**
- * Points one robot scored by itself, read from the TBA `score_breakdown`
- * fields that name a robot (`endGameRobot2`, `autoLineRobot1`). Robot N is the
- * N-th team listed on the alliance.
- *
- * A season with no entry here returns `null`, and SPR then reads that
- * season's alliance scores whole, exactly as it did before per-robot points
- * were used. A new game needs one `case` added once its fields are known.
+ * Points each robot scored by itself, from `score_breakdown` fields that name a robot. Robot N is
+ * the N-th team listed on the alliance. A season without a `case` returns `null` and SPR uses
+ * alliance scores only.
  */
 type Side = Record<string, unknown>;
 const s = (a: Side, k: string): string => (typeof a[k] === "string" ? (a[k] as string) : "");
 
-/** Points robot `n` (1-3) scored by itself, from fields that name the robot. */
 function robotPoints(year: number, a: Side, n: number): number | null {
   switch (year) {
     case 2016: {
@@ -63,11 +58,7 @@ function robotPoints(year: number, a: Side, n: number): number | null {
 }
 
 
-/**
- * Each robot's own points for one alliance of a parsed `score_breakdown`, in
- * station order, or `null` when the season has no map, the alliance is not
- * three robots, or the breakdown is missing.
- */
+/** One alliance's robot points in station order, or `null` if unavailable or not three robots. */
 export function soloPoints(season: number, parsedBreakdown: unknown, side: "red" | "blue", rosterSize: number): number[] | null {
   if (rosterSize !== 3 || parsedBreakdown === null || typeof parsedBreakdown !== "object") return null;
   const alliance = (parsedBreakdown as Record<string, unknown>)[side];

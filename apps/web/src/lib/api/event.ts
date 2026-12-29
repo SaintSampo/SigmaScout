@@ -1,31 +1,6 @@
 /**
- * The event artifact fetcher: artifactKey -> fetch -> Zod parse -> typed
- * result. Mirrors `apps/web/src/lib/api/team.ts` verbatim in shape
- * (07-PATTERNS.md) — only the schema/params/query-key differ, since the
- * event page needs one event's own artifact rather than a team's.
- *
- * `FetchEventArtifactParams` deliberately carries NO `year`, because
- * `ArtifactKeyParams`'s `EventPageParams` member has no year field and the
- * built key (`v1/event/{eventKey}/{algorithmId}@{version}.json`) has no year
- * segment. Both `ArtifactFetchError` and `ArtifactValidationError` still need
- * a `year` for the copy they feed — `seasonFromEventKey(eventKey)` supplies
- * it, never the `?year=` search param, so the reported season can never
- * disagree with the event actually being fetched (07-01-PLAN.md's Decision
- * 1).
- *
- * Import depth: identical to `team.ts` — `apps/web/src/lib/api/` sits five
- * path segments below the repo root. No `@sigmascout/*` workspace alias
- * exists anywhere in this repo, so this is a plain relative path with the
- * explicit `.js` extension.
- *
- * PARSE AND HAND THROUGH, with nothing between (quick task 260923-3w7).
- * Between 260915-m4j and here this queryFn awaited `resolveEventArtifact`,
- * which lazily loaded a pricer chunk and priced the artifact's schedule-only
- * upcoming rows in the browser from its `state` block. The live tick prices its
- * own upcoming rows again, so every row arrives priced, there is one event
- * schema rather than two, and this fetcher is `team.ts`'s shape verbatim once
- * more. The queryFn is no longer async-for-pricing — it is async because
- * `fetch` is.
+ * The event artifact fetcher. The year for errors comes from the event key, not
+ * `?year=`, so it always matches the event fetched.
  */
 import { artifactKey, EventArtifactSchema, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
@@ -51,9 +26,6 @@ export async function fetchEventArtifact({ eventKey, algorithmId, version }: Fet
   let parsed: EventArtifact;
   try {
     parsed = EventArtifactSchema.parse(body);
-    // 07-VALIDATION.md's parse-to-paint split, same convention as
-    // `team.ts`'s own `markArtifactParsed()` call — marked immediately after
-    // the schema parse resolves, before returning.
     markArtifactParsed();
   } catch (err) {
     throw new ArtifactValidationError("event", seasonFromEventKey(eventKey), err);
@@ -62,16 +34,8 @@ export async function fetchEventArtifact({ eventKey, algorithmId, version }: Fet
 }
 
 /**
- * One query key per event artifact, shared by the event page and the match
- * page, so both read one fetch. (Until quick task 260923-3w7 every team page
- * shared it too, to rebuild that team's live rows from it.)
- *
- * LD-3 polling: while the artifact still has upcoming matches and its
- * schedule is current (the publisher's 7-day rule), the query refetches every
- * `EVENT_POLL_INTERVAL_MS`. Finished and stale events never poll.
- * `refetchIntervalInBackground` is deliberately left unset (false): TanStack
- * fires an interval refetch only while the window is focused, so a hidden tab
- * stops polling and resumes when it is shown again.
+ * Shared by the event and match pages. Polls while upcoming matches remain and
+ * the schedule is current (7 day rule). Hidden tabs do not poll.
  */
 export function eventQueryOptions(params: FetchEventArtifactParams) {
   return {

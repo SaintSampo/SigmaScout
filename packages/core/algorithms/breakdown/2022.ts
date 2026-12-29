@@ -1,24 +1,13 @@
 /**
- * 2022 (Rapid React) component map. All alliance-level, never per-robot:
- * the positional correspondence between `RobotN` fields and the teams array
- * is unverified, so no per-robot field is read here or by any component map.
- *
- * Validated at the parse boundary with Zod: every read field must be a
- * finite number, or `parse` throws rather than coercing a malformed field.
- *
- * `autoPoints` equals `autoTaxiPoints + autoCargoPoints` and `teleopPoints`
- * equals `teleopCargoPoints + endgamePoints` — neither roll-up key is read,
- * since emitting both the parts and the sum would double-count.
+ * 2022 (Rapid React) component map. Per robot fields are never read: their order
+ * against the teams array is unverified. The `autoPoints` and `teleopPoints`
+ * roll ups would double count their parts.
  */
 import { z } from "zod";
 import type { ParsedComponents, SeasonComponentMap } from "./constants.js";
 import { ADJUST_COMPONENT, ADJUST_POINTS_SCHEMA, FOULS_COMMITTED_COMPONENT } from "./constants.js";
 
-/**
- * Only the subset of TBA's `score_breakdown.{side}` object this map reads.
- * Unknown extra fields are ignored, not rejected — zod's default "strip"
- * mode drops them without erroring. Deliberately not `.passthrough()`.
- */
+/** Only the fields this map reads. Zod strips the rest; never `.passthrough()`. */
 const SideBreakdownSchema = z.object({
   autoTaxiPoints: z.number().finite(),
   autoCargoPoints: z.number().finite(),
@@ -54,14 +43,13 @@ export const breakdown2022: SeasonComponentMap = {
     const own = parsed[side];
     const opponent = side === "red" ? parsed.blue : parsed.red;
 
-    // Object.create(null) + a fixed allowlist loop: raw TBA JSON is never
-    // spread onto the result, so a `__proto__` key cannot reach Object.prototype.
+    // A fixed allowlist onto a null prototype: a `__proto__` key in TBA JSON cannot reach `Object.prototype`.
     const result: ParsedComponents = Object.create(null) as ParsedComponents;
     for (const [canonical, tbaKey] of Object.entries(OWN_FIELD_COMPONENT_MAP)) {
       result[canonical] = own[tbaKey];
     }
 
-    // Fouls committed by this alliance = points the OPPONENT received.
+    // Our fouls committed are the opponent's foulPoints.
     result[FOULS_COMMITTED_COMPONENT] = opponent.foulPoints;
 
     return result;

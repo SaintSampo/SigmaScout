@@ -17,20 +17,15 @@ import { MetricHistoryTab } from "../components/team/MetricHistoryTab.js";
 import { TeamHeader } from "../components/team/TeamHeader.js";
 import { NoEventDataState, YearMismatchEmptyState } from "../components/team/TeamStates.js";
 
-/**
- * The `/team/{number}` route: the single artifact-fetch path, the tab
- * shell, and the page's four non-populated states (loading, error,
- * year-mismatch, zero-events).
- */
+/** The `/team/{number}` route. */
 export const Route = createFileRoute("/team/$teamNumber")({
   validateSearch: TeamSearchSchema,
   component: TeamPage,
 });
 
-/** A route param that is not a bare positive-integer string never fires a fetch — "explain, don't silently redirect" applied one level up from the year-mismatch case (this is the path segment itself being nonsense). */
+/** A non numeric param gets an explanation and no fetch, not a redirect. */
 const TEAM_NUMBER_PATTERN = /^\d+$/;
 
-/** How many event-section skeleton cards render during the pending state. */
 const PENDING_EVENT_SECTION_SKELETON_COUNT = 3;
 
 type TeamTab = (typeof TEAM_TABS)[number];
@@ -44,10 +39,7 @@ function TeamPage() {
   const teamNumber = isValidTeamNumber ? Number.parseInt(teamNumberParam, 10) : Number.NaN;
   const teamKey = isValidTeamNumber ? toTeamKey(teamNumber) : "";
 
-  // The established pattern, mirrored across the app: the artifact query
-  // stays DISABLED until the algorithms manifest resolves a real version,
-  // and disabled entirely for an invalid team number so no fetch ever fires
-  // against a nonsense key.
+  // Wait for the real version, and never fetch for a bad team number.
   const version = useAlgorithmVersion(algorithm);
 
   const { data, isPending, error, refetch } = useQuery({
@@ -56,11 +48,9 @@ function TeamPage() {
     placeholderData: keepPreviousData,
   });
 
-  // The header shows the team's numbers after its LAST OFFICIAL match, not
-  // the season-final values, which keep learning through offseason play. The
-  // team file does not say which events are official; the small events file
-  // does. Until it loads, or when no official match is found, this stays
-  // undefined and the header labels its numbers as season-final instead.
+  // The header shows numbers as of the last official match. Only the events file
+  // says which events are official. Without it, or with no official match, the
+  // header labels its numbers as season final.
   const eventsQuery = useQuery({
     ...eventsQueryOptions({ year, algorithmId: algorithm, version: version ?? "" }),
     enabled: isValidTeamNumber && version !== undefined,
@@ -75,13 +65,11 @@ function TeamPage() {
     );
   }
 
-  // A 404 means no file was ever published for this team and year: the team
-  // did not play. Every other failure is the ordinary page error.
+  // 404 means no file for this team and year: the team did not play.
   const is404 = error instanceof ArtifactFetchError && error.status === 404;
   const loaded = data !== undefined && !is404 && !error ? data : undefined;
 
-  // The tabs sit on the header's bottom edge and show from first paint,
-  // whatever the query is doing.
+  // Tabs show from first paint.
   const tabs = (
     <LineTabsList className="border-b-0">
       <LineTabsTrigger value="overview">Matches</LineTabsTrigger>
@@ -118,7 +106,7 @@ function TeamPage() {
       ) : (
         <PageHeader title={`Team ${teamNumber}`} tabs={tabs} />
       )}
-      {/* The wide match table is about 905px, so 1200px holds it with margins and centres the page on a big screen. */}
+      {/* 1200px holds the wide match table (about 905px) with margins. */}
       <div className="mx-auto w-full max-w-[1200px] p-[var(--spacing-md)] md:p-[var(--spacing-lg)]">
         <TabsContent value="overview" data-testid="overview-panel" className="min-w-0">
           {renderMatches()}

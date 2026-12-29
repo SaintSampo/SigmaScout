@@ -35,11 +35,7 @@ const TABS: readonly { id: EventTab; label: string }[] = [
   { id: "simulation", label: "Simulation" },
 ];
 
-/**
- * A link to a tab that is switched off lands on the default tab, so it never
- * opens an empty panel. The URL is left alone: it stays right for a reader
- * whose algorithm or data does have that tab.
- */
+/** A switched off tab falls back to the default. The URL stays, since it may work for another algorithm. */
 function resolveActiveTab(tab: EventTab, disabled: Partial<Record<EventTab, string>>): EventTab {
   return TABS.some((entry) => entry.id === tab) && disabled[tab] === undefined ? tab : DEFAULT_EVENT_TAB;
 }
@@ -50,8 +46,7 @@ function EventPage() {
   const navigate = Route.useNavigate();
 
   const isValidKey = isValidEventKey(eventKey);
-  // A season listed before its game is out: its event pages carry a roster
-  // and nothing the game decides. `seasonFromEventKey` throws on a bad key.
+  // `seasonFromEventKey` throws on a bad key, so check validity first.
   const rosterOnly = isValidKey && isRosterOnlySeason(seasonFromEventKey(eventKey));
 
   // No fetch until the algorithms manifest gives a real version, and none at all for a bad key.
@@ -76,10 +71,8 @@ function EventPage() {
   }
   const activeTab = resolveActiveTab(tab, disabled);
 
-  // The pre-schedule file is about 160KB, so it loads only while the
-  // Simulation tab is open. The gate lives here, not in `SimulationTab`:
-  // every panel stays mounted, so a query inside it would run on every event
-  // page. No file exists for OPR or for a season without its game.
+  // About 160KB, so fetched only on the Simulation tab. Gated here because every
+  // panel stays mounted, so a query inside the tab would run on every event page.
   const isPreScheduleEnabled = isValidKey && version !== undefined && disabled.simulation === undefined && !rosterOnly && activeTab === "simulation";
   const { data: preSchedule, isPending: isPreScheduleQueryPending } = useQuery({
     ...preScheduleQueryOptions({ eventKey, algorithmId: algorithm, version: version ?? "" }),

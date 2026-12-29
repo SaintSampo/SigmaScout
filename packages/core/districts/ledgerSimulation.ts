@@ -1,224 +1,40 @@
 /**
- * THE JOINT DISTRICT LEDGER SIMULATION — one Monte Carlo run over ONE district
- * event that yields a CORRELATED (qualification, alliance selection, playoff,
- * award) quadruple for every team on every draw, plus that draw's event total.
+ * The joint district ledger simulation: one Monte Carlo run over one district
+ * event giving each team a correlated (qualification, selection, playoff, award)
+ * set per draw, plus the event total. It composes other modules and owns no
+ * formula. The browser Web Worker and the offline publisher both run it, so a
+ * baked pmf and a live run are the same quantity.
  *
- * THIS MODULE OWNS NO FORMULA. Every number it produces comes from a module
- * that measured it:
- *   - qualification points    -> `districtQualPoints` (`./qualPoints.js`)
- *   - the DCMP weight         -> `districtTierWeight` (`./qualPoints.js`), the
- *                                phase's single weight source
- *   - selection points        -> `districtSelectionPoints` (`./selectionPoints.js`)
- *   - the bracket topology    -> `routeBracket` / `BRACKET_SETS` (`./bracket.js`)
- *   - placement points        -> `playoffPoints` (`./bracket.js`)
- *   - the non-eight fallback  -> `divisionedDcmpPlayoffPmf` (`./bracket.js`)
- *   - award pricing           -> the one award slate, `slateAssignments`
- *                                (`./awardSlate.js`, quick task 261014-qje)
- *   - the alliance win odds   -> `allianceWinProbability`
- *                                (`../algorithms/simulation/allianceWinProbability.js`)
- *   - the ranking itself      -> `simulateRanks`
- *                                (`../algorithms/simulation/rankSimulation.js`)
- *   - every point ceiling     -> `maxEventPoints` (`./pointModel.js`)
- * What lands HERE is the composition, which is where a plausible-but-wrong
- * number gets made. There is no second bracket, no second pricer, no second
- * weight, no second ceiling table and no numeric literal standing in for any
- * of them.
+ * One joint draw: the categories depend on one finishing order, so convolving
+ * separate marginals overstates the spread and allows impossible mixes.
  *
- * TWO CALLERS, ONE IMPLEMENTATION: a browser Web Worker (10-07, every event in
- * progress and every slider move) and the offline publisher (10-06, the baked
- * pmfs for unstarted events). One implementation is what makes a published
- * baked pmf and a live browser run the same quantity rather than two numbers
- * that happen to look alike.
+ * DRAFT. Captains follow the progressive rule (alliance n's captain is the
+ * highest ranked team not yet allied), not the top eight: a seed picked first
+ * leaves the captain pool. Declines are not modelled. Round two is serpentine
+ * (N down to 1). Picks are greedy by published SPR mean, or drawn by position
+ * when `pickPositionPmf` is supplied, which every shipped caller does.
  *
- * ---------------------------------------------------------------------------
- * WHY ONE JOINT DRAW
- * ---------------------------------------------------------------------------
+ * SHORT ROSTERS. Under 24 teams an eight alliance event seats whole real
+ * alliances at the top seeds (`draftedAllianceCount`) and filler alliances
+ * below, which forfeit without consuming randomness. Filler appears in no
+ * output. A mixed real and demo alliance is priced from its real members.
  *
- * A team's qualification points, alliance-selection points and playoff points
- * are all functions of ONE simulated event's finishing order. They are
- * strongly coupled through it. `simulateRanks`'s returned `rankHistograms` are
- * aggregates and carry NO correlation whatsoever: nothing in them says "this
- * team finished first on the same draw that team finished eighth". Convolving
- * four independently-produced marginals therefore overstates the spread AND
- * puts mass on combinations the sport cannot produce — a team ranked 20th
- * holding a first pick's 16 points. There is no way to reconstruct the
- * correlation after the fact; it has to be produced inside the draw. That is
- * what `simulateRanks`'s `onDraw` hook exists for and what this module does
- * with it. `ledgerSimulation.test.ts`'s correlation proof asserts it PER DRAW,
- * because a comparison of marginals cannot detect a broken join.
+ * KNOWN STAGES are optional inputs, not guesses: alliances announced, playoffs
+ * done, awards posted. A finished qualification stage is just zero remaining
+ * matches. A known stage's work is SKIPPED, never run and discarded, since that
+ * would consume the ledger stream and change every later draw. A slider rewind
+ * is the caller handing played rows back as remaining.
  *
- * ---------------------------------------------------------------------------
- * CAPTAINS FOLLOW THE PROGRESSIVE RULE, MEASURED
- * ---------------------------------------------------------------------------
+ * NON EIGHT ALLIANCE events (the divisioned DCMP finals) draw elim points from
+ * `divisionedDcmpPlayoffPmf`, a different table, and never route a bracket.
+ * The module is scoped to 2023 and later (`assertBracketSeason`).
  *
- * Captains are NOT the top eight by qualification ranking. Measured against
- * every 2023-plus eight-alliance district event in `data/corpus.sqlite` while
- * planning 10-04: the captain set equals ranks 1 through 8 at only 3 of 491
- * events, and the worst captain's qualification rank is typically 12 or 13.
- * The reason is the real mechanic — a top seed accepted as a higher alliance's
- * FIRST PICK is removed from the captain pool, and the next-highest unallied
- * seed moves up into the vacated slot.
+ * TIES. `simulateRanks` breaks ties by team key (TBA tiebreakers are not
+ * ingested), so derived qualification points of a finished event can differ
+ * from earned ones. This output is for open cells only.
  *
- * The PROGRESSIVE rule — at alliance n's turn, the captain is the highest-
- * ranked team not yet allied — reproduces the real captain at 3,879 of 3,880
- * slots across 485 usable events, with 484 of 485 events perfect. The single
- * miss is `2026milac` alliance 8, where the rule expected `frc6087` (rank 13)
- * and the real captain was `frc7768` (rank 14) — one decline, one event.
- * `selectionModel.reconciliation.test.ts` is the proof and it scores the naive
- * top-eight rule beside it, so a future "simplify the walk into a slice" edit
- * turns the suite red rather than silently shipping the wrong rule.
- *
- * DECLINES ARE NOT MODELLED. That single miss is the measured size of the
- * resulting error: one captain slot in 3,880.
- *
- * ---------------------------------------------------------------------------
- * THE DRAFT ORDER IS SERPENTINE, AND IT WAS MEASURED
- * ---------------------------------------------------------------------------
- *
- * Round one runs alliance 1 through N; round two runs N back down to 1. The
- * evidence is a gradient, not the game manual: the mean qualification rank of
- * the real SECOND pick falls monotonically from 24.83 at alliance 1 to 20.10
- * at alliance 8 across all 491 events. Alliance 8's second pick is the
- * STRONGER one, which is only possible if alliance 8 picks first in round two.
- * A straight 1-through-N round two would run the gradient the other way.
- *
- * ---------------------------------------------------------------------------
- * THE WEIGHTED PICK DRAFT (quick tasks 261014-mji and 261014-ol6)
- * ---------------------------------------------------------------------------
- *
- * Without the option the draft picks greedily by published SPR mean and draws
- * no randomness, so at a fixed ranking every pick chance is 0% or 100%. The
- * OPTIONAL `pickPositionPmf` input draws, at each pick turn, a POSITION in the
- * list of still available teams ordered by published SPR mean, from one
- * measured pmf for first picks and one for second picks, truncated to the list
- * and renormalised. It reads its own stream (`PICK_STREAM_SALT`). Quick task
- * 261014-mji measured it against the greedy draft and it won (pooled Brier
- * 0.0917 vs 0.1327); Jacob shipped it on 2026-10-14 (quick task 261014-ol6).
- *
- * It is still INERT AT DEFAULT: absent, the draft is the greedy draft byte for
- * byte, which is what this module's tests and the measurement's fixed draft
- * arm rely on. Every SHIPPED caller passes it, always through one of the two
- * input builders (`buildDistrictEventSimulationInput` in the web app and
- * `bakeDistrictEvent` in the harness), which read
- * `pickPositionPmfForSeason(season)` from `pickDraft.ts`. Captains still follow
- * the progressive rule, and declines stay unmodelled either way.
- *
- * ---------------------------------------------------------------------------
- * SHORT ROSTERS: WHOLE FILLER ALLIANCES, MEASURED
- * ---------------------------------------------------------------------------
- *
- * An eight-alliance district event can have fewer than 24 real teams on its
- * qualification rows. The sport's own convention there is measured, not
- * assumed (quick task 261007-4qr, `data/corpus.sqlite`, 2026-10-07): every
- * 2023-plus district event under 24 real teams seats WHOLE real alliances at
- * the top seeds and WHOLE demo alliances at the bottom seeds. Five events
- * (2026txmca 18, 2026mefal 20, 2023gaalb 21, 2025ncash 22, 2024vapor 23) seat
- * `floor((N - 1) / 3)` real alliances, 5 of 5; no such event ever put a demo
- * robot beside a real one; and fully demo alliances played 19 playoff sets
- * against real alliances and won none, mostly scoring zero (forfeits).
- *
- * So a SIMULATED draft runs the progressive captain rule and the serpentine
- * order over alliances 1 to k (`draftedAllianceCount`), and the seeds after k
- * are FILLER alliances with no members. Real teams left over earn no selection
- * points, which is what the two or three unpicked real teams at those events
- * actually earned. A SUPPLIED pick that is off the roster and is a demo key is
- * filler too, and every real member keeps its own TBA slot.
- *
- * In the bracket a filler alliance FORFEITS: against a real alliance it loses
- * with no randomness consumed, and filler against filler goes to the lower
- * alliance number, also with none. That fabricates no rating and no number: a
- * forfeit is the measured outcome, and the filler-against-filler choice cannot
- * reach a real team's points, because a real alliance beats whichever filler
- * reaches it. Filler appears in no output map, no baseline and no award draw;
- * `fieldSize` and the qualification points use the real roster.
- *
- * LIMITATION: a MIXED alliance (real robots beside a demo key) is priced from
- * its real members only. It has never occurred at a district event.
- *
- * At 24 teams or more none of this applies: k is every alliance, the forfeit
- * branch is unreachable and every seeded output is unchanged, which the
- * pre-existing seeded pins in `ledgerSimulation.test.ts` prove unedited.
- *
- * ---------------------------------------------------------------------------
- * EVERY STAGE IS AN INPUT, NOT A BRANCH THAT GUESSES
- * ---------------------------------------------------------------------------
- *
- * Alliances announced, playoffs done and awards posted are each an OPTIONAL
- * input meaning "this stage's outcome is already known; simulate only what is
- * left". There is deliberately NO "quals known" flag: a finished qualification
- * stage is expressed by handing this function zero remaining matches, which
- * `simulateRanks` documents as a valid input in which every team keeps its
- * baseline average and ranks identically in every draw. A fifth flag would be
- * a second way to express one state, and two ways to express one state is how
- * the two drift apart. The near-certain captain floor CONTEXT calls for
- * therefore falls out of the same code path the fully-open case takes.
- *
- * A known stage's work is SKIPPED, not routed and discarded. Routing a bracket
- * whose result is then thrown away would consume the ledger stream and
- * silently change every subsequent draw, so the skip is a correctness
- * requirement rather than an optimisation — which is why the ledger stream's
- * consumed count is stage-dependent BY DESIGN and why the determinism tests
- * pin that count per stage rather than once.
- *
- * A SUPPLIED ALLIANCE SET IS VALIDATED, NOT TRUSTED. See
- * `InvalidAllianceSetError`.
- *
- * THE SLIDER'S REWIND NEEDS NO INPUT OF ITS OWN EITHER. Rewinding is the
- * CALLER handing back played rows as remaining, exactly as
- * `apps/web/src/lib/simulationInputs.ts` already does per event through
- * `findStartIndex` and `isRewindStart`. This module simulates every row it is
- * handed and owns no row-selection rule, mirroring `simulateRanks`'s own
- * stated division of responsibility. 10-07 builds the district assembly the
- * same way rather than inventing a second rewind concept.
- *
- * ---------------------------------------------------------------------------
- * THE NON-EIGHT-ALLIANCE FALLBACK, AND ITS SCOPE
- * ---------------------------------------------------------------------------
- *
- * Every regular district event since 2023 runs the eight-alliance bracket,
- * without exception. The only non-eight 2023-plus district rows are the
- * DIVISIONED DISTRICT CHAMPIONSHIP PARENTS — `micmp` at four alliances and
- * `necmp`/`oncmp`/`txcmp` at two, sixteen events in all. Their own playoff
- * points come from a different table than the eight-alliance one: base 0, 10
- * and 20, values absent from the eight-alliance set. That is exactly why a
- * fabricated bracket for these events would be wrong, and why this module
- * draws their elim points from `divisionedDcmpPlayoffPmf` and never calls
- * `routeBracket` for them. The DRAFT still runs over that many alliances —
- * round one 1 through N, round two N down to 1 — so the fallback pmf is keyed
- * by an alliance number the model actually assigned rather than a guess.
- *
- * The whole module is scoped to 2023 and later: `assertBracketSeason` runs in
- * the up-front validation, so an earlier season is refused rather than having
- * the 2023-plus topology routed over a format it did not use.
- *
- * ---------------------------------------------------------------------------
- * THE TIE CAVEAT — WHERE THIS MODULE CAN HONESTLY DISAGREE WITH A PUBLISHED
- * NUMBER, AND A NAMED HANDOFF TO 10-07
- * ---------------------------------------------------------------------------
- *
- * `simulateRanks`'s comparator breaks a tie on average ranking points by team
- * key, because TBA's own season-specific tiebreakers are discarded at ingest
- * and no data exists in this pipeline to back a real secondary ordering. For a
- * FINISHED event that means the qualification points DERIVED here can differ
- * from the value the team actually earned, for teams tied on average ranking
- * points. 10-07 must print the EARNED grey number for a finished event; this
- * module's output is for OPEN cells only.
- *
- * The second named handoff: 10-07 catches `UnratedTeamError` and renders that
- * event's open cells as unavailable. This module deliberately does not make
- * that decision — see that error's own doc comment.
- *
- * ---------------------------------------------------------------------------
- * BROWSER-SAFE LEAF
- * ---------------------------------------------------------------------------
- *
- * Every runtime import resolves to a sibling under `packages/core/`. No
- * `packages/harness`, no `apps/`, no `node:` built-in and no npm package.
- * Registered as an entry point in `packages/harness/browserSafeSchemas.test.ts`
- * so that is a machine-checked fact rather than a claim in a comment. Nothing
- * here imports `locks.ts`, computes a status or exports a verdict: a Locked
- * verdict stays a guarantee and no simulated number may reach it. That guard
- * is structural — read the import list.
+ * Browser safe leaf, checked by `browserSafeSchemas.test.ts`. Never imports
+ * `locks.ts`: no simulated number may reach a Locked verdict.
  */
 import {
   allianceWinProbability,
@@ -261,94 +77,44 @@ import { maxEventPoints, type DistrictTier } from "./pointModel.js";
 import { districtQualPoints, districtTierWeight } from "./qualPoints.js";
 import { districtSelectionPoints } from "./selectionPoints.js";
 
-// ---------------------------------------------------------------------------
 // The two random streams
-// ---------------------------------------------------------------------------
 
 /**
- * XORed into the caller's seed to build the LEDGER stage generator, which is a
- * second, independent `mulberry32` stream beside the rank simulation's own.
- *
- * THIS IS A REAL DECISION, NOT A DETAIL. `simulateRanks`'s `onDraw` hook runs
- * inside the draw loop; a hook drawing from the RANK stream would advance it
- * and change the rank histograms relative to an unhooked run under the same
- * seed. With two streams, this tab's qualification marginal reproduces the
- * event page's Simulation tab for the same seed EXACTLY, so a disagreement
- * between the two surfaces is a real bug rather than an artifact of two
- * interleaved consumers of one generator. `ledgerSimulation.test.ts`'s
- * non-perturbation pin — exact integer equality against a bare four-argument
- * `simulateRanks` run pushed through `districtQualPoints` — is what enforces
- * it.
- *
- * The two streams must never be interleaved into one. Changing this salt
- * changes every seeded output of this module.
+ * XORed into the seed for the LEDGER stream, separate from the rank simulation's
+ * stream so the `onDraw` hook does not change rank histograms: the
+ * qualification marginal matches the Simulation tab for the same seed. Never
+ * interleave them. Changing this salt changes every seeded output.
  */
 export const LEDGER_STREAM_SALT = 0x5d15_7c17;
 
 /**
- * XORed into the caller's seed to build the PICK stream, a THIRD independent
- * `mulberry32` stream, constructed ONLY when `pickPositionPmf` is present
- * (quick task 261014-mji). It reads exactly one value per pick turn.
- *
- * WHY A THIRD STREAM rather than drawing picks from the ledger stream:
- *   1. An absent option constructs and consumes nothing, so every seeded output
- *      and every pin of this module is unchanged.
- *   2. `ledgerDraws` keeps meaning the bracket plus the awards, which is what
- *      the stage-dependent pins count.
- *   3. With the option present, the bracket and award draws read the SAME
- *      ledger stream values the fixed draft sees, so a head to head comparison
- *      of the two drafts shares random numbers wherever their alliances agree.
+ * XORed into the seed for the PICK stream, built only when `pickPositionPmf` is
+ * present, one value per pick turn. A third stream so an absent option changes
+ * nothing, and both drafts share ledger random numbers where alliances agree.
  */
 export const PICK_STREAM_SALT = 0x2c6b_a9e3;
 
-// ---------------------------------------------------------------------------
-// Input and output shapes
-//
-// BOTH CROSS A `postMessage` STRUCTURED-CLONE BOUNDARY in 10-07, so every
-// field is a structured-cloneable value and NOTHING is a function, a class
-// instance or a closure. A callback in the input shape would fail at runtime
-// in the one place it matters — inside the Worker — and pass every test on the
-// UI thread, which is the worst possible combination.
-// ---------------------------------------------------------------------------
+// Input and output shapes. Both cross `postMessage`, so every field must be
+// structured cloneable: no functions or class instances.
 
 /**
- * One team's award profile: the class keys the one award slate prices by
- * (`awardSlate.ts`, quick task 261014-qje, Q-06).
- *
- * `priorJudgedAwards` is the DECORATION COUNT under its wire name (Q-09):
- * distinct wins of the point paying team award types over every award season
- * before this one. `priorImpactWins` is distinct `(year, event)` Impact wins
- * before this season. Both are OPTIONAL and their absence is meaningful
- * rather than a zero: an artifact published before a field existed carries
- * none. A field in which any profile lacks either count is priced with every
- * team at lift 1 (all or nothing per field), never from a fabricated class.
+ * One team's award profile: the class keys the award slate prices by. The two
+ * counts are optional, and absent does not mean zero: a field where any profile
+ * lacks one is priced with every team at lift 1.
  */
 export interface DistrictAwardProfile {
   readonly bucket: DecorationBucket;
   readonly rookieState: RookieState;
-  /** The decoration count (Q-09) for seasons strictly before this event's own. Absent means this field cannot be classed. */
+  /** Wins of point paying team awards before this season. Absent means this field cannot be classed. */
   readonly priorJudgedAwards?: number;
-  /** Impact wins in seasons strictly before this event's own, distinct on `(year, event)`. Absent means this field cannot be classed. */
+  /** Impact wins before this season, distinct on `(year, event)`. Absent means this field cannot be classed. */
   readonly priorImpactWins?: number;
 }
 
 /**
- * THE ZERO AWARD PROFILE (Jacob, 2026-09-27, quick tasks 260927-6bf and
- * 260927-syh): a roster team with no profile at all counts as having NO
- * DECORATIONS. It is a veteran in the `none` bucket with no prior award, so it
- * is never eligible for Rookie All Star.
- *
- * ONE CONSTANT FOR BOTH PRICERS. The browser's event input builder and the
- * publisher's bake both read this, so a baked sidecar and the browser's own
- * run price an unprofiled team the same way. Before it, one such team refused
- * its WHOLE EVENT in both places.
- *
- * It carries BOTH counts at zero, so a zero profile team never takes its whole
- * field off its measured classes.
- *
- * A PUBLISHED profile that only lacks `priorJudgedAwards` or `priorImpactWins`
- * is NOT this case and still passes through unchanged; see
- * `DistrictAwardProfile` above.
+ * The profile for a roster team with none: a veteran with no decorations, so
+ * never eligible for Rookie All Star. Shared by the browser and the bake so both
+ * price it the same. Both counts are zero so it never unclasses its field.
  */
 export const ZERO_AWARD_PROFILE: DistrictAwardProfile = Object.freeze({
   bucket: "none",
@@ -358,47 +124,26 @@ export const ZERO_AWARD_PROFILE: DistrictAwardProfile = Object.freeze({
 });
 
 /**
- * Which award pricing one run used.
- *
- *   `"posted"`          — the awards are already known, so nothing was drawn
- *                         and no slate was read at all.
- *   `"district-slate"`  — a district tier event priced from its district
- *                         award slate (`awardSlate.ts`, quick task 261014-qje).
- *   `"dcmp-slate"`      — a DCMP tier event priced from its DCMP award slate
- *                         (`dcmpAwardSlate.ts`, quick tasks 261014-i8i and
- *                         261014-qje).
- *
- * ONE MODEL AT BOTH TIERS (quick task 261014-qje, Q-01): the per team base
- * rate and ordering paths are gone, so an event whose awards are not posted
- * and that carries no slate is refused (`MissingAwardSlateError`).
+ * Which award pricing one run used: `posted` (known, nothing drawn) or the
+ * slate for the event's tier.
  */
 export type AwardOrderingDisposition = "posted" | "district-slate" | "dcmp-slate";
 
-/**
- * What one event's award resolution needs: the award field (roster in
- * `baselines` order, then the award only teams), its profiles and its slate.
- * A plain subset of `DistrictLedgerEventInput`, so the scorer can build one
- * without a schedule or ratings.
- */
+/** What one event's award resolution needs, a subset of `DistrictLedgerEventInput`. */
 export interface EventAwardPricingInput {
   readonly eventKey: string;
   readonly season: number;
   readonly tier: DistrictTier;
   readonly awardField: readonly { readonly teamKey: string }[];
   readonly awardProfiles: ReadonlyMap<string, DistrictAwardProfile>;
-  /**
-   * THE ONE AWARD SLATE (quick task 261014-qje, Q-01): a `district` role slate
-   * at the district tier, a DCMP role slate at the dcmp tier. REQUIRED: absent
-   * is `MissingAwardSlateError`; a role that does not match the tier is
-   * refused.
-   */
+  /** A `district` role slate at the district tier, a DCMP role slate at dcmp. Absent or mismatched is refused. */
   readonly awardSlate?: AwardSlateInput;
 }
 
-/** One event's resolved award pricing, before any draw: the slate's per team chances, in award field order. */
+/** One event's resolved award pricing, before any draw, in award field order. */
 export interface EventAwardPricing {
   readonly awardOrdering: Exclude<AwardOrderingDisposition, "posted">;
-  /** Team key -> the judged slot's lift rung the team's pricing rests on, in award field order. */
+  /** Team key -> the judged slot's lift rung, in award field order. */
   readonly awardSources: ReadonlyMap<string, AwardBaseRateSource>;
   readonly slateAssignments: readonly SlateAssignment[];
 }
@@ -411,7 +156,7 @@ export class DcmpAwardSlateOnDistrictTierError extends Error {
   }
 }
 
-/** Thrown when a district role award slate is handed to a DCMP tier event (quick task 261014-qje). */
+/** Thrown when a district role award slate is handed to a DCMP tier event. */
 export class DistrictAwardSlateOnDcmpTierError extends Error {
   constructor(message: string) {
     super(message);
@@ -431,13 +176,7 @@ function resolveSlate(eventKey: string, tier: DistrictTier, slate: AwardSlateInp
   return slate;
 }
 
-/**
- * Thrown when an event's awards must be priced and no award slate was
- * supplied (quick task 261014-qje, Q-01; the DCMP only refusal of 261014-i8i
- * before it). Every event at either tier is priced by the one award slate, so
- * there is no fallback. Posted awards (`knownAwardPoints`) need no slate. The
- * Web Worker protocol turns this throw into a per event unavailable entry.
- */
+/** Thrown when awards must be priced and no slate was supplied. There is no fallback. */
 export class MissingAwardSlateError extends Error {
   constructor(message: string) {
     super(message);
@@ -446,12 +185,9 @@ export class MissingAwardSlateError extends Error {
 }
 
 /**
- * THE ONE PER EVENT AWARD PRICING RESOLUTION (quick tasks 261014-i8i and
- * 261014-qje), shared by `simulateDistrictEvent` and `eventAwardOutcomeOdds` so
- * the draw and the exact odds the scorer reads are one model. Consumes no
- * randomness. Resolved once per event, outside the draw loop. The
- * `knownAwardPoints` short circuit is the caller's: a posted award needs no
- * resolution at all.
+ * The one award pricing resolution, shared by `simulateDistrictEvent` and
+ * `eventAwardOutcomeOdds` so the draw and the scored odds are one model.
+ * Consumes no randomness.
  */
 export function resolveEventAwardPricing(input: EventAwardPricingInput): EventAwardPricing {
   const { eventKey, season, awardField, awardProfiles } = input;
@@ -461,8 +197,7 @@ export function resolveEventAwardPricing(input: EventAwardPricingInput): EventAw
       `event ${eventKey}: a ${input.tier} tier event's awards are not posted and no award slate was supplied; every event is priced by the one award slate`
     );
   }
-  // Every field member needs a profile: an absent one is refused, never
-  // priced from nothing.
+  // An absent profile is refused, never priced from nothing.
   const missing = awardField.filter((member) => !awardProfiles.has(member.teamKey)).map((member) => member.teamKey);
   if (missing.length > 0) {
     throw new MissingAwardProfileError(
@@ -471,8 +206,7 @@ export function resolveEventAwardPricing(input: EventAwardPricingInput): EventAw
   }
   const slateAssignments = computeSlateAssignments(season, awardField, awardProfiles, slate);
   const sources = new Map<string, AwardBaseRateSource>();
-  // The reported rung is each team's JUDGED lift rung: the slot most teams
-  // are priced in by class.
+  // The reported rung is each team's JUDGED lift rung.
   for (const assignment of slateAssignments) sources.set(assignment.teamKey, assignment.judgedSource);
   return {
     awardOrdering: slate.role === "district" ? "district-slate" : "dcmp-slate",
@@ -482,27 +216,20 @@ export function resolveEventAwardPricing(input: EventAwardPricingInput): EventAw
 }
 
 /**
- * One team's exact award outcome odds at BASE scale (before the tier weight):
- * the chance its single highest award is Impact (10), the 8 point award
- * (Rookie All Star for a rookie, Engineering Inspiration for a veteran), one
- * judged award (5), or none (0). They sum to 1.
+ * One team's exact award odds before the tier weight, by its single highest
+ * award: Impact (10), the 8 point award (Rookie All Star for a rookie, else
+ * Engineering Inspiration), a judged award (5) or none. They sum to 1.
  */
 export interface AwardOutcomeOdds {
   readonly p10: number;
   readonly p8: number;
   readonly p5: number;
   readonly p0: number;
-  /** The chance the Impact award ITSELF is drawn. On the slate it is `p10` by construction (Q-08). */
+  /** The chance Impact itself is drawn. Equals `p10` on the slate. */
   readonly impact: number;
 }
 
-/**
- * THE EXACT LAW OF ONE TEAM'S AWARD DRAW, per award field team, from the SAME
- * resolution `simulateDistrictEvent` draws from (quick tasks 261014-i8i and
- * 261014-qje). The scorer reads this, so it scores the shipped model rather
- * than a copy of it: `p10 = pI`, `p8 = (1 - pI) p8`, `p5 = (1 - pI)(1 - p8) pJ`
- * (`slateAwardOutcomeOdds`).
- */
+/** The exact law of each team's award draw, from the same resolution the simulation draws from. */
 export function eventAwardOutcomeOdds(input: EventAwardPricingInput): ReadonlyMap<string, AwardOutcomeOdds> {
   const pricing = resolveEventAwardPricing(input);
   const out = new Map<string, AwardOutcomeOdds>();
@@ -511,13 +238,10 @@ export function eventAwardOutcomeOdds(input: EventAwardPricingInput): ReadonlyMa
 }
 
 /**
- * One alliance as TBA reports it, for the stage where alliances are already
- * announced. `picks` is TBA's own `event_alliances.picks` array: index 0 is
- * the captain, 1 the first pick, 2 the second pick and 3 a backup robot where
- * one exists. A backup robot REPLACES a robot rather than adding one, so the
- * roster the bracket is priced from is the first three picks; the backup still
- * receives the alliance's placement points and its own slot-3 selection value
- * of zero.
+/**
+ * One announced alliance. `picks` is TBA's array: captain, first pick, second
+ * pick, then a backup robot. The bracket is priced from the first three; the
+ * backup still gets the placement points and zero selection points.
  */
 export interface SuppliedAlliance {
   readonly allianceNumber: number;
@@ -525,13 +249,9 @@ export interface SuppliedAlliance {
 }
 
 /**
- * The weighted pick draft's two position pmfs (measured in quick task
- * 261014-mji; the shipped values come from `pickPositionPmfForSeason` in
- * `pickDraft.ts`, quick task 261014-ol6).
- * Index `i` is the weight for position `i + 1` in the list of still available
- * roster teams ordered exactly as the greedy pick order is: descending
- * published `total`, ties by ascending team key. Weights need not sum to 1;
- * at each turn the pmf is truncated to the list's length and renormalised.
+ * The pick draft's two position pmfs. Index `i` weighs position `i + 1` among
+ * still available teams in greedy pick order (SPR `total` descending, then team
+ * key). Each turn truncates to the list and renormalises.
  */
 export interface PickPositionPmf {
   /** Round one (alliance 1 through k). */
@@ -546,140 +266,57 @@ export interface DistrictLedgerEventInput {
   readonly season: number;
   readonly tier: DistrictTier;
   /**
-   * The OFFICIAL qualification field size the qualification formula divides
-   * by — `event_rankings.total_teams`, passed explicitly rather than inferred
-   * from `baselines.length`, because an event artifact's team count and TBA's
-   * reported field size are two different facts that can legitimately differ
-   * (a team that registered and never played appears in one and not the
-   * other). The offline publisher (10-06) should pass
-   * `event_rankings.total_teams`; the browser (10-07) should pass the event
-   * artifact's own reported field size where it has one and its roster size
-   * otherwise. Resolving a discrepancy between the two is the CALLER's
-   * decision, not this module's — this module only rejects a field size
-   * smaller than the roster it was handed, which cannot describe a real
-   * ranking.
+   * The official field size the qualification formula divides by, which can
+   * differ from the roster (a registered team that never played). The caller
+   * resolves that; this module only rejects one smaller than the roster.
    */
   readonly fieldSize: number;
   readonly allianceCount: number;
   readonly remainingMatches: readonly SimMatchInput[];
   readonly baselines: readonly SimTeamBaseline[];
-  /**
-   * Team key -> the published SPR pair the bracket is priced from. The value
-   * type is `allianceWinProbability`'s OWN roster-member input type, imported
-   * rather than restated, so no second shape can drift from the pricer's.
-   */
+  /** Team key -> the published SPR pair the bracket is priced from. */
   readonly ratings: ReadonlyMap<string, AllianceMemberRating>;
   /** Team key -> the award base-rate lookup's two keys. Not required when `knownAwardPoints` is supplied. */
   readonly awardProfiles: ReadonlyMap<string, DistrictAwardProfile>;
   /**
-   * STAGE INPUT — alliances announced. Present means the draft is NOT
-   * simulated: selection points come from each team's real slot and the
-   * bracket is seeded from these rosters. Validated, never trusted.
-   */
+  /** Announced alliances: the draft is not simulated. Validated, never trusted. */
   readonly knownAlliances?: readonly SuppliedAlliance[];
-  /**
-   * STAGE INPUT — playoffs done. Present means the bracket is NOT routed at
-   * all. Routing and discarding would consume the ledger stream and silently
-   * change every subsequent draw, so this skip is a correctness requirement
-   * rather than an optimisation. A team absent from the map scores 0.
-   */
+  /** Playoffs done: the bracket is not routed. A team absent from the map scores 0. */
   readonly knownElimPoints?: ReadonlyMap<string, number>;
-  /**
-   * STAGE INPUT — awards posted. Present means no award is drawn, no
-   * randomness is consumed for awards, and an award PROFILE is not required:
-   * a posted award needs no base rate. A team absent from the map scores 0.
-   */
+  /** Awards posted: nothing is drawn and no profile is needed. A team absent from the map scores 0. */
   readonly knownAwardPoints?: ReadonlyMap<string, number>;
   /**
-   * PARTIAL STAGE INPUT — the elimination matches ALREADY PLAYED while the
-   * playoffs are still running. The bracket is still routed; every set the
-   * played rows decide takes its real result and consumes NO randomness, and
-   * every set still open is priced as before (quick task 260925-uf8).
-   *
-   * WHY THIS IS NOT A FIFTH FLAG. `knownElimPoints` says "the playoffs are
-   * OVER, here are the points", which skips the routing entirely; this says
-   * "the playoffs are UNDER WAY, here is how far", which routes the same
-   * bracket from a real starting position. The two are different facts about
-   * different stages and neither can express the other: an all-or-nothing
-   * playoff stage is exactly what made the cell print a chance of reaching the
-   * top four while the alliance was already in the final.
-   *
-   * THE LEDGER STREAM'S CONSUMED COUNT IS LOWER when this is supplied, by one
-   * draw per played match, BY DESIGN — the same stage-dependence the header
-   * already states for a skipped stage. A seeded output therefore changes when
-   * a match is played, which is the point.
-   *
-   * Only consulted for an EIGHT-ALLIANCE bracket with `knownElimPoints` absent.
-   * A divisioned district championship parent draws from the measured fallback
-   * table and has no bracket to condition, and a finished playoff has nothing
-   * left to condition.
+   * Elimination matches already played while playoffs run. Decided sets take the
+   * real result and consume no randomness, so a seeded output changes when a
+   * match is played. Differs from `knownElimPoints`, which skips routing. Used
+   * only for an eight alliance bracket with `knownElimPoints` absent.
    */
   readonly playedElimMatches?: readonly PlayedBracketMatch[];
   /**
-   * AWARD ONLY TEAMS (quick task 260927-vmb): registered teams that are NOT on
-   * the posted qualification schedule. They earn no qualification, selection
-   * or playoff points, but they are still in the event's award field: they
-   * share the event's award slate (posted or slate, the same choice) exactly
-   * as a roster team does, and each is drawn by the SAME
-   * per-team award draw, after every roster team in each draw.
-   *
-   * Absent or empty is byte for byte the shipped run; `ledgerSimulation.test.ts`
-   * pins the two as deep equal. WHO these teams are is the caller's decision:
-   * this module only refuses an empty key, a duplicate, or a key that is also
-   * in `baselines` (`InvalidAwardOnlyTeamsError`), and needs an award profile
-   * for each unless `knownAwardPoints` is supplied.
+   * Registered teams not on the qualification schedule. They earn no field points
+   * but share the event's award slate, drawn after the roster teams. Absent or
+   * empty changes nothing.
    */
   readonly awardOnlyTeams?: readonly string[];
-  /**
-   * THE ONE AWARD SLATE (quick task 261014-qje, Q-01; the DCMP slate of
-   * 261014-i8i before it): how this event prices its awards. A `district`
-   * role slate at the district tier (disposition `district-slate`), a DCMP
-   * role slate at the dcmp tier (`dcmp-slate`). REQUIRED at either tier
-   * unless `knownAwardPoints` is supplied: absent, the run throws
-   * `MissingAwardSlateError` before any draw. A role that does not match the
-   * tier is refused before any draw, posted awards or not. Ignored where
-   * `knownAwardPoints` is supplied: a posted award needs no pricing.
-   */
+  /** How this event prices awards. Required unless `knownAwardPoints` is supplied; a role not matching the tier is refused either way. */
   readonly awardSlate?: AwardSlateInput;
   /**
-   * The weighted pick draft (measured in quick task 261014-mji, shipped in
-   * 261014-ol6). Every shipped caller passes `pickPositionPmfForSeason(season)`
-   * through the two input builders; the default stays inert for this module's
-   * tests and the measurement's fixed draft arm. Absent means the greedy draft,
-   * byte for byte. Present, each pick turn
-   * of a SIMULATED draft draws a position from this pmf on its own stream
-   * (`PICK_STREAM_SALT`). Ignored when `knownAlliances` is supplied, because
-   * the draft does not run. Plain arrays, so it stays structured cloneable.
-   * Validated before any draw (`InvalidPickPositionPmfError`).
+   * The weighted pick draft; `pickPositionPmfForSeason(season)` in shipped
+   * callers. Absent means the greedy draft, byte for byte. Ignored with
+   * `knownAlliances`. Validated before any draw.
    */
   readonly pickPositionPmf?: PickPositionPmf;
   /**
-   * RECORD EVERY TEAM'S EVENT TOTAL PER RUN (quick task 261014-qv2). Present
-   * means the result carries `eventTotalByRun`; absent means it does not, and
-   * the result is deep equal to a run without the option. Recording reads the
-   * draw body's own sums and draws nothing, so neither stream moves.
-   *
-   * WHY IT EXISTS: the District Locks advancement run reads every team at one
-   * event from the SAME run of that event, so the points an event hands out
-   * stay conserved inside it (`advancementChance.ts`, joint events). The
-   * marginal histograms cannot carry that coupling; the per run totals can.
-   * Set by the browser's district tier input builders only; never published.
+   * Record every team's event total per run, for the District Locks advancement
+   * run, which needs one event's points conserved within a run. Draws nothing.
+   * Never published.
    */
   readonly recordEventTotalByRun?: true;
 }
 
 /**
- * EVERY TEAM'S EVENT TOTAL IN EVERY RUN (quick task 261014-qv2), the per run
- * record behind the advancement run's joint draw. Never published.
- *
- * RUN MAJOR: `totals[run * teamKeys.length + j]` is team `j`'s event total in
- * run `run`. `teamKeys` is the AWARD FIELD order, the roster in `baselines`
- * order and then the award only teams in their given order, so team `j`'s
- * column, read as a histogram over the runs, is its `eventTotal` exactly.
- *
- * A `Uint8Array` while the event total ceiling is at most 255 (every district
- * tier event), a `Uint16Array` above it: `allocateEventTotalByRun` is the one
- * rule, shared with the bake that pools many schedules' runs.
+ * Every award field team's event total in every run, never published. Run major:
+ * `totals[run * teamKeys.length + j]`, `teamKeys` in award field order.
  */
 export interface DistrictEventTotalByRun {
   readonly teamKeys: readonly string[];
@@ -687,29 +324,19 @@ export interface DistrictEventTotalByRun {
   readonly totals: Uint8Array | Uint16Array;
 }
 
-/** The one allocation rule for a per run event total record: one byte per cell while the event total ceiling fits in one. */
+/** One byte per cell while the event total ceiling fits, else two. Shared with the bake. */
 export function allocateEventTotalByRun(runs: number, teamCount: number, totalCeiling: number): Uint8Array | Uint16Array {
   const cells = runs * teamCount;
   return totalCeiling <= 255 ? new Uint8Array(cells) : new Uint16Array(cells);
 }
 
 /**
- * The complete output of one joint run.
+ * The output of one joint run.
  *
- * THE INDEXING CONTRACT, stated once and in one place: in EVERY histogram
- * below, **index `i` holds the DRAW COUNT for exactly `i` points**. Offset
- * zero, value equals index, never a probability. This differs by one from the
- * rank convention `continuousQuantile` was written for (there index `i` holds
- * the count for rank `i + 1`), and that difference is handled in exactly ONE
- * place — `pointSummary.ts`'s points-axis wrapper, which delegates to the
- * estimator and subtracts one. Offset zero was chosen over an offset encoding
- * because it removes a whole class of off-by-one, at the cost of a few leading
- * zeros that the publish-boundary encoder trims anyway.
- *
- * Every array's length is `maxEventPoints(season, tier)`'s value for that
- * category plus one; the event total's length is the sum of all four plus one.
- * `Map` and `Int32Array` are both structured-cloneable, so a Web Worker can
- * `postMessage` this as-is.
+ * INDEXING: in every histogram, index `i` holds the DRAW COUNT for exactly `i`
+ * points. This differs by one from the rank convention of `continuousQuantile`;
+ * `pointSummary.ts` handles that. Lengths are the `maxEventPoints` ceiling plus
+ * one. Everything is structured cloneable.
  */
 export interface DistrictLedgerResult {
   readonly eventKey: string;
@@ -719,147 +346,54 @@ export interface DistrictLedgerResult {
   readonly elimPoints: ReadonlyMap<string, Int32Array>;
   readonly awardPoints: ReadonlyMap<string, Int32Array>;
   readonly eventTotal: ReadonlyMap<string, Int32Array>;
-  /**
-   * Team key -> which rung of the slate's judged slot lifts that team's class
-   * landed on (`cell`, `bucket-pooled` or `season-pooled`), so the drawer can
-   * say whether a cell rests on its own class or a pooled one. EMPTY when
-   * `knownAwardPoints` was supplied, because no slate was read.
-   */
+  /** Team key -> the judged slot lift rung its class landed on. Empty when awards were known. */
   readonly awardSources: ReadonlyMap<string, AwardBaseRateSource>;
-  /**
-   * Which award pricing this run actually used, so a caller never has to infer
-   * it from the numbers. See `AwardOrderingDisposition`.
-   */
+  /** Which award pricing this run used. */
   readonly awardOrdering: AwardOrderingDisposition;
   /**
-   * Team key -> how far that team's alliance has already got in the bracket, so
-   * the Playoffs cell can print the milestone it is actually chasing rather
-   * than always printing the chance of reaching the top four.
-   *
-   * EMPTY unless the alliances are KNOWN and the bracket was routed from played
-   * matches. A milestone names an ALLIANCE's progress, and when the draft is
-   * simulated a team is on a different alliance on every draw, so there is no
-   * alliance whose progress could be reported. Elimination matches cannot be
-   * played before alliances are announced, so the two conditions coincide in
-   * practice and neither is a restriction the sport can violate.
-   *
-   * DERIVED ONCE, OUTSIDE THE DRAW LOOP, and not a marginal of the draws: it is
-   * a function of the played matches and the supplied rosters alone, so it
-   * carries no Monte Carlo error at all.
+   * Team key -> how far its alliance has got in the bracket. Empty unless the
+   * alliances are known and played matches were routed. Derived once from the
+   * played matches, with no Monte Carlo error.
    */
   readonly playoffMilestones: ReadonlyMap<string, AllianceBracketMilestone>;
   /**
-   * Team key -> WHICH ROUTE onto a playoff alliance that team took, per route,
-   * across the same runs the `selectionPoints` histogram is a marginal of.
-   *
-   * WHY THE HISTOGRAM IS NOT ENOUGH, which is the whole reason this field
-   * exists. A captain and a first pick earn the SAME points at one alliance
-   * number (`selectionPoints.ts`: both are `17 - allianceNumber`), so the
-   * points histogram cannot tell the two apart, and 1 - the mass at zero is the
-   * chance of ANY selection points rather than the chance of being picked. The
-   * shipped cell therefore printed "picked" over a number that counted captains
-   * too. The route is already known inside the draw — it is how
-   * `selection[teamI]` got its value — and it was thrown away.
-   *
-   * CONSUMES NO RANDOMNESS AND CHANGES NO SEEDED OUTPUT. The draft is
-   * deterministic given the ranking and the ratings when `pickPositionPmf` is
-   * absent (shipped callers pass it, so their draft is drawn), and either way
-   * recording which slot a
-   * team filled adds observation and nothing else;
-   * `ledgerSimulation.test.ts` pins every marginal and every ledger-stream
-   * count as unchanged.
-   *
-   * Always populated, including when `knownAlliances` was supplied — that run's
-   * routes are the real ones, taken from the supplied slots.
+   * Team key -> which pick slot the team took across the runs. Needed because a
+   * captain and a first pick earn the same points at one alliance, so the
+   * histogram cannot tell them apart. Recording consumes no randomness.
    */
   readonly selectionRoutes: ReadonlyMap<string, DistrictSelectionRoutes>;
   /**
-   * Whether the QUALIFICATION RANKING was the same in every draw: true exactly
-   * when the run was handed no remaining matches.
-   *
-   * Reported rather than left to be inferred, because it changes what an absent
-   * route MEANS, but a fixed ranking ALONE no longer fixes the draft: every
-   * shipped caller passes the weighted `pickPositionPmf`, so its picks are
-   * drawn and `randomDraft` is set. Only with a fixed ranking AND no drawn
-   * draft (alliances supplied, or the option absent) is a route no run took
-   * IMPOSSIBLE and the alliance number a route landed on a fact; otherwise the
-   * same absence is merely "none of these 1,000 runs", and the alliance number
-   * is a prediction. The web reads `rankingFixed && randomDraft !== true` as
-   * its "draft fixed" fact (quick task 261014-ol6).
-   *
-   * `remainingMatches.length === 0` is this module's own expression of a
-   * finished qualification stage — see the header's "every stage is an input"
-   * section — so this is that same fact forwarded, never a fifth flag.
+   * True when no matches remained, so the ranking was the same in every draw.
+   * The draft is fixed only if `randomDraft` is also absent; only then is a
+   * route no run took impossible.
    */
   readonly rankingFixed: boolean;
-  /**
-   * PRESENT, and true, only when this run SIMULATED the draft (`knownAlliances`
-   * absent) with a `pickPositionPmf` that puts weight beyond position 1 in
-   * either round, so the picks were DRAWN (quick task 261014-ol6). Then even at
-   * a fixed ranking a route no draw took, or an alliance number the draws
-   * disagreed on, is a chance and not a fact. Absent otherwise, which keeps a
-   * run without the option, and the degenerate `[1]` pmf, deep equal to the
-   * greedy draft's result.
-   */
+  /** True only when the draft was simulated with a pmf that reaches past position 1, so picks were drawn. */
   readonly randomDraft?: true;
   /**
-   * THE STRUCTURAL CAPTAIN FACTS of a fixed ranking (quick task 261015-3oo),
-   * PRESENT ONLY when the ranking is fixed AND the picks were drawn
-   * (`randomDraft`), the one state in which a route the runs agreed on is
-   * otherwise a chance. Under the progressive captain rule alliance n's captain
-   * ranks at most 2n minus 1 (before its turn at most n minus 1 captains and
-   * n minus 1 first picks are allied, and a decline allies nobody), so:
-   *
-   *   - `allianceOneCaptain`: the rank 1 team, which captains alliance 1 in
-   *     every draft;
-   *   - `neverCaptain`: every team ranked 2k or lower, k the drafted alliance
-   *     count (`draftedAllianceCount`), which can captain no alliance.
-   *
-   * Read from the fixed finishing order, never from the draws: a captain count
-   * of zero over the runs is not evidence, since ranks k plus 1 to 2k minus 1
-   * captain only rarely. Absent otherwise, so every other result stays deep
-   * equal to the one before this field existed.
+   * Present only at a fixed ranking with drawn picks. Under the progressive rule
+   * alliance n's captain ranks at most 2n-1, so rank 1 always captains alliance
+   * 1 and rank 2k or lower never captains (k = `draftedAllianceCount`). Read
+   * from the order, since zero captain draws is not proof.
    */
   readonly captainFacts?: DistrictCaptainFacts;
-  /**
-   * The input's `awardOnlyTeams`, in their given order, present ONLY when that
-   * list was non-empty. These keys appear in `awardPoints`, `eventTotal` and
-   * `awardSources` and nowhere else, and their `eventTotal` equals their award
-   * draw by construction: the three on-field categories are zero for a team
-   * with no match to play.
-   */
+  /** The input's `awardOnlyTeams`, when non empty. They appear only in `awardPoints`, `eventTotal` and `awardSources`. */
   readonly awardOnlyTeams?: readonly string[];
-  /**
-   * PRESENT ONLY when the input set `recordEventTotalByRun` (quick task
-   * 261014-qv2): every award field team's event total in every run, for the
-   * advancement run's joint draw. See `DistrictEventTotalByRun`. Recorded from
-   * the same sums the `eventTotal` histograms count, so each team's column is
-   * its histogram exactly. Never published.
-   */
+  /** Only with `recordEventTotalByRun`. Never published. */
   readonly eventTotalByRun?: DistrictEventTotalByRun;
 }
 
-/**
- * ONE team's routes onto (or off) a playoff alliance, over one run's draws.
- *
- * `bySlot` is indexed by TBA's OWN pick slot, exactly as `selectionPoints.ts`
- * defines it: 0 captain, 1 first pick, 2 second pick, 3 backup robot. Reusing
- * TBA's index rather than inventing a route enum keeps the point values, the
- * corpus reconciliation and this observation on one vocabulary.
- *
- * `bySlot[i].draws` summed with `notSelectedDraws` equals the run's draw count
- * exactly, for every team, which is what makes 10-07's outcome list add to a
- * hundred. `ledgerSimulation.test.ts` asserts that sum rather than trusting it.
- *
- * Every field is a plain number or `undefined`, so the whole object is
- * structured cloneable and crosses the Worker boundary unreshaped.
- */
-/** See `DistrictLedgerResult.captainFacts` (quick task 261015-3oo). */
+/** See `DistrictLedgerResult.captainFacts`. */
 export interface DistrictCaptainFacts {
   readonly allianceOneCaptain: string;
   readonly neverCaptain: readonly string[];
 }
 
+/**
+ * One team's routes onto a playoff alliance over one run. `bySlot` is indexed by
+ * TBA's pick slot (0 captain, 1 first, 2 second, 3 backup). Slot draws plus
+ * `notSelectedDraws` equal the run's draw count.
+ */
 export interface DistrictSelectionRoutes {
   /** One entry per pick slot, length `MAX_PICK_SLOTS`, indexed by TBA's own slot. */
   readonly bySlot: readonly DistrictSelectionRouteObservation[];
@@ -870,58 +404,21 @@ export interface DistrictSelectionRoutes {
 /** What one pick slot did for one team across the draws. */
 export interface DistrictSelectionRouteObservation {
   readonly draws: number;
-  /**
-   * The lowest and highest selection points this slot PRODUCED for this team,
-   * and `undefined` when no draw took this route.
-   *
-   * `undefined` rather than zero, on the same terms
-   * `conditionalMedianGivenPoints` states for its own absence: a route no run
-   * took paid nothing at all, and a zero here would read as "this route pays
-   * zero points", which for a captain is false.
-   */
+  /** Lowest and highest points this slot produced; `undefined` (not zero) when no draw took it. */
   readonly minPoints: number | undefined;
   readonly maxPoints: number | undefined;
-  /**
-   * The alliance number every draw that took this route agreed on, and
-   * `undefined` where they disagree or where no draw took it. A single value
-   * here plus `rankingFixed` is what lets a cell print "captain, alliance 5"
-   * as a statement rather than a prediction.
-   */
+  /** The alliance number every draw on this route agreed on, else `undefined`. */
   readonly allianceNumber: number | undefined;
-  /**
-   * The lowest and highest points this slot CAN pay at this event's alliance
-   * count and tier, from `districtSelectionPoints` and never a literal.
-   *
-   * Reported for every slot whether or not a draw took it, so a caller
-   * rendering a route that none of the runs produced still has an honest point
-   * range to print instead of a fabricated zero.
-   *
-   * When the draft is SIMULATED the range spans the drafted alliances only
-   * (`draftedAllianceCount`), because a filler seed pays no real team; with
-   * supplied alliances it spans every alliance. At 24 teams or more the two
-   * are the same (quick task 261007-4qr).
-   */
+  /** What this slot CAN pay, reported even when no draw took it. A simulated draft spans drafted alliances only. */
   readonly possibleMinPoints: number;
   readonly possibleMaxPoints: number;
 }
 
 /**
- * ONE draw's complete state, handed to the optional observer.
- *
- * A TEST SEAM. It must not be sent across a Worker boundary, it is not part of
- * the structured-cloneable input object, it consumes no randomness and it
- * changes no output. Every array on it is an INTERNAL BUFFER, reused and
- * overwritten on the next draw — an observer that needs to keep one must copy
- * it, exactly as `SimDrawHook`'s own contract states for `order`.
- *
- * Per-team arrays are indexed by position in `baselines` and stay ROSTER
- * INDEXED when `awardOnlyTeams` is supplied: an award only team has no entry in
- * `award` or `total` here, though `ledgerDraws` does count the stream its award
- * draw consumed (quick task 260927-vmb). `alliances`'s entry
- * at index `n - 1` is alliance `n`'s roster in pick-slot order. A FILLER
- * alliance (a short roster's undrafted seed, or a whole demo alliance) has an
- * EMPTY entry, and a filler pick never appears in any entry (quick task
- * 261007-4qr).
+ * One draw's state for the optional observer, a test seam: it changes nothing
+ * and never crosses a Worker. Arrays are reused buffers, so copy to keep one.
+ * Per team arrays are indexed by `baselines` (no award only teams).
+ * `alliances[n - 1]` is alliance n in slot order; filler alliances are empty.
  */
 export interface DistrictDrawObservation {
   readonly draw: number;
@@ -936,40 +433,20 @@ export interface DistrictDrawObservation {
   readonly bracketSetIds: readonly string[];
   /** How many values this draw consumed from the LEDGER stream. */
   readonly ledgerDraws: number;
-  /**
-   * How many values this draw read from the PICK stream (quick task
-   * 261014-mji). PRESENT ONLY when `pickPositionPmf` was supplied, so an
-   * observation without the option is unchanged. One per pick turn of a
-   * simulated draft, and 0 when `knownAlliances` was supplied.
-   */
+  /** Values read from the PICK stream; present only with `pickPositionPmf`. */
   readonly pickDraws?: number;
 }
 
-/** See `DistrictDrawObservation` — a test seam, never a Worker-crossing value. */
+/** A test seam (see `DistrictDrawObservation`), never a Worker crossing value. */
 export type DistrictDrawObserver = (observation: DistrictDrawObservation) => void;
 
-// ---------------------------------------------------------------------------
-// Typed errors. Every one names EVERY offender, not the first.
-// ---------------------------------------------------------------------------
+// Typed errors. Every one names every offender.
 
 /**
- * Raised before any draw when a roster member's published SPR pair cannot
- * price an alliance: an absent or non-finite `total`, or an absent,
- * non-finite or non-positive `sigma`.
- *
- * A ZERO-SPREAD ROSTER IS AN ABSENCE OF INFORMATION ABOUT SPREAD, NOT A
- * CERTAINTY — the same rule `allianceSigmaBandVariance` states as "better no
- * band than a tight one", and the reason `allianceWinProbability` returns
- * `undefined` for a non-positive combined variance. Requiring a strictly
- * positive sigma here is what makes that `undefined` branch unreachable
- * downstream.
- *
- * THE HANDOFF, stated rather than left to be found: the CALLER (10-07)
- * catches this and renders that event's open cells as unavailable. This module
- * deliberately does not decide that, and deliberately does not price the teams
- * it can and drop the rest — a partial result is a complete,
- * plausible-looking, WRONG distribution, which is the same reason
- * `UnknownTeamKeyError` throws rather than dropping.
+ * A roster member's SPR pair cannot price an alliance: no finite `total`, or no
+ * positive `sigma` (no spread is no information, not certainty). The caller
+ * shows the event as unavailable; pricing only some teams would give a
+ * plausible but wrong distribution.
  */
 export class UnratedTeamError extends Error {
   constructor(message: string) {
@@ -978,12 +455,7 @@ export class UnratedTeamError extends Error {
   }
 }
 
-/**
- * Raised before any draw when `awardOnlyTeams` holds an empty key, a
- * duplicate, or a key that is also in `baselines`. A team cannot be both on
- * the schedule and off it, and a duplicate would be drawn twice into one
- * histogram. Every offender is named, not the first.
- */
+/** `awardOnlyTeams` holds an empty key, a duplicate, or a roster team. */
 export class InvalidAwardOnlyTeamsError extends Error {
   constructor(message: string) {
     super(`simulateDistrictEvent: ${message}`);
@@ -999,11 +471,7 @@ export class MissingAwardProfileError extends Error {
   }
 }
 
-/**
- * Raised when `fieldSize` is not an integer at least as large as the roster.
- * The qualification formula rejects a rank above its field size, and a
- * silently clamped rank would publish a wrong point value.
- */
+/** `fieldSize` is not an integer at least as large as the roster. */
 export class InvalidFieldSizeError extends Error {
   constructor(message: string) {
     super(`simulateDistrictEvent: ${message}`);
@@ -1011,15 +479,7 @@ export class InvalidFieldSizeError extends Error {
   }
 }
 
-/**
- * Raised before any draw for the two rosters this module cannot seat: one with
- * FEWER TEAMS THAN ALLIANCES, and, at a non-eight alliance count (the
- * divisioned DCMP parents), one that cannot fill `allianceCount` three-team
- * alliances. An eight-alliance roster under 24 teams is NOT refused: it prices
- * under the short-roster rule, whole real alliances at the top seeds and
- * filler alliances that forfeit below them (quick task 261007-4qr, see
- * `draftedAllianceCount` and this file's header).
- */
+/** Fewer teams than alliances, or a non eight alliance count that cannot fill three team alliances. */
 export class InsufficientRosterError extends Error {
   constructor(message: string) {
     super(`simulateDistrictEvent: ${message}`);
@@ -1028,18 +488,9 @@ export class InsufficientRosterError extends Error {
 }
 
 /**
- * Raised when a SUPPLIED alliance set is malformed: a team on two alliances,
- * an alliance number outside the range, a duplicate or missing alliance
- * number, an empty pick list, a pick list longer than TBA's own maximum of
- * four, or a pick naming a team absent from the roster. A demo key absent
- * from the roster is NOT an error: it is filler (quick task 261007-4qr, see
- * this file's header).
- *
- * A malformed set that reached the draw loop would produce a complete,
- * plausible-looking, WRONG selection distribution — the same failure
- * `UnknownTeamKeyError` exists to prevent, which is why a supplied set is
- * validated rather than trusted. Every offending alliance and team is named,
- * not the first.
+ * A supplied alliance set is malformed. A demo key off the roster is not an
+ * error: it is filler. Validated because a bad set gives a plausible but wrong
+ * distribution.
  */
 export class InvalidAllianceSetError extends Error {
   constructor(message: string) {
@@ -1048,12 +499,7 @@ export class InvalidAllianceSetError extends Error {
   }
 }
 
-/**
- * Raised when `allianceWinProbability` returns `undefined` for a pair the
- * up-front validation should have made impossible. Thrown rather than coerced
- * to a coin: a coin flip here is a fabricated number wearing a measured
- * function's name.
- */
+/** `allianceWinProbability` declined a pair. Thrown, never coerced to a coin flip. */
 export class AlliancePricingError extends Error {
   constructor(message: string) {
     super(`simulateDistrictEvent: ${message}`);
@@ -1062,31 +508,10 @@ export class AlliancePricingError extends Error {
 }
 
 /**
- * Raised before any draw when a KNOWN-STAGE point value cannot be a histogram
- * index for this event: not an integer, below zero, or above that category's
- * own ceiling from `maxEventPoints(season, tier)`.
- *
- * WHY THIS IS FATAL RATHER THAN CLAMPED. Each accumulator is an `Int32Array`
- * sized to the category ceiling plus one, and a TypedArray write outside its
- * range — or at a fractional index — is a SILENT NO-OP. No throw, no
- * `undefined`, no `NaN`: the draw simply vanishes. A single out-of-range value
- * therefore empties that team's whole category histogram, and
- * `pointSummary.chanceOfAnyPoints` then computes `1 - 0/draws` and reports a
- * 100% chance of earning points over a distribution with no mass in it. A
- * clamp would be worse, not better: it would publish a point value the event
- * cannot produce while looking entirely healthy.
- *
- * The values come from TBA's own published `event_points` components, which
- * this module does not control — `awardBaseRates.pointsToSupportIndex` already
- * treats an award value above 15 as possible. The refusal matches the publish
- * boundary's: `encodeDistrictPointPmf` throws `EmptyHistogramError` on the same
- * input, so the offline and live halves of one module agree.
- *
- * THE HANDOFF: `apps/web/src/workers/districtSimulationProtocol.ts` converts
- * any typed throw from this function into a per-event `unavailable` entry, the
- * same path `UnratedTeamError` takes, so that event's cells render as
- * unavailable rather than as a fabricated number. Every offender is named, not
- * the first.
+ * A known point value is not an integer within its category ceiling. Fatal, not
+ * clamped: an out of range typed array write is a silent no-op that empties the
+ * histogram, which then reads as a 100% chance of points. The values come from
+ * TBA, which this module does not control.
  */
 export class InvalidKnownPointsError extends Error {
   constructor(message: string) {
@@ -1095,12 +520,7 @@ export class InvalidKnownPointsError extends Error {
   }
 }
 
-/**
- * Raised before any draw when a supplied `pickPositionPmf` cannot be drawn
- * from: an empty array, an entry that is negative or not finite, or an array
- * with no positive weight (quick task 261014-mji). Every offender is named, by
- * round and position, not the first.
- */
+/** A `pickPositionPmf` that cannot be drawn from. */
 export class InvalidPickPositionPmfError extends Error {
   constructor(message: string) {
     super(`simulateDistrictEvent: ${message}`);
@@ -1147,23 +567,11 @@ export class EmptyHistogramError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The bracket decider's pricing step, exported so its refusal branch is
-// directly testable.
-// ---------------------------------------------------------------------------
+// The bracket decider's pricing step
 
 /**
- * Prices one bracket match and turns the probability into a winner with ONE
- * `rng()` draw and nothing else.
- *
- * The FIRST-named alliance is treated as red. The assignment is immaterial to
- * the distribution — `allianceWinProbability`'s exact symmetry is pinned by
- * 10-02's own tests — and is fixed here only so a seed reproduces.
- *
- * Throws `AlliancePricingError` rather than coercing when the measured pricer
- * declines to answer. `simulateDistrictEvent`'s up-front validation makes that
- * branch unreachable through the public entry point; this function is exported
- * so a test can reach it anyway and prove the refusal exists.
+ * Prices one bracket match and picks the winner with one `rng()` draw.
+ * `allianceA` is red. Exported so a test can reach the refusal.
  */
 export function decideBracketMatch(
   allianceA: number,
@@ -1186,12 +594,12 @@ export function decideBracketMatch(
 // The joint run
 // ---------------------------------------------------------------------------
 
-/** The number of robots a simulated alliance drafts: a captain, a first pick and a second pick. */
-/** A route accumulator entry no draw has written yet. Negative, so it cannot collide with a real point value or alliance number. */
+/** A route accumulator entry no draw has written. Negative, so it cannot collide with a real value. */
 const ROUTE_UNSET = -1;
 /** A route accumulator's alliance-number entry two draws disagreed on. See `DistrictSelectionRouteObservation.allianceNumber`. */
 const ROUTE_MIXED = -2;
 
+/** The robots a simulated alliance drafts: a captain, a first pick and a second pick. */
 const DRAFTED_ALLIANCE_SIZE = 3;
 /** TBA's `picks` array never holds more than four entries; index 3 is a backup robot. */
 const MAX_PICK_SLOTS = 4;
@@ -1199,32 +607,10 @@ const MAX_PICK_SLOTS = 4;
 const BRACKET_ALLIANCE_COUNT = 8;
 
 /**
- * How many alliances a SIMULATED draft seats with real teams (quick task
- * 261007-4qr). At `allianceCount * 3` teams or more it is every alliance, so
- * every event that simulated before this function existed simulates
- * identically. Below that it is `floor((teamCount - 1) / 3)`: whole real
- * alliances at the top seeds, and the remaining seeds left as FILLER alliances
- * with no members, which forfeit. For eight alliances: 24 or more gives 8, 23
- * and 22 give 7, 21 and 20 give 6, 18 gives 5, 8 gives 2.
- *
- * MEASURED, NOT CHOSEN. Every 2023-plus district event (event_type 1) in
- * `data/corpus.sqlite` under 24 real teams on a qualification row, re-checked
- * 2026-10-07:
- *
- *   event       real teams   real alliances   demo alliances
- *   2026txmca   18           1 to 5           6, 7, 8
- *   2026mefal   20           1 to 6           7, 8
- *   2023gaalb   21           1 to 6           7, 8
- *   2025ncash   22           1 to 7           8
- *   2024vapor   23           1 to 7           8
- *
- * `floor((N - 1) / 3)` matches 5 of 5. `floor(N / 3)` matches 3 of 5, and both
- * of its misses are the N divisible by three. No such event ever seated a demo
- * robot beside a real one on an alliance.
- *
- * AT EXACTLY 24 the corpus splits (2026isde2 seated eight real alliances,
- * 2026txfor seven plus one demo alliance), and 24 or more stays OUTSIDE this
- * rule: the eight-real-alliance draft is kept unchanged there.
+ * How many alliances a simulated draft seats with real teams: every one at three
+ * teams each or more, else `floor((teamCount - 1) / 3)`, the rest being filler.
+ * This matches every 2023 and later district event under 24 teams. At exactly 24
+ * events differ, and the full draft is kept.
  */
 export function draftedAllianceCount(teamCount: number, allianceCount: number): number {
   if (teamCount >= allianceCount * DRAFTED_ALLIANCE_SIZE) return allianceCount;
@@ -1232,18 +618,8 @@ export function draftedAllianceCount(teamCount: number, allianceCount: number): 
 }
 
 /**
- * Why a `teamCount` roster cannot be simulated with `allianceCount` alliances,
- * or `null` when it can. THE ONE REFUSAL PREDICATE: `simulateDistrictEvent`
- * throws exactly this reason (prefixed with its event key) and
- * `packages/harness/districtBake.ts` skips on it up front, so the two can
- * never disagree about which roster is priceable (quick task 261007-il9).
- *
- * Checked in the simulation's own order: fewer teams than alliances first
- * (no captain for every alliance the bracket needs), then a non eight alliance
- * count under three teams per alliance (the divisioned DCMP parents have no
- * measured short roster convention). An eight alliance roster of at least
- * eight teams is never refused, because the short roster rule applies
- * (`draftedAllianceCount`).
+ * Why a roster cannot be simulated, or `null`. The one refusal predicate, shared
+ * with `districtBake.ts` so the two cannot disagree.
  */
 export function insufficientRosterReason(teamCount: number, allianceCount: number): string | null {
   if (teamCount < allianceCount) {
@@ -1256,13 +632,8 @@ export function insufficientRosterReason(teamCount: number, allianceCount: numbe
 }
 
 /**
- * Validates one known-stage map against the category ceiling its histogram is
- * sized to, naming EVERY offender rather than the first — the same discipline
- * the unrated-team and alliance-set passes follow, so one run tells a caller
- * everything that is wrong. An absent map is a valid input and passes.
- *
- * See `InvalidKnownPointsError` for why an out-of-range value is fatal here
- * rather than clamped or absorbed.
+ * Refuses known values outside the category ceiling, naming every offender
+ * (see `InvalidKnownPointsError`).
  */
 function assertKnownPointsInRange(
   eventKey: string,
@@ -1284,13 +655,8 @@ function assertKnownPointsInRange(
 }
 
 /**
- * Runs `draws` joint simulations of one district event and returns the five
- * per-team marginal histograms, every one a marginal of the SAME runs.
- *
- * Determinism: `seed` fixes both streams. Two runs at one seed are
- * byte-identical.
- *
- * `observer` is a test seam — see `DistrictDrawObservation`.
+ * Runs `draws` joint simulations of one event. Every histogram is a marginal of
+ * the same runs, and one `seed` gives byte identical results.
  */
 export function simulateDistrictEvent(
   input: DistrictLedgerEventInput,
@@ -1300,17 +666,11 @@ export function simulateDistrictEvent(
 ): DistrictLedgerResult {
   const { eventKey, season, tier, fieldSize, allianceCount, baselines, ratings, awardProfiles } = input;
 
-  // -------------------------------------------------------------------------
-  // VALIDATE BEFORE THE LOOP, once, the way `simulateRanks` does — O(teams)
-  // rather than O(draws x teams), and every offender named rather than the
-  // first, so one run tells a caller everything that is wrong.
-  // -------------------------------------------------------------------------
+  // Validate everything before the loop.
 
-  // `maxEventPoints` raises `UnknownDistrictSeasonError` for an unregistered
-  // season; it is allowed to propagate untouched rather than wrapped.
+  // An unregistered season throws `UnknownDistrictSeasonError` here.
   const ceilings = maxEventPoints(season, tier);
   const weight = districtTierWeight(season, tier);
-  // The whole module is scoped to the 2023-plus format — see the header.
   assertBracketSeason(season);
 
   const teamCount = baselines.length;
@@ -1326,44 +686,21 @@ export function simulateDistrictEvent(
   const usesEightAllianceBracket = allianceCount === BRACKET_ALLIANCE_COUNT;
   const elimIsKnown = input.knownElimPoints !== undefined;
   if (!usesEightAllianceBracket && !elimIsKnown) {
-    // An alliance count the measured fallback table has no population for
-    // raises `UnsupportedAllianceCountError` from `bracket.ts`, HERE, before
-    // any draw — never a fabricated bracket and never a smoothed guess.
+    // An alliance count with no fallback data throws here, before any draw.
     for (let allianceNumber = 1; allianceNumber <= allianceCount; allianceNumber++) {
       divisionedDcmpPlayoffPmf(allianceCount, allianceNumber);
     }
   }
-  // THE TWO REFUSALS LEFT (quick task 261007-4qr). An eight-alliance roster
-  // under 24 teams now prices under the short-roster rule (see
-  // `draftedAllianceCount`); fewer teams than alliances cannot seat a captain on
-  // every alliance the bracket needs, and a non-eight alliance count (the
-  // divisioned DCMP parents) has no measured short-roster convention at all.
-  // Both live in `insufficientRosterReason`, the predicate the bake also reads
-  // (quick task 261007-il9).
   const rosterRefusal = insufficientRosterReason(teamCount, allianceCount);
   if (rosterRefusal !== null) {
     throw new InsufficientRosterError(`event ${eventKey}: ${rosterRefusal}`);
   }
 
-  // A KNOWN STAGE'S VALUES ARE HISTOGRAM INDICES, so they are validated here
-  // and never trusted. Every accumulator below is an `Int32Array` sized to this
-  // event's own ceiling, and an out-of-range or fractional write on a TypedArray
-  // is a SILENT NO-OP — one third-party value of 20 against a district award
-  // ceiling of 15 drops all of that category's mass, after which
-  // `pointSummary.chanceOfAnyPoints` reads `1 - 0/draws` and a cell prints a
-  // confident 100% over an empty distribution. Refusing matches the publish
-  // boundary: `encodeDistrictPointPmf` already throws `EmptyHistogramError` on
-  // the same input, and the two halves of this module must not disagree about
-  // whether an input is fatal. `districtSimulationProtocol.ts` turns this typed
-  // throw into a per-event `unavailable` entry, exactly as it does
-  // `UnratedTeamError`, so the cell reads "unavailable" rather than wrong.
+  // Known values are histogram indices, so validate them (see `InvalidKnownPointsError`).
   assertKnownPointsInRange(eventKey, "elim", input.knownElimPoints, ceilings.elim);
   assertKnownPointsInRange(eventKey, "award", input.knownAwardPoints, ceilings.award);
-  // A slate whose role does not match the tier is refused before any draw,
-  // posted awards or not (quick tasks 261014-i8i and 261014-qje).
+  // A slate role that does not match the tier is refused, posted awards or not.
   resolveSlate(eventKey, tier, input.awardSlate);
-  // The weighted pick draft's pmf, validated before any draw and only when
-  // present (quick tasks 261014-mji and 261014-ol6).
   const pickPmf = input.pickPositionPmf;
   const pickPmfProblems = pickPositionPmfProblems(pickPmf);
   if (pickPmfProblems.length > 0) {
@@ -1397,7 +734,7 @@ export function simulateDistrictEvent(
     );
   }
 
-  // THE AWARD ONLY TEAMS, validated before any draw and every offender named.
+  // Award only teams.
   const awardOnlyKeys: readonly string[] = input.awardOnlyTeams ?? [];
   if (awardOnlyKeys.length > 0) {
     const rosterKeySet = new Set(baselines.map((baseline) => baseline.teamKey));
@@ -1415,10 +752,8 @@ export function simulateDistrictEvent(
       );
     }
   }
-  // THE AWARD FIELD: the roster in `baselines` order, then the award only teams
-  // in their given order. Index `i < teamCount` is roster team `i`, so every
-  // roster-indexed structure below keeps its meaning, and with no award only
-  // team this list is the roster exactly.
+  // The award field: the roster in `baselines` order, then the award only teams,
+  // so index `i < teamCount` is roster team `i`.
   const awardField: readonly { readonly teamKey: string }[] =
     awardOnlyKeys.length === 0 ? baselines : [...baselines, ...awardOnlyKeys.map((teamKey) => ({ teamKey }))];
   const awardFieldCount = awardField.length;
@@ -1428,11 +763,7 @@ export function simulateDistrictEvent(
   let slateAssignments: readonly SlateAssignment[] | undefined;
   let awardOrdering: AwardOrderingDisposition = "posted";
   if (!awardIsKnown) {
-    // A POSTED award needs no slate, which is why the whole resolution (the
-    // slate refusal and the missing profile refusal alike) is skipped when the
-    // award outcome is already known. ONE resolution, shared with
-    // `eventAwardOutcomeOdds` (quick tasks 261014-i8i and 261014-qje), so the
-    // exact odds the scorer reads and the draw below cannot price two models.
+    // A posted award needs no slate or profile, so skip the resolution.
     const pricing = resolveEventAwardPricing({
       eventKey,
       season,
@@ -1448,19 +779,14 @@ export function simulateDistrictEvent(
 
   const teamIndex = new Map<string, number>(baselines.map((baseline, i) => [baseline.teamKey, i]));
   const suppliedAlliances = validateSuppliedAlliances(input, teamIndex, allianceCount);
-  // The picks are DRAWN only when the draft runs (no supplied alliances) and
-  // the pmf can land beyond position 1 in some round (quick task 261014-ol6).
+  // Picks are drawn only when the draft runs and the pmf reaches past position 1.
   const randomDraft =
     suppliedAlliances === undefined &&
     pickPmf !== undefined &&
     (pickPmf.firstPick.slice(1).some((weight) => weight > 0) ||
       pickPmf.secondPick.slice(1).some((weight) => weight > 0));
 
-  // THE PARTIALLY-PLAYED BRACKET, resolved ONCE before any draw. `routePlayedBracket`
-  // raises `InvalidBracketDecisionError` for a match whose winner was not one of
-  // the two alliances in its set, which is a mis-mapped match — and it raises it
-  // HERE, before a single draw, so `districtSimulationProtocol.ts` turns it into
-  // a per-event unavailable entry rather than a table of confident wrong numbers.
+  // Routed once before any draw, so a mis-mapped match throws here.
   const playedDecisions =
     input.playedElimMatches === undefined || !usesEightAllianceBracket || elimIsKnown
       ? undefined
@@ -1474,19 +800,11 @@ export function simulateDistrictEvent(
       for (const teamI of alliance.memberIndices) playoffMilestones.set(baselines[teamI]!.teamKey, milestone);
     }
   } else if (playedDecisions !== undefined) {
-    // A played bracket with a SIMULATED draft still conditions the routing — the
-    // real results are real — but reports no milestone, because the alliance a
-    // team sits on changes from draw to draw. See `playoffMilestones`.
+    // With a simulated draft a team's alliance changes per draw: no milestone.
     routePlayedBracket(playedDecisions);
   }
 
-  // -------------------------------------------------------------------------
-  // Accumulators, buffers and every per-rank/per-team constant: allocated ONCE
-  // outside the draw loop and reset in place, following `rankSimulation.ts`'s
-  // accumulator discipline. 1,000 draws must stay comfortably inside a Web
-  // Worker frame budget, and per-draw allocation is what makes that untrue.
-  // -------------------------------------------------------------------------
-
+  // Accumulators and constants are allocated once, outside the draw loop.
   const qualLength = ceilings.qual + 1;
   const allianceLength = ceilings.alliance + 1;
   const elimLength = ceilings.elim + 1;
@@ -1505,17 +823,13 @@ export function simulateDistrictEvent(
     awardHistograms.set(baseline.teamKey, new Int32Array(awardLength));
     totalHistograms.set(baseline.teamKey, new Int32Array(totalLength));
   }
-  // Histogram references in baseline order, so the draw body indexes rather
-  // than hashes a team key five times per team per draw.
+  // Histograms in baseline order, so the draw body does not hash team keys.
   const qualByIndex = baselines.map((b) => qualHistograms.get(b.teamKey)!);
   const selectionByIndex = baselines.map((b) => selectionHistograms.get(b.teamKey)!);
   const elimByIndex = baselines.map((b) => elimHistograms.get(b.teamKey)!);
   const awardByIndex = baselines.map((b) => awardHistograms.get(b.teamKey)!);
   const totalByIndex = baselines.map((b) => totalHistograms.get(b.teamKey)!);
-  // THE AWARD ONLY TEAMS' two histograms, sized from the same ceilings and
-  // inserted AFTER every roster team, so iterating either map visits the roster
-  // first and in the order it always did. Award and event total only: a team
-  // with no match to play has no qualification, selection or playoff marginal.
+  // Award only teams get award and total histograms, inserted after the roster.
   const awardOnlyAwardByIndex: Int32Array[] = [];
   const awardOnlyTotalByIndex: Int32Array[] = [];
   for (const teamKey of awardOnlyKeys) {
@@ -1526,13 +840,11 @@ export function simulateDistrictEvent(
     awardOnlyAwardByIndex.push(awardHistogram);
     awardOnlyTotalByIndex.push(totalHistogram);
   }
-  // THE PER RUN RECORD (quick task 261014-qv2), allocated once and only with
-  // the option. Award field order, run major; see `DistrictEventTotalByRun`.
+  // Per run totals, only with the option.
   const eventTotalByRun =
     input.recordEventTotalByRun === true ? allocateEventTotalByRun(draws, awardFieldCount, totalLength - 1) : undefined;
 
-  // Qualification points are a pure function of rank, so the whole rank-to-
-  // points table is computed once rather than `teamCount x draws` times.
+  // Qualification points depend only on rank.
   const qualPointsByRank = new Array<number>(teamCount);
   for (let rank = 1; rank <= teamCount; rank++) {
     qualPointsByRank[rank - 1] = districtQualPoints(season, tier, rank, fieldSize);
@@ -1548,17 +860,10 @@ export function simulateDistrictEvent(
     selectionPointsBySlotAndAlliance.push(row);
   }
 
-  // HOW MANY ALLIANCES A SIMULATED DRAFT SEATS (quick task 261007-4qr): every
-  // one at 24 teams or more, whole real alliances 1 to k below that, and the
-  // seeds after k left as filler. Computed once. A supplied alliance set is
-  // read as published and never consults it.
+  // Teams seated by a simulated draft. Supplied alliances are read as published.
   const draftedCount = draftedAllianceCount(teamCount, allianceCount);
 
-  // The range each slot CAN pay at this event's alliance count and tier, read
-  // off the table just built rather than restated: no slot's point range is a
-  // literal anywhere in this module. When the draft is SIMULATED it spans the
-  // drafted alliances only, because a filler seed pays no real team; with
-  // supplied alliances it spans them all. At 24 teams or more the two agree.
+  // What each slot CAN pay. A simulated draft spans drafted alliances only.
   const possibleAllianceCount = suppliedAlliances === undefined ? draftedCount : allianceCount;
   const possiblePointsBySlot = selectionPointsBySlotAndAlliance.map((row) => {
     let low = row[1]!;
@@ -1571,31 +876,15 @@ export function simulateDistrictEvent(
     return { low, high };
   });
 
-  // THE ROUTE ACCUMULATORS — see `DistrictSelectionRoutes`. Flat typed arrays
-  // with one row of `MAX_PICK_SLOTS` per team, allocated once and folded in the
-  // same per-team pass the histograms are, so recording the route costs no
-  // second loop over the roster and no per-draw allocation.
-  //
-  // `ROUTE_UNSET` and `ROUTE_MIXED` are sentinels rather than a parallel
-  // occupancy array: every point value and every alliance number is
-  // non-negative, so a negative entry cannot collide with a real one.
+  // Route accumulators: one row of `MAX_PICK_SLOTS` per team.
   const routeDraws = new Int32Array(teamCount * MAX_PICK_SLOTS);
   const routeMinPoints = new Int32Array(teamCount * MAX_PICK_SLOTS).fill(ROUTE_UNSET);
   const routeMaxPoints = new Int32Array(teamCount * MAX_PICK_SLOTS).fill(ROUTE_UNSET);
   const routeAlliance = new Int32Array(teamCount * MAX_PICK_SLOTS).fill(ROUTE_UNSET);
   const routeNotSelected = new Int32Array(teamCount);
 
-  // The greedy-by-SPR pick order, computed ONCE: the ratings do not change
-  // between draws, so the order teams are ranked for picking in is fixed (and
-  // with `pickPositionPmf` absent the draft consumes no randomness, so the
-  // order they are PICKED in is fixed too). Ties on `total` break by team key,
-  // for the same reproducibility reason `compareByAvgRpDesc` breaks its own.
-  // The weighted pick draft draws its positions in this same list.
-  //
-  // GREEDY BY PUBLISHED SPR MEAN is the selection model CONTEXT settles on.
-  // `total` is the published SPR mean, never a band or a spread. The model's
-  // agreement with real pick order is measured in 10-02 and stated on the
-  // methodology page in 10-08.
+  // Greedy pick order by published SPR mean, ties by team key, fixed across draws.
+  // The weighted draft draws its positions from this list.
   const pickOrder = baselines.map((_, i) => i);
   pickOrder.sort((a, b) => {
     const totalA = roster[a]!.total!;
@@ -1606,28 +895,21 @@ export function simulateDistrictEvent(
     return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
   });
 
-  // The measured non-eight fallback's pmfs and point values, resolved once per
-  // alliance number. `drawCategorical` takes a bare probability array, so the
-  // two halves of each entry are split here rather than inside the draw loop.
+  // The non eight fallback, resolved once per alliance.
   const fallbackProbabilities: number[][] = [];
   const fallbackPointValues: number[][] = [];
   if (!usesEightAllianceBracket && !elimIsKnown) {
     for (let allianceNumber = 1; allianceNumber <= allianceCount; allianceNumber++) {
       const pmf = divisionedDcmpPlayoffPmf(allianceCount, allianceNumber);
       fallbackProbabilities.push(pmf.map((entry) => entry.probability));
-      // The table stores BASE point values; the tier weight is applied here,
-      // from the phase's single weight source.
+      // The table stores base points; the tier weight is applied here.
       fallbackPointValues.push(pmf.map((entry) => entry.points * weight));
     }
   }
 
   const allied = new Uint8Array(teamCount);
   const allianceMemberIndices: number[][] = [];
-  // Parallel to `allianceMemberIndices`: each member's PICK SLOT, which the
-  // pricing roster reads to leave a backup robot out. Carried rather than read
-  // off the array position, because a supplied alliance with a filler pick
-  // skipped has real members whose array position is not their slot (quick
-  // task 261007-4qr).
+  // Each member's pick slot, kept because a skipped filler pick shifts array positions.
   const allianceMemberSlots: number[][] = [];
   const allianceRosters: AllianceMemberRating[][] = [];
   const allianceTeamKeys: string[][] = [];
@@ -1640,11 +922,8 @@ export function simulateDistrictEvent(
 
   const qual = new Array<number>(teamCount).fill(0);
   const selection = new Array<number>(teamCount).fill(0);
-  // THIS DRAW's route per team, beside the points: the pick slot the team
-  // filled (`ROUTE_UNSET` for a team nobody took) and the alliance number that
-  // took it (0 for a team nobody took). Written wherever `selection[teamI]` is
-  // written and nowhere else, so the points and the route can never describe
-  // two different drafts.
+  // Each team's pick slot (`ROUTE_UNSET` if untaken) and alliance this draw,
+  // written only where `selection` is.
   const selectionSlot = new Int32Array(teamCount);
   const selectionAlliance = new Int32Array(teamCount);
   const elim = new Array<number>(teamCount).fill(0);
@@ -1652,9 +931,7 @@ export function simulateDistrictEvent(
   const total = new Array<number>(teamCount).fill(0);
   const bracketSetIds: string[] = [];
 
-  // The two draft cursors and their claim helpers live OUTSIDE the draw loop
-  // and are reset in place at the top of each draw, so no closure is allocated
-  // per draw. See the draft step for what each cursor means.
+  // Draft cursors and claim helpers, outside the loop so no closure per draw.
   let captainCursor = 0;
   let pickCursor = 0;
   let orderBuffer: readonly number[] = [];
@@ -1671,7 +948,7 @@ export function simulateDistrictEvent(
     return teamI;
   };
 
-  // Two streams from one seed — see `LEDGER_STREAM_SALT`.
+  // Two streams from one seed (see `LEDGER_STREAM_SALT`).
   const rankRng = mulberry32(seed);
   const rawLedgerRng = mulberry32(seed ^ LEDGER_STREAM_SALT);
   let ledgerDrawCount = 0;
@@ -1680,23 +957,14 @@ export function simulateDistrictEvent(
     return rawLedgerRng();
   };
 
-  // THE WEIGHTED PICK DRAFT (quick tasks 261014-mji and 261014-ol6). The third stream
-  // is constructed ONLY when the option is present — see `PICK_STREAM_SALT` —
-  // so an absent option builds and reads nothing. `simulatedAllied` counts the
-  // roster teams a SIMULATED draft has claimed this draw (captains and picks),
-  // reset with `allied`, so a pick turn knows how many teams are still
-  // available without a per turn scan.
+  // The pick stream, built only with the option. `simulatedAllied` counts teams claimed this draw.
   const pickRng = pickPmf === undefined ? undefined : mulberry32(seed ^ PICK_STREAM_SALT);
   let pickDrawCount = 0;
   let simulatedAllied = 0;
   /**
-   * Claims one pick by POSITION in the still available list (ordered as
-   * `pickOrder` is). Reads exactly ONE value from the pick stream on every
-   * call, including when one team is left, so the stream's count per draw is
-   * exactly two per drafted alliance. The pmf is truncated to the list and
-   * renormalised; a pmf with no mass inside the list takes the best available
-   * team. No allocation per turn. Every `pickOrder` entry before `pickCursor`
-   * stays allied, the invariant `claimNextByTotal` relies on.
+   * Claims one pick by position among available teams. Always reads exactly one
+   * value. A pmf with no mass inside the list takes the best available. Every
+   * `pickOrder` entry before `pickCursor` stays allied.
    */
   const claimByPosition = (weights: readonly number[]): number => {
     const u = pickRng!();
@@ -1735,28 +1003,17 @@ export function simulateDistrictEvent(
   };
 
   /**
-   * ONE award-field member's award points for one draw, at event scale: the
-   * ONE copy of the two award paths, indexed over the AWARD FIELD (roster
-   * index `i < teamCount`, then the award only teams). Every team, on the
-   * schedule or not, is drawn by this function and no other.
-   *
-   * The path is chosen once per event before the loop — see
-   * `AwardOrderingDisposition` for when and why — so every call in one run
-   * takes the same branch.
+   * One award field member's award points for one draw, roster or award only.
    */
   const knownAwardPoints = input.knownAwardPoints;
   const slate = slateAssignments;
   const drawAwardPoints = (i: number): number => {
     if (knownAwardPoints !== undefined) {
-      // AWARDS POSTED: nothing is drawn and no randomness is consumed. A team
-      // absent from the map scores 0.
+      // Posted: no randomness consumed. Absent scores 0.
       return knownAwardPoints.get(awardField[i]!.teamKey) ?? 0;
     }
-    // THE SLATE PATH, either tier (quick tasks 261014-i8i and 261014-qje).
-    // Pinned order: Impact, then the 8 point award (Engineering Inspiration for
-    // a veteran, Rookie All Star for a rookie), then one judged award. NO
-    // RANDOMNESS for a zero chance, so an ineligible team consumes none for the
-    // award it cannot win. The highest single award is kept: never a stack.
+    // Pinned order: Impact, the 8 point award, then a judged award. No randomness
+    // for a zero chance. The highest single award is kept, never a stack.
     const chances = slate![i]!;
     const impactWon = chances.impact > 0 ? ledgerRng() < chances.impact : false;
     const eightWon = chances.eight > 0 ? ledgerRng() < chances.eight : false;
@@ -1769,46 +1026,30 @@ export function simulateDistrictEvent(
           ? AWARD_POINT_SUPPORT[1]!
           : 0;
     const composed = base * weight;
-    // THE CLAMP IS A BACKSTOP: a base scale draw is at most Impact's own 10,
-    // inside every registered tier's award ceiling, so this branch is
-    // unreachable today. An out of range write to the Int32Array accumulator
-    // below would be a SILENT NO-OP that drops that draw's mass, so the
-    // ceiling (`maxEventPoints`' own value, never a literal) stays.
+    // A backstop: an out of range typed array write would silently drop the draw.
     return composed > ceilings.award ? ceilings.award : composed;
   };
 
   let drawIndex = 0;
 
-  // THE FIXED FINISHING ORDER for `captainFacts` (quick task 261015-3oo):
-  // captured once, from the first draw, only when the ranking is fixed and the
-  // picks are drawn. Every draw ranks identically then, so one copy is the
-  // order; nothing here consumes randomness.
+  // Captured from the first draw for `captainFacts`; every draw ranks the same then.
   const wantsCaptainFacts = randomDraft && input.remainingMatches.length === 0;
   let fixedOrder: number[] | undefined;
   simulateRanks(input.remainingMatches, baselines, draws, rankRng, (order) => {
     if (wantsCaptainFacts && fixedOrder === undefined) fixedOrder = Array.from({ length: teamCount }, (_, rank) => order[rank]!);
-    // THE DRAW BODY. The order below is pinned because it DEFINES the ledger
-    // stream: the draft (no randomness), then the bracket, then the awards.
-    // Changing it silently changes every seeded output.
+    // The order (draft, bracket, awards) DEFINES the ledger stream. Changing it
+    // changes every seeded output.
     const ledgerDrawsBefore = ledgerDrawCount;
     const pickDrawsBefore = pickDrawCount;
     bracketSetIds.length = 0;
 
-    // 1. The finishing order, read IN PLACE from `simulateRanks`'s own reused
-    //    buffer. Nothing is copied: every step below consumes it before this
-    //    callback returns, which is exactly the contract `SimDrawHook` states.
+    // 1. The finishing order, read in place from `simulateRanks`'s reused buffer.
     for (let rank = 0; rank < teamCount; rank++) {
       qual[order[rank]!] = qualPointsByRank[rank]!;
     }
 
-    // 2. The draft. DETERMINISTIC given the ranking and the ratings when
-    //    `pickPositionPmf` is absent — it consumes no randomness at all,
-    //    because declines are not modelled. A reader will look for a decline
-    //    draw; there is none, and the measured size of that omission is one
-    //    captain slot in 3,880. With the option present, as every shipped
-    //    caller passes it, each pick turn reads one value from the separate
-    //    pick stream (quick tasks 261014-mji and 261014-ol6); the ledger
-    //    stream is untouched either way.
+    // 2. The draft. No randomness without `pickPositionPmf`; with it, one pick
+    //    stream value per turn. The ledger stream is untouched either way.
     for (let n = 0; n < allianceCount; n++) {
       allianceMemberIndices[n]!.length = 0;
       allianceMemberSlots[n]!.length = 0;
@@ -1823,14 +1064,11 @@ export function simulateDistrictEvent(
     }
 
     if (suppliedAlliances !== undefined) {
-      // ALLIANCES ANNOUNCED: the draft does not run. Selection points come
-      // from each team's REAL slot, and the bracket is seeded from the
-      // supplied rosters rather than from a simulated draft.
+      // Announced alliances: real slots and rosters, no draft.
       for (const alliance of suppliedAlliances) {
         const n = alliance.allianceNumber - 1;
         alliance.memberIndices.forEach((teamI, member) => {
-          // TBA's OWN slot, never the member's position in the filtered list:
-          // a filler pick skipped before it must not move it up a slot.
+          // TBA's own slot, not the position in the filtered list.
           const slot = alliance.memberSlots[member]!;
           allied[teamI] = 1;
           allianceMemberIndices[n]!.push(teamI);
@@ -1841,20 +1079,14 @@ export function simulateDistrictEvent(
         });
       }
     } else {
-      // THE PROGRESSIVE CAPTAIN RULE. `captainCursor` walks the finishing order
-      // and never rewinds, which is exactly the rule: at alliance n's turn the
-      // captain is the highest-ranked team NOT YET ALLIED, and a team before the
-      // cursor is always already allied. A precomputed top-eight captain list is
-      // the WRONG rule — measured correct at 3 of 491 events.
+      // Progressive captain rule: the cursor never rewinds, since a team before
+      // it is always allied.
       orderBuffer = order;
       captainCursor = 0;
       pickCursor = 0;
       simulatedAllied = 0;
 
-      // Both rounds run over the DRAFTED alliances only, 1 to k, where k is
-      // every alliance at 24 teams or more. The seeds after k stay empty
-      // filler alliances (quick task 261007-4qr; see `draftedAllianceCount`).
-      // Round one: alliance 1 through k, captain then first pick.
+      // Both rounds run over the drafted alliances only. Round one: captain then first pick.
       for (let allianceNumber = 1; allianceNumber <= draftedCount; allianceNumber++) {
         const n = allianceNumber - 1;
         const captain = claimNextByRank();
@@ -1871,8 +1103,7 @@ export function simulateDistrictEvent(
         selectionSlot[firstPick] = 1;
         selectionAlliance[firstPick] = allianceNumber;
       }
-      // Round two: alliance k back down to 1. SERPENTINE, measured — see this
-      // file's header for the second-pick rank gradient that proves it.
+      // Round two runs k down to 1.
       for (let allianceNumber = draftedCount; allianceNumber >= 1; allianceNumber--) {
         const n = allianceNumber - 1;
         const secondPick = pickPmf === undefined ? claimNextByTotal() : claimByPosition(pickPmf.secondPick);
@@ -1890,11 +1121,8 @@ export function simulateDistrictEvent(
       const rosterN = allianceRosters[n]!;
       const keysN = allianceTeamKeys[n]!;
       members.forEach((teamI, member) => {
-        // A backup robot REPLACES a robot rather than adding one, so only the
-        // first three picks enter the roster the pricer sees. Including a
-        // fourth would inflate the alliance mean by a whole robot. The test
-        // reads the member's PICK SLOT, not its array position, so a filler
-        // pick skipped ahead of it cannot pull a backup into the roster.
+        // A backup robot replaces a robot, so only the first three slots are
+        // priced. Test the pick SLOT, not the array position.
         if (slotsN[member]! < DRAFTED_ALLIANCE_SIZE) rosterN.push(roster[teamI]!);
         keysN.push(baselines[teamI]!.teamKey);
       });
@@ -1903,38 +1131,23 @@ export function simulateDistrictEvent(
     // 3. The playoffs.
     for (let i = 0; i < teamCount; i++) elim[i] = 0;
     if (input.knownElimPoints !== undefined) {
-      // PLAYOFFS DONE: the bracket is NOT routed. Routing and discarding would
-      // consume the ledger stream and silently change every later draw.
+      // Playoffs done: do not route, or the ledger stream shifts.
       const known = input.knownElimPoints;
       for (let i = 0; i < teamCount; i++) elim[i] = known.get(baselines[i]!.teamKey) ?? 0;
     } else if (usesEightAllianceBracket) {
       const routed = routeBracket((allianceA, allianceB, setId, matchNumber) => {
         bracketSetIds.push(setId);
-        // A MATCH ALREADY PLAYED IS NOT PRICED. Its real winner is returned and
-        // no randomness is consumed for it, which is what makes the cell's
-        // milestone and its chance describe the same bracket. `routeBracket`
-        // still checks the returned alliance is one of the set's two, so a
-        // mis-mapped decision cannot slip through here either.
+        // A played match returns its real winner and consumes no randomness.
         const played = playedDecisions?.get(bracketDecisionKey(setId, matchNumber));
         if (played !== undefined) return played;
-        // A FILLER ALLIANCE FORFEITS (quick task 261007-4qr). An alliance with
-        // an empty pricing roster is filler, a short event's bottom seed or a
-        // whole demo alliance. Against a real alliance it loses, which is the
-        // measured outcome (real against whole demo alliances: 19 sets, 0 demo
-        // wins); filler against filler goes to the lower alliance number, which
-        // no real team's points can depend on, because a real alliance beats
-        // whichever filler reaches it. Neither branch consumes randomness and
-        // neither gives filler a rating.
+        // A filler alliance forfeits, and filler against filler goes to the lower
+        // number. No randomness, no rating.
         const fillerA = allianceRosters[allianceA - 1]!.length === 0;
         const fillerB = allianceRosters[allianceB - 1]!.length === 0;
         if (fillerA && fillerB) return allianceA < allianceB ? allianceA : allianceB;
         if (fillerA) return allianceB;
         if (fillerB) return allianceA;
-        // The measured pricer is called with the ROSTER ARRAYS rather than a
-        // cached mean-and-variance pair. The redundant additions are a few dozen
-        // per draw, and reusing the ONE measured pricer is worth more than the
-        // arithmetic. The final's matches are independent draws: there is no
-        // within-series momentum in this model.
+        // The final's matches are independent draws: no series momentum.
         return decideBracketMatch(
           allianceA,
           allianceB,
@@ -1950,8 +1163,7 @@ export function simulateDistrictEvent(
         for (const teamI of allianceMemberIndices[allianceNumber - 1]!) elim[teamI] = points;
       }
     } else {
-      // THE MEASURED NON-EIGHT FALLBACK — the divisioned district championship
-      // parent, and never a fabricated bracket. See this file's header.
+      // The non eight fallback, never a fabricated bracket.
       for (let allianceNumber = 1; allianceNumber <= allianceCount; allianceNumber++) {
         const n = allianceNumber - 1;
         const index = drawCategorical(fallbackProbabilities[n]!, ledgerRng);
@@ -1960,21 +1172,12 @@ export function simulateDistrictEvent(
       }
     }
 
-    // 4. The awards, drawn per team in `baselines` order so the stream is
-    //    pinned. INDEPENDENT of the on-field outcome: the award slate covers
-    //    the point paying TEAM awards only (Winner, Finalist and the
-    //    individual awards are not among them), which makes independence a
-    //    defensible modelling choice rather than a convenience, and a stated
-    //    limitation.
-    //
-    //    TWO PATHS, and exactly one runs: posted (nothing drawn) or the slate
-    //    (quick task 261014-qje). See `drawAwardPoints` above.
+    // 4. Awards, drawn in `baselines` order, independent of the field outcome
+    //    (a stated limitation).
     for (let i = 0; i < teamCount; i++) award[i] = drawAwardPoints(i);
 
-    // 4b. The AWARD ONLY TEAMS, drawn AFTER every roster team so the roster's
-    //     stream consumption is exactly what it is with none (quick task
-    //     260927-vmb). Their event total IS their award: they have no match to
-    //     play, so the other three categories are zero by construction.
+    // 4b. Award only teams, after the roster so its stream use is unchanged.
+    //     Their event total is their award.
     for (let j = teamCount; j < awardFieldCount; j++) {
       const points = drawAwardPoints(j);
       awardOnlyAwardByIndex[j - teamCount]![points]! += 1;
@@ -1982,8 +1185,7 @@ export function simulateDistrictEvent(
       if (eventTotalByRun !== undefined) eventTotalByRun[drawIndex * awardFieldCount + j] = points;
     }
 
-    // 5. Accumulate. Every histogram is a marginal of THESE runs, and the
-    //    per-draw quadruple sums to this draw's event total by construction.
+    // 5. Accumulate.
     for (let i = 0; i < teamCount; i++) {
       const sum = qual[i]! + selection[i]! + elim[i]! + award[i]!;
       total[i] = sum;
@@ -1994,9 +1196,7 @@ export function simulateDistrictEvent(
       totalByIndex[i]![sum]! += 1;
       if (eventTotalByRun !== undefined) eventTotalByRun[drawIndex * awardFieldCount + i] = sum;
 
-      // The route, folded in the same pass and from the same draw's buffers, so
-      // a team's route counts and its selection histogram are marginals of one
-      // set of runs by construction rather than by agreement.
+      // The route, from the same draw's buffers.
       const slot = selectionSlot[i]!;
       if (slot === ROUTE_UNSET) {
         routeNotSelected[i]! += 1;
@@ -2024,17 +1224,14 @@ export function simulateDistrictEvent(
         total,
         bracketSetIds,
         ledgerDraws: ledgerDrawCount - ledgerDrawsBefore,
-        // Present ONLY with the option, so the absent observation is unchanged.
+        // Present only with the option.
         ...(pickPmf === undefined ? {} : { pickDraws: pickDrawCount - pickDrawsBefore }),
       });
     }
     drawIndex++;
   });
 
-  // The route accumulators, turned into the per-team observation objects ONCE,
-  // after the last draw. A slot no draw took still reports its possible range,
-  // so a caller never has to know this module's point model to render a route
-  // the runs did not produce.
+  // Build the route observations once, after the last draw.
   const selectionRoutes = new Map<string, DistrictSelectionRoutes>();
   for (let i = 0; i < teamCount; i++) {
     const bySlot: DistrictSelectionRouteObservation[] = [];
@@ -2066,13 +1263,9 @@ export function simulateDistrictEvent(
     awardOrdering,
     playoffMilestones,
     selectionRoutes,
-    // `remainingMatches.length === 0` is this module's own expression of a
-    // finished qualification stage; forwarded, never re-derived.
+    // Optional fields below are present only when they apply, so other results stay deep equal.
     rankingFixed: input.remainingMatches.length === 0,
-    // Present ONLY when the picks were actually drawn (quick task 261014-ol6),
-    // so a run without the option is deep equal to the greedy draft's result.
     ...(randomDraft ? { randomDraft: true as const } : {}),
-    // Present ONLY at a fixed ranking with a drawn draft (quick task 261015-3oo).
     ...(fixedOrder !== undefined && fixedOrder.length > 0 && draftedCount > 0
       ? {
           captainFacts: {
@@ -2081,10 +1274,7 @@ export function simulateDistrictEvent(
           },
         }
       : {}),
-    // Present ONLY for a non-empty list, so a run without one is deep equal to
-    // the shipped result.
     ...(awardOnlyKeys.length > 0 ? { awardOnlyTeams: [...awardOnlyKeys] } : {}),
-    // Present ONLY with the option (quick task 261014-qv2).
     ...(eventTotalByRun === undefined
       ? {}
       : { eventTotalByRun: { teamKeys: awardField.map((team) => team.teamKey), runs: draws, totals: eventTotalByRun } }),
@@ -2093,23 +1283,13 @@ export function simulateDistrictEvent(
 
 interface ResolvedSuppliedAlliance {
   readonly allianceNumber: number;
-  /** The REAL members' roster indices, in pick order. A filler pick is skipped, so this can be shorter than TBA's `picks`. */
+  /** The real members' roster indices in pick order; a filler pick is skipped. */
   readonly memberIndices: readonly number[];
-  /**
-   * Parallel to `memberIndices`: each real member's index in TBA's `picks`
-   * array, which is its pick slot (0 captain, 1 first, 2 second, 3 backup).
-   * Carried rather than re-derived from the array position, so a demo key
-   * skipped as filler never shifts a later real member onto the wrong slot
-   * (quick task 261007-4qr).
-   */
+  /** Parallel to `memberIndices`: each member's TBA pick slot, so a skipped filler shifts nobody. */
   readonly memberSlots: readonly number[];
 }
 
-/**
- * Validates a SUPPLIED alliance set rather than trusting it, collecting EVERY
- * problem before throwing so one run tells a caller everything that is wrong.
- * See `InvalidAllianceSetError` for why this exists at all.
- */
+/** Validates a supplied alliance set, collecting every problem before throwing. */
 function validateSuppliedAlliances(
   input: DistrictLedgerEventInput,
   teamIndex: ReadonlyMap<string, number>,
@@ -2148,11 +1328,7 @@ function validateSuppliedAlliances(
       const key = alliance.picks[slot]!;
       const index = teamIndex.get(key);
       if (index === undefined) {
-        // A DEMO ROBOT OFF THE ROSTER IS FILLER (quick task 261007-4qr): a short
-        // event seats whole demo alliances at its bottom seeds, and those robots
-        // played no qualification match. It is skipped as a member, earns
-        // nothing and reaches no output. Any OTHER absent key is still a named
-        // problem, so a mis-keyed real team is never silently absorbed.
+        // A demo robot off the roster is filler. Any other absent key is a problem.
         if (isDemoTeamKey(key)) continue;
         problems.push(`alliance ${n} names team ${key}, which is absent from the roster`);
         continue;
@@ -2187,39 +1363,20 @@ function validateSuppliedAlliances(
 
 /** One event's total-point distribution as an input to the grand-total convolution. */
 export interface DistrictEventTotalInput {
-  /** Index `i` is the count, or probability, of exactly `i` points — the same offset-zero contract `DistrictLedgerResult` states. */
+  /** Index `i` is the count, or probability, of exactly `i` points, as in `DistrictLedgerResult`. */
   readonly counts: ArrayLike<number>;
   /** What `counts` sums to: the draw count for a live histogram, or 1 for a baked pmf. */
   readonly denominator: number;
 }
 
 /**
- * The EXACT convolution of a team's event totals plus its rookie bonus and
- * adjustments, returned as a `Float64Array` whose index is again the point
- * value at offset zero.
+ * The exact convolution of a team's event totals plus rookie bonus and
+ * adjustments, indexed by point value. Exact because events share no matches,
+ * but conditional on a fixed SPR rating: it does not carry the correlation from
+ * rating uncertainty. Zero events is a real state (a point mass at the shift).
  *
- * EXACT, AND THE PRECISE SCOPE OF THAT CLAIM. The convolution is exact because
- * a team's events share no matches, so no match's outcome appears in two of
- * the distributions — the sketch README's own reasoning. The half the README
- * does NOT say, and the half a later reader has to be told rather than left to
- * discover: the model holds the team's SPR rating FIXED across its events
- * rather than resampling it, so the events are independent CONDITIONAL on that
- * rating. A team whose true strength is genuinely uncertain has correlated
- * event totals in reality, and this convolution does not carry that
- * correlation. An honest limitation stated here is worth more than an
- * unqualified "exact" a reader has to find the edge of.
- *
- * A team plays 0 TO 4 district events, not two: counting `event_points_raw`
- * array lengths over all 16,345 corpus `district_rankings` rows gives 708 rows
- * at zero events, 1,334 at one, 7,858 at two, 6,200 at three and 245 at four.
- * ZERO EVENTS IS A REAL STATE, not an error — it returns a point mass at the
- * combined shift.
- *
- * THERE IS DELIBERATELY NO PUBLISH-BOUNDARY ENCODER FOR THIS VALUE.
- * `district_rankings.point_total` reaches 445 in the corpus while 10-03's
- * `DistrictPointPmfSchema` caps a pmf at 256 entries, on the stated basis that
- * a dcmp-tier EVENT total spans 0 to 249. The grand total is computed in the
- * browser and is never a published field, so the absence is the mitigation.
+ * No publish encoder for this value: it can exceed the 256 entry pmf schema cap,
+ * and it is only computed in the browser.
  */
 export function convolveDistrictGrandTotal(
   eventTotals: readonly DistrictEventTotalInput[],
@@ -2234,10 +1391,7 @@ export function convolveDistrictGrandTotal(
   }
   const shift = rookieBonus + adjustments;
   if (shift < 0) {
-    // `adjustments` is 0 in every one of the 16,345 corpus `district_rankings`
-    // rows — minimum 0, maximum 0, zero negative rows — so a negative shift has
-    // never been observed. Clamping one to zero would be a FABRICATED value
-    // rather than a fallback, which is why this throws.
+    // Never observed. Clamping would fabricate a value, so throw.
     throw new NegativeDistrictShiftError(
       `rookieBonus ${rookieBonus} plus adjustments ${adjustments} gives a combined shift of ${shift}, below zero — refusing to clamp a never-observed negative shift into a fabricated value`
     );
@@ -2272,28 +1426,16 @@ export function convolveDistrictGrandTotal(
   return shifted;
 }
 
-/** 10-03's offset encoding: `p[i]` is the probability of exactly `offset + i` points. */
+/** Offset encoding: `p[i]` is the probability of exactly `offset + i` points. */
 export interface DistrictPointPmfEncoding {
   readonly offset: number;
   readonly p: readonly number[];
 }
 
 /**
- * Encodes ONE EVENT-LEVEL histogram into 10-03's offset encoding: leading
- * zeros become the offset, trailing zeros are trimmed off the array, and entry
- * `i` is the probability of exactly `offset + i` points — matching
- * `DistrictPointPmfSchema`'s own contract.
- *
- * THE PRODUCER MUST PASS `p` THROUGH `packages/harness/rounding.ts`'s
- * `roundPmf` at the publish boundary. This module deliberately does not import
- * it: this is a `packages/core` leaf and `rounding.ts` is a `packages/harness`
- * module, and the sum-to-1 tolerance belongs to the schema rather than to a
- * producer. That is exactly the division of responsibility `rankSimulation.ts`
- * states for `isValidPmf` — duplicating a numeric tolerance in two places is
- * how two tolerances drift apart.
- *
- * EVENT LEVEL ONLY. See `convolveDistrictGrandTotal` for why no grand-total
- * encoder exists.
+ * Encodes one EVENT level histogram, trimming leading zeros into `offset` and
+ * trailing zeros off. The producer must pass `p` through `roundPmf` at the
+ * publish boundary; this core module does not import harness code.
  */
 export function encodeDistrictPointPmf(histogram: ArrayLike<number>, draws: number): DistrictPointPmfEncoding {
   if (!Number.isFinite(draws) || draws <= 0) {

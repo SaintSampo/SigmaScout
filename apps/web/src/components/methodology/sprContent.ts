@@ -1,32 +1,18 @@
 /**
- * Content-as-data for `/methodology/spr`, the "What is SPR?" page.
+ * Text for `/methodology/spr`, "What is SPR?".
  *
- * Rewritten 2026-09-17 from sketch 018. This one page replaces both the old
- * "What SPR measures" page and the deleted "Sigma Score and the match band"
- * page (`/methodology/sigma` now redirects here). The copy is Jacob's own
- * trim of variant A: a lead and four short sections.
+ * Voice: no dash characters, flat short sentences.
  *
- * Voice rules, binding on every exported string: NO dash characters at all
- * (hyphen minus, en dash, em dash), flat and factual, short declarative
- * sentences. The voice gate runs at RUNTIME over the exported string VALUES
- * in `sprContent.test.ts`, never as a grep over this file's source.
- *
- * DERIVED, NEVER TYPED: the three rank weights are computed from
- * `SPR_PARAMS` (`w2`, `w3`), renormalized to sum to three exactly as
- * `packages/core/algorithms/spr.ts` does, so a retune cannot leave a stale
- * number on the page. The "7 in 10" figure is the alliance band's measured
- * walk forward coverage across 2024 to 2026 (71.6% of 131,961 alliance
- * results), a fixed record of that measurement.
- *
- * Never render the internal algorithm id or the retired display label, and
- * never transcribe the retired 78.05% figure.
+ * Rank weights are computed from `SPR_PARAMS` as `spr.ts` does, never typed.
+ * "7 in 10" is the measured walk forward coverage of the alliance band, 2024 to
+ * 2026. Never show the internal algorithm id.
  */
 import { SPR_PARAMS } from "../../../../../packages/core/algorithms/spr.js";
 
 const RANK_WEIGHT_BASE = [1, SPR_PARAMS.w2, SPR_PARAMS.w3];
 const RANK_WEIGHT_SUM = RANK_WEIGHT_BASE.reduce((sum, weight) => sum + weight, 0);
 const RANK_WEIGHT_NORM = RANK_WEIGHT_SUM > 0 ? 3 / RANK_WEIGHT_SUM : 1;
-/** What the strongest, middle and last robot on an alliance each count for. */
+/** Weights for the strongest, middle and last robot. */
 export const RANK_WEIGHTS = RANK_WEIGHT_BASE.map((weight) => weight * RANK_WEIGHT_NORM) as [number, number, number];
 const [RANK_WEIGHT_1, RANK_WEIGHT_2, RANK_WEIGHT_3] = RANK_WEIGHTS;
 

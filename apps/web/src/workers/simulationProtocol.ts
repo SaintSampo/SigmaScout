@@ -1,59 +1,38 @@
 /**
- * The message contract and plumbing for the app's first Web Worker: 1000
- * draws in a browser Web Worker, live progress during the run, total
- * elapsed time on completion. All arithmetic here is orchestration —
- * request validation, chunked-progress accumulation, error translation —
- * never draw/rank math, which stays entirely in
- * `packages/core/algorithms/simulation/rankSimulation.ts`.
- *
- * This module is plain TypeScript, importable and callable directly by
- * Vitest: jsdom (this repo's test environment) implements no `Worker` API
- * at all, so `simulation.worker.ts` (the actual worker entry file) is
- * close to untestable by construction. Every branch, every bound check and
- * the whole progress loop live HERE instead, where a plain `it()` block can
- * call `runSimulationJob` directly.
+ * Message contract and job logic for the rank simulation Web Worker. No draw or rank math lives
+ * here. Kept out of the worker entry so Vitest can call it (jsdom has no `Worker`).
  */
 import { simulateRanks, mulberry32 } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
 import type { SimMatchInput, SimTeamBaseline } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
 
-/** The fixed draw count. Single definition site — no component types the literal `1000`. */
+/** The fixed draw count. */
 export const SIMULATION_DRAWS = 1000;
 
-/** Draws per progress message (20 updates across a full `SIMULATION_DRAWS` run). Chunking is how live progress is achieved against `simulateRanks(matches, baselines, draws, rng)`'s signature, which has no progress callback of its own. */
+/** Draws per progress message. `simulateRanks` has no progress callback, so the job calls it in chunks. */
 export const PROGRESS_CHUNK_DRAWS = 50;
 
-/** Upper bound on `draws` accepted from a request — a denial-of-service ceiling on the visitor's own CPU, not a realistic operating value. */
+/** Ceiling on `draws`, to bound the visitor's own CPU. */
 export const MAX_SIMULATION_DRAWS = 10000;
 
-/** Upper bound on `matches.length` accepted from a request. The corpus's measured worst case is 135 qualification matches (`2024wvrox`); this ceiling is well above that with margin for a DoS-shaped or accidentally-wrong request. */
+/** Ceiling on `matches.length`. The largest real event has about 135 qualification matches. */
 export const MAX_SIMULATION_MATCHES = 500;
 
 /**
- * Fixed so a simulation run is reproducible: the same event and the same
- * start match must always yield the same rank distribution, so that any
- * change a visitor sees is a change in the underlying data, never an
- * artifact of the draw. The call site must record a reason if it ever
- * varies this value.
+ * Fixed so the same event and start match always give the same result, and any visible change
+ * comes from the data.
  */
 export const DEFAULT_SIMULATION_SEED = 20260830;
 
 /** The `name` an invalid `SimulationRequest` payload's `error` message carries. */
 export const INVALID_REQUEST_ERROR_NAME = "InvalidSimulationRequest";
 
-/** One posted request: the remaining-matches/baselines inputs `simulateRanks` expects, plus the draw count and seed. */
+/** One posted request. */
 export interface SimulationRequest {
   readonly type: "run";
   readonly matches: readonly SimMatchInput[];
   readonly baselines: readonly SimTeamBaseline[];
   readonly draws: number;
-  /**
-   * Randomness crosses the thread boundary as a plain number, never as an
-   * rng function: a function is not structured-cloneable, so a request
-   * carrying one would fail at `postMessage` with a runtime
-   * `DataCloneError` that no typecheck would have caught. The worker
-   * constructs `mulberry32(seed)` itself, on its own side of the boundary.
-   * See `DEFAULT_SIMULATION_SEED` for why the value passed here is fixed.
-   */
+  /** A number, not an rng: a function cannot cross `postMessage`. */
   readonly seed: number;
 }
 
@@ -67,34 +46,20 @@ export interface SimulationProgressMessage {
 /** The terminal success message: the complete per-team rank-distribution histogram. */
 export interface SimulationResultMessage {
   readonly type: "result";
-  /**
-   * `teamKey` -> a per-rank DRAW COUNT (never a probability), indexed
-   * `rank - 1`, exactly as `simulateRanks` returns it and exactly as
-   * `continuousQuantile(dist, p, draws)` consumes it unconverted. The
-   * Worker computes no quantile of its own.
-   */
+  /** `teamKey` to draw counts (not probabilities), indexed `rank - 1`. */
   readonly rankHistograms: ReadonlyMap<string, Int32Array>;
   readonly draws: number;
   /**
-   * The draw loop's OWN `performance.now()` duration. This is NOT the
-   * figure a user should read: the user-facing elapsed time is measured on
-   * the main thread, from Run press to result arrival, which also includes
-   * worker construction and message-transfer latency — that is what the
-   * visitor actually waited through. `computeMs` exists so a
-   * representative measurement can be split into construction-plus-transfer
-   * versus compute. It must never become a second user-facing number.
+   * The draw loop's own duration, for splitting compute from startup cost. Never show it to users:
+   * they see the time measured on the main thread.
    */
   readonly computeMs: number;
-  /**
-   * An as-of run only (`simulationAsOfJob.ts`): the remaining rows that priced
-   * to no ranking point distribution and were not simulated, and how many were.
-   * Absent on every run of this module's own job, which reads stored rows.
-   */
+  /** As-of runs only: rows with no ranking point distribution, left out, and how many rows ran. */
   readonly excludedMatchKeys?: readonly string[];
   readonly simulatedMatches?: number;
 }
 
-/** The terminal failure message. Carries only `name`/`message` — never a stack, never a serialized object. */
+/** The terminal failure message. No stack, no serialized object. */
 export interface SimulationErrorMessage {
   readonly type: "error";
   readonly name: string;
@@ -104,12 +69,8 @@ export interface SimulationErrorMessage {
 export type SimulationOutboundMessage = SimulationProgressMessage | SimulationResultMessage | SimulationErrorMessage;
 
 /**
- * A bound on cost and shape at the thread boundary — NOT a re-validation of
- * pmf contents. Pmf validity (each entry finite, non-empty, summing to 1
- * within tolerance) is the publish boundary's job (`EventMatchSchema`'s
- * `.refine(isValidPmf, ...)`), with `simulateRanks`'s own up-front pass as
- * defence-in-depth. Duplicating a numeric tolerance here is how two
- * tolerances drift apart from each other.
+ * Bounds cost and shape only. Pmf validity is checked at publish and by `simulateRanks`. A second
+ * copy of the tolerance here would drift.
  */
 export function isSimulationRequest(value: unknown): value is SimulationRequest {
   if (typeof value !== "object" || value === null) return false;
@@ -126,26 +87,12 @@ export function isSimulationRequest(value: unknown): value is SimulationRequest 
 }
 
 /**
- * Runs one simulation job: validates `message`, then drives
- * `simulateRanks` in `PROGRESS_CHUNK_DRAWS`-sized chunks sharing ONE
- * `mulberry32` rng instance, emitting one `progress` message per chunk and
- * a final `result` message. Any rejection or thrown error ends the run with
- * exactly one `error` message and nothing else — no partial result, no
- * further progress.
+ * Runs one job: a `progress` message per chunk, then `result`. Any failure gives exactly one
+ * `error` and no partial result.
  *
- * Chunking is exact, not approximate: each draw inside
- * `simulateRanks` resets its accumulators from `baselines` and consumes the
- * same number of rng values regardless of how many draws are requested in
- * one call, and per-rank draw counts are additive across calls sharing one
- * rng stream. So N calls of `PROGRESS_CHUNK_DRAWS` draws sharing one
- * `mulberry32` instance consume the identical rng stream — and therefore
- * produce the identical histograms — that one call of `draws` draws would.
- * `simulationProtocol.test.ts`'s Test 4 asserts this against the core
- * directly rather than assuming it.
- *
- * Takes `message: unknown` deliberately: the untrusted-input boundary lives
- * here, in the tested module, so `simulation.worker.ts` never has to cast
- * `event.data` itself.
+ * Chunking is exact: every draw uses the same number of rng values and counts add, so chunks that
+ * share one rng give the same histograms as one call. Takes `unknown` so the untrusted input
+ * boundary stays in this tested module.
  */
 export function runSimulationJob(message: unknown, emit: (outbound: SimulationOutboundMessage) => void): void {
   if (!isSimulationRequest(message)) {

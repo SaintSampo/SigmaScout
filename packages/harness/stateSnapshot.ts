@@ -1,21 +1,16 @@
 /**
- * The offline-to-online state handoff: a shipped algorithm's in-memory state
- * to a flat array of `StateRow`s a Worker reads slices of from D1, and back,
- * losslessly (proven by a continuation-replay digest in `stateSnapshot.test.ts`).
+ * Algorithm state to flat `StateRow`s for D1, and back without loss
+ * (`stateSnapshot.test.ts` proves it by continuing a replay).
  *
- * `scopeKind` exists because the algorithms do not share a granularity: EPA and
- * SPR accumulate per TEAM, event-scoped OPR per EVENT (season-pooled OPR's
- * per-team state would exceed a Worker's memory).
+ * `scopeKind` exists because EPA and SPR keep state per team but OPR per event
+ * (season pooled OPR per team would exceed a Worker's memory).
  *
- * Every `Map` is written as a key-sorted `[key, value]` array (`JSON.stringify`
- * silently turns a `Map` into `{}`) and every object with sorted keys
- * (`canonicalize`), so re-serializing an unchanged team yields byte-identical
- * `stateJson` and a Worker tick can skip its D1 write.
+ * Maps are written as key sorted arrays and object keys are sorted, so an
+ * unchanged team gives byte identical `stateJson` and the Worker skips the write.
  *
- * The D1 bulk seed emitter (`emitSeedSql`) lives in `seedSql.ts`, the only
- * Node-bound part of the handoff. This module must stay free of Node built-ins
- * and of anything under `packages/corpus`: the live Worker reads rows through it
- * (`upcomingPricing.workerSafe.test.ts` walks the graph).
+ * The live Worker imports this module, so it must not pull in Node built ins or
+ * `packages/corpus` (`upcomingPricing.workerSafe.test.ts` checks). The SQL seed
+ * emitter lives in `seedSql.ts`.
  */
 import { z } from "zod";
 import type { EpaState } from "../core/algorithms/epa.js";
@@ -33,9 +28,7 @@ import type {
 } from "../core/rankingPoints/empiricalMoments.js";
 import type { RpMeanShiftState, RpMeanShiftVariableState } from "../core/rankingPoints/meanShift.js";
 
-// ---------------------------------------------------------------------------
 // The row shape
-// ---------------------------------------------------------------------------
 
 /** The granularities the shipped algorithms accumulate at. */
 export const STATE_ROW_SCOPE_KINDS = ["team", "event", "league"] as const;
@@ -47,7 +40,7 @@ export const StateRowSchema = z.object({
   scopeKind: z.enum(STATE_ROW_SCOPE_KINDS),
   scopeKey: z.string().min(1),
   stateJson: z.string(),
-  /** A short opaque string identifying the publish run that produced this row. */
+  /** Identifies the publish run that wrote this row. */
   generation: z.string().min(1),
   /** ISO timestamp of when this row was computed. */
   computedAt: z.string().min(1),
@@ -56,17 +49,9 @@ export const StateRowSchema = z.object({
 export type StateRow = z.infer<typeof StateRowSchema>;
 
 /**
- * THE LIVE TICK'S D1 READ-KEY RULE: the team scope keys a read must cover for
- * these rosters — every key, plus `DEMO_PSEUDO_TEAM_KEY` when any key is a demo
- * key, because `spr.predict` remaps demo robots to that pseudo team. Sorted and
- * de-duplicated.
- *
- * Written as `stateBlockScopeKeys` in `eventStatePricing.ts` (260915-isq) to say
- * which rows a `state` block had to carry; it moved here, and lost the `Block`
- * from its name, when quick task 260923-3w7 deleted that module. The rule never
- * had anything to do with blocks beyond having been written for one: it is about
- * which D1 rows the pricer needs in hand, and `scheduled.ts`'s Phase A reads
- * exactly these keys (chunked at `MAX_SCOPE_KEYS_PER_READ`).
+ * The team rows a read must cover for these rosters: every key, plus
+ * `DEMO_PSEUDO_TEAM_KEY` for demo keys, because `spr.predict` remaps demo
+ * robots to it. Sorted and de-duplicated.
  */
 export function stateScopeKeys(teamKeys: Iterable<string>): string[] {
   const keys = new Set<string>();
@@ -77,13 +62,13 @@ export function stateScopeKeys(teamKeys: Iterable<string>): string[] {
   return [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-/** The publish stamp, passed explicitly and never defaulted, like every other publish-path stamp. */
+/** The publish stamp. Passed explicitly, never defaulted. */
 export interface StateStamp {
   readonly generation: string;
   readonly computedAt: string;
 }
 
-/** Thrown when `deserializeState` gets no league row: a load without league aggregates would silently cold-start every metric. */
+/** Without league aggregates every metric would silently cold start, so fail loudly. */
 export class MissingLeagueRowError extends Error {
   constructor(algorithmId: string) {
     super(
@@ -94,7 +79,7 @@ export class MissingLeagueRowError extends Error {
   }
 }
 
-/** Thrown when `serializeState` or `deserializeState` is given an algorithm id with no branch of its own. */
+/** An algorithm id with no serializer of its own. */
 export class UnknownStateAlgorithmError extends Error {
   constructor(algorithmId: string) {
     super(`serializeState/deserializeState: unknown algorithm id "${algorithmId}" (known: opr, epa, spr)`);
@@ -103,42 +88,17 @@ export class UnknownStateAlgorithmError extends Error {
 }
 
 /**
- * The shape every league payload must declare (`snapshotShapeVersion`) so
- * `deserializeState` refuses anything stale.
+ * The shape version every league row declares, so stale rows are refused.
  *
- * Bump it whenever a league OR team row's fields change shape, including an
- * added passenger key: the Worker's `readScopedState` filters by `algorithm_id`
- * only, so this check is the only thing that stops a stale seeded row
- * deserializing a new field as `undefined` (a row without the RP mean shift
- * would resume a fresh shift and silently misprice live matches). Every bump
- * needs a Worker re-seed from a fresh publish: seed first, deploy second.
- *
- * 16 -> 17 (SPR 9.0.0): the spr league row gains `sigmascoutRpPopulation`,
- * the RP cold-team prior's season-tagged population summary. A shape-16 row
- * lacks the key; a Worker reading one would resume an empty population and
- * price cold and thin teams differently from the artifacts it serves, with no
- * error. Like every bump, it needs a reseed from a fresh publish.
- *
- * 17 -> 18 (EPA 14.0.0, quick task 260929-mat): epa team rows gain
- * `rpSlotOffsets` (each team's season-scoped bonus RP slot offsets, omitted
- * when empty) and the epa league row gains `rpLeague` (the walk-forward bonus
- * rate state and the frozen week 1 rates). A shape-17 row lacks both; a Worker
- * reading one would resume every EPA slot at its cold value and fold live RP
- * odds that diverge from the artifacts it serves, with no error. Like every
- * bump, it needs a reseed from a fresh publish.
- *
- * 18 -> 19 (SPR 12.0.0): spr team rows gain `solo` (the own points offset and
- * its season bookkeeping) and the spr league row gains `solo`, `pickedEvents`
- * and `pendingPicks`. A shape-18 row lacks them; a Worker reading one could
- * not fold a robot's own points or tell whether an event's picks were read.
- * Like every bump, it needs a reseed from a fresh publish.
- *
- * Removing a field needs no bump: deserializers read named fields and ignore
- * extras.
+ * Bump it whenever a league or team row's fields change, including a new
+ * passenger key. This check is all that stops a stale D1 row reading a new
+ * field as `undefined` and silently mispricing live matches. Every bump needs a
+ * reseed from a fresh publish: seed first, deploy second. Removing a field
+ * needs no bump, since extras are ignored.
  */
 export const STATE_SNAPSHOT_SHAPE_VERSION = 19;
 
-/** Thrown when the league row's `snapshotShapeVersion` is absent or not `STATE_SNAPSHOT_SHAPE_VERSION`, instead of misreading its fields. */
+/** The league row's `snapshotShapeVersion` is missing or different. */
 export class LeagueRowShapeVersionError extends Error {
   constructor(algorithmId: string, found: unknown) {
     super(
@@ -153,18 +113,14 @@ export class LeagueRowShapeVersionError extends Error {
 }
 
 /**
- * A league row's `stateJson` must never grow with team count; it holds only
- * league-wide aggregates. 16 KB leaves headroom for more components while
- * staying about 6x under D1's 100,000-byte statement limit. Asserted by tests,
- * not thrown by `serializeState`.
+ * A league row must never grow with team count. 16 KB is about 6x under D1's
+ * 100,000 byte statement limit. Checked by tests, not by `serializeState`.
  */
 export const MAX_LEAGUE_ROW_BYTES = 16384;
 
-// ---------------------------------------------------------------------------
 // Stable serialization helpers
-// ---------------------------------------------------------------------------
 
-/** Recursively sorts plain objects' keys (arrays keep their order), so equal values stringify identically regardless of insertion order. */
+/** Sorts object keys recursively, so equal values stringify identically. */
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (value !== null && typeof value === "object") {
@@ -181,7 +137,7 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
 
-/** A map as a key-sorted `[key, value]` array, the one shape every `Map` is serialized through. */
+/** A map as a key sorted `[key, value]` array. */
 function sortedEntries<V>(map: ReadonlyMap<string, V>): [string, V][] {
   return [...map.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
@@ -205,9 +161,7 @@ function makeRow(
   };
 }
 
-// ---------------------------------------------------------------------------
 // EPA
-// ---------------------------------------------------------------------------
 
 interface SerializedEpaTeamState {
   components: Record<string, number>;
@@ -218,20 +172,20 @@ interface SerializedEpaLeague {
   snapshotShapeVersion: number;
   season: number | null;
   allianceScoreStats: ExpandingStats;
-  /** The season-wide pair behind the live, pre-seal foul rate. Independent accumulators, so flat fields are safe. */
+  /** Season wide accumulators behind the live foul rate before week 1 seals. */
   allianceNoFoulStats: ExpandingStats;
   allianceFoulStats: ExpandingStats;
-  /** The outgoing season's alliance-score mean. `null` on the wire stands for `NaN` ("no boundary crossed yet"), since JSON has no NaN. */
+  /** Last season's alliance score mean. `null` stands for `NaN` (no boundary yet). */
   carrySeedMean: number | null;
-  /** EPA's week-1 calibration state, nested so its fields can never be partially present. */
+  /** Week 1 calibration, nested so it cannot be partly present. */
   weekOne: SerializedEpaWeekOne;
   fallbackSkipped: number;
   breakdownParseFailureCount: number;
-  /** EPA's bonus RP league rate state (`EpaRpLeagueState`), field for field; `frozenRates` is `null` until the week 1 seal freezes it. Shape 18. */
+  /** Bonus RP league rates. `frozenRates` is `null` until week 1 seals. */
   rpLeague: SerializedEpaRpLeague;
 }
 
-/** The wire form of `EpaRpLeagueState`; plain JSON already. Flat in team count: one entry per bonus name. */
+/** Wire form of `EpaRpLeagueState`. One entry per bonus, flat in team count. */
 interface SerializedEpaRpLeague {
   alliances: number;
   sums: Record<string, number>;
@@ -240,26 +194,26 @@ interface SerializedEpaRpLeague {
   frozenRates: Record<string, number> | null;
 }
 
-/** The wire form of `EpaWeekOneState`; already plain JSON, so no NaN handling. */
+/** Wire form of `EpaWeekOneState`. */
 interface SerializedEpaWeekOne {
   stats: ExpandingStats;
   frozen: { mean: number; sd: number } | null;
-  /** The week-1-only no-foul/foul accumulators the frozen rate is sealed from. */
+  /** Week 1 only accumulators the frozen rate is sealed from. */
   noFoulStats: ExpandingStats;
   foulStats: ExpandingStats;
-  /** The frozen `get_foul_rate()` record, or `null` when the seal refused a degenerate rate. */
+  /** The frozen foul rate, or `null` when the rate was degenerate. */
   frozenFoul: { rate: number; noFoulMean: number } | null;
   sealed: boolean;
 }
 
-/** An EPA team row: current-season state, prior-season ratings, or both. Absent parts are omitted, never placeholders. */
+/** An EPA team row. Absent parts are omitted. */
 interface SerializedEpaTeamRow {
   current?: SerializedEpaTeamState;
   priorSeasonLastSeason?: number;
   priorSeasonYearBefore?: number;
-  /** Carried across the latest season boundary but not yet rescaled to the new season's points. Omitted when false, so ordinary rows stay byte-identical. */
+  /** Carried over the season boundary but not yet rescaled to new points. Omitted when false. */
   carryPending?: true;
-  /** This season's bonus RP slot offsets, keyed by bonus name (shape 18). Omitted when the team has none. */
+  /** This season's bonus RP slot offsets by bonus name. Omitted when none. */
   rpSlotOffsets?: Record<string, number>;
 }
 
@@ -295,16 +249,15 @@ function serializeEpaState(algorithmId: string, algorithmVersion: string, state:
 
   const rows: StateRow[] = [makeRow(algorithmId, algorithmVersion, "league", "league", leagueJson, stamp)];
 
-  // The union of every map's keys, so a team present in only one still gets a row.
+  // The union of all keys, so a team in only one map still gets a row.
   const teamKeys = new Set<string>([
     ...state.teamComponents.keys(),
     ...state.teamMatchCounts.keys(),
     ...state.priorSeasonRatings.lastSeason.keys(),
     ...state.priorSeasonRatings.yearBefore.keys(),
-    // Redundant today (pending teams come from `teamComponents`), but keeps the
-    // flag if that ever stops being true.
+    // Redundant today, but keeps the flag if pending teams ever lack components.
     ...state.carryPending,
-    // Redundant too (a team with slot offsets has played), kept for the same reason.
+    // Redundant for the same reason.
     ...state.rpSlotOffsets.keys(),
   ]);
   for (const teamKey of [...teamKeys].sort()) {
@@ -359,14 +312,13 @@ function deserializeEpaState(algorithmId: string, rows: readonly StateRow[]): Ep
     teamComponents,
     teamMatchCounts,
     allianceScoreStats: leagueJson.allianceScoreStats,
-    // No `??` default: the shape gate guarantees presence, and a default would
-    // silently pin the Worker at a legal-looking zero foul rate.
+    // No `??` default: it would silently pin the Worker at a zero foul rate.
     allianceNoFoulStats: leagueJson.allianceNoFoulStats,
     allianceFoulStats: leagueJson.allianceFoulStats,
     carrySeedMean: leagueJson.carrySeedMean === null ? Number.NaN : leagueJson.carrySeedMean,
     carryPending,
-    // No `??` default: one would leave the Worker on the live week-1 estimate
-    // while the publisher uses the frozen constant.
+    // No `??` default: the Worker would use a live week 1 estimate while the
+    // publisher uses the frozen one.
     weekOne: {
       stats: leagueJson.weekOne.stats,
       frozen: leagueJson.weekOne.frozen === null ? null : { mean: leagueJson.weekOne.frozen.mean, sd: leagueJson.weekOne.frozen.sd },
@@ -381,8 +333,7 @@ function deserializeEpaState(algorithmId: string, rows: readonly StateRow[]): Ep
     fallbackSkipped: leagueJson.fallbackSkipped,
     priorSeasonRatings: { lastSeason, yearBefore },
     rpSlotOffsets,
-    // No `??` default: the shape gate guarantees presence, and a default would
-    // silently restart every live EPA bonus rate at the uninformed 0.5.
+    // No `??` default: it would silently restart every bonus rate at 0.5.
     rpLeague: {
       alliances: leagueJson.rpLeague.alliances,
       sums: leagueJson.rpLeague.sums,
@@ -394,9 +345,7 @@ function deserializeEpaState(algorithmId: string, rows: readonly StateRow[]): Ep
   };
 }
 
-// ---------------------------------------------------------------------------
-// OPR (event-scoped — rows keyed by EVENT, never team)
-// ---------------------------------------------------------------------------
+// OPR (rows keyed by event, never team)
 
 interface SerializedOprEventState {
   observations: { teams: string[]; allianceScore: number }[];
@@ -405,11 +354,11 @@ interface SerializedOprEventState {
 
 interface SerializedOprLeague {
   snapshotShapeVersion: number;
-  /** The season-wide expanding alliance-score accumulator behind OPR's logistic scale. League-scoped, like every other algorithm's own `allianceScoreStats`. */
+  /** Season wide alliance score stats behind OPR's logistic scale. */
   allianceScoreStats: ExpandingStats;
 }
 
-/** `lastEventByTeam`'s entry, in its own team row: the league row must stay flat in team count, and an event row is ambiguous under interleaved events. */
+/** `lastEventByTeam` lives in team rows: the league row must stay flat, and event rows are ambiguous when events interleave. */
 interface SerializedOprTeamRow {
   lastEventKey: string;
 }
@@ -467,9 +416,7 @@ function deserializeOprState(algorithmId: string, rows: readonly StateRow[]): Op
   return { perEvent, lastEventByTeam, allianceScoreStats: leagueJson.allianceScoreStats };
 }
 
-// ---------------------------------------------------------------------------
 // SPR
-// ---------------------------------------------------------------------------
 
 interface SerializedSprLeague {
   snapshotShapeVersion: number;
@@ -477,26 +424,26 @@ interface SerializedSprLeague {
   logTau: number;
   scale: number;
   scaleCount: number;
-  /** This season's own point statistics, in `SprSoloStats` field order. */
+  /** Own points statistics, in `SprSoloStats` field order. */
   solo?: [number, number, number, number, number, number, number, number];
   /** Events whose alliance picks were already read. */
   pickedEvents?: string[];
-  /** Pick moves waiting for their team's next match, as [teamKey, move] pairs. */
+  /** Pick moves waiting for the team's next match. */
   pendingPicks?: [string, number][];
-  /** Display-only per-phase point scales, keyed by group id. */
+  /** Display only scales per phase. */
   phaseScale: Record<string, number>;
   phaseScaleCount: Record<string, number>;
 }
 
-/** One team's whole SPR state: slow talent (L) and fast form (S), each a mean and a variance. */
+/** One team's SPR state: talent (L) and form (S), each a mean and variance. */
 interface SerializedSprTeamRow {
   muL: number;
   pL: number;
   muS: number;
   pS: number;
-  /** The own points offset and its covariances, then its season bookkeeping: [muE, pE, cEL, cES, soloOpen, soloMean, soloCount]. */
+  /** Own points offset, covariances and season bookkeeping: [muE, pE, cEL, cES, soloOpen, soloMean, soloCount]. */
   solo?: [number, number, number, number, 0 | 1, number, number];
-  /** Display-only per-phase filters, keyed by group id. A missing entry restores as a fresh phase filter; the predictor fields above resume exactly. */
+  /** Display only filters per phase. A missing entry restores fresh. */
   phases?: Record<string, SerializedSprPhase>;
 }
 
@@ -511,10 +458,8 @@ function serializeSprState(algorithmId: string, algorithmVersion: string, state:
   const leagueJson: SerializedSprLeague = {
     snapshotShapeVersion: STATE_SNAPSHOT_SHAPE_VERSION,
     season: state.season,
-    // Real league state, not derived: logTau is the online link temperature,
-    // scale is a trailing online estimate of the point level (not a season
-    // constant), and scaleCount pins its learning rate at the `scaleMinLr`
-    // floor. Dropping any of them silently resets a resumed model.
+    // logTau, scale and scaleCount are real state, not derived. Dropping any
+    // silently resets a resumed model.
     logTau: state.logTau,
     scale: state.scale,
     scaleCount: state.scaleCount,
@@ -566,7 +511,7 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
     if (row.scopeKind !== "team") continue;
     const t = JSON.parse(row.stateJson) as SerializedSprTeamRow;
     if (isPassengerOnlyTeamJson(t as unknown as Record<string, unknown>)) continue;
-    // A row written by hand with only the rating resumes with no own points history.
+    // A hand written row with only the rating has no own points history.
     const [muE, pE, cEL, cES, soloOpen, soloMean, soloCount] = t.solo ?? [0, 0, 0, 0, 0, 0, 0];
     teams.set(row.scopeKey, { muL: t.muL, pL: t.pL, muS: t.muS, pS: t.pS, muE, pE, cEL, cES, soloOpen: soloOpen === 1, soloMean, soloCount });
     for (const phase of COMPONENT_GROUP_IDS) {
@@ -607,24 +552,17 @@ function deserializeSprState(algorithmId: string, rows: readonly StateRow[]): Sp
   };
 }
 
-// ---------------------------------------------------------------------------
-// The SigmaScout-layer passengers
-// ---------------------------------------------------------------------------
-//
-// Level-2 passengers ride in level-1 rows under `sigmascout{Feature}` keys,
-// written and read only by the helpers below; they are not algorithm state, and
-// every per-algorithm deserializer ignores them. Per-team beliefs go in team
-// rows only, because nothing in the league row may scale with team count.
+// SigmaScout layer passengers: kept in `sigmascout*` keys of the same rows and
+// ignored by every algorithm deserializer. Per team data goes in team rows only,
+// because the league row must not scale with team count.
 
-/** Every level-2 passenger key starts with this, and no level-1 serializer writes a key that does. */
+/** No level 1 serializer writes a key with this prefix. */
 const PASSENGER_KEY_PREFIX = "sigmascout";
 
 /**
- * True for a team row that holds passengers and nothing else. SPR keys every
- * demo robot as `DEMO_PSEUDO_TEAM_KEY` at level 1 while the Sigma and RP
- * accumulators keep a belief under each RAW demo key, so that belief has no
- * level-1 row to ride in and gets a row of its own (`injectTeamPassenger`).
- * Every algorithm deserializer skips such a row: it is not a team.
+ * A team row holding only passengers. SPR stores demo robots under one pseudo
+ * team, but Sigma and RP keep a belief per raw demo key, which needs a row of
+ * its own. Algorithm deserializers skip these rows.
  */
 function isPassengerOnlyTeamJson(parsed: Record<string, unknown>): boolean {
   const keys = Object.keys(parsed);
@@ -632,11 +570,8 @@ function isPassengerOnlyTeamJson(parsed: Record<string, unknown>): boolean {
 }
 
 /**
- * Injects one passenger per team into the TEAM rows, returning new rows. A
- * value whose key has no team row gets a passenger-only row appended, in
- * ascending key order and stamped from the first row, instead of being
- * dropped: dropping it was silent, and cost 13 Sigma and 6 RP beliefs on
- * `2026auwarp` (measured by quick task 260917-mwu).
+ * Adds one passenger per team to the team rows. A value with no team row gets a
+ * passenger only row. Never drop it: that loses beliefs silently.
  */
 function injectTeamPassenger<T>(rows: readonly StateRow[], passengerKey: string, values: ReadonlyMap<string, T>): StateRow[] {
   const seen = new Set<string>();
@@ -660,11 +595,7 @@ function injectTeamPassenger<T>(rows: readonly StateRow[], passengerKey: string,
 const SIGMA_BELIEF_KEY = "sigmascoutSigma";
 const SIGMA_POPULATION_KEY = "sigmascoutSigmaPopulation";
 
-/**
- * The inverse of `withSigmaBeliefs`. A belief missing any field is skipped, not
- * part-filled: a partial belief gives a plausible wrong band, which is far
- * harder to notice than no band.
- */
+/** Inverse of `withSigmaBeliefs`. A partial belief is skipped: a wrong band is harder to notice than none. */
 export function readSigmaBeliefs(rows: readonly StateRow[]): Map<string, SigmaBelief> {
   const beliefs = new Map<string, SigmaBelief>();
   for (const row of rows) {
@@ -692,12 +623,12 @@ export function readSigmaBeliefs(rows: readonly StateRow[]): Map<string, SigmaBe
   return beliefs;
 }
 
-/** Injects each team's Sigma belief into the TEAM rows, returning new rows rather than mutating them. A belief with no team row gets a passenger-only row (`injectTeamPassenger`). */
+/** Adds each team's Sigma belief to the team rows. */
 export function withSigmaBeliefs(rows: readonly StateRow[], beliefs: ReadonlyMap<string, SigmaBelief>): StateRow[] {
   return injectTeamPassenger(rows, SIGMA_BELIEF_KEY, beliefs);
 }
 
-/** The Sigma population statistics from the LEAGUE row, or `undefined` (a real answer: the caller uses the flat prior). */
+/** Sigma population statistics from the league row. `undefined` means use the flat prior. */
 export function readSigmaPopulation(rows: readonly StateRow[]): SigmaPopulation | undefined {
   for (const row of rows) {
     if (row.scopeKind !== "league") continue;
@@ -716,7 +647,7 @@ export function readSigmaPopulation(rows: readonly StateRow[]): SigmaPopulation 
   return undefined;
 }
 
-/** Injects the Sigma population statistics into the LEAGUE row. Three numbers, so this cannot scale with team count. */
+/** Adds the Sigma population statistics to the league row. */
 export function withSigmaPopulation(rows: readonly StateRow[], population: SigmaPopulation): StateRow[] {
   return rows.map((row) => {
     if (row.scopeKind !== "league") return row;
@@ -725,14 +656,11 @@ export function withSigmaPopulation(rows: readonly StateRow[], population: Sigma
   });
 }
 
-/** The team-row key for ranking-point beliefs. */
 const RP_BELIEF_KEY = "sigmascoutRp";
 
 /**
- * The inverse of `withRpBeliefs`. All-or-nothing per team: if any variable entry
- * is missing a field or non-finite, the whole team is skipped, because
- * `momentsFor` silently sums whatever it finds and a half-filled record yields
- * a narrower, overconfident pmf. A team with no key means "no history".
+ * Inverse of `withRpBeliefs`. All or nothing per team: a half filled record
+ * would give a narrower, overconfident pmf.
  */
 export function readRpBeliefs(rows: readonly StateRow[]): Map<string, RpTeamBeliefs> {
   const beliefs = new Map<string, RpTeamBeliefs>();
@@ -768,19 +696,14 @@ export function readRpBeliefs(rows: readonly StateRow[]): Map<string, RpTeamBeli
   return beliefs;
 }
 
-/** Injects each team's RP beliefs into the TEAM rows, returning new rows. A team with no belief gets no key; a belief with no team row gets a passenger-only row (`injectTeamPassenger`). */
+/** Adds each team's RP beliefs to the team rows. */
 export function withRpBeliefs(rows: readonly StateRow[], beliefs: ReadonlyMap<string, RpTeamBeliefs>): StateRow[] {
   return injectTeamPassenger(rows, RP_BELIEF_KEY, beliefs);
 }
 
-/** The league-row key for the ranking-point mean shift (`meanShift.ts`). */
 const RP_MEAN_SHIFT_KEY = "sigmascoutRpMeanShift";
 
-/**
- * The inverse of `withRpMeanShift`, or `undefined` (the caller starts a fresh
- * accumulator). All-or-nothing: any malformed field makes the whole state
- * `undefined`, since a half-read shift would move some variables and not others.
- */
+/** Inverse of `withRpMeanShift`. All or nothing: a half read shift would move only some variables. */
 export function readRpMeanShift(rows: readonly StateRow[]): RpMeanShiftState | undefined {
   for (const row of rows) {
     if (row.scopeKind !== "league") continue;
@@ -808,7 +731,7 @@ export function readRpMeanShift(rows: readonly StateRow[]): RpMeanShiftState | u
   return undefined;
 }
 
-/** Injects the mean shift into the LEAGUE row, returning new rows. A count and sum per variable, so it cannot scale with team count. */
+/** Adds the mean shift to the league row. */
 export function withRpMeanShift(rows: readonly StateRow[], state: RpMeanShiftState): StateRow[] {
   return rows.map((row) => {
     if (row.scopeKind !== "league") return row;
@@ -817,15 +740,11 @@ export function withRpMeanShift(rows: readonly StateRow[], state: RpMeanShiftSta
   });
 }
 
-/** The league-row key for the RP cold-team prior's population summary (`empiricalMoments.ts`, shape 17). */
 const RP_POPULATION_KEY = "sigmascoutRpPopulation";
 
 /**
- * The inverse of `withRpPopulation`, or `undefined` (the Worker resumes an
- * empty population). All-or-nothing: any malformed field makes the whole
- * summary `undefined`, since a half-read summary would price some variables
- * from the league and others from nothing. The season tag is checked against
- * the rule module by `RpMomentsAccumulator.fromBeliefs`, not here.
+ * Inverse of `withRpPopulation`. All or nothing. `RpMomentsAccumulator.fromBeliefs`
+ * checks the season tag.
  */
 export function readRpPopulation(rows: readonly StateRow[]): RpPopulationState | undefined {
   for (const row of rows) {
@@ -855,7 +774,7 @@ export function readRpPopulation(rows: readonly StateRow[]): RpPopulationState |
   return undefined;
 }
 
-/** Injects the RP population summary into the LEAGUE row, returning new rows. Three numbers per variable, so it cannot scale with team count. */
+/** Adds the RP population summary to the league row. */
 export function withRpPopulation(rows: readonly StateRow[], state: RpPopulationState): StateRow[] {
   return rows.map((row) => {
     if (row.scopeKind !== "league") return row;
@@ -864,11 +783,9 @@ export function withRpPopulation(rows: readonly StateRow[], state: RpPopulationS
   });
 }
 
-// ---------------------------------------------------------------------------
 // Public dispatch
-// ---------------------------------------------------------------------------
 
-/** One algorithm's state as `StateRow`s for a D1 seed. Any unbranched id throws rather than falling into another model's serializer. */
+/** One algorithm's state as D1 seed rows. An unknown id throws. */
 export function serializeState(
   algorithmId: string,
   algorithmVersion: string,
@@ -881,7 +798,7 @@ export function serializeState(
   throw new UnknownStateAlgorithmError(algorithmId);
 }
 
-/** The inverse of `serializeState`, for a matching (possibly partial) set of rows. Throws `MissingLeagueRowError` without a league row. */
+/** Inverse of `serializeState`; rows may be partial but need a league row. */
 export function deserializeState(algorithmId: string, rows: readonly StateRow[]): EpaState | OprState | SprState {
   if (algorithmId === "opr") return deserializeOprState(algorithmId, rows);
   if (algorithmId === "epa") return deserializeEpaState(algorithmId, rows);

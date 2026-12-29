@@ -5,26 +5,12 @@ import { MetricValue, type DisplayMetric } from "./MetricValue";
 import { usesSigmaScore } from "../../../../packages/harness/sigmaScore.js";
 
 /**
- * The shared split-pill component. Sigma Score no longer gets its own
- * column or tile anywhere in the site — wherever a Sigma-enabled
- * algorithm's Total renders, it renders as ONE joined shape: Total in
- * Total's own tier colour, then a "±" and Sigma to two decimals in Sigma's
- * own tier colour. A team, tile or cell with no published Sigma renders
- * BYTE-IDENTICAL to plain `MetricValue` — this component never invents a
- * right half.
+ * Total and Sigma Score joined in one split pill, each half in its own tier
+ * colour. With no Sigma it renders exactly what `MetricValue` renders.
+ * `neutral` is for a three team band, which has no percentile.
  *
- * `sigma`'s two shapes: `{ value, tier }` for a normal (inverted-residual)
- * Sigma tier, or `{ value, neutral: true }` for the Alliances Combined
- * Total's untiered band half — there is no percentile for a three-team
- * band, so it gets the neutral slate treatment rather than an invented tier.
- *
- * `total.spread` is NEVER read here, on purpose (see `DisplayMetric`'s own
- * doc): the ± this component prints is always Sigma, never the algorithm's
- * own spread.
- *
- * No `aria-label` on the inner spans: a generic `<span>` silently drops an
- * `aria-label`, and the visible text — "425.67" then "±92.00" — already IS
- * the accessible text.
+ * `total.spread` is never read: the ± here is always Sigma. No `aria-label` on
+ * the spans, since a plain span drops it and the visible text already reads well.
  */
 export interface TotalSigmaValueSigma {
   value: number;
@@ -47,14 +33,11 @@ export function TotalSigmaValue({
   whole?: boolean;
 }) {
   if (total === undefined) {
-    // A Sigma value never renders without its Total — the blank cell wins.
+    // A Sigma never renders without its Total.
     return <MetricValue className={className} />;
   }
 
   if (sigma === undefined) {
-    // Byte-identical to today: every no-Sigma surface (OPR, EPA, a team with
-    // no sigma entry, a pre-republish artifact) is unaffected by this
-    // component's existence.
     return <MetricValue metric={total} tier={totalTier} className={className} whole={whole} />;
   }
 
@@ -75,14 +58,7 @@ export function TotalSigmaValue({
   );
 }
 
-/**
- * Measured worst-case column width: Total up to 6 characters ("425.67"
- * event; "400.21"/"-41.67" season), Sigma up to 5 characters (max 92.00,
- * 2026). The pill "425.67" | "±92.00" measures 130.31px;
- * `TOTAL_SIGMA_COLUMN_WIDTH_PX` is that content width plus 16px TableCell
- * padding plus a 6px hinting buffer, rounded up to an even px. The header
- * ("TOTAL ± SIGMA") fits inside it.
- */
+/** Fits the widest pill ("425.67 ±92.00", about 130px) plus cell padding and a small buffer. */
 export const TOTAL_SIGMA_COLUMN_WIDTH_PX = 154;
 
 /** "Total ± Sigma" for a Sigma-enabled algorithm, "Total" otherwise. */

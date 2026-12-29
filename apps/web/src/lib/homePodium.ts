@@ -1,57 +1,27 @@
 /**
- * The home page podium's pooled-accuracy model.
- *
- * Pooling is the exact reconstruction the Compare artifacts support:
- * `winnerAccuracy * scoredCount` is the correct-call COUNT for a slice, so
- * summing those across seasons and dividing by the summed `scoredCount` is
- * the pooled accuracy of the whole 2024–2026 population — a weighted mean,
- * never a mean-of-means (which would over-weight small seasons). Only the
- * `combined` compLevelView slices participate, matching the accuracy the
- * Compare page headlines.
- *
- * Every number the podium renders is derived HERE from fetched artifacts at
- * run time — no hand-typed percentage anywhere.
- *
- * The slice lookup is SEASON-asserted, not just algorithm+compLevelView, so
- * a mis-keyed or multi-season artifact list cannot silently pool the same
- * season twice (or pool a season the caller never asked for). This could
- * NOT be written as `s.season === artifact.season`: `CompareArtifact`
- * (`CompareArtifactSchema` = `PagePreambleSchema` + `algorithms` + `slices`)
- * carries no top-level `season` field at all; `season` lives on each SLICE,
- * one level down. The artifact therefore cannot assert its own season —
- * only the CALLER, who fetched it for a specific year, knows which one to
- * assert. That is why the assert lives in the signature (a list of
- * season/artifact pairs) rather than inside this function reading
- * `artifact.season` off input that does not have it.
+ * Pooled winner accuracy for the home podium: total correct calls over total
+ * scored matches (not a mean of means), from `combined` slices. The artifact
+ * has no season of its own, so the caller passes it and each slice is checked.
  */
 import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
 import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
 
-/** The seasons the podium pools — the user's own choice of window. 2022–2023 exist on the Compare page; the front door leads with the three most recent seasons. */
+/** The three most recent full seasons. */
 export const PODIUM_SEASONS: readonly number[] = [2024, 2025, 2026];
 
 export interface PodiumEntry {
   readonly algorithmId: PublishedAlgorithmId;
-  /** Pooled 2024–2026 combined-view winner accuracy, 0..1. */
+    /** 0 to 1. */
   readonly accuracy: number;
-  /** Total scored matches backing the pooled figure. */
   readonly scoredCount: number;
 }
 
-/** One artifact paired with the season the caller fetched it for — the pairing the season assert needs, since the artifact cannot name its own season. */
 export interface SeasonedCompareArtifact {
   readonly season: number;
   readonly artifact: CompareArtifact;
 }
 
-/**
- * Pools each algorithm's combined-view accuracy across the given
- * season/artifact pairs and returns entries sorted best-first (the podium
- * order). Throws — naming the season — if any pair is missing an algorithm's
- * combined slice FOR THE SEASON IT WAS FETCHED FOR, or if a slice's own
- * `season` does not match the caller's claimed season for that artifact. A
- * malformed input must fail loudly, not render a silently wrong podium.
- */
+/** Sorted best first. Throws on a missing slice rather than show a wrong podium. */
 export function pooledAccuracyPodium(seasonedArtifacts: readonly SeasonedCompareArtifact[]): PodiumEntry[] {
   const entries = PUBLISHED_ALGORITHM_IDS.map((algorithmId) => {
     let correct = 0;

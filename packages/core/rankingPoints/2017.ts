@@ -1,27 +1,15 @@
 /**
- * 2017 (FIRST STEAMWORKS) RP rule module. Both bonuses are exact and flat across
- * event tiers (0 FP/FN at every tier, full official qual population), so
- * `reconciliation.test.ts` has no 2017 tolerance entry and a later mismatch is a
- * rule error. `predictThresholds` matches `parse` exactly: no boolean input and no
- * conservative branch.
+ * 2017 (FIRST STEAMWORKS) ranking point rules.
  *
- * The obvious rotor rule, `autoRotorPoints + teleopRotorPoints >= 160`, is wrong:
- * auto and teleop rotors are worth different points, so each half is divided by its
- * own per-rotor value (60 auto, 40 teleop) first. Fuel halves share a unit, so
- * `>= 40` on the plain sum is correct.
- *
- * Deliberately never read: the roll-up totals, `tba_rpEarned`, per-robot and
- * touchpad string fields (positional correspondence is unverified), and the
- * rotor-engaged booleans. The two `*RankingPointAchieved` booleans are read only as
- * `recordedBonusFlags`.
- *
- * Threshold comparisons are `>=` throughout.
+ * The rotor rule is not "auto plus teleop rotor points >= 160": auto and teleop
+ * rotors are worth different points, so each half is divided by its own per
+ * rotor value first.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
 import { assertFiniteThresholdVariables, evaluateBonusPredicates, eventTierFor } from "./constants.js";
 
-/** Only the fields this module reads; zod's default strip mode drops the rest (deliberately not `.passthrough()`). */
+/** Only the fields read; zod strips the rest. */
 const SideSchema = z.object({
   autoFuelPoints: z.number().finite(),
   teleopFuelPoints: z.number().finite(),
@@ -36,50 +24,50 @@ const Rp2017Schema = z.object({
   blue: SideSchema,
 });
 
-/** kPa threshold: `autoFuelPoints + teleopFuelPoints >= 40`. Not tiered (measured). */
+/** Auto plus teleop fuel points. */
 const KPA_FUEL_POINTS_THRESHOLD: RpTieredThreshold = { base: 40, districtChampionship: 40, championship: 40 };
 
-/** Rotor threshold: four rotors. Not tiered (measured). */
+/** Four rotors. */
 const ROTOR_COUNT_THRESHOLD: RpTieredThreshold = { base: 4, districtChampionship: 4, championship: 4 };
 
-/** Per-rotor point values that convert each rotor point field back into a rotor count (observed `autoRotorPoints` in {0, 60, 120}, `teleopRotorPoints` in {0, 40, 80, 120, 160}). */
+/** Points per rotor, to turn each point field back into a count. */
 const AUTO_ROTOR_POINTS_PER_ROTOR = 60;
 const TELEOP_ROTOR_POINTS_PER_ROTOR = 40;
 
-/** The recomputed rotor COUNT (0..4) from the two rotor point fields. */
+/** Rotor count (0..4). */
 function rotorCount(autoRotorPoints: number, teleopRotorPoints: number): number {
   return autoRotorPoints / AUTO_ROTOR_POINTS_PER_ROTOR + teleopRotorPoints / TELEOP_ROTOR_POINTS_PER_ROTOR;
 }
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "autoFuelPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: no fuel cap.
+    // No fuel cap.
     lattice: { step: 1, min: 0 },
   },
   {
     name: "teleopFuelPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: no fuel cap.
+    // No fuel cap.
     lattice: { step: 1, min: 0 },
   },
-  // Point values, converted to a rotor count by the per-rotor divisors; TBA's 2017 breakdown has no count field.
+  // TBA has no rotor count, so points are divided down.
   {
     name: "autoRotorPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: 60 per rotor turning at end of AUTO; AUTO gears (three preloads plus the reserve) finish rotors 1 and 2 only.
+    // 60 per rotor in AUTO; AUTO gears finish rotors 1 and 2 only.
     lattice: { step: 60, min: 0, max: 120 },
   },
   {
     name: "teleopRotorPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: 40 per rotor, 4 rotors, counted apart from AUTO rotors.
+    // 40 per rotor, 4 rotors, counted apart from AUTO rotors.
     lattice: { step: 40, min: 0, max: 160 },
   },
 ];
@@ -150,7 +138,7 @@ export const rp2017: RpRuleModule = {
     };
   },
 
-  /** Identical to `parse`'s rule logic: both bonuses are exact from the four tracked threshold variables. */
+  /** Same rule as `parse`. */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

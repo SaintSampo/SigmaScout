@@ -1,58 +1,29 @@
 /**
- * Curated FIRST Championship pre-qualified team lists, per season. Applies
- * only to the "cmp" (Championship) tier — the district-event and DCMP tiers
- * have no pre-qualification concept at all, only points and award-based
- * slots.
+ * Curated FIRST Championship pre-qualified teams per season ("cmp" tier only).
+ * `locks.ts` removes them from the champ points pool and they use no slot.
  *
- * `prequalifiedTeams(season)` feeds `locks.ts`'s `computeLocksWithQualifiers`
- * as the NON-CONSUMING set: these teams are removed from the champ points
- * pool entirely but do not reduce the district's champ slot allocation the
- * way an award-qualifier does. That holds for a prequalified team that also
- * wins an award, or the event, at its District Championship: it still uses no
- * slot, and `locks.ts` (`awardTakesSlot`) is where that is counted.
+ * 2016-2020 categories follow each season's manual. Those manuals name every
+ * Hall of Fame member with no year window. 2020 omits original & sustaining
+ * because the manual text is disputed.
  *
- * 2016-2020's category list is each season's own manual, read verbatim:
- * 2016/2017 carry Hall of Fame, original & sustaining, prior-year CMP
- * winners and EI winners (no Chairman's Finalist category); 2018-2020 add
- * prior-year Chairman's Finalists. Every one of those manuals says "member
- * of the FIRST Hall of Fame" with no year window, so 2016-2020 take the
- * whole roster inducted before the season (`HALL_OF_FAME_INDUCTIONS`); the
- * windowed lists begin in 2022. 2020 omits original & sustaining — TBA's own
- * rule ends at `year_end=2019` and the 2020 manual text is disputed, so the
- * disputed category is omitted rather than silently picked (the safe
- * direction, see below).
- *
- * This file errs only toward UNDER-population, the safe direction, never a
- * correctness gap in the lock math itself: an unlisted prequalified team is
- * simply treated as a normal points-competing team, which can only make
- * that team's own status less favorable and a genuine rival's status more
- * conservative — never a false "locked" guarantee for anyone. The reverse
- * error is unsafe, so every category and team above is read from a source,
- * never assumed.
+ * A missing team is safe: it is treated as a points team, which can never make
+ * a false "locked". A wrongly listed team is unsafe, so add only sourced ones.
  */
 
-/** `frcN` team-key strings for a list of bare team numbers, the corpus's own team_key convention. */
+/** Team numbers as `frcN` keys. */
 function teamKeys(numbers: readonly number[]): string[] {
   return numbers.map((n) => `frc${n}`);
 }
 
-/**
- * Original & sustaining teams (TBA's `ORIGINAL_AND_SUSTAINING_TEAMS`). TBA's
- * rule applies one static set from 1992 through `year_end=2019`; this file
- * uses it for 2016-2019, the seasons it covers. 2020 is excluded (see file
- * header's disputed-2020 note).
- */
+/** Original & sustaining teams (TBA's static list, which ends at 2019). */
 const ORIGINAL_AND_SUSTAINING: readonly number[] = [20, 45, 126, 148, 151, 157, 190, 191, 250];
 const ORIGINAL_AND_SUSTAINING_FIRST_SEASON = 2016;
 const ORIGINAL_AND_SUSTAINING_LAST_SEASON = 2019;
 
 /**
- * Every FIRST Hall of Fame team through 2019, keyed by the season it won the
- * Championship Chairman's Award. Transcribed from firsthalloffame.org's
- * roster, cross-checked against TBA's own `hall_of_fame_teams()` derivation
- * (the two agree 1995-2019). TBA's award data also credits team 191 with
- * 1992/1994 wins the official roster does not list, and lacks the 1993
- * winner (team 7); the official roster is followed on both counts.
+ * FIRST Hall of Fame teams through 2019, by the season they won the Chairman's
+ * Award. From firsthalloffame.org, which is followed where TBA's award data
+ * differs (teams 191 and 7).
  */
 const HALL_OF_FAME_INDUCTIONS: Readonly<Record<number, readonly number[]>> = {
   1993: [7],
@@ -83,10 +54,10 @@ const HALL_OF_FAME_INDUCTIONS: Readonly<Record<number, readonly number[]>> = {
   2019: [1816, 1902],
 };
 
-/** Seasons whose manual pre-qualifies EVERY Hall of Fame member, with no year window (see this module's header). */
+/** Seasons whose manual pre-qualifies every Hall of Fame member. */
 const WHOLE_HALL_OF_FAME_SEASONS: ReadonlySet<number> = new Set([2016, 2017, 2018, 2019, 2020]);
 
-/** Hall of Fame teams, per season. TBA's own list is preferred over the FIRST eligibility page's one-team-shorter list, for consistency with the slot counts' provenance. */
+/** Hall of Fame teams per season. TBA's list is used, matching where the slot counts come from. */
 const HALL_OF_FAME_BY_SEASON: Readonly<Record<number, readonly number[]>> = {
   2022: [27, 503, 597, 987, 1114, 1311, 1538, 1816, 1902, 2614, 2834, 3132, 4613],
   2023: [27, 359, 503, 597, 987, 1114, 1311, 1538, 1629, 1816, 1902, 2614, 2834, 3132, 4613],
@@ -96,19 +67,8 @@ const HALL_OF_FAME_BY_SEASON: Readonly<Record<number, readonly number[]>> = {
 };
 
 /**
- * Prior-year (season-1) FIRST Championship pre-qualifiers. 2016-2020 come
- * from TBA award rows (see file header). 2023-2025 are verbatim from the
- * eligibility pages: CMP Winners, Impact/Chairman's Finalists, EI Winners,
- * and the single prior-year Impact/Chairman's Winner (who also appears in
- * that season's own Hall of Fame list — deduplicated by the Set
- * `prequalifiedTeams` builds below, never double-counted).
- *
- * 2017-2019 each held two Championships, so those seasons' winner and
- * finalist rows name both sites.
- *
- * 2025 additionally carries a one-off, named exception: team 9739, "due to
- * extreme outside factors that impacted their ability to attend the 2024
- * FIRST Championship."
+ * Prior-year (season-1) pre-qualifiers: 2016-2020 from TBA award rows,
+ * 2023-2025 from the eligibility pages. 2017-2019 held two Championships.
  */
 const PRIOR_YEAR_CMP_PREQUALIFIERS_BY_SEASON: Readonly<Record<number, readonly number[]>> = {
   2016: [
@@ -176,16 +136,12 @@ const PRIOR_YEAR_CMP_PREQUALIFIERS_BY_SEASON: Readonly<Record<number, readonly n
     2638, 2642, 3478, 4091, 4403, 6413, 8159, 9008,
     // 2024 Impact Winner
     2486,
-    // one-off exception, research Q3: "extreme outside factors"
+    // one-off exception named by FIRST: "extreme outside factors"
     9739,
   ],
 };
 
-/**
- * Every FIRST Championship pre-qualified team for `season`, as a
- * `frcN`-keyed set. `season >= 2026` carries no prior-year category at
- * all — non-Hall-of-Fame pre-qualification slots were removed for 2026 on.
- */
+/** Every pre-qualified team for `season`. From 2026 there is no prior-year category. */
 export function prequalifiedTeams(season: number): ReadonlySet<string> {
   const numbers = new Set<number>();
 

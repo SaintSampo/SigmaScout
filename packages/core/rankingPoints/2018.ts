@@ -1,30 +1,16 @@
 /**
- * 2018 (FIRST POWER UP) RP rule module. Both bonuses are exact and flat across event
- * tiers (0 mismatches at every tier, full official qual population); 2018 has no
- * `KNOWN_TOLERANCES` entry.
+ * 2018 (FIRST POWER UP) ranking point rules.
  *
- * `faceTheBoss` is fully numeric and identical in `parse` and `predictThresholds`.
- * `autoQuest`'s exact rule needs the `autoSwitchAtZero` boolean, which the
- * prediction path cannot reach, so `predictThresholds` falls back to
- * `autoSwitchOwnershipSec >= 1`. That fallback slightly OVER-fires (0 false
- * negatives, ~0.19% false positives at base tier), a deliberate departure from the
- * conservative convention: understating a bonus with a ~62% base rate is a far
- * larger error. The seconds are integral, so the floor is `>= 1`.
- *
- * Offseason events are excluded: 2018's offseason `autoQuest` disagreement is
- * 11.19% against 0.000% on official data.
- *
- * Deliberately never read: the roll-up totals, the numeric `rp` roll-up, the
- * per-robot string fields (positional correspondence is unverified), the
- * `tba_gameData` randomization string, and the vault detail fields.
- *
- * Threshold comparisons are `>=` throughout.
+ * Auto Quest's exact rule needs the `autoSwitchAtZero` boolean, which
+ * prediction cannot see, so `predictThresholds` uses
+ * `autoSwitchOwnershipSec >= 1`. It slightly overstates on purpose:
+ * understating a common bonus would be a much bigger error.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
 import { assertFiniteThresholdVariables, evaluateBonusPredicates, eventTierFor } from "./constants.js";
 
-/** Only the fields this module reads; zod's default strip mode drops the rest (deliberately not `.passthrough()`). */
+/** Only the fields read; zod strips the rest. */
 const SideSchema = z.object({
   autoRunPoints: z.number().finite(),
   autoSwitchOwnershipSec: z.number().finite(),
@@ -39,42 +25,42 @@ const Rp2018Schema = z.object({
   blue: SideSchema,
 });
 
-/** Auto Quest's auto-run-points half: `autoRunPoints >= 15`. Not tiered — flatness measured. */
+/** Auto Quest's auto run half. */
 const AUTO_RUN_THRESHOLD: RpTieredThreshold = { base: 15, districtChampionship: 15, championship: 15 };
 
-/** Face The Boss threshold: `endgamePoints >= 90`. Not tiered — flatness measured. */
+/** Face The Boss, on `endgamePoints`. */
 const FACE_THE_BOSS_THRESHOLD: RpTieredThreshold = { base: 90, districtChampionship: 90, championship: 90 };
 
-/** `predictThresholds`-only fallback floor for Auto Quest's boolean half; `parse` reads the exact `autoSwitchAtZero` boolean instead. */
+/** `predictThresholds` only; `parse` reads `autoSwitchAtZero`. */
 const AUTO_SWITCH_SECONDS_FALLBACK_FLOOR: RpTieredThreshold = { base: 1, districtChampionship: 1, championship: 1 };
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "autoRunPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: AUTO-RUN 5 per robot, 3 robots.
+    // AUTO-RUN 5 per robot, 3 robots.
     lattice: { step: 5, min: 0, max: 15 },
   },
-  // `count`, not `points`: ownership seconds are a raw quantity.
+  // Seconds are a raw quantity, so `count`.
   {
     name: "autoSwitchOwnershipSec",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: AUTO lasts 15 s, recorded in whole seconds.
+    // AUTO lasts 15 s, in whole seconds.
     lattice: { step: 1, min: 0, max: 15 },
   },
   {
     name: "endgamePoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: PARK 5, CLIMB 30 per robot (LEVITATE credits one climb), 3 robots.
+    // PARK 5, CLIMB 30 per robot (LEVITATE credits one climb), 3 robots.
     lattice: { step: 5, min: 0, max: 90 },
   },
 ];
 
-/** `autoQuest` declares the numeric fallback clauses with an `"overstates"` gate (see file header). */
+/** `autoQuest` uses the fallback clauses with an "overstates" gate. */
 const BONUS_PREDICATES: readonly BonusPredicate[] = [
   {
     kind: "conjunctionDistinct",
@@ -122,8 +108,7 @@ export const rp2018: RpRuleModule = {
     thresholdVariables.endgamePoints = own.endgamePoints;
     assertFiniteThresholdVariables(thresholdVariables, `rp2018 ${side}`);
 
-    // Exact rule: auto-run points at or above threshold AND the recorded
-    // auto-switch-at-zero boolean. `predictThresholds` cannot reach this boolean.
+    // Exact rule. `predictThresholds` cannot see this boolean.
     const autoQuest = own.autoRunPoints >= AUTO_RUN_THRESHOLD[tier] && own.autoSwitchAtZero;
     const faceTheBoss = own.endgamePoints >= FACE_THE_BOSS_THRESHOLD[tier];
 
@@ -147,7 +132,7 @@ export const rp2018: RpRuleModule = {
     };
   },
 
-  /** `autoQuest` uses the measured numeric fallback (see file header); `faceTheBoss` is identical to `parse`. */
+  /** `autoQuest` uses the numeric fallback. */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

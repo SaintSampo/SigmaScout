@@ -1,153 +1,24 @@
 /**
- * Content-as-data for `/methodology/district-points`, the published statement
- * of how the District Locks ledger predicts a team's district points
- * (phase 10 plan 08).
+ * Text for `/methodology/district-points`, how District Locks predicts points.
+ * The tab's own labels are in `districtLedgerCopy.ts`.
  *
- * Same discipline as `awardsContent.ts`, `sprContent.ts` and
- * `epaComparisonContent.ts`: this module is the single source of every string
- * the page renders, table cells included, so `districtLedgerContent.test.ts`
- * can pin the structure by equality and check every string for voice
- * violations without a second hand typed copy.
+ * Voice, for exported strings: no dash characters (ranges in words), flat third
+ * person, short sentences, numbers in small tables, never a plus minus sign.
  *
- * NAMED FOR THE LEDGER, ROUTED FOR THE POINTS. `10-PATTERNS.md` and 10-07's own
- * hand off both name this file `districtLedgerContent.ts`, so the name is kept;
- * the route slug is `district-points`, which is what a reader searches for.
- * Not to be confused with `apps/web/src/components/districts/districtLedgerCopy.ts`,
- * which holds the tab's own chrome rather than this page's prose.
+ * Every number must trace to one of these; write no other figure:
+ * - `pnpm measure:alliance-win-probability`
+ * - `pnpm measure:selection-agreement`
+ * - `pnpm measure:award-slate`
+ * - `pointFormulas.reconciliation.test.ts`
+ * - `selectionModel.reconciliation.test.ts`
+ * - `SIMULATION_DRAWS` in `simulationProtocol.ts`
+ * - `pnpm measure:champ-cutoff` (Champ Locks only, so its sentence names that
+ *   tab; the range covers less than the 72% to 88% target and is quoted as is)
+ * - `pnpm measure:district-cutoff` (District Locks at rewound stops, the cutoff
+ *   line only; coverage sits above the target and is quoted as measured)
  *
- * Voice rules, binding on every exported string (Jacob, sketch 014, reconfirmed
- * by sketches 015 and 016):
- *
- *   1. NO dash characters at all: not the hyphen minus, not the en dash, not
- *      the em dash. Compounds go open ("top 3"), ranges go in words
- *      ("2016 to 2026").
- *   2. Flat and factual, short declarative sentences, third person. No sentence
- *      that explains how or why unless a reader would miss the fact without it.
- *      No singular first person. Numbers and comparisons go in small tables.
- *   3. Never a plus minus sign and never a partial variance, on this page as on
- *      the tab.
- *
- * The voice gate runs at RUNTIME over the exported string VALUES, never as a
- * grep over this file's source. These doc comments use normal punctuation.
- *
- * EVERY NUMBER HERE TRACES TO COMMITTED CODE. Six sources, and no figure on
- * this page comes from anywhere else:
- *
- *   1. `pnpm measure:alliance-win-probability`
- *      (`npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026 --warmup-from 2026`,
- *      run 2026-09-25) — the gap between the browser's alliance pricer and the
- *      site's own published win probability, both Brier figures, the two floors
- *      and the winner disagreement rate. Its recorded constants are exported
- *      beside the script, next to `MEASURED_COMMAND` and `MEASURED_WINDOW`.
- *   2. `pnpm measure:selection-agreement`
- *      (`npx tsx scripts/measureSelectionAgreement.ts --captain-seasons 2023-2026 --seasons 2026 --warmup-from 2026`,
- *      run 2026-09-25) — the captain rule's slot counts, the naive rule's score,
- *      the per round and pooled pick order agreement, the top 3 agreement and
- *      each round's no information floor.
- *   3. `pnpm measure:award-slate`
- *      (`npx tsx scripts/measureAwardSlate.ts`, quick task 261014-qje, run
- *      2026-10-14; saved as `261014-qje-measure.txt` in that quick task's
- *      directory) — the one award slate both tiers price from: the 2026
- *      expected award counts per district event (DISTRICT TIER 2026 block:
- *      Impact 0.9709, Engineering Inspiration 0.9806, Rookie All Star 0.9091,
- *      other team awards 11.7087) and the point value cross check (29,871
- *      district tier team events, 0 mismatches). The class weights and their
- *      sample sizes live on `/methodology/awards`.
- *   4. (retired) `pnpm measure:district-award-base-rates` and
- *      `pnpm measure:award-ordering-tables` measured the per team award model
- *      261014-qje removed; their figures (26.1%, 38.1%, the 0.022 of a point
- *      fold cost) are history and are not quoted on the page.
- *   5. `npx vitest run packages/core/districts/pointFormulas.reconciliation.test.ts`
- *      (10-01) — the qualification, alliance selection and playoff point
- *      formulas reconciled against real values The Blue Alliance reports.
- *   6. `npx vitest run packages/core/districts/selectionModel.reconciliation.test.ts`
- *      (10-04) — the progressive captain rule and the serpentine draft order
- *      reconciled against every 2023 and later eight alliance district event.
- *   7. `SIMULATION_DRAWS` in `apps/web/src/workers/simulationProtocol.ts`
- *      (quick task 260925-rpj) — the 1,000 runs the advancement chance is the
- *      share of. One draw count is shared by every simulation this site runs in
- *      a browser, so the figure on this page is the constant itself rather than
- *      a number typed beside it.
- *
- *   8. `pnpm measure:champ-cutoff`
- *      (`npx tsx scripts/measureChampCutoff.ts`, quick task 260927-6bf, re-run
- *      2026-10-14 by quick task 261014-qje on freshly composed artifacts after
- *      the award draws moved onto the award slate; saved as
- *      `261014-qje-champ-cutoff-after.txt`) — the Champ Locks simulated line's
- *      error at the end of each district season, walk forward over all 69
- *      district seasons: 17.58 points against 39.03 for the same position
- *      naive line (the midpoint rule). Its likely range covered the published
- *      line in 48 of 69 seasons (69.6%), short of the pre-registered 72% to 88%
- *      band. The range is shown anyway (Jacob, 2026-09-27), so the page quotes
- *      that coverage. On 2026-10-15 quick task 261015-3g4 reran it on a fresh
- *      compose of the shipped code (awardModelVersion 2.0.0) and reproduced
- *      17.58, 39.03 and 48 of 69 exactly; --check-history printed no drift
- *      (`261015-3g4-champ-cutoff.txt`). 261014-qje's own run before its
- *      change read 17.62, 39.03 and 48 of 69
- *      (`261014-qje-champ-cutoff-before.txt`). The figures published from
- *      2026-10-07 until 261014-qje were 17.8, 40.5 and 49 of 69.
- *      The 2026-09-27 run read
- *      16.4, 41.0 and 49 of 69, on verdicts that already held championship
- *      points. On 2026-10-07, after quick task 261007-jvz's finality cascade,
- *      the run reproduced 18.2, 40.4 and 48 of 69 over 68 seasons exactly,
- *      with 2022isr the one season skipped. Later that day the rail's same
- *      week tie break (district before dcmp, `districtTimeline.ts`) let
- *      2022isr score too: 69 seasons, 17.8 against 40.5, 49 of 69, and the
- *      walk-forward selection moved 2026's setting to uniform/drawn/1.30
- *      (Jacob honored the pre-registered rule, 2026-10-07). Between c4bc0b62 (261005-5g0) and
- *      261007-jvz it read 18.5, 39.0 and 42 of 69 over 62 seasons, because six
- *      curtailed events never read qualification final.
- *
- *   9. `pnpm measure:district-cutoff`
- *      (`npx tsx scripts/measureDistrictCutoff.ts`, built on the as-of path by
- *      quick task 261014-hx6: `loadAsOfRewind`, `assembleAsOfDistrictEvents`
- *      and `runAsOfEvent`, the way the District Locks tab prices a rewound
- *      stop. This run: quick task 261015-3g4, 2026-10-15, joint arm, at
- *      spr@11.0.0+baseline, 1,000 draws, seed 20260830, on a fresh compose of
- *      the district artifacts carrying award model 2.0.0, the one award model
- *      of 261014-qje; saved as `261015-3g4-after-district-cutoff-report.txt`)
- *      — the District Locks simulated line's error against the tab's own
- *      settled cutoff at season start and after each competition week, walk
- *      forward over 205 positions of 48 district seasons, 2023 to 2026: 1.21
- *      points against 2.16 for the midpoint rule at the same positions (gate
- *      line 1 PASS). Its likely range held the settled cutoff at 184 of 205
- *      positions, 89.8%, above the 72% to 88% band registered before the run
- *      (gate line 2 FAIL, NO-GO). The page quotes that coverage as measured.
- *      Every one of the seven leak checks passed at 205 of 205 positions. The
- *      1,194 events open at those positions were all unstarted at the stop
- *      and priced by the bake (GENERATED 1,194, REAL 0, none unavailable).
- *      Not scored: 48 settled positions, and one excluded team fallback,
- *      2024chs, which used the midpoint rule with no range because a team was
- *      left out of the runs.
- *      Under the retired per team award model the joint draw run (261014-qv2)
- *      read 1.20 against 1.93 and 179 of 205 (87.3%), the fixed draft with
- *      independent draws (261014-hx6) read 1.25 against 2.43 and 183 of 205
- *      (89.3%), and the weighted draft alone (261014-ol6) read 1.19 against
- *      1.93 and 194 of 205 (94.6%).
- *      HISTORY: the runs before it, 2026-10-07 (261007-jvz: 203 positions of 47
- *      seasons, 1.15 against 1.77, 181 of 203, 89.2%) and 2026-10-06
- *      (261007-il9: 193 positions of 45 seasons, 1.17 against 1.80, 171 of
- *      193), priced open events with the odds and ratings stored after the
- *      stop, so a week 5 event at season start was priced knowing weeks 1 to
- *      4. Their figures are history and are not quoted on the page.
- *      Seasons before 2023 refuse (no playoff bracket model), as the tab does.
- *      Source 8's figures are the Champ Locks tab's alone, and the sentence
- *      carrying them names that tab.
- *
- * THE REWOUND VIEW PARAGRAPH CARRIES NO MEASURED FIGURE, AND NEITHER DOES THE
- * CHAMPIONSHIP FIELD PARAGRAPH. Since quick task 261005-5g0 a rewound view is
- * an as-of forecast, so the closing open categories paragraph states that
- * rule and no longer says its predictions know more. The District Locks
- * cutoff sentence is measured at rewound stops (source 9), and only that line
- * is: the chips and cells at a rewound stop have no figure of their own. The
- * championship field paragraph has none either, because source 8 scores only
- * the end of each district season.
- *
- * A figure that appears in none of those sources is not written here.
- *
- * NO SUBSECTION LEVEL, deliberately. `awardsContent.ts` needed one because its
- * results split four ways; each of this page's six sections is one idea, so a
- * second nesting level would add a shape without adding a distinction.
+ * The rewound view and championship field paragraphs carry no figure, because
+ * nothing measures them.
  */
 
 export const DISTRICT_LEDGER_PAGE_TITLE = "Predicting district points";
@@ -155,11 +26,7 @@ export const DISTRICT_LEDGER_PAGE_TITLE = "Predicting district points";
 export const DISTRICT_LEDGER_LEAD =
   "SigmaScout predicts how many district points each team will finish its district season with. This page states how every category is predicted, how closely each part of the model matches what really happened, and what the model leaves out.";
 
-/**
- * The six sections, declared once and in render order. `DISTRICT_LEDGER_SECTIONS`
- * is asserted equal to this tuple, so a declared id carrying no section is a
- * red test rather than a quietly dropped section.
- */
+/** The sections in render order. A test matches `DISTRICT_LEDGER_SECTIONS` against this. */
 export const DISTRICT_LEDGER_SECTION_IDS = [
   "how-district-points-work",
   "how-open-categories-are-predicted",

@@ -1,30 +1,10 @@
 /**
- * 2024 (Crescendo) RP rule module. Source: 2024 FRC Game Manual §6.5.6, Table 6-2.
- * Verified by corpus reconciliation (`reconciliation.test.ts`) against TBA's
- * recorded `melodyBonusAchieved`/`ensembleBonusAchieved` flags.
+ * 2024 (Crescendo) ranking point rules (Game Manual 6.5.6, Table 6-2).
  *
- * Deliberately never read: `autoPoints`/`teleopPoints`/`autoTotalNotePoints`/
- * `teleopTotalNotePoints` (roll-ups), `coopNotePlayed` (a different signal from
- * `coopertitionBonusAchieved`), the per-position `mic*`/`trap*` fields, and the
- * per-robot `autoLineRobot1/2/3` fields. `endGameRobot1/2/3` IS read, to derive the
- * on-stage robot count Ensemble Bonus needs (no roll-up field ships it).
- *
- * Thresholds compare with `>=`.
- *
- * 2024 is the one season whose breakdown ships its own thresholds
- * (`melodyBonusThreshold*`, `ensembleBonus*Threshold`). They are read under
- * `diagnosticKeys` only, for `reconciliation.test.ts`'s tier-table cross-check, and
- * never used for `bonusFlags`: they exist only on completed matches, so the
- * prediction path cannot see them. `bonusFlags` use the pre-match `event_type`
- * tier tables below.
- *
- * Melody's coopertition reduction is not a uniform -3 (championship is 25->21), so
- * the coop and non-coop tables are independent data. Verified 0/28282 mismatches.
- *
- * Ensemble Bonus has a ~7% residual spread across ~185 events (tolerance in
- * `reconciliation.test.ts`). The literal manual rule (at least 10 STAGE points and
- * at least 2 ROBOTS ONSTAGE) is implemented as stated; the residual is not chased by
- * special-casing events or loosening the threshold.
+ * The breakdown ships its own thresholds, but only on completed matches, so
+ * they are diagnostic only and never used for `bonusFlags`. The coopertition
+ * Melody table is not a uniform minus 3, so both tables are independent data.
+ * Ensemble has a residual mismatch that is tolerated, not chased.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
@@ -45,7 +25,7 @@ const SideSchema = z.object({
   coopertitionBonusAchieved: z.boolean(),
   melodyBonusAchieved: z.boolean(),
   ensembleBonusAchieved: z.boolean(),
-  // Diagnostic-only (see file header): present only on a completed match, never used for bonusFlags.
+  // Diagnostic only; present only on completed matches.
   melodyBonusThresholdCoop: z.number().finite(),
   melodyBonusThresholdNonCoop: z.number().finite(),
   ensembleBonusStagePointsThreshold: z.number().finite(),
@@ -57,39 +37,39 @@ const Rp2024Schema = z.object({
   blue: SideSchema,
 });
 
-/** Melody Bonus NOTES threshold when coopertition NOT achieved (`melodyBonusThresholdNonCoop`, verified per event_type). */
+/** Melody notes without coopertition. */
 const MELODY_BONUS_THRESHOLD_NON_COOP: RpTieredThreshold = { base: 18, districtChampionship: 21, championship: 25 };
 
-/** Melody Bonus NOTES threshold when coopertition achieved (`melodyBonusThresholdCoop`, verified per event_type; not a uniform -3 from the non-coop table). */
+/** Melody notes with coopertition. */
 const MELODY_BONUS_THRESHOLD_COOP: RpTieredThreshold = { base: 15, districtChampionship: 18, championship: 21 };
 
-/** Ensemble Bonus stage-points threshold (`ensembleBonusStagePointsThreshold`, constant across every sampled event type). */
+/** Ensemble stage points. */
 const ENSEMBLE_BONUS_STAGE_POINTS_THRESHOLD: RpTieredThreshold = { base: 10, districtChampionship: 10, championship: 10 };
 
-/** Ensemble Bonus minimum on-stage robot count (`ensembleBonusOnStageRobotsThreshold`, constant across every sampled event type). */
+/** Ensemble robots on stage. */
 const ENSEMBLE_BONUS_ON_STAGE_ROBOTS_THRESHOLD: RpTieredThreshold = { base: 2, districtChampionship: 2, championship: 2 };
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "noteCount",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: no NOTE cap.
+    // No NOTE cap.
     lattice: { step: 1, min: 0 },
   },
   {
     name: "endGameTotalStagePoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: Table 6-2: ONSTAGE 3 (4 SPOTLIT), HARMONY 2 per extra ROBOT, TRAP 5 x 3: 12 + 4 + 15.
+    // ONSTAGE 3 (4 SPOTLIT), HARMONY 2 per extra robot, TRAP 5 x 3.
     lattice: { step: 1, min: 0, max: 31 },
   },
   {
     name: "onStageRobotCount",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: 3 robots.
+    // 3 robots.
     lattice: { step: 1, min: 0, max: 3 },
   },
 ];
@@ -149,7 +129,7 @@ export const rp2024: RpRuleModule = {
     thresholdVariables.noteCount = noteCount;
     thresholdVariables.endGameTotalStagePoints = own.endGameTotalStagePoints;
     thresholdVariables.onStageRobotCount = onStageRobotCount;
-    // Diagnostic-only (see file header): not used to compute bonusFlags.
+    // Diagnostic only.
     thresholdVariables.melodyBonusThresholdCoop = own.melodyBonusThresholdCoop;
     thresholdVariables.melodyBonusThresholdNonCoop = own.melodyBonusThresholdNonCoop;
     thresholdVariables.ensembleBonusStagePointsThreshold = own.ensembleBonusStagePointsThreshold;
@@ -182,11 +162,7 @@ export const rp2024: RpRuleModule = {
     };
   },
 
-  /**
-   * `melodyBonus` also gates on the untracked `coopertitionBonusAchieved`, so it is
-   * evaluated at the stricter non-coop table (the conservative-gate convention of
-   * `RpRuleModule.predictThresholds`).
-   */
+  /** Coopertition is not tracked, so melody uses the stricter non-coop table. */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

@@ -1,30 +1,17 @@
 /**
- * Published match-row assembly shared by the offline publisher (`publish.ts`)
- * and the live Worker — `apps/worker/src/scheduled.ts` for a played row,
- * `upcomingPricing.ts` for an upcoming one: rounding, key presence and
- * comp-level gates for one PLAYED event row, one upcoming event row and one
- * team-season row, played or upcoming. (A third caller, the browser pricer
- * `eventStatePricing.ts`, was deleted by quick task 260923-3w7.)
+ * Match row assembly shared by the offline publisher and the live Worker, so a live row and the
+ * offline row for the same match are equal by construction.
  *
- * Moved verbatim out of `publish.ts`, so every caller builds rows through the
- * same code and they cannot disagree on a rounding call or a conditional key.
- * A live row and the offline row for the same match are then equal by
- * construction rather than by intention.
- *
- * WORKER-SAFE: imports only `rounding.ts`, `constants.ts` and type-only
- * algorithm types. Never import `publish.ts` here, not even for a type, and
- * never `rules.ts` or a season RP file — a rule module arrives as a parameter
- * (`upcomingPricing.workerSafe.test.ts` walks the graph).
+ * Worker safe: never import `publish.ts` here, not even a type, and never `rules.ts` or a season RP
+ * file. A rule module arrives as a parameter.
  */
 import type { CompLevel, MatchResult, Prediction, UpcomingMatch } from "../core/algorithms/types.js";
 import { isBonusRpCompLevel, isRpEligibleEventType, type RpRuleModule } from "../core/rankingPoints/constants.js";
 import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "./rounding.js";
 
 /**
- * Guards `TeamSeasonMatchSchema.actualRedRp`/`actualBlueRp`'s `.int()`: SQLite does not enforce
- * integer RP columns, and a stray non-integer (2024orbb/2025orbb's non-FRC `rp` field) would throw
- * inside `.parse()` and abort the whole publish. Degrades to `null` ("not derivable") instead of
- * rounding a fabricated RP. Exported so `scripts/measureRpCalibration.ts` shares this exact policy.
+ * SQLite does not enforce integer RP columns, and one non integer would fail the schema parse and
+ * abort the publish, so it becomes `null`.
  */
 export function toIntegerRpOrNull(value: number | null): number | null {
   return value !== null && Number.isInteger(value) ? value : null;
@@ -36,7 +23,7 @@ export interface ActualBonusFlags {
   readonly blue: readonly boolean[];
 }
 
-/** The already-parsed per-side `bonusFlags` a caller may hand `actualBonusFlagsForMatch` instead of a re-parse; a side whose parse threw is `undefined`. */
+/** Already parsed per side `bonusFlags`; a side whose parse threw is `undefined`. */
 export interface ParsedBonusSides {
   readonly red: Readonly<Record<string, boolean>> | undefined;
   readonly blue: Readonly<Record<string, boolean>> | undefined;
@@ -46,20 +33,10 @@ export interface ParsedBonusSides {
 type BonusFlagMatch = Pick<MatchResult, "compLevel" | "eventType" | "hasScoreBreakdown" | "scoreBreakdownRaw">;
 
 /**
- * ONE match's actual per-bonus outcome — the per-match body of `publish.ts`'s
- * `actualBonusFlagsForSeason`, moved here so the publisher and the live Worker share one rule.
- *
- * A non-qualification match gets `undefined` (absence), checked FIRST: bonus RP is not a property it
- * can have. `null` means a match that could have bonus RP but could not be derived: an RP-ineligible
- * event type, no score breakdown, or a breakdown that fails to parse (caught so one bad match cannot
- * abort a publish or a tick). The arrays map the rule module's own `bonusNames` in order, missing
- * names `false`, never spreading the parsed record, so extra keys in third-party JSON cannot change
- * their shape.
- *
- * `parsedSides` lets a caller that ALREADY parsed this breakdown (the Worker's Phase A RP fold) pass
- * the per-side `bonusFlags` straight through rather than paying a second parse against the tick's CPU
- * budget. It changes nothing about the answer: a side whose parse threw is `undefined` here and
- * yields the same `null` a re-parse would.
+ * One match's actual per bonus outcome, in the rule module's `bonusNames` order. `undefined` for a
+ * playoff match (it has no bonus RP). `null` when it could have but cannot be derived, including a
+ * breakdown that fails to parse, so one bad match cannot abort a publish or a tick. `parsedSides`
+ * saves the Worker a second parse.
  */
 export function actualBonusFlagsForMatch(
   match: BonusFlagMatch,
@@ -82,7 +59,6 @@ export function actualBonusFlagsForMatch(
     const blueParsed = ruleModule.parse(rawJson, "blue", match.eventType);
     return bonusFlagArrays(ruleModule, redParsed.bonusFlags, blueParsed.bonusFlags);
   } catch {
-    // One unparseable breakdown degrades to null rather than aborting the publish (or the tick).
     return null;
   }
 }
@@ -101,21 +77,14 @@ function bonusFlagArrays(
 /** The schedule fields every row reads off a match; played and upcoming matches both carry them. */
 type RowMatch = Pick<UpcomingMatch, "matchKey" | "eventKey" | "compLevel" | "setNumber" | "matchNumber" | "redTeams" | "blueTeams">;
 
-/**
- * One match with its prediction and published display band. Structurally
- * `publish.ts`'s `UpcomingPredictionRecord` (and, for team rows, its
- * `PredictionRecord`), declared locally so this module never imports the CLI.
- */
+/** One match with its prediction and band. Declared here so this module never imports the CLI. */
 export interface PublishedRowRecord {
   readonly match: RowMatch;
   readonly prediction: Prediction;
   readonly matchBand?: { red?: number; blue?: number };
 }
 
-/**
- * One row's published display band as a spreadable object, rounded once here; a side with no band
- * has no key. Played, upcoming and team-season rows all go through this, so they cannot disagree.
- */
+/** The row's display band; a side with no band has no key. */
 export function matchBandFields(matchBand: { red?: number; blue?: number } | undefined): {
   redMatchBandVariance?: number;
   blueMatchBandVariance?: number;
@@ -127,10 +96,8 @@ export function matchBandFields(matchBand: { red?: number; blue?: number } | und
 }
 
 /**
- * The per-bonus RP fields for one event match row, with the same gates `buildTeamSeasonArtifact`
- * applies: predicted marginals only for a bonus-eligible level and a prediction carrying them; actual
- * flags only for a bonus-eligible level with a map entry, `null` staying `null` (never all-false).
- * An upcoming row passes `flags === undefined` and gets the predicted pair only.
+ * The per bonus RP fields of an event row, gated on a bonus eligible level. `null` flags stay `null`,
+ * never all false. An upcoming row passes `undefined`.
  */
 export function eventMatchBonusRpFields(
   compLevel: CompLevel,
@@ -146,24 +113,20 @@ export function eventMatchBonusRpFields(
   };
 }
 
-/**
- * A PLAYED match's record: `PublishedRowRecord` whose match carries the result too. `coldStart` is
- * present only when `true`, exactly as `replay.ts`'s `PredictionRecord` carries it — the Worker never
- * sets it (see `scheduled.ts`'s PLAYED ROWS note).
- */
+/** A played match's record. `coldStart` is present only when `true`; the Worker never sets it. */
 export interface PublishedPlayedRowRecord extends PublishedRowRecord {
   readonly match: RowMatch & Pick<MatchResult, "winner" | "redScore" | "blueScore" | "redRpEarned" | "blueRpEarned">;
   readonly coldStart?: true;
 }
 
-/** The per-match lookups a played event row carries; each `undefined` leaves its key absent (`actualBonusFlags` distinguishes absent from an explicit `null`). */
+/** Per match lookups; `undefined` leaves the key absent. */
 export interface PlayedRowLookups {
   readonly sortTime: number | undefined;
   readonly video: string | undefined;
   readonly actualBonusFlags: ActualBonusFlags | null | undefined;
 }
 
-/** One `EventArtifact.matches` row, before schema parse. Moved verbatim out of `buildEventArtifact`. */
+/** One `EventArtifact.matches` row, before schema parse. */
 export function eventPlayedRow(record: PublishedPlayedRowRecord, lookups: PlayedRowLookups) {
   const { match, prediction, matchBand, coldStart } = record;
   return {
@@ -178,21 +141,15 @@ export function eventPlayedRow(record: PublishedPlayedRowRecord, lookups: Played
     pRedWin: roundProbability(prediction.pRedWin),
     predictedRedScore: roundMetric(prediction.redScore),
     predictedBlueScore: roundMetric(prediction.blueScore),
-    // Each alliance's own predicted-score variance, the same quantity as
-    // `TeamSeasonMatchSchema.redScoreVarianceOwn`; `undefined` for OPR/EPA. Read off `predict()`'s
-    // output, never recomputed, so it cannot silently stop reflecting the model.
+    // `predict`'s own per alliance variance, never recomputed; undefined for OPR and EPA.
     redScoreVarianceOwn:
       prediction.redScoreVarianceOwn !== undefined ? roundTo(prediction.redScoreVarianceOwn, ROUNDING_RULE.variance) : undefined,
     blueScoreVarianceOwn:
       prediction.blueScoreVarianceOwn !== undefined ? roundTo(prediction.blueScoreVarianceOwn, ROUNDING_RULE.variance) : undefined,
-    // Match Band: roster size times the sum of the roster's squared Sigma Scores, walk-forward. Sigma
-    // algorithms only; never the win-odds variance the ranking-point pmf reads.
     ...matchBandFields(matchBand),
-    // Total-RP pmfs, read off `prediction` and deliberately not gated on competition level, matching
-    // the upcoming and team-season builders; absent where the model produced none.
+    // RP pmfs are not gated on competition level.
     redRpPmf: prediction.redRpPmf ? roundPmf(prediction.redRpPmf) : undefined,
     blueRpPmf: prediction.blueRpPmf ? roundPmf(prediction.blueRpPmf) : undefined,
-    // The RP decomposition, ungated for the same reason.
     matchOutcomePmf: prediction.matchOutcomePmf ? roundPmf(prediction.matchOutcomePmf) : undefined,
     redBonusRpPmf: prediction.redBonusRpPmf ? roundPmf(prediction.redBonusRpPmf) : undefined,
     blueBonusRpPmf: prediction.blueBonusRpPmf ? roundPmf(prediction.blueBonusRpPmf) : undefined,
@@ -200,20 +157,15 @@ export function eventPlayedRow(record: PublishedPlayedRowRecord, lookups: Played
     actualWinner: match.winner,
     actualRedScore: match.redScore,
     actualBlueScore: match.blueScore,
-    // The key never appears as `false`.
     ...(coldStart === true ? { coldStart: true as const } : {}),
-    // Always present on played rows (direct assignment), and `null` never becomes `0`: a `0` is a
-    // positive claim about standing that a fallback then sums.
+    // A `null` RP never becomes `0`: `0` is a claim about standing that gets summed.
     actualRedRp: toIntegerRpOrNull(match.redRpEarned),
     actualBlueRp: toIntegerRpOrNull(match.blueRpEarned),
     ...(lookups.video !== undefined ? { video: lookups.video } : {}),
   };
 }
 
-/**
- * One PLAYED `TeamSeasonArtifact` match row: `teamSeasonMatchRow` plus the played-only keys. Moved
- * verbatim out of `buildTeamSeasonArtifact`'s played branch.
- */
+/** One played `TeamSeasonArtifact` match row. */
 export function teamSeasonPlayedRow(
   record: PublishedPlayedRowRecord,
   stamps: TeamSeasonRowStamps,
@@ -226,18 +178,16 @@ export function teamSeasonPlayedRow(
     actualRedScore: match.redScore,
     actualBlueScore: match.blueScore,
     ...(coldStart === true ? { coldStart: true as const } : {}),
-    // Never coerced null -> 0.
     actualRedRp: toIntegerRpOrNull(match.redRpEarned),
     actualBlueRp: toIntegerRpOrNull(match.blueRpEarned),
-    // Missing entry: keys absent. Present `null`: explicit null. Arrays are copied, never aliased,
-    // and gated on comp level against a caller map with a playoff entry.
+    // Arrays are copied, and gated on comp level.
     ...(isBonusRpCompLevel(match.compLevel) && actualBonusFlags !== undefined
       ? { actualRedBonusRp: actualBonusFlags === null ? null : [...actualBonusFlags.red], actualBlueBonusRp: actualBonusFlags === null ? null : [...actualBonusFlags.blue] }
       : {}),
   };
 }
 
-/** One `EventArtifact.upcoming` row, before schema parse. `sortTime` is the caller's lookup; `undefined` stays absent after parse. */
+/** One `EventArtifact.upcoming` row, before schema parse. */
 export function eventUpcomingRow(record: PublishedRowRecord, sortTime: number | undefined) {
   const { match, prediction, matchBand } = record;
   return {
@@ -262,26 +212,22 @@ export function eventUpcomingRow(record: PublishedRowRecord, sortTime: number | 
     matchOutcomePmf: prediction.matchOutcomePmf ? roundPmf(prediction.matchOutcomePmf) : undefined,
     redBonusRpPmf: prediction.redBonusRpPmf ? roundPmf(prediction.redBonusRpPmf) : undefined,
     blueBonusRpPmf: prediction.blueBonusRpPmf ? roundPmf(prediction.blueBonusRpPmf) : undefined,
-    // No actual outcome yet, so predicted marginals only.
     ...eventMatchBonusRpFields(match.compLevel, prediction, undefined),
   };
 }
 
-/** The per-artifact stamps and per-match lookups a team-season row carries. */
+/** Stamps and lookups a team season row carries. */
 export interface TeamSeasonRowStamps {
   readonly season: number;
   readonly algorithmId: string;
   readonly algorithmVersion: string;
-  /** `match_key` -> `sort_time` lookup result; `undefined` leaves the key absent after parse. */
+  /** `undefined` leaves the key absent. */
   readonly sortTime: number | undefined;
-  /** The raw YouTube video key lookup result; the key is spread only when defined. */
+  /** YouTube video key; spread only when defined. */
   readonly video: string | undefined;
 }
 
-/**
- * The fields every `TeamSeasonArtifact` match row carries, played or upcoming. The played branch in
- * `buildTeamSeasonArtifact` spreads this and appends its played-only keys.
- */
+/** The fields every team season match row carries, played or upcoming. */
 export function teamSeasonMatchRow(record: PublishedRowRecord, stamps: TeamSeasonRowStamps) {
   const { match, prediction } = record;
   const sortTime = stamps.sortTime;
@@ -297,31 +243,26 @@ export function teamSeasonMatchRow(record: PublishedRowRecord, stamps: TeamSeaso
     predictedRedScore: roundMetric(prediction.redScore),
     predictedBlueScore: roundMetric(prediction.blueScore),
     variance: prediction.variance !== undefined ? roundTo(prediction.variance, ROUNDING_RULE.variance) : undefined,
-    // Each alliance's own predicted-score variance; undefined for OPR/EPA.
     redScoreVarianceOwn:
       prediction.redScoreVarianceOwn !== undefined ? roundTo(prediction.redScoreVarianceOwn, ROUNDING_RULE.variance) : undefined,
     blueScoreVarianceOwn:
       prediction.blueScoreVarianceOwn !== undefined ? roundTo(prediction.blueScoreVarianceOwn, ROUNDING_RULE.variance) : undefined,
-    // The same `record.matchBand` the event artifact reads, so both rows match by construction.
     ...matchBandFields(record.matchBand),
     redRpPmf: prediction.redRpPmf ? roundPmf(prediction.redRpPmf) : undefined,
     blueRpPmf: prediction.blueRpPmf ? roundPmf(prediction.blueRpPmf) : undefined,
-    // The Match column's label, published rather than re-derived client-side from the matchKey.
+    // Published so the client need not parse the matchKey.
     setNumber: match.setNumber,
     matchNumber: match.matchNumber,
     sortTime,
     redTeams: [...match.redTeams],
     blueTeams: [...match.blueTeams],
-    // Predicted per-bonus marginals are independent probabilities, so they round per value, never
-    // through `roundPmf`. Gated on the comp level so a playoff row carries neither key even if a
-    // caller-supplied `Prediction` has them.
+    // Per bonus marginals are independent, so round each, never `roundPmf`. A playoff row gets neither.
     ...(isBonusRpCompLevel(match.compLevel) && prediction.redBonusRp
       ? { redBonusRp: prediction.redBonusRp.map((p) => roundProbability(p)) }
       : {}),
     ...(isBonusRpCompLevel(match.compLevel) && prediction.blueBonusRp
       ? { blueBonusRp: prediction.blueBonusRp.map((p) => roundProbability(p)) }
       : {}),
-    // Unconditional lookup; the corpus has no `video_key` for unplayed matches.
     ...(stamps.video !== undefined ? { video: stamps.video } : {}),
   };
 }

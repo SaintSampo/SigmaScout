@@ -1,122 +1,42 @@
 /**
- * The staged replay: an event walked stage by stage with its points LAGGING
- * its matches, through the shared merge and both Locks tabs' status code
- * (quick task 261009-vp9, CONTEXT D3 and D6).
+ * The staged replay: an event walked stage by stage with its points lagging its matches,
+ * through the shared merge and both Locks tabs' status code. No team may be shown Locked
+ * and then not.
  *
- * THE RULE, Jacob's: "it is mission critical that no team is told they are
- * locked at any stop, and then later they are not locked."
+ * The trap: an event's state comes from the match feed within a minute, its points from
+ * TBA's district rankings, which can lag. A category read final from state alone takes a
+ * ceiling from a rival that can still fill it. So a category is final only once its points
+ * are in (`packages/core/districts/categoryCorroboration.ts`).
  *
- * THE GAP this file holds closed. An event's state block (qualification
- * matches played, alliances picked, playoffs done) comes from the match feed
- * and moves within a minute. Each team's points come from TBA's district
- * rankings, a different feed that can lag. Read from the state alone, a
- * category closed before its points were in: a rival lost a ceiling it could
- * still fill, a team read Locked, and the points arriving took the Locked
- * back. A category's number now reads final only once its points are in
- * (`packages/core/districts/categoryCorroboration.ts`).
- *
- * WHAT IS WALKED. One event at a time is rewound in the committed 2026 PNW
- * fixture (every other event stays finished) and replayed over ten ticks:
+ * One event of the committed 2026 PNW fixture is rewound and replayed over ten ticks:
  *
  *   0  qualification in progress, provisional qualification points
- *   1  last qualification match played, the rankings not caught up
- *   2  the rankings catch up
- *   3  alliances picked, no alliance points on any row
+ *   1  last qualification match played, rankings not caught up
+ *   2  rankings catch up
+ *   3  alliances picked, no alliance points
  *   4  alliance points land
- *   5  playoffs done, no playoff points on any row
+ *   5  playoffs done, no playoff points
  *   6  playoff points land
- *   7  the judged awards are listed
+ *   7  judged awards listed
  *   8  award points land
- *   9  the list has settled, the flag turns true
+ *   9  list settled, flag turns true
  *
- * The state before tick 0 (the event not started) is the walk's first entry.
- * Each tick goes through `applyDistrictRankings` when the rows change and
- * `applyDistrictEventState` when only the state does, the two entry points
- * the live Worker calls, and then through the tabs' own code at Now:
- * `buildDistrictLedgerRows` and `computeDistrictLedgerStatuses` for District
- * Locks, `buildChampLedgerRows` and `computeChampLedgerStatuses` for Champ
- * Locks.
+ * Each tick goes through `applyDistrictRankings` or `applyDistrictEventState`, as the
+ * Worker calls them, then through the tabs' own code at Now.
  *
- * THE GROUPS OF THIS FILE:
- *   1. every district tier event of the fixture, the ten ticks;
- *   2. two synthetic single championships, in both tick orders (the Winner
- *      listed before the playoff points land, and after);
- *   3. the late award walks: a consuming award listed two hours after the
- *      rest of its list, and a list that never gains its Impact;
- *   4. the field conditioned walks, with the played bracket handed to the
- *      tabs at every tick, in the two cases about when TBA posts points
- *      (minutes late, or only when the event ends);
- *   5. the Now census over every local district artifact;
- *   6. the reordered walks: a later layer of points landing before the layer
- *      below it (playoff points before alliance points, award points and a
- *      settled list before playoff points).
- * Groups 1 to 3 and 6 read the committed fixture only and always run. Groups
- * 4 and 5 read gitignored local data and skip, with a message naming what is
- * absent, where it is not there. With `REQUIRE_LOCAL_DATA=1` in the
- * environment such a group FAILS instead of skipping (quick task 261010-66y),
- * so a verify step cannot pass on a machine that silently ran nothing.
+ * Groups: 1 every district event; 2 two synthetic championships in both tick orders; 3 late
+ * award lists; 4 walks with the played bracket handed to the tabs; 5 a census of local
+ * artifacts; 6 layers of points landing out of order. Groups 4 and 5 read gitignored data
+ * and skip with a message, or fail with `REQUIRE_LOCAL_DATA=1`.
  *
- * THE EVENT LIST IS DERIVED from the fixture, never typed in, and its count
- * is asserted.
+ * The walks also run with the rule switched off (module mock) and must then take locks back,
+ * which proves the test can fail. Rule off totals are pinned as the run shows.
  *
- * IT PROVES SOMETHING. The same walks run with the rule switched off inside
- * this file (the core rule replaced by the state's own reading through a
- * module mock, every other change left on) and must then take locks back.
- * The switched off totals are PINNED AS THE RUN SHOWS: they are a
- * measurement of the old reading, not a requirement.
+ * When TBA posts points during an event is not verified, so group 4 walks both cases.
  *
- * WHEN TBA POSTS POINTS DURING AN EVENT IS NOT VERIFIED. No live district
- * weekend has been observed. Group 4 walks both cases and asserts neither.
- *
- * THE SECURED PLAYOFF MINIMUM ON THESE WALKS (quick task 261012-mw2). The two
- * recipes of group 4 hand the tabs a played bracket at every tick from
- * "alliances picked" on, and with it each listed pick's secured playoff
- * minimum from the same played rows (`securedElimEntry`), which is what the
- * rows module's own reader gives. Groups 1 to 3 and 6 hand no bracket, so
- * nobody is credited there and those walks read as they did before that task.
- *
- * NO FLOOR DROPS (that task's CONTEXT D5). Every step of every walk carries
- * each team's FLOOR on both tabs: the District Locks floor from
- * `districtLockBounds`, the one place that tab's status code takes it from,
- * and the Champ Locks floor from the status model's own `floorByTeam`.
- * Wherever this file requires a rules on walk to take no lock back it also
- * requires that no team's floor is lower at a step than at the step before,
- * on either tab (`floorsLower`). The tick the playoff points land is one of
- * those steps: the secured minimum is never above what TBA then posts. A
- * floor that fell with the rules on is a finding, never a pin to move. The
- * four rule off readings pin how many floors fell, as the run shows: there a
- * category closes on a number that is not in yet, and the floor that counted
- * the stale number falls when the real one lands.
- *
- * THE LARGER OF THE TWO. Where a Playoffs category reads final the floor
- * counts TBA's posted number or the secured minimum, whichever is larger. A
- * category that reads final on rows older than the played bracket therefore
- * still counts what the bracket has secured. With this file's rule switched
- * off that is exactly the state group 4 builds, and two of its rule off
- * readings lose less than they did before that task:
- *
- *   - the field conditioned walks of the eight district events: the District
- *     Locks tab takes 26 and 24 Locked back in the two cases, where it took
- *     32 and 34. The published verdicts carry no credit and read 32 and 9,
- *     34 and 16, as before.
- *   - the real 2026pncmp, case B: the Champ Locks tab took frc2522 and
- *     frc5937 back and now takes nobody back. At "playoffs done, rows still
- *     stale" the bracket's teams hold their secured playoff points in their
- *     floors, and neither of the two is shown Locked there any more.
- *
- * Both are read with the credit switched off as well, where they read what
- * this file pinned before that task: the rule of quick task 261009-vp9 is
- * still shown to bite on its own. Floors still fall in both readings with
- * that rule off (the stale qualification numbers), with the credit or
- * without it.
- *
- * THE CREDIT OFF SWITCH is the third switch below. WHAT THE CREDIT ADDED on
- * the rules on walks of group 4, read by walking each with the credit and
- * without it: over the eight district events the District Locks tab shows a
- * team Locked at 105 team ticks more in case A and 97 more in case B, the
- * Champ Locks tab at 19 and 22 more; at the real 2026pncmp the Champ Locks
- * tab at 17 team ticks more in case A and none in case B. No team is Locked
- * at a tick without the credit and not Locked at the same tick with it.
+ * No floor drops: wherever a rules on walk must take no lock back, no team's floor may fall
+ * from one step to the next on either tab. A final Playoffs floor is the larger of TBA's
+ * number and the secured minimum. Only group 4 hands a bracket, so only it credits one.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -151,30 +71,18 @@ import { bracketFromCorpus, CORPUS_PATH, LOCAL_DISTRICT_DIR } from "./measureCha
 import { settledDistrictContext, settledStops, type SettledStop } from "./measureLedgerSettledTenets.js";
 
 /**
- * THE TWO SWITCHES. Nothing else is switched: the merge, the row builders and
- * the status code all run as shipped.
- *
- * While `off` is set, the one core rule answers with the state's own
- * reading, which is what it replaced.
- *
- * While `hardeningOff` is set, the two rules read as they did BEFORE the
- * hardening of group 6: Playoffs final closes Alliance selection and
- * Qualification without their own points, and the awards flag does not ask
- * for playoff points at the event.
- *
- * AND ONE SWITCH THAT IS NOT A RULE OF THIS FILE: THE CREDIT (quick task
- * 261012-mw2). While `creditOff` is set, `securedPlayoffPoints` answers with
- * an empty map. Every secured playoff minimum on either tab goes through that
- * one function (`securedElimByTeamFor` in the rows module), so with it set no
- * row carries a credit and every recipe, row and status of this file reads as
- * it did before that task. It combines with either switch above.
+ * The switches; everything else runs as shipped.
+ *   - `off`: the core rule answers with the state's own reading;
+ *   - `hardeningOff`: Playoffs final also closes Alliance selection and Qualification, and the
+ *     awards flag does not ask for playoff points;
+ *   - `creditOff`: `securedPlayoffPoints` answers empty, so no row carries a credit.
  */
 const ruleSwitch = vi.hoisted(() => ({ off: false, hardeningOff: false, creditOff: false }));
 
 vi.mock("../packages/core/districts/categoryCorroboration.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../packages/core/districts/categoryCorroboration.js")>();
   const slots = await vi.importActual<typeof import("../packages/core/districts/reservedSlots.js")>("../packages/core/districts/reservedSlots.js");
-  /** The rule before the hardening: a later category's finality closed every earlier one. */
+  /** Without the hardening, a later category's finality closed every earlier one. */
   const beforeHardening: typeof original.corroboratedCategoryFinality = (state, presence) => {
     if (state === undefined) return slots.ALL_CATEGORIES_OPEN;
     const award = state.awardsPosted;
@@ -197,7 +105,7 @@ vi.mock("../packages/core/districts/eventAwards.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../packages/core/districts/eventAwards.js")>();
   return {
     ...original,
-    // Before the hardening the live flag did not ask for playoff points.
+    // Without the hardening the live flag does not ask for playoff points.
     awardsPostedRule: (...args: Parameters<typeof original.awardsPostedRule>) =>
       original.awardsPostedRule(ruleSwitch.hardeningOff ? { ...args[0], playoffPointsPresent: true } : args[0], args[1]),
   };
@@ -207,7 +115,6 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   const original = await importOriginal<typeof import("../packages/core/districts/securedPlayoffPoints.js")>();
   return {
     ...original,
-    // The credit off switch: nobody has secured anything, which is the reading of before quick task 261012-mw2.
     securedPlayoffPoints: (...args: Parameters<typeof original.securedPlayoffPoints>): ReturnType<typeof original.securedPlayoffPoints> =>
       ruleSwitch.creditOff ? new Map<string, number>() : original.securedPlayoffPoints(...args),
   };
@@ -219,7 +126,6 @@ afterEach(() => {
   ruleSwitch.creditOff = false;
 });
 
-/** Runs `body` with no secured playoff minimum credited to anybody, and switches the credit back on whatever happens. */
 function withCreditOff<T>(body: () => T): T {
   ruleSwitch.creditOff = true;
   try {
@@ -229,7 +135,6 @@ function withCreditOff<T>(body: () => T): T {
   }
 }
 
-/** Runs `body` with the rule switched off, and switches it back on whatever happens. */
 function withRuleOff<T>(body: () => T): T {
   ruleSwitch.off = true;
   try {
@@ -239,7 +144,6 @@ function withRuleOff<T>(body: () => T): T {
   }
 }
 
-/** Runs `body` with the hardening of group 6 switched off, and switches it back on whatever happens. */
 function withHardeningOff<T>(body: () => T): T {
   ruleSwitch.hardeningOff = true;
   try {
@@ -249,11 +153,7 @@ function withHardeningOff<T>(body: () => T): T {
   }
 }
 
-/**
- * A local data gated group whose data is absent: one skipped test naming what
- * is missing, or with `REQUIRE_LOCAL_DATA=1` one FAILING test (quick task
- * 261010-66y).
- */
+/** A skipped test naming the missing data, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
 function localDataAbsent(what: string): void {
   if (process.env.REQUIRE_LOCAL_DATA === "1") {
     it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
@@ -284,7 +184,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
 
-/** Synthetic counts, real meaning: 60 qualification matches scheduled. */
+/** Synthetic count of scheduled qualification matches. */
 const QUAL_TOTAL = 60;
 const QUAL_PLAYED_IN_PROGRESS = 50;
 const FINISHED_STATE: DistrictEventState = { qualMatchesPlayed: QUAL_TOTAL, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
@@ -296,9 +196,9 @@ const baseline: DistrictArtifact = recomputeDistrictVerdicts(
   { nowYear: NOW_YEAR }
 );
 
-/** DERIVED, never typed in: every event key on a district tier `eventPoints` row of the fixture, sorted. */
+/** Every event key on a district tier `eventPoints` row of the fixture. */
 const districtEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) => team.eventPoints.filter((row) => row.tier === "district").map((row) => row.eventKey)))].sort();
-/** DERIVED: the fixture's one District Championship. */
+/** The fixture's one District Championship. */
 const dcmpEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) => team.eventPoints.filter((row) => row.tier === "dcmp").map((row) => row.eventKey)))].sort();
 const PNCMP = "2026pncmp";
 
@@ -319,7 +219,7 @@ function tierOf(artifact: DistrictArtifact, eventKey: string): DistrictTier {
   throw new Error(`no row for ${eventKey}`);
 }
 
-/** DERIVED: whether an artifact carries a row at the winner's playoff value for the event. Where it does not, Playoffs wait for the awards flag. */
+/** Whether some row carries the winner's playoff value. Where none does, Playoffs wait for the awards flag. */
 function hasWinnerRow(artifact: DistrictArtifact, eventKey: string): boolean {
   const winnerValue = maxEventPoints(SEASON, tierOf(artifact, eventKey)).elim;
   return artifact.teams.some((team) => team.eventPoints.some((row) => row.eventKey === eventKey && row.elim >= winnerValue));
@@ -348,21 +248,21 @@ interface WalkStep {
   readonly champTab: ReadonlyMap<string, string>;
   /** The walked event's finality as the verdict pass reads it. */
   readonly publishedFinal: DistrictCategoryFinality;
-  /** The walked event's finality as the tabs' rows read it (every row of the event agrees, asserted while walking). */
+  /** The walked event's finality as the tabs' rows read it. */
   readonly rowFinal: DistrictCategoryFinality;
-  /** `team category` for every cell at the walked event that is `kind: "final"` while its category reads open and no bracket placement settles it. */
+  /** `team category` for every final cell whose category reads open and no bracket placement settles. */
   readonly greyOpenCells: readonly string[];
-  /** How many rows of the walked event carry a settled Playoffs value while their Alliance selection reads open. */
+  /** Rows with a settled Playoffs value while their Alliance selection reads open. */
   readonly settledWhileAllianceOpen: number;
   /** The event's `awardsPosted` flag on the artifact. */
   readonly flag: boolean;
-  /** The Champ Locks joint proof at this tick: `applied`, the reason it refused, or `none` where the status code was handed no distributions. */
+  /** The joint proof at this tick: `applied`, why it refused, or `none` with no distributions. */
   readonly jointProof: string;
   /** The champ tier reservation the Champ Locks status code computed. */
   readonly champReserved: number;
-  /** Every team's FLOOR on the District Locks tab at this tick: `districtLockBounds`, the one place that tab's status code takes it from (quick task 261012-mw2). */
+  /** Each team's District Locks floor, from `districtLockBounds`. */
   readonly districtFloor: ReadonlyMap<string, number>;
-  /** Every team's FLOOR on the Champ Locks tab at this tick: the status model's own `floorByTeam` (quick task 261012-mw2). */
+  /** Each team's Champ Locks floor, from the status model's `floorByTeam`. */
   readonly champFloor: ReadonlyMap<string, number>;
 }
 
@@ -372,25 +272,19 @@ interface Walk {
   readonly end: DistrictArtifact;
 }
 
-/**
- * Reads everything a test asserts after one tick. `distributions` is what the
- * tabs' run would hand the row builder at this tick: nothing, or the field's
- * bracket facts.
- */
+/** Reads everything a test asserts after one tick. `distributions` is the field's bracket facts, if any. */
 function snapshot(label: string, artifact: DistrictArtifact, eventKey: string, distributions: ReadonlyMap<string, DistrictEventDistributions> = NO_DISTRIBUTIONS): WalkStep {
   const tier = tierOf(baseline, eventKey) === "dcmp" || [...artifact.teams].some((team) => tierEvents(team, "dcmp").some((entry) => entry.eventKey === eventKey)) ? "dcmp" : "district";
 
-  // District Locks, at Now.
   const districtRows = buildDistrictLedgerRows({ artifact, distributions, tier: "district" });
   const districtStatuses = computeDistrictLedgerStatuses({ artifact, teams: districtRows.teams });
 
-  // Champ Locks, at Now.
   const districtLockedOut = new Set<string>();
   for (const [teamKey, result] of districtStatuses.byTeam) if (result.status === "lockedOut") districtLockedOut.add(teamKey);
   const started = new Set<string>();
   for (const team of artifact.teams) for (const entry of tierEvents(team, "dcmp")) if (deriveStageFromState(entry.state).started) started.add(entry.eventKey);
   const champRows = buildChampLedgerRows({ artifact, distributions, startedDcmpEventKeys: new Set(dcmpEventKeysFor(artifact).filter((key) => started.has(key))), atLivePosition: true, nowYear: NOW_YEAR });
-  // The rows' own field flag goes on to the status code, as the tab hands it (quick task 261010-66y).
+  // The rows' own field flag goes to the status code, as the tab hands it.
   const champStatuses = computeChampLedgerStatuses({ artifact, teams: champRows.teams, districtLockedOut, nowYear: NOW_YEAR, fieldProven: champRows.fieldProven, ...(distributions.size === 0 ? {} : { distributions }) });
 
   // The walked event's own rows at its own tier.
@@ -405,16 +299,13 @@ function snapshot(label: string, artifact: DistrictArtifact, eventKey: string, d
     if (row.settledElim !== undefined && !row.stage.final.alliance) settledWhileAllianceOpen += 1;
     DISTRICT_CATEGORIES.forEach((category, index) => {
       if (row.stage.final[category] || row.cells[index]!.kind !== "final") return;
-      // A decided bracket placement settles the Playoffs cell while the
-      // category stays open: that grey cell is the bracket's, not a number
-      // read before its points are in.
+      // A decided bracket placement settles the Playoffs cell while the category stays open.
       if (category === "elim" && row.settledElim !== undefined) return;
       greyOpenCells.push(`${teamKey} ${category}`);
     });
   }
 
-  // THE FLOORS the two tabs' lock math counts at this tick (quick task 261012-mw2). The District Locks status model
-  // does not publish its floors, so they are read from the function its status code calls, with the same ceilings.
+  // The District Locks model does not publish its floors, so call the function its status code calls.
   const districtMaxima = maxEventPoints(artifact.year, "district");
   const districtCeilings = { qual: districtMaxima.qual, alliance: districtMaxima.alliance, elim: districtMaxima.elim, award: districtMaxima.award };
   const sourceByKey = new Map(artifact.teams.map((team) => [team.teamKey, team] as const));
@@ -461,11 +352,7 @@ function takeBacks(steps: readonly WalkStep[], series: (step: WalkStep) => Reado
   return lost;
 }
 
-/**
- * NO FLOOR DROPS (quick task 261012-mw2): one line for every team whose floor
- * at a step is BELOW its floor at the step before, on the tab named. A team
- * that is on only one of the two steps is not compared.
- */
+/** One line per team whose floor is below the step before. Teams on only one step are not compared. */
 function floorDrops(steps: readonly WalkStep[], tab: "district" | "champ"): string[] {
   const floors = (step: WalkStep): ReadonlyMap<string, number> => (tab === "district" ? step.districtFloor : step.champFloor);
   const lower: string[] = [];
@@ -480,10 +367,10 @@ function floorDrops(steps: readonly WalkStep[], tab: "district" | "champ"): stri
   return lower;
 }
 
-/** Both tabs' floors over one walk: the requirement of a rules on walk is that this is empty. */
+/** Both tabs. A rules on walk requires this to be empty. */
 const floorsLower = (steps: readonly WalkStep[]): string[] => [...floorDrops(steps, "district"), ...floorDrops(steps, "champ")];
 
-/** How many floors fell over a set of walks, per tab, and how many were compared: what a rule off reading pins. */
+/** Floors that fell and floors compared over a set of walks. */
 function floorTally(walks: readonly Walk[]): { compared: number; districtLower: number; champLower: number } {
   let compared = 0;
   for (const walk of walks) {
@@ -571,23 +458,17 @@ function eventWalker(source: DistrictArtifact, eventKey: string) {
   }
   const participants = [...finalRow.keys()].sort();
   const final = (teamKey: string): Row => finalRow.get(teamKey)!;
-  // Stale qualification points: each participant's final value, taken from
-  // the participant seven places on in key order, wrapping, so some sit above
-  // and some below what they finish on.
+  // Stale qualification points: another participant's final value, so some sit above and some below.
   const provisionalQual = new Map(participants.map((teamKey, index) => [teamKey, final(participants[(index + 7) % participants.length]!).qual] as const));
 
-  // The awards TBA lists for the event: every award the artifact records
-  // there, one entry per recipient, and one judged award with no district
-  // recipient.
+  // The awards TBA lists: every recorded one, plus one judged award with no district recipient.
   const recorded: AwardEntry[] = source.teams.flatMap((team) =>
     team.qualifyingAwards.filter((award) => award.eventKey === eventKey).map((award) => ({ award_type: award.awardType, recipient_list: [{ team_key: team.teamKey }] }))
   );
   const awardsList: AwardEntry[] = [...recorded, { award_type: 29, recipient_list: [{ team_key: null }] }];
   const winnerOnly: AwardEntry[] = recorded.filter((entry) => entry.award_type === 1);
 
-  // Before tick 0: the event has not started. Its participants' rows are
-  // remaining events again, their totals lose the row and their awards at the
-  // event leave the list.
+  // Before tick 0: participants' rows are remaining events again and the event's awards leave the lists.
   const eventMaxima = maxEventPoints(SEASON, tier);
   let artifact: DistrictArtifact = recomputeDistrictVerdicts(
     DistrictArtifactSchema.parse({
@@ -637,11 +518,7 @@ function eventWalker(source: DistrictArtifact, eventKey: string) {
     awardsList,
     winnerOnly,
     current: (): DistrictArtifact => artifact,
-    /**
-     * The event's state for a tick. The flag is ALWAYS the one the artifact
-     * already holds, as the Worker hands it, never a literal false: only the
-     * awards step raises it.
-     */
+    /** The flag is always the one the artifact holds, as the Worker hands it. Only the awards step raises it. */
     stateOf: (played: number, picked: boolean, done: boolean): DistrictEventState => ({
       qualMatchesPlayed: played,
       qualMatchesTotal: QUAL_TOTAL,
@@ -727,11 +604,10 @@ function expectNoTakeBack(walk: Walk): void {
   expect({ eventKey, lost: takeBacks(steps, (step) => step.champ, champHeld) }).toEqual({ eventKey, lost: [] });
   // (b) the District Locks tab.
   expect({ eventKey, lost: takeBacks(steps, (step) => step.districtTab, districtTabHeld) }).toEqual({ eventKey, lost: [] });
-  // And no team's floor is lower at a tick than at the tick before, on either tab (quick task 261012-mw2).
+  // No floor drops.
   expect({ eventKey, floorsLower: floorsLower(steps) }).toEqual({ eventKey, floorsLower: [] });
 
-  // (c) a category whose points are not in reads open, in the verdict pass
-  // and in the tab's rows alike, and no cell of an open category is grey.
+  // (c) a category whose points are not in reads open, in the verdict pass and the tab, with no grey cell.
   const playoffsOnceLanded: DistrictCategoryFinality = { qual: true, alliance: true, elim: hasWinnerRow(baseline, eventKey), award: false };
   const expected: DistrictCategoryFinality[] = [ALL_OPEN, ALL_OPEN, ALL_OPEN, ALL_OPEN, QUAL_AND_ALLIANCE, QUAL_AND_ALLIANCE, playoffsOnceLanded, playoffsOnceLanded, playoffsOnceLanded, ALL_FINAL];
   for (let n = 0; n <= 9; n++) {
@@ -740,8 +616,7 @@ function expectNoTakeBack(walk: Walk): void {
     expect({ eventKey, tick: n, greyOpenCells: step.greyOpenCells }).toEqual({ eventKey, tick: n, greyOpenCells: [] });
   }
 
-  // (d) told out, then back in on points: never. Out on points and in by an
-  // award is the accepted meaning of the two words.
+  // (d) told out, then back in on points: never. Back in by an award is allowed.
   expect({ eventKey, back: eliminatedThenBack(steps) }).toEqual({ eventKey, back: [] });
 
   // The end state is the published one.
@@ -756,8 +631,7 @@ describe("the staged replay: every district tier event of the fixture, with its 
     expect(baseline.teams).toHaveLength(126);
     const fileStatus = new Map(fixtureFile.teams.map((team) => [team.teamKey, team.districtLock.status] as const));
     for (const team of baseline.teams) expect({ teamKey: team.teamKey, status: team.districtLock.status }).toEqual({ teamKey: team.teamKey, status: fileStatus.get(team.teamKey) });
-    // DERIVED from the fixture: at this event the winning alliance's full
-    // value sits on no row, so its Playoffs wait for the awards flag.
+    // At this event no row holds the winner's full value, so its Playoffs wait for the awards flag.
     expect(districtEvents.filter((eventKey) => !hasWinnerRow(baseline, eventKey))).toEqual(["2026waahs"]);
   });
 
@@ -782,20 +656,16 @@ describe("the staged replay: every district tier event of the fixture, with its 
     // The three totals: published district, published champ, District Locks tab.
     expect({ district: district.length, champ: champ.length, tab: tab.length }).toEqual({ district: 32, champ: 9, tab: 32 });
 
-    // FLOORS (quick task 261012-mw2), pinned as the run shows: with the rule off a category closes on a number that
-    // is not in yet, and a floor that counted the stale number falls when the real one lands. These walks hand the
-    // tabs no bracket, so nobody is credited a secured minimum and they read the same with the credit switched off.
+    // With the rule off a floor that counted a stale number falls when the real one lands. Pinned as the run
+    // shows. No bracket is handed here, so the credit makes no difference.
     const withoutTheCredit = withRuleOff(() => withCreditOff(() => districtEvents.map((eventKey) => walkDistrictEvent(eventKey))));
     console.log(`[261012-mw2 floors, the rule OFF, the ten ticks of all eight events] ${JSON.stringify(floorTally(walks))} | the credit off too ${JSON.stringify(floorTally(withoutTheCredit))}\n${walks.flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
-    // 236 in all, the same 118 team ticks on each tab (a district tier floor is in both tabs' floors).
     expect({ credit: floorTally(walks), creditOff: floorTally(withoutTheCredit) }).toEqual({
       credit: { compared: 20_160, districtLower: 118, champLower: 118 },
       creditOff: { compared: 20_160, districtLower: 118, champLower: 118 },
     });
 
-    // Each gap holds at least one loss. A loss is seen on the tick the
-    // lagging points land: 2 (rankings catch up), 4 (alliance points), 6
-    // (playoff points).
+    // A loss is seen on the tick the lagging points land: 2, 4 or 6.
     const perGap = (losses: readonly string[]) => {
       const seenAt = lossSteps(losses);
       return [TEN_TICK_LABELS[2], TEN_TICK_LABELS[4], TEN_TICK_LABELS[6]].map((label) => seenAt.filter((step) => step === label).length);
@@ -815,36 +685,22 @@ describe("the staged replay: every district tier event of the fixture, with its 
 });
 
 // ---------------------------------------------------------------------------
-// GROUP 6. The reordered walks: a later layer of points before the layer below
+// GROUP 6. Layers of points landing out of order
 //
-// The ten ticks of group 1 follow the physical order: each layer of points
-// lands after the layer it is computed from. TBA's district rankings are one
-// feed with four layers, and nothing proves they always arrive in that order.
-// Found by the verifier of quick task 261009-vp9 on 2026orore: when a later
-// layer landed first, a later category's finality closed the earlier ones
-// WITHOUT their own points, and a lock was taken back when those points
-// arrived.
+// Nothing proves TBA's four point layers arrive in order. So only the awards flag cascades
+// down: Alliance selection and Playoffs each need their own points, and the live awards
+// flag waits for playoff points.
 //
-// THE HARDENING. Only the awards flag cascades down. Alliance selection and
-// Playoffs each need their OWN points, and the live awards flag waits for
-// playoff points at the event.
+//   qs  qualification starts          P0  provisional qualification points
+//   qd  last qualification match      Pq  final qualification points
+//   sp  alliances picked              Pa  alliance points
+//   pd  playoffs done                 Pe  playoff points
+//   L   judged awards listed          Pw  award points
+//   ST  list settled
 //
-// Each walk is a list of steps:
-//   qs  qualification starts (state)         P0  provisional qualification points
-//   qd  last qualification match (state)     Pq  final qualification points
-//   sp  alliances picked (state)             Pa  alliance points
-//   pd  playoffs done (state)                Pe  playoff points
-//   L   the judged awards are listed         Pw  award points
-//   ST  the list has settled
-//
-// ONE ORDER IS NOT WALKED AS A PASSING ZERO, AND IS THE STATED ASSUMPTION:
-// alliance points landing before the final qualification points
-// (`qs P0 qd sp Pa Pq pd Pe L Pw ST`). Qualification has no proof of its
-// own, so the alliance points close it, and the corrected qualification
-// points arriving afterwards can take a lock back (measured: 2 published
-// district and 2 on the District Locks tab). The rule assumes TBA computes
-// an event's point categories together, so the qualification points are
-// final once alliance points appear. Not verified against a live event.
+// Assumed, not verified live: alliance points never land before the final qualification
+// points (TBA computes an event's categories together). Qualification has no proof of its
+// own, so that order could take a lock back.
 // ---------------------------------------------------------------------------
 
 const REORDERED = {
@@ -870,7 +726,7 @@ function reorderedWalk(eventKey: string, order: string): Walk {
     const all = w.all(teamKey);
     return { qual: landed.qual === "final" ? all.qual : w.stale(teamKey).qual, alliance: landed.alliance ? all.alliance : 0, elim: landed.elim ? all.elim : 0, award: landed.award ? all.award : 0 };
   };
-  // Once listed, the list is in hand on every tick, and once settled it stays settled.
+  // Once listed the list stays in hand, and once settled it stays settled.
   const extra = () => ({
     ...(awards.listed ? { eventAwards: new Map([[eventKey, w.awardsList]]) } : {}),
     ...(awards.settled ? { settledAwardEvents: new Set([eventKey]) } : {}),
@@ -922,7 +778,7 @@ describe("the staged replay: a later layer of points landing before the layer be
       expect(countsOf(walk)).toEqual({ district: 0, champ: 0, tab: 0, champTab: 0 });
       expectEndState(walk, baseline);
     }
-    // The rules on walk drops no floor on either tab (quick task 261012-mw2).
+    // No floor drops with the rule on.
     expect(floorsLower(hardeningOn.steps)).toEqual([]);
   });
 
@@ -933,7 +789,7 @@ describe("the staged replay: a later layer of points landing before the layer be
       expect({ name, lost: takeBacks(walk.steps, (step) => step.champ, champHeld) }).toEqual({ name, lost: [] });
       expect({ name, lost: takeBacks(walk.steps, (step) => step.districtTab, districtTabHeld) }).toEqual({ name, lost: [] });
       expect({ name, lost: takeBacks(walk.steps, (step) => step.champTab, champTabHeld) }).toEqual({ name, lost: [] });
-      // No team's floor is lower at a tick than at the tick before, on either tab (quick task 261012-mw2).
+      // No floor drops.
       expect({ name, floorsLower: floorsLower(walk.steps) }).toEqual({ name, floorsLower: [] });
       // No category is grey without its own points, at any tick.
       for (const step of walk.steps) expect({ name, tick: step.label, greyOpenCells: step.greyOpenCells }).toEqual({ name, tick: step.label, greyOpenCells: [] });
@@ -972,8 +828,7 @@ describe("the staged replay: a later layer of points landing before the layer be
       N3: { district: 1, champ: 1, tab: 1, champTab: 1 },
       N4: { district: 4, champ: 2, tab: 4, champTab: 2 },
     });
-    // FLOORS (quick task 261012-mw2), pinned as the run shows. These walks hand the tabs no bracket either, so they
-    // read the same with the credit switched off.
+    // Pinned as the run shows. No bracket is handed, so the credit makes no difference.
     const withoutTheCredit = withHardeningOff(() => withCreditOff(reordered));
     console.log(`[261012-mw2 floors, the hardening OFF, the three reordered walks] ${JSON.stringify(floorTally(Object.values(walks)))} | the credit off too ${JSON.stringify(floorTally(Object.values(withoutTheCredit)))}\n${Object.values(walks).flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
     // 32 in all.
@@ -1030,9 +885,8 @@ function syntheticChampionship(teamAt: (index: number) => SyntheticTeam): Distri
 }
 
 /**
- * S1. Index 0 to 8 lead. Index 9 is the team X, on the edge. Index 10 to 12
- * win the championship and 13 to 15 are the finalists. Impact to index 0,
- * Engineering Inspiration to 16, Rookie All Star to 17.
+ * S1. Index 0 to 8 lead, 9 is the team on the edge, 10 to 12 win, 13 to 15 are finalists.
+ * Impact to 0, Engineering Inspiration to 16, Rookie All Star to 17.
  */
 const S1 = syntheticChampionship((index) => ({
   district: index < 9 ? 150 : index === 9 ? 120 : 80,
@@ -1044,10 +898,8 @@ const S1 = syntheticChampionship((index) => ({
 const S1_X = S1.teams[9]!.teamKey;
 
 /**
- * S2. Index 0 to 11 lead and index 12 sits just behind. Index 13 to 15, the
- * winners, sit far down the standings: no points argument reaches them, so
- * their places can only come from the winner's reservation. Impact to index
- * 0, Engineering Inspiration to 20, Rookie All Star to 21.
+ * S2. Index 0 to 11 lead and 12 sits just behind. The winners, 13 to 15, are far down, so
+ * only the winner's reservation can place them. Impact to 0, EI to 20, Rookie All Star to 21.
  */
 const S2 = syntheticChampionship((index) => ({
   district: index < 12 ? 150 : index === 12 ? 140 : index <= 15 ? 5 : 20,
@@ -1106,7 +958,7 @@ describe("the staged replay: a single championship, the Winner listed before and
       expect(source.cmpSlots).toBe(21);
       expect(source.teams.filter((team) => champHeld(team.champLock.status)).length).toBeGreaterThan(0);
     }
-    // X holds a place in the finished S1: the walk has something to take back.
+    // X holds a place in the finished S1, so there is something to take back.
     expect(champHeld(S1.teams.find((team) => team.teamKey === S1_X)!.champLock.status)).toBe(true);
   });
 
@@ -1120,7 +972,7 @@ describe("the staged replay: a single championship, the Winner listed before and
         expect({ name, order, lost: takeBacks(walk.steps, (step) => step.champ, champHeld) }).toEqual({ name, order, lost: [] });
         expect({ name, order, lost: takeBacks(walk.steps, (step) => step.champTab, champTabHeld) }).toEqual({ name, order, lost: [] });
         expect({ name, order, lost: takeBacks(walk.steps, (step) => step.district, districtHeld) }).toEqual({ name, order, lost: [] });
-        // No team's floor is lower at a tick than at the tick before, on either tab (quick task 261012-mw2).
+        // No floor drops.
         expect({ name, order, floorsLower: floorsLower(walk.steps) }).toEqual({ name, order, floorsLower: [] });
         // The flag turns true on the last tick and not before.
         expect(walk.steps.map((step) => step.flag)).toEqual([...walk.steps.slice(0, -1).map(() => false), true]);
@@ -1137,11 +989,8 @@ describe("the staged replay: a single championship, the Winner listed before and
   }
 
   it("S2 holds the winning alliance's four places from the playoff points landing until the Winner is listed", () => {
-    // WITHOUT THE WINNER HOLD the order "points land, then Winner listed" lost
-    // 13 held places in the published champLock and 13 on the Champ Locks
-    // tab: for one tick the Playoffs read final with no winner known, so the
-    // four places were neither reserved for nor counted, and thirteen teams
-    // read Locked on slots the winners then took.
+    // Without the winner hold, Playoffs read final for one tick with no winner known: the four places were
+    // neither reserved nor counted, and teams read Locked on slots the winners then took.
     const walk = walkChampionship(S2, "the playoff points land before the Winner is listed");
     const at = (label: string): WalkStep => walk.steps.find((step) => step.label === label)!;
     const awardSlots = pendingAwardSlots(dcmpAwardCountCeilings(SEASON, S2.districtKey, S2.cmpSlots!).counts);
@@ -1164,16 +1013,10 @@ interface LateWalk extends Walk {
 }
 
 /**
- * One late award walk through the pure merge. The event's award stage is
- * undone, as the 261009-tx6 replay does it. The first list is every award the
- * fixture records at the event but the late type, one Finalist and one other
- * judged award with no district recipient. The late award, with its
- * recipients' award points, is listed at `lateAt` (never, when `undefined`).
- *
- * THE TWO SETTLE FACTS ARE MEASURED AS THE WORKER MEASURES THEM: the real
- * `awardsListSettled` at both thresholds, against a simulated awards cursor
- * row (the ETag of the last list merged and the time that ETag last changed)
- * as it stood BEFORE the tick.
+ * One late award walk through the pure merge. The first list holds every recorded award but
+ * the late type, plus a Finalist and a judged award with no district recipient. The late
+ * award and its points arrive at `lateAt` (never if `undefined`). The settle facts come from
+ * the real `awardsListSettled` against a simulated awards cursor, as the Worker measures.
  */
 function lateAwardWalk(eventKey: string, lateType: number, minutes: readonly number[], lateAt: number | undefined): LateWalk {
   const records = baseline.teams.flatMap((team) => team.qualifyingAwards.filter((award) => award.eventKey === eventKey).map((award) => ({ teamKey: team.teamKey, awardType: award.awardType })));
@@ -1228,7 +1071,7 @@ function lateAwardWalk(eventKey: string, lateType: number, minutes: readonly num
     const awards = { eventAwards: new Map([[eventKey, lists[name]]]), settledAwardEvents, longSettledAwardEvents };
     // The state handed in is the one the artifact already holds, flag included.
     const eventState = new Map([[eventKey, stateAt(artifact, eventKey)!]]);
-    // The rankings change twice: when the first list's points land, and when the late award's do.
+    // The rankings change twice: for the first list's points and for the late award's.
     const rowsChange = minute === minutes[0] || minute === lateAt;
     artifact = rowsChange ? applyDistrictRankings({ artifact, rankings: payload(name === "full"), ...STAMP, eventState, ...awards }) : applyDistrictEventState({ artifact, eventState, ...STAMP, ...awards });
     if (cursor === undefined || cursor.etag !== name) cursor = { etag: name, changedAt: new Date(nowMs).toISOString() };
@@ -1243,7 +1086,7 @@ function expectNoHeldPlaceLost(walk: Walk, what: string): void {
   expect({ what, lost: takeBacks(walk.steps, (step) => step.champ, champHeld) }).toEqual({ what, lost: [] });
   expect({ what, lost: takeBacks(walk.steps, (step) => step.districtTab, districtTabHeld) }).toEqual({ what, lost: [] });
   expect({ what, lost: takeBacks(walk.steps, (step) => step.champTab, champTabHeld) }).toEqual({ what, lost: [] });
-  // No team's floor is lower at a tick than at the tick before, on either tab (quick task 261012-mw2).
+  // No floor drops.
   expect({ what, floorsLower: floorsLower(walk.steps) }).toEqual({ what, floorsLower: [] });
 }
 
@@ -1251,7 +1094,7 @@ const LATE_MINUTES = [0, 60, 120, 179, 180] as const;
 const LATE_AT = 120;
 
 describe("the staged replay: a consuming award listed two hours after the rest of its list (quick task 261009-vp9, D6)", () => {
-  /** The flag at each minute of a late walk: false at 0, 60, 120 and 179, true at 180, sixty minutes after the late award. */
+  /** The flag turns true at minute 180, sixty minutes after the late award. */
   const expectFlagWaits = (walk: LateWalk, what: string): void => {
     expect({ what, flags: walk.steps.slice(1).map((step, index) => [walk.minutes[index], step.flag]) }).toEqual({
       what,
@@ -1314,18 +1157,13 @@ describe("the staged replay: a consuming award listed two hours after the rest o
 });
 
 // ---------------------------------------------------------------------------
-// GROUP 4. The field conditioned walks (gated on gitignored local data)
+// GROUP 4. The field conditioned walks (gitignored local data)
 //
-// THE TWO READINGS, NEVER MIXED. What has happened on the field (the event's
-// state, the published alliances and the played bracket) is handed to the
-// tabs at every tick from "alliances picked" on, whatever the points say.
-// Whether a category's number is final is read from the artifact's own rows.
-//
-// TWO CASES ABOUT WHEN TBA POSTS POINTS, NEITHER VERIFIED:
-//   A. the points lag by minutes: finality waits minutes;
-//   B. the points arrive only when the event ends: the tabs show predictions
-//      conditioned on the field all event, and no category reads final until
-//      then.
+// The field's facts (state, alliances, played bracket) reach the tabs at every tick from
+// "alliances picked" on. Whether a category is final is read from the artifact's rows.
+// Neither case about when TBA posts points is verified:
+//   A. points lag by minutes;
+//   B. points arrive only when the event ends.
 // ---------------------------------------------------------------------------
 
 const PLAYOFFS_FINAL_STOP = "Playoffs final, awards open";
@@ -1377,7 +1215,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
     const bracket: BracketSourceEvent = EventArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, `event-${eventKey}.json`), "utf8")));
     const stops = settledStops(context.timeline, eventKey, bracket);
     const alliances = (bracket.alliances ?? []).map((alliance) => ({ allianceNumber: alliance.allianceNumber, picks: [...alliance.picks] }));
-    // Built as `statusesAtSettledStop` builds it: the stop's played rows, then the milestones.
+    // Built as `statusesAtSettledStop` builds it.
     const distributionsAt = (label: string | undefined): ReadonlyMap<string, DistrictEventDistributions> => {
       if (label === undefined) return NO_DISTRIBUTIONS;
       const stop = stops.find((entry) => entry.label === label);
@@ -1410,19 +1248,17 @@ describe("the staged replay: the field conditioned walks of every district tier 
         expect({ eventKey: walk.eventKey, lost: takeBacks(walk.steps, (step) => step.district, districtHeld) }).toEqual({ eventKey: walk.eventKey, lost: [] });
         expect({ eventKey: walk.eventKey, lost: takeBacks(walk.steps, (step) => step.champ, champHeld) }).toEqual({ eventKey: walk.eventKey, lost: [] });
         expect({ eventKey: walk.eventKey, lost: takeBacks(walk.steps, (step) => step.districtTab, districtTabHeld) }).toEqual({ eventKey: walk.eventKey, lost: [] });
-        // No team's floor is lower at a tick than at the tick before, on either tab: the secured playoff minimum
-        // rises row by row, and the tick the playoff points land does not lower it (quick task 261012-mw2).
+        // No floor drops.
         expect({ eventKey: walk.eventKey, floorsLower: floorsLower(walk.steps) }).toEqual({ eventKey: walk.eventKey, floorsLower: [] });
         // No category is grey without its points, at any tick.
         for (const step of walk.steps) expect({ eventKey: walk.eventKey, tick: step.label, greyOpenCells: step.greyOpenCells }).toEqual({ eventKey: walk.eventKey, tick: step.label, greyOpenCells: [] });
         expectEndState(walk, baseline);
       }
       if (pointsCase === "B, the points arrive only when the event ends") {
-        // Nothing live goes dark: the bracket settles a knocked out
-        // alliance's Playoffs cell while Alliance selection still reads open.
+        // The bracket settles a knocked out alliance's Playoffs cell while Alliance selection reads open.
         const settledWhileAllianceOpen = walks.reduce((sum, walk) => sum + walk.steps.reduce((inner, step) => inner + step.settledWhileAllianceOpen, 0), 0);
         expect(settledWhileAllianceOpen).toBe(607);
-        // And no category of any event reads final until the points land.
+        // No category reads final until the points land.
         for (const walk of walks) {
           for (const step of walk.steps.filter((entry) => entry.label.includes("rows still stale"))) {
             expect({ eventKey: walk.eventKey, tick: step.label, published: step.publishedFinal, rows: step.rowFinal }).toEqual({ eventKey: walk.eventKey, tick: step.label, published: ALL_OPEN, rows: ALL_OPEN });
@@ -1439,27 +1275,21 @@ describe("the staged replay: the field conditioned walks of every district tier 
     console.log(
       `[261012-mw2 the rule OFF, the field conditioned walks] with the credit ${JSON.stringify(credit.map(totalsOf))} floors ${JSON.stringify(credit.map(floorTally))} | the credit off too ${JSON.stringify(creditOff.map(totalsOf))} floors ${JSON.stringify(creditOff.map(floorTally))}`
     );
-    // THE REQUIREMENT: the mutation is caught, with the credit and without it.
+    // The mutation is caught, with the credit and without it.
     for (const totals of [...credit.map(totalsOf), ...creditOff.map(totalsOf)]) expect(totals.tab).toBeGreaterThan(0);
-    // The measurement of the old reading, pinned as the run shows. The District Locks tab read 32 and 34 until
-    // quick task 261012-mw2 (the published verdicts carry no credit and did not move). With the rule off a
-    // category reads final on rows that hold none of its points. The larger of the two keeps what the played
-    // bracket has secured in the floor of a Playoffs category that reads final with nothing posted, and the tab
-    // takes 6 and 10 fewer back.
+    // Pinned as the run shows. With the rule off, the secured minimum still holds the floor of a Playoffs
+    // category that reads final with nothing posted, so fewer are taken back with the credit on.
     expect(credit.map(totalsOf)).toEqual([
       { district: 32, champ: 9, tab: 26 },
       { district: 34, champ: 16, tab: 24 },
     ]);
-    // THE CREDIT SWITCHED OFF TOO: the pins this test held before that task.
+    // Credit off.
     expect(creditOff.map(totalsOf)).toEqual([
       { district: 32, champ: 9, tab: 32 },
       { district: 34, champ: 16, tab: 34 },
     ]);
-    // FLOORS, pinned as the run shows: 376 in all with the credit (236 in case A, 140 in case B), and 342 with
-    // the credit off too (236 and 106), which is what the planner of that task read on the code of before it.
-    // More fall in case B with the credit: before the tick every point lands a floor already holds the playoff
-    // points the bracket secured, so a stale qualification number that is too high is no longer hidden by them
-    // when the real numbers land.
+    // Pinned as the run shows. More floors fall in case B with the credit: floors already hold the secured
+    // playoff points, which no longer hide a too high stale qualification number.
     expect({ credit: credit.map(floorTally), creditOff: creditOff.map(floorTally) }).toEqual({
       credit: [
         { compared: 30_240, districtLower: 118, champLower: 118 },
@@ -1480,7 +1310,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
         const credit = fieldWalk(eventKey, pointsCase);
         const creditOff = withCreditOff(() => fieldWalk(eventKey, pointsCase));
         expect(creditOff.steps.map((step) => step.label)).toEqual(credit.steps.map((step) => step.label));
-        // The walks of before quick task 261012-mw2 hold what they held: nothing taken back, no floor lower.
+        // Credit off: nothing taken back, no floor lower.
         expect({ eventKey, lost: takeBacks(creditOff.steps, (step) => step.district, districtHeld) }).toEqual({ eventKey, lost: [] });
         expect({ eventKey, lost: takeBacks(creditOff.steps, (step) => step.champ, champHeld) }).toEqual({ eventKey, lost: [] });
         expect({ eventKey, lost: takeBacks(creditOff.steps, (step) => step.districtTab, districtTabHeld) }).toEqual({ eventKey, lost: [] });
@@ -1497,12 +1327,9 @@ describe("the staged replay: the field conditioned walks of every district tier 
       record[pointsCase] = entry;
     }
     console.log(`[261012-mw2 what the credit adds, the field conditioned walks of the eight events, rules on] ${JSON.stringify(record)}`);
-    // THE REQUIREMENT: the credit takes no Locked away at any tick.
+    // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
-    // IT REACHES THE TABS: team ticks shown Locked with the credit and not without it. Pinned as the run shows.
-    // Case A's District Locks count read 105 until quick task 261013-lve: at the proven playoff pool of 216 (213
-    // until then) six of those team ticks are no longer reached by the pooled argument. A larger pool only takes
-    // pooled locks away; nothing is Locked only without the credit, and no walk takes a lock back.
+    // Ticks shown Locked only with the credit. Pinned as the run shows.
     expect(record).toEqual({
       "A, the points lag by minutes": { ticks: 128, districtTabGained: 99, champTabGained: 19, lockedOnlyWithoutTheCredit: [] },
       "B, the points arrive only when the event ends": { ticks: 112, districtTabGained: 97, champTabGained: 22, lockedOnlyWithoutTheCredit: [] },
@@ -1541,7 +1368,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       const stop = stops.find((entry) => entry.label === label);
       if (stop === undefined) throw new Error(`no stop "${label}" among ${stops.map((entry) => entry.label).join(", ")}`);
       const played = playedBracketMatchesFor(bracket, stop.playedKeys);
-      // The bracket facts are built with the FIELD's stage: the state alone.
+      // The bracket facts are built with the field's stage: the state alone.
       const field = deriveStageFromState(stateAt(w.current(), PNCMP)).final;
       const dcmpBracket = dcmpBracketFactsFor({ eventKey: PNCMP, season: SEASON, tier: "dcmp", stage: field, alliances, playedMatches: played.matches, unresolvedMatchCount: played.unresolvedMatchKeys.length });
       return new Map([[PNCMP, { eventKey: PNCMP, byTeam: new Map(), playoffMilestoneByTeam: dcmpBracketMilestonesByTeam(alliances, played.matches), ...securedElimEntry(bracket, SEASON, "dcmp", stop.playedKeys), ...(dcmpBracket === undefined ? {} : { dcmpBracket }) }]]);
@@ -1570,13 +1397,11 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       expect({ lost: takeBacks(walk.steps, (step) => step.champ, champHeld) }).toEqual({ lost: [] });
       expect({ lost: takeBacks(walk.steps, (step) => step.champTab, champTabHeld) }).toEqual({ lost: [] });
       expect({ lost: takeBacks(walk.steps, (step) => step.district, districtHeld) }).toEqual({ lost: [] });
-      // No team's floor is lower at a tick than at the tick before, on either tab (quick task 261012-mw2).
+      // No floor drops.
       expect({ floorsLower: floorsLower(walk.steps) }).toEqual({ floorsLower: [] });
       expectEndState(walk, baseline);
 
-      // THE JOINT PROOF. It is handed the field's bracket facts from
-      // "alliances picked" on. While the alliance points are missing it
-      // refuses as not eligible, and it is applied on the tick they land.
+      // The joint proof refuses as not eligible while alliance points are missing, and applies once they land.
       const landed = pointsCase === "A, the points lag by minutes" ? "alliance points land" : "every point lands at once";
       const landedAt = walk.steps.findIndex((step) => step.label === landed);
       const pickedAt = walk.steps.findIndex((step) => step.label.startsWith("alliances picked"));
@@ -1589,9 +1414,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       }
       expect({ tick: landed, proof: walk.steps[landedAt]!.jointProof }).toEqual({ tick: landed, proof: "applied" });
 
-      // THE WINNER HOLD. The four places are held on every tick before the
-      // Winner is listed, the ticks where the playoff points are already in
-      // included, and released on the tick it is listed.
+      // The winner hold: four places held until the Winner is listed, even with playoff points already in.
       const winnerAt = walk.steps.findIndex((step) => step.label === "Winner listed");
       for (const step of walk.steps.slice(0, winnerAt)) expect({ tick: step.label, reserved: step.champReserved }).toEqual({ tick: step.label, reserved: awardSlots + MAX_WINNING_ALLIANCE_SIZE });
       expect(walk.steps[winnerAt - 1]!.publishedFinal.elim).toBe(true);
@@ -1600,14 +1423,9 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
   }
 
   it("case B with the rule switched off: with the credit switched off too the Champ Locks tab takes two Locked back (frc5937 and frc2522, Locked at playoffs done on stale rows), and with the credit it takes none back", () => {
-    // THIS TEST SHOWS THAT THE RULE OF QUICK TASK 261009-vp9 BITES, and since quick task 261012-mw2 it is read
-    // twice. WITH THE CREDIT SWITCHED OFF TOO it reads as it always did: at "playoffs done, rows still stale" the
-    // state closes every category on rows that hold no alliance and no playoff point, frc2522 and frc5937 are shown
-    // Locked there, and both are lost on the tick every point lands. WITH THE CREDIT nobody is taken back: the
-    // Playoffs read final there with nothing posted, and the floor of a final Playoffs category is the larger of
-    // TBA's number and the secured minimum, so the bracket's teams already hold their playoff points in their
-    // floors and neither of the two is shown Locked at that tick (both read In range, at it and after it). The
-    // bite is kept where it still is, with the credit off; it is not deleted.
+    // The rule must still bite. With the credit off, frc2522 and frc5937 read Locked at "playoffs done, rows
+    // still stale" and are lost when points land. With it on, the bracket's secured points are already in floors
+    // and neither is shown Locked there.
     const caseB: PointsCase = "B, the points arrive only when the event ends";
     const lostOn = (walk: Walk): string[] => takeBacks(walk.steps, (step) => step.champTab, champTabHeld).map((loss) => loss.split(" ")[0]!).sort();
     const creditOff = withRuleOff(() => withCreditOff(() => champFieldWalk(caseB)));
@@ -1627,9 +1445,8 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
     expect(lostOn(credit)).toEqual([]);
     expect(view(creditOff)).toEqual({ frc2522: ["locked floor 167", "inRange floor 194"], frc5937: ["locked floor 169", "inRange floor 190"] });
     expect(view(credit)).toEqual({ frc2522: ["inRange floor 167", "inRange floor 194"], frc5937: ["inRange floor 169", "inRange floor 190"] });
-    // FLOORS, pinned as the run shows: 22 with the credit and 21 with the credit off too (the planner of that
-    // task read 21 on the code of before it), every one on the Champ Locks tab at the tick every point lands:
-    // the stale qualification numbers. The District Locks tab does not count a championship row.
+    // Pinned as the run shows. Every fall is on the Champ Locks tab when the stale qualification numbers are
+    // replaced; the District Locks tab does not count a championship row.
     for (const walk of [credit, creditOff]) expect(floorsLower(walk.steps).filter((line) => !line.endsWith('at "every point lands at once"'))).toEqual([]);
     expect({ credit: floorTally([credit]), creditOff: floorTally([creditOff]) }).toEqual({
       credit: { compared: 3_528, districtLower: 0, champLower: 22 },
@@ -1643,7 +1460,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       const credit = champFieldWalk(pointsCase);
       const creditOff = withCreditOff(() => champFieldWalk(pointsCase));
       expect(creditOff.steps.map((step) => step.label)).toEqual(credit.steps.map((step) => step.label));
-      // The walk of before quick task 261012-mw2 holds what it held: nothing taken back, no floor lower.
+      // Credit off: nothing taken back.
       expect({ lost: takeBacks(creditOff.steps, (step) => step.champ, champHeld) }).toEqual({ lost: [] });
       expect({ lost: takeBacks(creditOff.steps, (step) => step.champTab, champTabHeld) }).toEqual({ lost: [] });
       expect({ lost: takeBacks(creditOff.steps, (step) => step.district, districtHeld) }).toEqual({ lost: [] });
@@ -1658,11 +1475,9 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       record[pointsCase] = entry;
     }
     console.log(`[261012-mw2 what the credit adds, the real 2026pncmp, rules on] ${JSON.stringify(record)}`);
-    // THE REQUIREMENT: the credit takes no Locked away at any tick.
+    // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
-    // IT REACHES THE TAB: teams shown Locked per tick with the credit and without it. Pinned as the run shows. In
-    // case A the credit shows more teams Locked from Round 2 to the tick the playoffs are done, 17 team ticks in
-    // all; in case B, where no category reads final until every point lands, the two series are the same.
+    // Teams shown Locked per tick, with and without the credit. Pinned as the run shows.
     expect(record).toEqual({
       "A, the points lag by minutes": {
         ticks: 17,
@@ -1687,7 +1502,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
 // ---------------------------------------------------------------------------
 
 const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
-/** The district DETAIL files alone: `v1__districts__2026.json` is the per year index and carries no teams. */
+/** Detail files only: the per year index carries no teams. */
 const DISTRICT_DETAIL_FILE = /^v1__district__\d{4}[a-z0-9]+\.json$/;
 
 describe("the Now census: on every finished event the rule's reading is the state's own (quick task 261009-vp9, D4)", () => {
@@ -1702,7 +1517,7 @@ describe("the Now census: on every finished event the rule's reading is the stat
     let finished = 0;
     const regressed: string[] = [];
     for (const file of files) {
-      // EVERY detail file, the ones a sweep skips for an unpublished capacity included.
+      // Every detail file, including ones a sweep skips.
       const artifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(LOCAL_DISTRICT_ABSOLUTE, file), "utf8")));
       const stateByEvent = new Map<string, DistrictEventState | undefined>();
       for (const team of artifact.teams) {

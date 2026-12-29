@@ -1,41 +1,17 @@
 /**
- * THE DCMP AWARD SLATE (quick task 261014-i8i, generalised by 261014-qje): what
- * is DCMP specific about how a District Championship tier event prices its
- * awards. Everything shared with the district tier (the slots, the declared
- * season lists, the measured tables, the water fill, the assignments, the
- * odds) lives in `awardSlate.ts`, the one award model (Q-01).
+ * What is specific to District Championship events in the award slate. The
+ * shared model is in `awardSlate.ts`.
  *
- * ---------------------------------------------------------------------------
- * THE ROLES
- * ---------------------------------------------------------------------------
+ * Roles: `single` gives the qualifying awards (Impact, Engineering Inspiration,
+ * Rookie All Star) and the 5 point awards; `division` gives 5 point awards only;
+ * `finals` gives the qualifying awards only; `wholeChampionship` is the
+ * simulated bake standing for a whole championship.
  *
- *  - `single`: a championship played as one event gives the qualifying awards
- *    (Impact, Engineering Inspiration, Rookie All Star) AND the 5 point awards;
- *  - `division`: a division gives 5 point awards ONLY;
- *  - `finals`: a divisioned championship's finals gives the qualifying awards
- *    ONLY; its 5 point counts are its own measured counts, which are 0;
- *  - `wholeChampionship`: the generated simulated DCMP bake that stands for a
- *    whole championship: the qualifying awards at the district's full share,
- *    plus the 5 point counts of each of the district's single or division
- *    keys (a single's when there are none).
+ * Qualifying counts are the mean of `dcmpAwardCountDistribution` (the champ
+ * draws' model, so the two agree) times the event's share. 5 point counts are
+ * the declared types' measured DCMP tier counts at the role.
  *
- * HOW MANY. The qualifying counts are the mean of `dcmpAwardCountDistribution`
- * (the champ draws' own count model) times the event's share: 1 over the
- * number of the district's championships for `single` and `finals`, 0 for a
- * `division`, 1 for `wholeChampionship`, unchanged from 261014-i8i so the DCMP
- * row and Champ Locks agree. The `judgedRookie` and `judged` counts are the sum
- * of the priced season's declared 5 point types' measured DCMP tier counts at
- * the role (Q-04): a type's mean distinct winners per event in the most recent
- * earlier season declaring it that holds that role (`role`), else the pooled
- * single plus division events of the most recent earlier season holding
- * either (`pooled`), else the new award prior (`new-award`, Q-10).
- *
- * WHO. Eligibility for the qualifying awards is `dcmpAwardEligibility`'s rule,
- * within each award's audience; the 5 point slots are open to their audience.
- * The chances come from `slateAssignments` (Q-08).
- *
- * NO AWARD PREDICTION REACHES `locks.ts`. A source test pins that this module
- * imports nothing from it: the slate prices cells only.
+ * Never import `locks.ts`: the slate prices cells only (a source test pins it).
  */
 import {
   awardSlateTables,
@@ -56,7 +32,7 @@ import {
 import { dcmpEligibilityChance, type DcmpAwardEligibility } from "./dcmpAwardEligibility.js";
 import { champCutoffTuning, dcmpAwardCountDistribution, dcmpAwardCounts, type ChampCutoffSetting } from "./hypotheticalDcmp.js";
 
-// Re exports, so every importer of the 261014-i8i module compiles unchanged (Q-01).
+// Re exports, so importers need only this module.
 export { MissingSlateProfileError, slateAwardOutcomeOdds, waterFill };
 /** The DCMP tier's registered seasons, from the one model's table keys. */
 export const DCMP_AWARD_SLATE_SEASONS: readonly number[] = DCMP_TIER_AWARD_SLATE_SEASONS;
@@ -68,22 +44,16 @@ export type DcmpAwardSlateInput = AwardSlateInput;
 export type DcmpSlateAssignment = SlateAssignment;
 export type DcmpSlateEligibility = SlateEligibility;
 
-// ---------------------------------------------------------------------------
-// Roles
-// ---------------------------------------------------------------------------
-
-/** What one DCMP tier event gives. See the module header. */
+/** What one DCMP tier event gives (see the module header). */
 export type DcmpSlateRole = Exclude<AwardSlateRole, "district">;
 
 /** The role a real DCMP tier key can take. */
 export type DcmpEventRole = Exclude<DcmpSlateRole, "wholeChampionship">;
 
 /**
- * Each key's role by KEY STRUCTURE, within one district's DCMP tier keys: a
- * DIVISION is another key in the set plus digits (`2024micmp1` of
- * `2024micmp`); a FINALS key has a division child in the set; anything else is
- * a SINGLE championship. The measurement script asserts this equals TBA's
- * event_type rule for every DCMP tier event in the corpus.
+ * Each key's role by key structure, within one district's DCMP keys: a division
+ * is another key plus digits, a finals key has a division child, anything else
+ * is single.
  */
 export function dcmpEventRoles(keys: readonly string[]): Map<string, DcmpEventRole> {
   const set = new Set(keys);
@@ -105,10 +75,6 @@ export class UnknownDcmpSlateTargetError extends Error {
     this.name = "UnknownDcmpSlateTargetError";
   }
 }
-
-// ---------------------------------------------------------------------------
-// The DCMP slate builder
-// ---------------------------------------------------------------------------
 
 export interface BuildDcmpAwardSlateInput {
   readonly season: number;
@@ -134,7 +100,7 @@ function meanOf(weights: readonly number[]): number {
   return mass > 0 ? total / mass : 0;
 }
 
-/** Builds one DCMP tier event's slate. See the module header for every rule. */
+/** Builds one DCMP tier event's slate. */
 export function buildDcmpAwardSlate(input: BuildDcmpAwardSlateInput): AwardSlateInput {
   // The season must be registered at the DCMP tier: never a borrowed season.
   awardSlateTables(input.season, "dcmp");
@@ -152,8 +118,7 @@ export function buildDcmpAwardSlate(input: BuildDcmpAwardSlateInput): AwardSlate
   const championships = Math.max(1, [...roles.values()].filter((entry) => entry === "single" || entry === "finals").length);
   const share = role === "division" ? 0 : role === "wholeChampionship" ? 1 : 1 / championships;
 
-  // THE 5 POINT COUNTS (Q-04): the declared types' measured DCMP tier counts
-  // at each role this event stands for.
+  // 5 point counts at each role this event stands for.
   const countRoles: DcmpEventRole[] =
     role === "wholeChampionship"
       ? (() => {

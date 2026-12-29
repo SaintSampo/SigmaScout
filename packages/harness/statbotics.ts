@@ -1,19 +1,7 @@
 /**
- * A clearly-labelled Statbotics per-season accuracy figure alongside our own
- * numbers, so every report shows the target.
- *
- * `api.statbotics.io/v3/year/{year}` has been observed to reproducibly
- * return HTTP 500. `statboticsReference` still always attempts a live fetch
- * first — a future Statbotics fix is picked up automatically with no code
- * change — but never lets a fetch failure fail the run: any network error,
- * non-2xx status, or schema-validation failure falls back to
- * `STATBOTICS_REFERENCE_FALLBACK`, a dated manual constant. The returned
- * object always records which path produced the value (`fetched: true | false`).
- *
- * Winner-prediction accuracy lives at `metrics.win_prob.season.acc` in the
- * live v3 response shape, with Statbotics' own Brier score (directly
- * comparable to ours) alongside it at `metrics.win_prob.season.mse` — the
- * shape `StatboticsYearResponseSchema` parses below.
+ * Statbotics figures shown beside our own numbers in harness reports.
+ * The year endpoint sometimes returns HTTP 500, so `statboticsReference`
+ * tries a live fetch and falls back to a dated constant. `fetched` says which.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -21,9 +9,9 @@ import { z } from "zod";
 
 export interface StatboticsReference {
   season: number;
-  /** Winner-prediction accuracy in [0, 1] — directly comparable to our own `winnerAccuracy`. */
+  /** Winner prediction accuracy in [0, 1]. */
   value: number;
-  /** Statbotics' own winner-prediction Brier score (`metrics.win_prob.season.mse`) — directly comparable to our own `brierScore`. Optional: absent on a fallback row for a season the live shape has never been captured for (unreachable today — every fallback below, 2016-2020 and 2022-2026, carries one). */
+  /** Statbotics' winner prediction Brier score (`metrics.win_prob.season.mse`). */
   mse?: number;
   sourceLabel: string;
   matchPopulation: string;
@@ -45,23 +33,8 @@ const StatboticsYearResponseSchema = z.object({
 });
 
 /**
- * Every value below was fetched live from `/v3/year/{season}` and verified
- * against `metrics.win_prob.season.{acc,mse}` for every season the corpus
- * carries (2016-2020 and 2022-2026; 2021 is permanently excluded).
- * `sourceLabel` says "fetched and verified", and `fetched: false` still
- * marks every artifact that falls back to one of these (a live fetch is
- * always attempted first; this is the fallback path only).
- *
- * No site page reads these constants — they are consumed by harness report
- * runs only, so registering a season here changes nothing on the site.
- *
- * 2017 is the hardest season any of these numbers describes: its accuracy
- * (0.6694) is the LOWEST in the table and its Brier score (0.2023) is the
- * WORST — third-party evidence that 2017 is genuinely hard to predict, a
- * useful anchor for any future headline claim. 2018's accuracy (0.7435)
- * corroborates this project's own anti-additivity finding: 2018 is the
- * only corpus season whose red and blue alliance scores are
- * *anti*-correlated.
+ * Fallback values, fetched and verified from `/v3/year/{season}`. 2021 is
+ * excluded. Only harness reports read these; no site page does.
  */
 export const STATBOTICS_REFERENCE_FALLBACK: Readonly<Record<number, StatboticsReference>> = {
   2016: {
@@ -191,24 +164,13 @@ function writeCache(cachePath: string, cache: Record<number, StatboticsReference
 export interface StatboticsReferenceOptions {
   /** Injectable for tests; defaults to the global `fetch`. */
   fetchImpl?: typeof fetch;
-  /**
-   * When provided, a successfully live-fetched value is cached to this path
-   * (and read back on later calls) so a report run is not blocked by
-   * Statbotics availability. Caching is opt-in — omit to run with no disk
-   * side effects.
-   */
+  /** When set, a live fetched value is cached to this path and reused. */
   cachePath?: string;
 }
 
 /**
- * Returns the Statbotics reference row for a season. Always attempts a live
- * fetch first; any failure (network error, non-2xx status, schema mismatch)
- * falls back to the dated constant. Never throws for a Statbotics-side
- * failure: it is context for our numbers, not an input to them. Throws
- * only if `season` has neither a live result nor a fallback constant — see
- * `STATBOTICS_REFERENCE_FALLBACK`'s own keys for the currently-covered set,
- * which is every season the corpus carries (2016-2020 and 2022-2026; 2021
- * is permanently excluded).
+ * The Statbotics reference row for a season. Never throws for a Statbotics
+ * failure. Throws only if `season` has neither a live result nor a fallback.
  */
 export async function statboticsReference(
   season: number,
@@ -240,24 +202,12 @@ export async function statboticsReference(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Per-team Statbotics EPA, for a direct per-team comparison against our own
-// `epa.teamMetrics()` output. This is a DIFFERENT endpoint and a DIFFERENT
-// contract from `statboticsReference` above: that function's whole point is
-// "never let a Statbotics outage fail a report run", so it swallows every
-// failure into a dated fallback. There is no honest fallback for a per-team
-// reference series — an empty result would silently read as "perfect
-// agreement over zero teams" — so this function throws on any fetch or
-// validation failure instead.
-// ---------------------------------------------------------------------------
+// Per team Statbotics EPA. Unlike `statboticsReference` this throws on any
+// failure: an empty series would read as perfect agreement over zero teams.
 
 /**
- * One Statbotics team-year row, narrowed to exactly the fields
- * `scripts/epaVsStatbotics.ts` consumes. `totalPoints` is Statbotics'
- * `epa.total_points` — a NO-FOUL figure (verified live: `frc254`/2024
- * total_points 51.71 == auto 15.94 + teleop 29.48 + endgame 6.28) —
- * comparable to our own `total` metric only after our side's
- * `foulsCommitted` component is subtracted out (see `epaStatboticsCompare.ts`).
+ * One Statbotics team year row. `totalPoints` (`epa.total_points`) excludes
+ * fouls, so subtract `foulsCommitted` from our `total` before comparing.
  */
 export interface StatboticsTeamYearRow {
   readonly team: number;
@@ -265,7 +215,7 @@ export interface StatboticsTeamYearRow {
   readonly autoPoints: number;
   readonly teleopPoints: number;
   readonly endgamePoints: number;
-  /** Statbotics `record.count` — this team's played-match count for the season, used for a minimum-match filter. */
+  /** Played match count (`record.count`), for a minimum match filter. */
   readonly matchCount: number;
 }
 
@@ -289,13 +239,8 @@ const StatboticsTeamYearsPageSchema = z.array(StatboticsTeamYearRawSchema);
 const TEAM_YEARS_DEFAULT_PAGE_SIZE = 1000;
 
 /**
- * `/v3/team_years` has been observed to return a transient HTTP 503
- * mid-page that a re-request resolves cleanly — a genuine transient
- * hiccup, not a real outage. A multi-season, multi-arm comparison run makes
- * a single flaky page costly to lose an entire long replay over, so a
- * page-level retry with a short fixed backoff is applied to non-2xx
- * responses only — a schema-validation failure is never retried, since
- * retrying cannot fix a shape mismatch.
+ * `/v3/team_years` sometimes returns a transient 503. Retry non 2xx pages only;
+ * a retry cannot fix a schema mismatch.
  */
 const TEAM_YEARS_MAX_FETCH_ATTEMPTS = 3;
 const TEAM_YEARS_RETRY_DELAY_MS = 2000;
@@ -307,13 +252,9 @@ function delay(ms: number): Promise<void> {
 export interface FetchStatboticsTeamYearsOptions {
   /** Injectable for tests; defaults to the global `fetch`. */
   fetchImpl?: typeof fetch;
-  /**
-   * When provided, a season's full row set is cached to this path (keyed by
-   * season) and read back on later calls instead of re-paging the API.
-   * Caching is opt-in — omit to run with no disk side effects.
-   */
+  /** When set, a season's rows are cached to this path and reused. */
   cachePath?: string;
-  /** Page size for `/v3/team_years`; defaults to 1000 (the API's own max). */
+  /** Defaults to 1000, the API's maximum. */
   pageSize?: number;
 }
 
@@ -332,13 +273,8 @@ function writeTeamYearsCache(cachePath: string, cache: Record<number, Statbotics
 }
 
 /**
- * Fetches every Statbotics team-year row for `season`, paging
- * `/v3/team_years?year={season}&limit={pageSize}&offset={n}` until a page
- * returns fewer rows than `pageSize`. Every row is Zod-validated at the
- * fetch boundary, picking only the fields this comparison consumes and
- * stripping everything else — matching this file's existing boundary
- * discipline. Throws on a non-2xx status or a schema-validation failure;
- * there is no honest partial-series fallback (see file header).
+ * Every Statbotics team year row for `season`, paged until a short page.
+ * Throws on a non 2xx status or a schema failure; no partial series.
  */
 export async function fetchStatboticsTeamYears(
   season: number,

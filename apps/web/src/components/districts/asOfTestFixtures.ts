@@ -1,14 +1,8 @@
 /**
- * TEST ONLY: published as-of objects (quick task 261005-5g0) for a set of
- * fixture event artifacts, so a component test can rewind a Locks tab the way
- * production does. Every played match is folded through the production
- * reducer `applyAsOfFold`, in the one `(t, eventKey, i)` order, with ONE
- * constant tuple per team: the numbers are plausible rather than a replay of
- * the model (the oracle tests in `scripts/asOfOracle.test.ts` prove the
- * numbers), and they price every row and rate every team so a rewound run
- * produces distributions.
- *
- * Imported by tests only; nothing in the app reaches it.
+ * Test only: published as-of objects for fixture event artifacts, so a component
+ * test can rewind a Locks tab the way production does. Matches fold through
+ * `applyAsOfFold` with one constant tuple per team: plausible numbers, not a
+ * replay (`scripts/asOfOracle.test.ts` proves the numbers).
  */
 import { spr } from "../../../../../packages/core/algorithms/spr.js";
 import { rpRuleModuleForSeason } from "../../../../../packages/core/rankingPoints/rules.js";
@@ -35,13 +29,13 @@ import {
 } from "../../../../../packages/harness/pageArtifacts.js";
 import type { DistrictStageFinality } from "./districtLedgerRows.js";
 
-/** One team's constant tuple: an SPR part, a Sigma belief and no RP history (the RP cold prior prices it from the population). */
+/** One team's constant tuple: an SPR part, a Sigma belief and no RP history. */
 function tupleFor(teamKey: string): AsOfTeamTuple {
   const n = Number(teamKey.replace(/\D/g, "")) % 17;
   return [[20 + n, 40, 0, 5], [6, 0, 6, 400, 20 + n], null];
 }
 
-/** A league row with a populated Sigma and RP population, so every rookie rule and cold prior has something to read. */
+/** A league row with Sigma and RP populations filled, so rookie rules and cold priors have data. */
 function leagueFor(varCount: number): number[] {
   const init = spr.initState([]);
   const league: number[] = [init.logTau, init.scale, 40_000, 360_000, 800];
@@ -118,11 +112,7 @@ export function asOfBodyFor(objects: AsOfTestObjects | undefined, url: string): 
   return undefined;
 }
 
-// ---------------------------------------------------------------------------
-// A small three event district with its as-of objects, for the planner and the
-// assembly tests: 2026waaa finished (week 0), 2026wabbb four of eight played
-// (week 1), 2026wazzz unstarted with no artifact (week 2).
-// ---------------------------------------------------------------------------
+// A small three event district with its as-of objects.
 
 export const FIXTURE_SEASON = 2026;
 export const FIXTURE_VERSION = "9.0.0+rolling";

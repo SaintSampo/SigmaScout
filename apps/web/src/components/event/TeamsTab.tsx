@@ -1,38 +1,12 @@
 /**
- * The event Teams tab: the event's teams in TBA's official event-rank order —
- * or, when no official ranking exists, the selected algorithm's own Total
- * order with a stated notice. Nine columns: Rank, Team #, Team Name,
- * Record, RP, Total, Auto, Teleop, Endgame — Total leads the metric block.
+ * The event Teams tab: teams in TBA's official rank order, or in the algorithm's
+ * Total order when there is none.
  *
- * The first section below is the pure data layer — no React, no TanStack
- * anything. `buildTeamsRows` is the ONE function that returns both the
- * ordered rows and the `orderSource` discriminant driving the fallback
- * banner, deliberately NOT split into a separate `hasOfficialRanking`
- * predicate a caller could consult independently: one rule expressed as
- * two independent literals drifts apart and ships a false claim. Here
- * there is exactly one fact ("does this event have an official ranking")
- * and exactly one function that knows it.
+ * `buildTeamsRows` returns both the rows and `orderSource`, so "is there an
+ * official ranking" is decided in one place.
  *
- * The second section is the rendered table: the identity columns (rank,
- * teamNumber, nickname) simply lead the column set in definition order —
- * tier-boxed Auto/Teleop/Endgame cells via the identical
- * `tierForPercentile` derivation the Teams list table uses, a plain bare RP
- * cell that can never wear a tier, and the fallback banner. No column in
- * this table is frozen during horizontal scroll.
- *
- * Sorting (quick task 261024-jvv): the Rank, RP, Total, Auto, Teleop and
- * Endgame headers are buttons that re-sort the rows; Team #, Team Name and
- * Record do not sort. The sort is local component state by decision, never a
- * URL search param, because it is a transient reading posture and not a
- * shareable view. `null` means the `buildTeamsRows` order, so the default
- * order, whether official rank or the fallback Total order, is untouched.
- * The first click on a column applies its natural direction (Rank ascending,
- * RP and every metric descending) and a click on the active column toggles
- * it. A row missing the sorted value sorts last in both directions, and an
- * exact tie breaks by ascending team number. A sort whose column is not
- * among the visible sortable ids falls back to the default order in place. A
- * re-sort never recomputes `displayRank`, so every Rank cell keeps its
- * official or fallback number under any sort.
+ * Sorting is local state, not a URL param, since it is not a view worth sharing.
+ * Re-sorting never recomputes `displayRank`.
  */
 import { Surface } from "@/components/kit/Surface";
 import { formatRating, formatRatingNumber } from "@/lib/formatRating";
@@ -70,7 +44,7 @@ type EventTeamRecord = NonNullable<EventTeam["record"]>;
 
 export type TeamsOrderSource = "official" | "fallback" | "live";
 
-/** One team's Teams row. `displayRank` is `undefined` for an unranked team inside an otherwise-ranked event; `record`/`rp` pass through the published artifact verbatim, never defaulted. */
+/** One team's row. `record` and `rp` are never defaulted. */
 export interface TeamsRow {
   teamKey: string;
   teamNumber: number;
@@ -86,7 +60,6 @@ export interface TeamsRowModel {
   orderSource: TeamsOrderSource;
 }
 
-/** Ascending team-number comparator — the same deterministic total-order tie-break `teams-table/rowModel.ts`'s `byTeamNumberAscending` already uses. Copied rather than imported across the module boundary. */
 function byTeamNumberAscending(a: { teamNumber: number }, b: { teamNumber: number }): number {
   return a.teamNumber - b.teamNumber;
 }
@@ -101,7 +74,7 @@ interface TeamsRowBase {
   metrics: EventTeamMetrics;
 }
 
-/** Ascending `rank`, exact ties broken by ascending team number, an unranked row sorting last regardless of direction — a total order that never relies on the sort engine's stability. */
+/** By rank, unranked last, ties by team number. */
 function byOfficialRank(a: TeamsRowBase, b: TeamsRowBase): number {
   if (a.rank === undefined && b.rank === undefined) return byTeamNumberAscending(a, b);
   if (a.rank === undefined) return 1;
@@ -110,7 +83,7 @@ function byOfficialRank(a: TeamsRowBase, b: TeamsRowBase): number {
   return byTeamNumberAscending(a, b);
 }
 
-/** Descending `TOTAL_KEY` value, exact ties broken by ascending team number, a row missing `TOTAL_KEY` sorting last regardless of direction — the same three rules `teams-table/rowModel.ts`'s `buildTeamRows` already encodes, copied here rather than imported across the module boundary. */
+/** By Total descending, missing last, ties by team number. */
 function byFallbackTotal(a: TeamsRowBase, b: TeamsRowBase): number {
   const totalA = a.metrics[TOTAL_KEY]?.value;
   const totalB = b.metrics[TOTAL_KEY]?.value;
@@ -122,28 +95,10 @@ function byFallbackTotal(a: TeamsRowBase, b: TeamsRowBase): number {
 }
 
 /**
- * `buildTeamsRows(artifact, algorithmId)`: the ONE function returning
- * both the ordered rows and the `orderSource` discriminant the fallback
- * banner and the row order both read — see this module's header doc
- * comment for why that must never be two independently-consulted facts.
- *
- * `orderSource` resolves to `"live"` when the artifact's published
- * `standings` marker (`EventArtifactSchema.standings`) is present and
- * ranked — a ranked marker means every row's rank/rp/record was COUNTED by
- * the live tick from played qualification rows rather than taken from TBA's
- * published rank, and "live" behaves exactly like `"official"` for both the
- * row comparator and `displayRank` below. Until quick task 260923-3w7 that
- * same marker was attached in the browser by a derivation that ran on every
- * poll (260921-q2s); it is now written once, by the tick that folds the
- * rows (`apps/worker/src/liveStandings.ts`). An UNRANKED marker deliberately
- * does NOT produce `"live"`: in that case only the Record column was
- * counted, and the row order is still the published or fallback one — see
- * the Worker module's own doc comment for why an unranked result must never
- * carry an invented order. Otherwise `orderSource` resolves to `"official"` when AT LEAST ONE
- * entry in `artifact.teams` carries a defined `rank` — not "every team has
- * one": a team that registered and withdrew has no ranking row inside an
- * otherwise fully-ranked event, and relabelling the whole table for that
- * one row would be wrong.
+ * The ordered rows and their `orderSource`. "live" means the live tick counted
+ * the ranks (a ranked `standings` marker) and behaves like "official". An
+ * unranked marker counted only records, so it does not make "live". "official"
+ * needs just one ranked team, since a withdrawn team can lack a rank.
  */
 export function buildTeamsRows(artifact: EventArtifact, algorithmId: string): TeamsRowModel {
   void algorithmId; // reserved for signature symmetry with the column builder; the fallback ordering axis (TOTAL_KEY) is algorithm-agnostic once published
@@ -160,29 +115,18 @@ export function buildTeamsRows(artifact: EventArtifact, algorithmId: string): Te
       rank: team.rank,
       record: team.record,
       rp: team.rp,
-      // Widened with any derivable group entries this algorithm/season
-      // supports — `EventArtifactSchema` carries its own `season`, so no
-      // new parameter is needed here. See lib/metricGroups.ts's header for
-      // the full honesty argument.
+      // Adds any group entries this season supports. See `lib/metricGroups.ts`.
       metrics: withDerivedGroupMetrics(team.metrics, artifact.season),
     };
   });
 
-  // Fallback is the one mode with its own comparator and its own rank rule;
-  // "live" branches with "official" on both, per this function's own doc
-  // comment.
   const ordered = [...base].sort(orderSource === "fallback" ? byFallbackTotal : byOfficialRank);
 
   const rows: TeamsRow[] = ordered.map((row, index) => ({
     teamKey: row.teamKey,
     teamNumber: row.teamNumber,
     nickname: row.nickname,
-    // Official/live mode: the team's own published (or tick-counted) rank
-    // (undefined for an unranked team inside a ranked event). Fallback
-    // mode: the 1-based position in the returned order, computed after the
-    // sort — the same "compute once, never recomputed by a re-sort"
-    // discipline `teams-table/rowModel.ts`'s `buildTeamRows` applies to its
-    // own `rank`.
+    // Fallback ranks are the position in this order.
     displayRank: orderSource === "fallback" ? index + 1 : row.rank,
     record: row.record,
     rp: row.rp,
@@ -192,74 +136,38 @@ export function buildTeamsRows(artifact: EventArtifact, algorithmId: string): Te
   return { rows, orderSource };
 }
 
-/**
- * `formatEventRecord(record)`: the three counts joined by hyphens in
- * wins-losses-ties order, or a single em-dash for an absent record. The same
- * construction `teams-table/columns.tsx`'s module-private `formatRecord`
- * uses, restated here (not imported) because that one takes a required
- * record and this one must handle absence.
- */
+/** "W-L-T", or "" when absent. */
 export function formatEventRecord(record: EventTeamRecord | undefined): string {
   if (record === undefined) return "";
   return `${record.wins}-${record.losses}-${record.ties}`;
 }
 
-/**
- * `teamsFallbackNotice(algorithmLabel)`: the fallback-mode sentence,
- * with the selected algorithm's display label substituted in. This is the
- * ONLY place that sentence appears in source.
- */
 export function teamsFallbackNotice(algorithmLabel: string): string {
   return `This event has no official TBA ranking. Teams below are ordered by ${algorithmLabel}'s rank instead.`;
 }
 
-/**
- * `teamsLiveNotice()`: the ONLY place the counted-order sentence
- * appears in source. Flat third person, zero hyphen or zero dash
- * characters of any kind — this site's methodology copy voice. States the
- * one honest claim this order owes the reader: it is counted from results
- * posted so far, and it can diverge from TBA's own published order on an
- * exact tie, a surrogate appearance or a disqualification (see
- * `apps/worker/src/liveStandings.ts`'s tiebreak doc comment for the full statement of
- * those two divergences).
- */
+/** The live order can differ from TBA's on exact ties, surrogates and disqualifications. */
 export function teamsLiveNotice(): string {
   return "These standings are counted from the results posted so far and can differ from the official order.";
 }
 
-/**
- * `teamsPreEventNotice(algorithmLabel)`: the sentence for an event with no
- * played qualification row yet, where no official ranking can exist and the
- * fallback order is simply how the page reads before the event starts. Flat
- * third person, zero hyphen or dash characters of any kind. The ONLY place this
- * sentence appears in source.
- */
+/** For an event with no played qual match yet. */
 export function teamsPreEventNotice(algorithmLabel: string): string {
   return `Official rankings appear once qualification results post. Until then teams are ordered by ${algorithmLabel}'s rank.`;
 }
 
-/**
- * `teamsAwaitingOfficialNotice(algorithmLabel)`: the sentence while counted
- * records (a `standings` marker with no counted rank) stand in for TBA's
- * rankings that have not arrived yet. Same copy rules as the pre event sentence.
- * The ONLY place this sentence appears in source.
- */
+/** For counted records standing in before TBA's rankings arrive. */
 export function teamsAwaitingOfficialNotice(algorithmLabel: string): string {
   return `Official rankings have not arrived yet. Teams are ordered by ${algorithmLabel}'s rank for now.`;
 }
 
-/** Which notice the event Teams tab shows above the table, derived from `orderSource` and the artifact and deciding the sentence only. */
+/** Which notice shows above the table. */
 export type TeamsNotice = "none" | "counted" | "pre-event" | "awaiting-official" | "no-official";
 
 /**
- * `teamsNoticeFor(artifact, orderSource)`: the one place the notice is
- * chosen. `buildTeamsRows` stays the one function that knows the ORDER; this
- * reads its `orderSource` and decides the sentence, so the notice and the order
- * can never be two independently consulted facts. The "no official TBA ranking"
- * sentence is reachable only for an event with a played qualification row, no
- * ranks and no counted marker: an event that has not started, or whose counted
- * records are standing in for rankings still on their way, is not an event TBA
- * declined to rank.
+ * Picks the notice from `orderSource`, so notice and order agree. "no-official"
+ * needs a played qual match: an event that has not started, or is still waiting
+ * on rankings, is not one TBA declined to rank.
  */
 export function teamsNoticeFor(artifact: EventArtifact, orderSource: TeamsOrderSource): TeamsNotice {
   if (orderSource === "official") return "none";
@@ -268,36 +176,21 @@ export function teamsNoticeFor(artifact: EventArtifact, orderSource: TeamsOrderS
   return artifact.standings !== undefined ? "awaiting-official" : "no-official";
 }
 
-/**
- * The decimal count the RP cell formats to. Mirrors
- * `packages/harness/rounding.ts`'s `ROUNDING_RULE.rankingPoints` —
- * mirrored rather than imported, following `MetricValue.tsx`'s own
- * established precedent of hardcoding its two decimals with a doc comment
- * naming the authority, because `rounding.ts`'s own header states the
- * module is for building published page artifacts, not for the client.
- * This restores trailing zeros JSON serialization dropped and is never a
- * second rounding pass. A future change to `ROUNDING_RULE.rankingPoints`
- * must be mirrored here.
- */
+/** Restores trailing zeros JSON drops. Mirrors `ROUNDING_RULE.rankingPoints`; change both together. */
 export const TEAMS_RP_DECIMALS = 2;
 
-/** The direction a sorted column runs. */
 export type TeamsSortDir = "asc" | "desc";
 
-/** The active column sort: the column id and its direction. Component state is `null` for the default order `buildTeamsRows` returns. */
+/** The active sort. `null` is the default order. */
 export interface TeamsSort {
   readonly key: string;
   readonly dir: TeamsSortDir;
 }
 
-/**
- * The column ids whose headers sort: Rank, RP, Total, then every
- * `METRIC_GROUPS` entry's `metricKey` in that constant's own order — never
- * retyped as literals. Team #, Team Name and Record are deliberately absent.
- */
+/** Columns whose headers sort. */
 export const TEAMS_SORTABLE_COLUMN_IDS: readonly string[] = ["rank", "rp", "total", ...METRIC_GROUPS.map((group) => group.metricKey)];
 
-/** The value a column sorts on, or `undefined` when this row has none. `rank` reads `displayRank` (never recomputed), `total` reads `TOTAL_KEY`, any other id reads that metric key. */
+/** The value a column sorts on, or `undefined`. */
 export function teamsSortValue(row: TeamsRow, columnId: string): number | undefined {
   if (columnId === "rank") return row.displayRank;
   if (columnId === "rp") return row.rp;
@@ -305,13 +198,7 @@ export function teamsSortValue(row: TeamsRow, columnId: string): number | undefi
   return row.metrics[columnId]?.value;
 }
 
-/**
- * `sortTeamsRows(rows, sort)`: a pure copy of `rows` ordered by the sort. A
- * row missing the value sorts last whatever the direction, otherwise the
- * comparison follows the direction, and an exact tie breaks on ascending
- * team number — a total order that never relies on the sort engine's
- * stability. Never recomputes `displayRank`.
- */
+/** A sorted copy. Missing values go last in both directions; ties by team number. */
 export function sortTeamsRows(rows: readonly TeamsRow[], sort: TeamsSort): TeamsRow[] {
   const direction = sort.dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
@@ -325,7 +212,7 @@ export function sortTeamsRows(rows: readonly TeamsRow[], sort: TeamsSort): Teams
   });
 }
 
-/** The sort a header click moves to: the active column toggles its direction, any other column starts at its natural direction (ascending for Rank, descending for every other column). Computed from the EFFECTIVE sort, never from raw state. */
+/** The active column flips direction; Rank starts ascending, others descending. */
 export function nextTeamsSort(current: TeamsSort | null, columnId: string): TeamsSort {
   if (current !== null && current.key === columnId) {
     return { key: columnId, dir: current.dir === "asc" ? "desc" : "asc" };
@@ -333,19 +220,13 @@ export function nextTeamsSort(current: TeamsSort | null, columnId: string): Team
   return { key: columnId, dir: columnId === "rank" ? "asc" : "desc" };
 }
 
-/** The sort actually applied: `null` when there is none or its column is not among the visible sortable ids (the in-place column-set-change rule), otherwise the sort unchanged. */
+/** The sort applied: `null` if its column is not visible. */
 export function effectiveTeamsSort(sort: TeamsSort | null, visibleIds: ReadonlySet<string>): TeamsSort | null {
   if (sort === null || !visibleIds.has(sort.key)) return null;
   return sort;
 }
 
-/**
- * Registered once, module-level: only column sizing is registered (no
- * pinning feature — no column in this table is frozen). The column helper
- * below is typed against THIS module's own `TeamsRow`, so it is
- * declared locally rather than imported across the `teams-table` module
- * boundary.
- */
+/** Module level. No column is frozen. */
 const features = tableFeatures({ columnSizingFeature });
 const columnHelper = createColumnHelper<typeof features, TeamsRow>();
 
@@ -354,15 +235,8 @@ function cellClassName(columnId: string): string {
 }
 
 /**
- * The event Teams tab's column set is the fixed five identity/competition
- * columns plus one per `METRIC_GROUPS` entry, in that constant's own
- * order — never derived from a fetched row's own `metrics` key order.
- * Column ids match the Teams table's own identity ids (`rank`,
- * `teamNumber`, `nickname`).
- *
- * `linkYear` is the `year` the team links carry. It is the event's season
- * except for a roster-only season, whose team pages have nothing yet; there
- * the caller passes `DEFAULT_SEASON`, the team's newest season with results.
+ * The column set comes from `METRIC_GROUPS`, never from a row's keys. `linkYear`
+ * is the year on team links: `DEFAULT_SEASON` for a roster only season.
  */
 function buildTeamsColumns(
   algorithmId: string,
@@ -373,35 +247,17 @@ function buildTeamsColumns(
   linkYear: number = season,
   metricFirst: boolean = isNarrow
 ) {
-  // `algorithmId` reaching this function was already validated upstream
-  // through `RootSearchSchema.algorithm` before this table ever
-  // rendered — the same loose-cast escape hatch `teams-table/columns.tsx`
-  // already uses for a value the type system widened to plain `string`
-  // crossing a component-prop boundary.
+  // `algorithmId` was validated by the route's search schema.
   const algorithm = algorithmId as PublishedAlgorithmId;
-  // Only fallback renames the header and widens the column below — "live"
-  // keeps the plain "Rank" label and the official width, matching
-  // `buildTeamsRows`'s own official/live symmetry.
   const rankHeader = orderSource === "fallback" ? `${algorithmDisplayLabel(algorithm)} Rank` : "Rank";
 
   const recordColumn = columnHelper.accessor("record", {
     header: "Record",
-    // 100 at/above the breakpoint (unchanged), `RECORD_COLUMN_WIDTH_NARROW_PX`
-    // below it — see that constant's own doc comment in
-    // `teams-table/columns.tsx` for the real-geometry derivation.
-    // Narrow-mode POSITION is decided at the assembly below, width alone
-    // is decided here.
     size: isNarrow ? RECORD_COLUMN_WIDTH_NARROW_PX : 100,
     cell: (info) => <span className="numeric-cell">{formatEventRecord(info.getValue())}</span>,
   });
 
-  // RP: a plain numeric-cell span, NEVER MetricValue and NEVER a tier
-  // class under any input. `rp` is TBA's own raw competition statistic —
-  // no percentile exists for it, and none could honestly be derived from
-  // an event's own visible roster (`TeamMetricSchema.percentile`'s own
-  // season-pool-only definition). An explicit `undefined` comparison
-  // distinguishes a real `0` from absence, the same discipline the Rank
-  // cell applies.
+  // RP is TBA's raw statistic with no percentile, so it is never tiered.
   const rpColumn = columnHelper.accessor("rp", {
     id: "rp",
     header: "RP",
@@ -412,16 +268,8 @@ function buildTeamsColumns(
     },
   });
 
-  // Total: the selected algorithm's own headline value, tiered exactly
-  // like the group columns, placed FIRST among the metric columns — which
-  // under the narrow ordering makes Total the value that clears the 390px
-  // fold. The Total cell renders the split pill when this row's metrics
-  // carry a SIGMA_METRIC_KEY entry — published inside the event standings
-  // themselves (`publish.ts`'s `buildEventTeamsStanding`), never fetched
-  // from the ~200KB Teams artifact. Header and size both come from the
-  // shared `TotalSigmaValue` helpers so the header text, the pill and the
-  // column width can never drift apart from what OPR/EPA (no Sigma) or
-  // SPR (Sigma) actually publish.
+  // Total leads the metrics, so it is above the fold on a phone. Sigma comes from
+  // the event's own standings, not from the large Teams artifact.
   const totalColumn = columnHelper.accessor((row) => row.metrics[TOTAL_KEY], {
     id: "total",
     header: totalColumnHeader(algorithmId),
@@ -433,8 +281,7 @@ function buildTeamsColumns(
         <TotalSigmaValue whole
           total={entry}
           totalTier={resolveMetricTier(entry, TOTAL_KEY, tierCuts)}
-          // sigma keeps tierForPercentile alone: the merge carries its
-          // percentile forward and no sigma cut is ever published.
+          // No Sigma cut is published, so Sigma uses its percentile.
           sigma={sigmaEntry !== undefined ? { value: sigmaEntry.value, tier: tierForPercentile(sigmaEntry.percentile) } : undefined}
         />
       );
@@ -446,11 +293,6 @@ function buildTeamsColumns(
       id: group.metricKey,
       header: group.label,
       size: 120,
-      // The `resolveMetricTier` derivation, one derivation path for every
-      // tier on this table. Tiered
-      // unconditionally, including this sorted column: this knowingly
-      // accepts the redundancy of adjacent rows sharing a tier in exchange
-      // for one rule and more colour.
       cell: (info) => {
         const entry = info.getValue();
         return <MetricValue whole metric={entry} tier={resolveMetricTier(entry, group.metricKey, tierCuts)} />;
@@ -459,18 +301,8 @@ function buildTeamsColumns(
   )];
 
   return columnHelper.columns([
-    // In fallback mode the header itself names the algorithm whose
-    // ordering it is showing — a model-derived ordinal must never sit
-    // under a bare "Rank" header a reader parses as official. The plain
-    // "Rank" label keeps 72 at/above the breakpoint and
-    // `RANK_COLUMN_WIDTH_NARROW_PX` below it, but a longer algorithm-qualified
-    // fallback header was MEASURED clipping live inside 72px on fallback
-    // events — rendering a truncated label on the one state whose whole
-    // point is naming the ranking source. In fallback mode this column
-    // budgets 96px at every width, matching what the Teams page's own Rank
-    // column already budgets for the same label shape. A readable
-    // source-naming header outranks the narrow-width budget on exactly
-    // these events.
+    // In fallback mode the header names the algorithm, so its order is never read
+    // as official. That longer header needs 96px at every width.
     columnHelper.accessor((row) => row.displayRank, {
       id: "rank",
       header: rankHeader,
@@ -490,13 +322,8 @@ function buildTeamsColumns(
       ),
     }),
     columnHelper.accessor("nickname", {
-      // Visible label only — the column id stays "nickname"
-      // (pinning/data-testid/e2e selectors key off it).
+      // The column id stays "nickname": test ids and e2e selectors use it.
       header: "Team Name",
-      // 220 at/above the breakpoint (unchanged), `NICKNAME_COLUMN_WIDTH_NARROW_PX`
-      // below it — see that constant's own doc comment in
-      // `teams-table/columns.tsx` for the real-geometry derivation shared
-      // with `TeamsTable`.
       size: isNarrow ? NICKNAME_COLUMN_WIDTH_NARROW_PX : 220,
       cell: (info) => (
         <Link
@@ -504,30 +331,16 @@ function buildTeamsColumns(
           params={{ teamNumber: String(info.row.original.teamNumber) }}
           search={{ year: linkYear, algorithm, tab: "overview" }}
           title={info.getValue()}
-          // `truncate` (not just `block max-w-full`): the CELL's own
-          // `overflow:hidden`/`text-overflow:ellipsis` (`cellClassName`
-          // below) only ever applies to content that overflows the CELL
-          // itself. This anchor's box already fills the cell's content
-          // width exactly, so nothing overflows the anchor's OWN box at
-          // the box-model level. What actually overflows is the anchor's
-          // inline text content spilling past its own border box, which
-          // the cell then hard-clips at the pixel level with no ellipsis
-          // glyph at all. `truncate` must sit on the element that is
-          // itself the overflowing box, not merely its ancestor.
+          // `truncate` must sit on the anchor itself, or the cell clips the text
+          // with no ellipsis.
           className="block max-w-full truncate"
         >
           {info.getValue()}
         </Link>
       ),
     }),
-    // Below the breakpoint the FIRST metric column leads this trailing
-    // block, so a tiered, percentile-carrying value is on the first
-    // screenful — the product's differentiator, not just TBA's Record/RP
-    // facts. Record and RP sit directly behind it, then the remaining
-    // metric columns. At/above the breakpoint the order is unchanged
-    // (record, rp, metrics). `metricGroupColumns` leads with `totalColumn`,
-    // so this slice leads with Total — matching the Teams table's own
-    // narrow lead (`columns.tsx`'s `leadMetricIndex`, always Total).
+    // On narrow screens the first metric leads Record and RP, so a tiered value
+    // is on the first screen.
     ...(metricFirst ? metricGroupColumns.slice(0, 1) : []),
     recordColumn,
     rpColumn,
@@ -545,22 +358,11 @@ export interface TeamsTabProps {
 export const TEAMS_SKELETON_ROW_COUNT = 8;
 
 /**
- * `TeamsTabSkeleton({ algorithmId, season })`: the eight real column
- * headers above `SkeletonRows` — always with the BARE `Rank` header, never
- * the fallback-labelled one. Before the artifact resolves there is no way
- * to know whether the fallback applies, and flashing the
- * algorithm-labelled header only to replace it a moment later would
- * assert a provenance claim the page cannot yet support.
- *
- * The Total header DOES vary by algorithm — the same
- * `totalColumnHeader(algorithmId)` the live table uses — so nothing shifts
- * when the real data lands under a Sigma-enabled algorithm.
+ * Pending state. It always uses the bare "Rank" header, since the fallback is not
+ * known yet.
  */
 export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string; season: number }) {
-  // Total leads the metric block, matching the live table's own
-  // `metricGroupColumns` order — never a re-typed literal that could
-  // drift from it. A roster-only season shows only the two identity
-  // headers its live table has, so no rating header flashes in and out.
+  // A roster only season shows only the two identity headers.
   const rosterOnly = isRosterOnlySeason(season);
   const headers = rosterOnly
     ? ["Team #", "Team Name"]
@@ -590,27 +392,11 @@ export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string;
 }
 
 /**
- * The event Teams tab: `TierKeyRow` once, the fallback banner when (and only
- * when) `orderSource` is `"fallback"`, then the wide table in its own
- * native `overflow-x-auto` scroll region — a DOM SIBLING of the tab strip's
- * own scroll region, never its ancestor or descendant. Renders `EmptyState`
- * (no table at all) when `artifact.teams` is empty.
- *
- * Every string that originates in the published artifact — nickname, event
- * name, event key — renders as a plain JSX text node or a `title` attribute
- * value, never through a raw-markup sink.
- *
- * A ROSTER-ONLY season (`lib/seasonGame.ts`: listed before its game is out)
- * has no ratings, so the tab shows only the Team # and Team Name columns in
- * ascending team number order, one plain banner in place of the tier key and
- * the order notices, and team links that open `DEFAULT_SEASON`. No sortable
- * header remains, which is right for a list with nothing to rank. An empty
- * roster there reads as "no teams signed up yet".
+ * The event Teams tab. A roster only season (listed before its game is out) has
+ * no ratings, so it shows Team # and Team Name in number order under one banner.
+ * Artifact strings render as text only.
  */
 export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
-  // Same sitewide breakpoint hook `TeamsTable.tsx` reuses — see that
-  // component's own doc comment for why (one "mobile" definition for the
-  // whole page, live on resize/rotation via `matchMedia`'s `change` event).
   const isNarrow = useIsMobile();
   const isF3Width = useIsF3MetricFirstWidth();
   const rosterOnly = isRosterOnlySeason(season);
@@ -623,7 +409,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
   const columns = useMemo(() => {
     const all = buildTeamsColumns(algorithmId, season, orderSource, isNarrow, artifact.tierCuts, rosterOnly ? DEFAULT_SEASON : season);
     if (!rosterOnly) return all;
-    // Identity columns only: a roster-only season has no rank, record, RP or rating to show.
+    // Identity columns only.
     return all.filter((column) => {
       const def = column as { id?: string; accessorKey?: string };
       const id = def.id ?? def.accessorKey;
@@ -631,10 +417,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
     });
   }, [algorithmId, season, orderSource, isNarrow, artifact.tierCuts, rosterOnly]);
 
-  // Local component state by decision (quick task 261024-jvv): `null` is the
-  // default order `buildTeamsRows` returned. The click handler and the
-  // rendered headers both read the EFFECTIVE sort, so a sort on a column
-  // that is no longer visible falls back to the default order in place.
+  // Both the click handler and the headers read the effective sort.
   const [sort, setSort] = useState<TeamsSort | null>(null);
   const visibleSortableIds = useMemo(() => {
     const ids = (columns as unknown as ReadonlyArray<{ id?: string; accessorKey?: string }>).map((column) => column.id ?? column.accessorKey);
@@ -703,12 +486,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
       <div data-testid="teams-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <table
           style={{
-            // See `TeamsTable.tsx`'s identical style-object comment for
-            // the full mechanism — `auto` let the browser resize columns
-            // past their declared `size`, so a column no longer rendered
-            // at the width its neighbours' layout assumed (measured live:
-            // nickname 220→348px). `fixed` keeps every column at its
-            // declared size.
+            // `fixed` keeps every column at its declared size.
             tableLayout: "fixed",
             width: "100%",
             minWidth: table.getTotalSize(),
@@ -753,13 +531,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
                     </TableHead>
                   );
                 })}
-                {/*
-                  Trailing sizeless filler, matching `TeamsTable.tsx`'s own
-                  reasoning: slack absorbed here rather than redistributed
-                  across real columns, so every real column renders at its
-                  declared size. Hidden from assistive tech — it carries no
-                  data.
-                */}
+                {/* A sizeless filler takes the slack, so real columns keep their size. */}
                 <TableHead aria-hidden="true" style={{ padding: 0, background: "var(--color-bg-surface)" }} />
               </TableRow>
             ))}
@@ -777,7 +549,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
                     <table.FlexRender cell={cell} />
                   </TableCell>
                 ))}
-                {/* Matches the header's trailing filler — see the note there. */}
+                {/* Matches the header's filler. */}
                 <TableCell aria-hidden="true" style={{ padding: 0 }} />
               </TableRow>
             ))}
@@ -798,10 +570,8 @@ function phoneSortLabel(key: string): string {
 }
 
 /**
- * The event's teams on a phone: one row per team with its full name, so
- * nothing scrolls sideways. The number on the right is whatever the list is
- * sorted by, and the rating when it is in event rank order. A season listed
- * before its game is out has names and numbers only.
+ * The teams on a phone, one row each. The number on the right is the sort metric,
+ * or the rating in rank order.
  */
 function TeamsPhoneRows({
   rows,

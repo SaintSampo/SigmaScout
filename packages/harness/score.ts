@@ -1,41 +1,18 @@
 /**
- * Aggregation by season, competition-level view, and provenance-aware
- * headline eligibility, with exclusion accounting — this module must not
- * silently narrow the scored population. This is the mechanism that makes
- * headline eligibility structural: a slice's `headlineEligible` flag
- * requires that the season have enough distinct priors in the corpus's own
- * season set (never a hardcoded year list, never remembered by an
- * operator). No published algorithm carries tuned hyperparameters, so no
- * selected-on clause remains.
+ * Scores predictions by algorithm, season and comp level view. Every excluded match is counted, so
+ * the scored population is never narrowed silently.
  */
 import type { CompLevel } from "../core/algorithms/types.js";
 import { scoreSet, type MatchOutcome, type ScoredPrediction } from "../core/scoring/brier.js";
 import { calibrationBins, type CalibrationBin } from "../core/scoring/calibration.js";
 import { isValidPRedWin } from "../core/scoring/predictionValidity.js";
 
-/**
- * The minimum number of DISTINCT seasons that must precede a season,
- * within the run's own season set, for that season to carry a headline
- * accuracy claim. Two, not one — a single-season prior is too thin to
- * carry a headline claim; that ruling is preserved here with only its
- * inputs changed, from a fixed corpus to whatever seasons the run actually
- * declares.
- */
+/** Distinct earlier seasons a season needs, within the run's own season set, to carry a headline claim. */
 export const MIN_PRIOR_SEASONS_FOR_HEADLINE = 2;
 
 /**
- * Whether `season` is headline-eligible, given the full set of seasons in
- * play (`corpusSeasons`). It needs at least
- * `MIN_PRIOR_SEASONS_FOR_HEADLINE` DISTINCT seasons in `corpusSeasons`
- * strictly less than `season` — a duplicated prior season must not buy
- * eligibility, and no year literal appears in the rule.
- *
- * The selected-on clause (a season an optimizer was fitted on is never
- * eligible) went with the last tuned algorithm: opr, epa and spr all carry
- * fixed constants, so the clause could never fire.
- *
- * Throws when `season` is not present in `corpusSeasons`, so a typo'd year
- * gets no defensible-looking answer.
+ * Whether `season` has enough distinct priors in `corpusSeasons`. Throws when `season` is not in
+ * that set, so a typo gets no answer.
  */
 export function isHeadlineEligible(season: number, corpusSeasons: readonly number[]): boolean {
   if (!corpusSeasons.includes(season)) {
@@ -47,20 +24,10 @@ export function isHeadlineEligible(season: number, corpusSeasons: readonly numbe
   return distinctPriors.size >= MIN_PRIOR_SEASONS_FOR_HEADLINE;
 }
 
-/**
- * The sentinel a caller passes to `AggregateScoresOptions.eligibility`
- * when it does not read `headlineEligible` at all — never a permissive empty
- * map. Forces every produced slice's `headlineEligible` to `false`, the
- * strictest possible answer, so a caller with no provenance to support an
- * eligibility claim never manufactures one by omission.
- */
+/** For callers that do not read `headlineEligible`: forces it to `false`. */
 export const ELIGIBILITY_NOT_CLAIMED = "eligibility-not-claimed" as const;
 
-/**
- * How `aggregateScores` answers `headlineEligible`. `"from-corpus-seasons"`
- * applies `isHeadlineEligible` against `corpusSeasons`; the
- * `ELIGIBILITY_NOT_CLAIMED` sentinel forces every slice to `false`.
- */
+/** How `aggregateScores` answers `headlineEligible`. */
 export type HeadlineEligibility = "from-corpus-seasons" | typeof ELIGIBILITY_NOT_CLAIMED;
 
 /** Every season is reported three ways. */
@@ -76,102 +43,36 @@ function matchesView(compLevel: CompLevel, view: CompLevelView): boolean {
 
 /** Reasons a candidate match is excluded from scoring entirely (never reaches `scoreSet`). */
 export interface ExclusionCounts {
-  /** Excluded from scoring by default. */
+  /** Offseason matches. */
   offseason: number;
-  /** A surrogate's slot makes the prediction not attributable to a genuine rating. */
+  /** A surrogate slot: the prediction is not a genuine rating. */
   surrogateAffected: number;
   /** No recorded outcome for this match. */
   missingResult: number;
-  /**
-   * A prediction whose `pRedWin` is non-finite or outside the closed
-   * interval [0, 1] (`isValidPRedWin` from
-   * `packages/core/scoring/predictionValidity.ts` — the SAME predicate
-   * `assertValidPRedWin` uses at emission, so the two can never disagree
-   * about what "valid" means). Excluded from `scoreSet`/`calibrationBins`
-   * and counted here, rather than silently dropped or allowed to produce a
-   * `NaN` Brier score. Bounded by `QUARANTINE_ABSOLUTE_LIMIT`/
-   * `QUARANTINE_SHARE_LIMIT` below — see their doc comment for the full
-   * rationale.
-   */
+  /** `pRedWin` fails `isValidPRedWin`. Bounded by the quarantine limits below. */
   quarantined: number;
   /**
-   * A match where all six robots are making their corpus-global first
-   * appearance — no prior data exists for any of them, so every algorithm
-   * predicts a forced tie (`pRedWin === 0.5`, see
-   * `packages/core/scoring/coldStart.ts`) rather than a genuine call.
-   * Deliberately DIVERGES from the no-call contract just above
-   * (`brier.ts`'s header): that contract counts an ordinary
-   * `pRedWin === 0.5` prediction as a miss because the model HAD
-   * information and chose not to use it to make a call; this bucket is
-   * keyed off the structural `isColdStart` flag alone, never off the
-   * probability value, because here there was no information available to
-   * call the match AT ALL. Excluded from both `scoreSet` and
-   * `calibrationBins`, exactly like `offseason`/`surrogateAffected`/
-   * `missingResult` above — counted, never silently dropped.
+   * All six robots are on their first ever match, so there was nothing to predict from. Unlike an
+   * ordinary 0.5 (a no call, counted as a miss), these are excluded. Keyed on the flag, never the
+   * probability.
    */
   coldStart: number;
 }
 
 /**
- * An unbounded quarantine could hollow out a season and produce a Brier
- * score that looks good precisely because the hard cases left — the exact
- * silent-narrowing failure this project exists to prevent (a non-finite
- * `pRedWin` usually means a team's state is already corrupt, so one
- * glitch can cascade across that team's remaining matches). Two bounds,
- * both required to trip the throw in `aggregateScores` below:
- *
- *   - `QUARANTINE_ABSOLUTE_LIMIT` tolerates a handful of genuine one-off
- *     anomalies without failing a whole season.
- *   - `QUARANTINE_SHARE_LIMIT` (applied only once `candidateCount` reaches
- *     `QUARANTINE_SHARE_MIN_POPULATION`) catches a cascade inside a small
- *     slice — an elimination-only view can be a few hundred matches, where
- *     the absolute limit alone would tolerate losing most of it. Below the
- *     population floor a single anomaly is not evidence of a cascade, so
- *     only the absolute limit governs.
- *
- * Measured malformed-prediction population as of this phase is 0, so no
- * currently-published figure is affected by these bounds existing.
+ * Without a bound, quarantine could drop the hard cases and publish a flattering Brier score. The run
+ * throws past the absolute limit, or past the share limit once a slice reaches the population floor
+ * (an elimination view is small enough that the absolute limit alone is too loose).
  */
 export const QUARANTINE_ABSOLUTE_LIMIT = 25;
-/** See `QUARANTINE_ABSOLUTE_LIMIT`'s doc comment for the full rationale. */
 export const QUARANTINE_SHARE_LIMIT = 0.005;
-/** See `QUARANTINE_ABSOLUTE_LIMIT`'s doc comment for the full rationale. */
 export const QUARANTINE_SHARE_MIN_POPULATION = 200;
 
-/**
- * One prediction record as fed into aggregation. `actualWinner: null` means
- * no result is available yet (should not normally reach the harness, but
- * the exclusion accounting must not silently drop it if it does).
- *
- * `algorithmId` identifies which algorithm produced this prediction — one
- * harness run scores many algorithms over the same match stream, so every
- * prediction must be attributable back to its algorithm.
- * `predictedRedScore`/`predictedBlueScore` are the predicted scores, kept
- * rather than discarded after prediction — this is what lets a published
- * match row (`publish.ts`) show more than just win probability.
- */
+/** One prediction fed into aggregation. */
 export interface HarnessPredictionInput {
   matchKey: string;
   season: number;
-  /**
-   * The event this match belongs to, carried so downstream consumers can
-   * BLOCK on it — matches inside one event share teams, a field and a game
-   * state, so every interval and comparison this project makes resamples
-   * whole events rather than individual matches (`eventBootstrap.ts`; the
-   * match-level figure understates by 40%).
-   *
-   * `aggregateScores` below does NOT read this field, deliberately: it is
-   * carried FOR downstream blocking, not consumed here, so a reader should
-   * not go looking for a use inside this module. It is a required field
-   * rather than an optional one because every producer already has
-   * `r.match.eventKey` in hand (`replay.ts`'s `PredictionRecord`), and an
-   * optional field would let a new call site silently degrade a blocked
-   * bootstrap into a match-level one.
-   *
-   * Deriving this by splitting `matchKey` on `_` would work today and would
-   * make the harness depend on a TBA key-naming convention it otherwise never
-   * relies on — hence a real field, populated at the source.
-   */
+  /** Events are the resampling block for intervals (`eventBootstrap.ts`). Not read here. */
   eventKey: string;
   compLevel: CompLevel;
   algorithmId: string;
@@ -181,50 +82,29 @@ export interface HarnessPredictionInput {
   actualWinner: MatchOutcome | null;
   isOffseason: boolean;
   isSurrogateAffected: boolean;
-  /**
-   * True iff `packages/harness/replay.ts`'s `WalkForwardSimulator` stamped
-   * this prediction's record as cold start — the SINGLE source of truth
-   * every producer below reads rather than re-deriving. REQUIRED, not
-   * optional with a `false` default: an optional field would let a
-   * producer silently opt out of the unification this guarantees, and the
-   * typechecker would never catch it.
-   */
+  /** Stamped by `WalkForwardSimulator`. Required, so no producer can silently skip it. */
   isColdStart: boolean;
 }
 
 export interface ScoreSlice {
-  /** Identifies which algorithm this slice's metrics belong to. */
   algorithmId: string;
   season: number;
-  /**
-   * Whether this season has at least `MIN_PRIOR_SEASONS_FOR_HEADLINE`
-   * distinct prior seasons within the run's own declared season set — the
-   * single honest flag; the retired `seasonLabel` tune/holdout vocabulary is
-   * deleted rather than kept as an alias. Meaningful at slice level, rather
-   * than constant across a whole run, because `aggregateScores` also scores
-   * selection-only seasons (e.g. 2019, 2020) that the tuner needs and
-   * Compare never displays.
-   */
+  /** See `isHeadlineEligible`. */
   headlineEligible: boolean;
   compLevelView: CompLevelView;
   brierScore: number | null;
   winnerAccuracy: number | null;
-  /** The Brier population for this slice (includes ties and no-calls). */
+  /** The Brier population (includes ties and no calls). */
   scoredCount: number;
   tieCount: number;
   noCallCount: number;
   exclusionCounts: ExclusionCounts;
-  /** `scoredCount + sum(exclusionCounts)` — every candidate match considered for this slice. */
+  /** `scoredCount` plus all exclusions. */
   candidateCount: number;
   calibrationBins: CalibrationBin[];
 }
 
-/**
- * Exported so `score.test.ts` can pin the exact key set with a single
- * `toEqual` against a literal — a future sixth exclusion key added here
- * without a matching test update fails loudly rather than being silently
- * skipped by a test that iterates a key list.
- */
+/** Exported so `score.test.ts` can pin the exact key set. */
 export const EMPTY_EXCLUSIONS: ExclusionCounts = {
   offseason: 0,
   surrogateAffected: 0,
@@ -234,36 +114,17 @@ export const EMPTY_EXCLUSIONS: ExclusionCounts = {
 };
 
 /**
- * `aggregateScores`' options. `corpusSeasons` is REQUIRED, with no default
- * and no fallback: `aggregateScores` cannot safely derive the season set
- * from `predictions` alone — a caller that already narrowed `predictions` to
- * one season (e.g. `publish.ts`'s per-season loop) would silently make
- * every slice ineligible under a self-derived rule, and every test would
- * still pass. Callers whose own scope is narrower than the run's full season
- * set must say so explicitly via this field, never by omission.
- *
- * `eligibility` is REQUIRED for the same reason: a caller that does not
- * read `headlineEligible` must say so with the `ELIGIBILITY_NOT_CLAIMED`
- * sentinel, the strictest answer, rather than manufacturing eligibility by
- * omission.
+ * `corpusSeasons` and `eligibility` are required on purpose. A caller that narrowed `predictions` to
+ * one season would otherwise silently make every slice ineligible, or claim eligibility by omission.
  */
 export interface AggregateScoresOptions {
-  /** The full set of seasons this run has in play — see the interface doc comment above. */
+  /** Every season this run has in play. */
   readonly corpusSeasons: readonly number[];
-  /** Whether slices claim headline eligibility at all — see the interface doc comment above. */
   readonly eligibility: HeadlineEligibility;
   readonly binCount?: number;
 }
 
-/**
- * Produces one slice per algorithm per season per competition-level view
- * (quals-only, elims-only, and combined; grouped by `algorithmId` first,
- * so one harness run scoring many algorithms over the same shared stream
- * still produces per-algorithm slices rather than conflating them).
- * Offseason matches are excluded by default and counted as such;
- * quarantine-affected predictions and missing results are excluded the
- * same explicit way. Every exclusion is counted, never silently dropped.
- */
+/** One slice per algorithm, season and comp level view. */
 export function aggregateScores(
   predictions: readonly HarnessPredictionInput[],
   options: AggregateScoresOptions
@@ -272,9 +133,7 @@ export function aggregateScores(
   const algorithmIds = Array.from(new Set(predictions.map((p) => p.algorithmId))).sort();
   const seasons = Array.from(new Set(predictions.map((p) => p.season))).sort((a, b) => a - b);
 
-  // A caller scoring a season it did not declare is narrowing the population
-  // the headline-eligibility rule is measured against — that must be loud,
-  // not silent: a self-derived rule would pass every test while being wrong.
+  // Scoring an undeclared season must be loud.
   const corpusSeasonSet = new Set(corpusSeasons);
   const undeclaredSeasons = seasons.filter((s) => !corpusSeasonSet.has(s));
   if (undeclaredSeasons.length > 0) {
@@ -308,10 +167,7 @@ export function aggregateScores(
             exclusionCounts.surrogateAffected += 1;
             continue;
           }
-          // Placed AFTER surrogate and BEFORE missing-result, so every
-          // existing exclusion's attribution stays byte-identical — a
-          // candidate that is ALSO offseason or surrogate-affected is
-          // attributed to that earlier branch, never double-counted here.
+          // Order matters: an offseason or surrogate match is counted there, not here.
           if (candidate.isColdStart) {
             exclusionCounts.coldStart += 1;
             continue;
@@ -327,9 +183,7 @@ export function aggregateScores(
           scorable.push({ pRedWin: candidate.pRedWin, actualWinner: candidate.actualWinner });
         }
 
-        // Bounded quarantine — a hollowed-out population must never
-        // silently publish a flatteringly small Brier score. Never caught;
-        // the run is meant to fail here rather than continue.
+        // Never catch this: the run is meant to fail.
         const candidateCount = candidates.length;
         const quarantinedCount = exclusionCounts.quarantined;
         const exceedsAbsoluteLimit = quarantinedCount >= QUARANTINE_ABSOLUTE_LIMIT;

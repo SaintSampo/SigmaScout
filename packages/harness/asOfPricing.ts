@@ -1,31 +1,14 @@
 /**
- * AS-OF PRICING (quick task 261005-5g0): rebuild the model from the tuples
- * `resolveAsOf` returns and price from it, exactly as the offline oracle
- * `scripts/districtPricingState.ts` `buildDistrictPricingState` prices at the
- * same instant.
+ * As-of pricing: rebuilds the model from the tuples `resolveAsOf` returns and
+ * prices from it, through the Worker's resume paths.
  *
- * WHAT IS REBUILT. `SprState` (the team map and the league's `logTau`/`scale`),
- * `SigmaScoreAccumulator.fromBeliefs`, `RpMomentsAccumulator.fromBeliefs` with
- * the RP cold prior's population, and `RpMeanShiftAccumulator.fromState`, all
- * through the resume paths the live Worker already uses.
+ * It mirrors the oracle `buildDistrictPricingState`
+ * (`scripts/districtPricingState.ts`) statement for statement;
+ * `asOfOracle.test.ts` and `scripts/verifyAsOfOracle.ts` compare with
+ * `Object.is`. `predict` also returns the outcome decomposition as extra keys.
  *
- * WHAT IS MIRRORED, statement for statement: the oracle's `rookieRatings`
- * (`candidateRosterRatings`), `ratingsFor`, `teamsWithoutSigmaFor` and
- * `predictFor` (`makeRankingPointFiller` over the rookie rule's Sigma map, its
- * all-or-nothing roster gate included). `predict` additionally returns the
- * outcome decomposition (`matchOutcomePmf`, the outcome RP vectors and the
- * bonus pmfs) that `upcomingPricing.ts` builds from the SAME `analyticRpPmf`
- * result. Those are extra keys only: `pRedWin`, the scores and the two RP pmfs
- * are the oracle's own numbers, which `asOfOracle.test.ts` and
- * `scripts/verifyAsOfOracle.ts` compare with `Object.is`.
- *
- * DEMO ROBOTS. SPR prices every demo key as the one pseudo team. A raw demo
- * key's tuple carries no SPR part, so the pseudo team's tuple (which
- * `resolveAsOf` adds whenever a demo key is asked for) is what sets that state.
- *
- * BROWSER SAFE: no Node built-in, never `publish.ts`, `replay.ts`,
- * `sigmaScoutLayer.ts` or `packages/corpus`. `browserSafeSchemas.test.ts`
- * walks its graph.
+ * Browser safe: never import `publish.ts`, `replay.ts`, `sigmaScoutLayer.ts` or
+ * `packages/corpus`.
  */
 import { spr, sprTeamFromRating, type SprState, type SprTeamState } from "../core/algorithms/spr.js";
 import { remapDemoTeams } from "../core/algorithms/demoTeams.js";
@@ -44,25 +27,25 @@ import { asOfLeagueLength, type AsOfLeagueTuple, type AsOfTeamTuple } from "./as
 
 export interface AsOfPricerInput {
   readonly season: number;
-  /** The as-of objects' `vars`: must equal the season rule module's threshold variable names, in order. */
+  /** Must equal the rule module's threshold variable names, in order. */
   readonly vars: readonly string[];
   readonly league: AsOfLeagueTuple;
-  /** Every tuple the caller resolved: roster teams, plus the demo pseudo team when a roster holds a demo key. */
+  /** Every resolved roster team, plus the demo pseudo team when needed. */
   readonly teams: ReadonlyMap<string, AsOfTeamTuple>;
-  /** The season's RP rules; `rpRuleModuleForSeason(season)` when omitted. */
+  /** Defaults to the season's rules. */
   readonly ruleModule?: RpRuleModule;
 }
 
 export interface AsOfPricer {
   readonly ruleModule: RpRuleModule;
   readonly sprState: SprState;
-  /** The oracle's `ratingsFor` with the Sigma carry on: the rookie rule's total and Sigma per roster team. */
+  /** The oracle's `ratingsFor` with the Sigma carry on. */
   ratingsFor(roster: readonly string[]): Map<string, AllianceMemberRating>;
   /** The roster teams the all-or-nothing RP gate refuses on. */
   teamsWithoutSigma(roster: readonly string[]): string[];
-  /** One match priced from the as-of state, with the outcome decomposition when the RP fill applies. No roster gate: check `teamsWithoutSigma` first. */
+  /** Priced with the outcome decomposition. No roster gate: check `teamsWithoutSigma` first. */
   predict(match: UpcomingMatch): Prediction;
-  /** The oracle's `predictFor`: `undefined` when the roster gate refuses, else `predict`. */
+  /** `undefined` when the roster gate refuses. */
   predictFor(roster: readonly string[]): ((match: UpcomingMatch) => Prediction) | undefined;
 }
 
@@ -73,7 +56,7 @@ export class AsOfPricerError extends Error {
   }
 }
 
-/** Rebuilds SPR state, the Sigma accumulator, the RP accumulator and the mean shift from tuples alone. */
+/** Rebuilds SPR, Sigma, RP and the mean shift from tuples alone. */
 export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
   const ruleModule = input.ruleModule ?? rpRuleModuleForSeason(input.season);
   const ruleVars = ruleModule.thresholdVariables.map((v) => v.name);
@@ -89,7 +72,7 @@ export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
   const rpBeliefs = new Map<string, RpTeamBeliefs>();
   for (const [teamKey, tuple] of input.teams) {
     const [s, g, b] = tuple;
-    // A demo key's tuple has no SPR part; the pseudo team's maps onto itself, which is where SPR holds every demo robot.
+    // A demo key has no SPR part; the pseudo team's maps to itself.
     if (s !== null) sprTeams.set(remapDemoTeams([teamKey])[0]!, sprTeamFromRating({ muL: s[0], pL: s[1], muS: s[2], pS: s[3] }));
     if (g !== null) sigmaBeliefs.set(teamKey, { meanWeight: g[0], mean: g[1], varWeight: g[2], sumSquares: g[3], talent: g[4] });
     if (b !== null) {
@@ -113,12 +96,12 @@ export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
   }
   const population: RpPopulationState = { season: input.season, variables: populationVariables };
   const meanShiftState: RpMeanShiftState = { season: input.season, variables: shiftVariables };
-  // The RP cold-team prior is on in production (SPR 9.0.0), so the population is always passed.
+  // The cold team prior is on in production, so always pass the population.
   const accumulator = RpMomentsAccumulator.fromBeliefs(ruleModule, rpBeliefs, { population });
-  // Rebuilt through the resume path, as the oracle rebuilds it on every `predictFor`; `apply` never mutates it.
+  // Rebuilt through the resume path, as the oracle does. `apply` never mutates it.
   const meanShift = RpMeanShiftAccumulator.fromState(ruleModule, meanShiftState);
 
-  // `layer.sigmaScoreByTeam()`: exactly the teams that HOLD a belief.
+  // Only teams that hold a belief.
   const sigmaByTeam = sigma.scoreByTeam();
 
   /** The oracle's `rookieRatings`, statement for statement. */
@@ -138,7 +121,7 @@ export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
     });
   };
 
-  /** `makeRankingPointFiller`'s closure over the rookie rule's map for the match's own teams, plus the decomposition `upcomingPricing.ts` builds. */
+  /** `makeRankingPointFiller` over the rookie rule's Sigma map, plus the decomposition `upcomingPricing.ts` builds. */
   const predict = (match: UpcomingMatch): Prediction => {
     const prediction = spr.predict(state, match);
     if (prediction.redRpPmf !== undefined) return prediction;
@@ -202,17 +185,13 @@ export function buildAsOfPricer(input: AsOfPricerInput): AsOfPricer {
 export interface AsOfSimulationRows {
   /** One entry per priced row, in input order. */
   readonly matches: SimMatchInput[];
-  /** Rows that came back with no RP pmf pair (an RP-ineligible event type, or an alliance with no Sigma): never given a fabricated distribution. */
+  /** Rows with no RP pmf pair (ineligible event type, or no Sigma); never fabricated. */
   readonly excludedMatchKeys: string[];
 }
 
 /**
- * Prices `rows` for the rank simulation and rounds each the way a published
- * upcoming row is rounded (`publishedRows.ts`: `roundPmf` on every pmf, the
- * outcome RP vectors untouched), so a simulation over as-of rows draws from
- * exactly the precision it would draw from a stored row. `outcome` is
- * attached only when the whole decomposition exists, as
- * `apps/web/src/lib/simulationInputs.ts` attaches it.
+ * Prices rows for the rank simulation, rounded as published rows are
+ * (`publishedRows.ts`), so it draws from the same precision as stored rows.
  */
 export function priceRowsForSimulation(pricer: Pick<AsOfPricer, "predict">, rows: readonly UpcomingMatch[]): AsOfSimulationRows {
   const matches: SimMatchInput[] = [];

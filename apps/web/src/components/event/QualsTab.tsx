@@ -6,16 +6,9 @@ import { computeEventAxisDomain, isQualCompLevel, mergeEventMatches } from "./ev
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * The Quals tab: this event's qualification matches (`compLevel === "qm"`
- * only) as one client-merged chronological list, drawn on a domain computed
- * fresh over THIS tab's played AND scheduled rows and nothing else.
- *
- * `matches[]`/`upcoming[]` are read-only inputs — `mergeEventMatches`
- * mutates neither. The scroll region carries `min-w-0`, `touch-pan-xy`
- * (permits vertical page scroll AND pinch-zoom; a `touch-pan-x` would block
- * every vertical gesture starting on this element), `overflow-x-auto` and
- * `overscroll-x-contain`, and is a DOM SIBLING of the tab strip's own
- * scroll region — neither contains the other.
+ * The qualification matches, in one merged time ordered list, with an axis domain
+ * of this tab's own. `touch-pan-xy` keeps vertical scroll and pinch zoom working
+ * over the table.
  */
 export interface QualsTabProps {
   artifact: EventArtifact;
@@ -23,19 +16,12 @@ export interface QualsTabProps {
   season: number;
 }
 
-/**
- * The empty-state body, verbatim, exported so the Elims tab renders the
- * identical sentence rather than a paraphrase.
- */
+/** Exported so the Elims tab shows the same sentence. */
 export const QUALS_EMPTY_STATE_BODY = "This usually means results haven't published yet. Check back shortly.";
 
 const QUALS_SKELETON_ROW_COUNT = 6;
 
-/**
- * The pending state's placeholder — the same scroll-region wrapper shape
- * the populated tab uses, so the pending and populated states share a
- * footprint and the panel does not jump when data lands.
- */
+/** Pending state, with the populated tab's footprint so nothing jumps. */
 export function QualsTabSkeleton() {
   return (
     <div data-testid="quals-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
@@ -45,18 +31,9 @@ export function QualsTabSkeleton() {
 }
 
 /**
- * Renders `EmptyState` (no table, no axis header, no scroll region) when the
- * merged row list is empty — the real Championship Finals (Einstein) case,
- * live-reachable, not a defensive branch. Renders the full table for a
- * played-empty/upcoming-populated event (`2025srsd`'s shape) — empty means
- * zero qualification matches at all, never "none played yet".
- *
- * This copy reads as "not yet published", which is exactly right for an
- * event mid-schedule and slightly wrong for a Championship Finals event
- * where qualification rounds structurally never exist. Distinguishing
- * those two cases needs the event type, which is deliberately deferred
- * rather than resolved by inventing a second copy variant on this tab
- * alone.
+ * `EmptyState` means the event has no qual matches at all (a real case at
+ * Einstein), not that none has been played. The copy fits an unpublished
+ * schedule; telling the two apart would need the event type.
  */
 export function QualsTab({ artifact, season, algorithmId }: QualsTabProps) {
   const rows = useMemo(() => mergeEventMatches(artifact.matches, artifact.upcoming, isQualCompLevel), [artifact]);

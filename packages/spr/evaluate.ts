@@ -1,18 +1,7 @@
 /**
- * Walk-forward evaluation. The model is stepped through every match in global
- * chronological order and always predicts strictly before it updates. Scoring
- * is restricted to `scoreYears`, but the state is warmed by every prior season,
- * which is what makes a later scored season a genuine out-of-sample test rather
- * than a cold start.
- *
- * Scoring convention is NOT defined here. Winner accuracy comes from
- * `packages/core/scoring/brier.ts`'s `accuracyCall`, the same predicate the
- * shared harness scores OPR/EPA/VPR by, so a BPR accuracy is directly
- * comparable to every historical number in the project. The retired local rule
- * awarded HALF CREDIT for an unopinionated `pRed === 0.5` prediction against a
- * decided match; D-Q3 counts it a miss and reports the abstention separately
- * (`noCall`). That change LOWERS BPR's design-era figure — from 73.081 to the
- * honest value — and adopting it is the point, not a regression.
+ * Walk forward evaluation: predict, then update, over every match in time order.
+ * Only `scoreYears` are scored; earlier seasons warm the state. Accuracy and Brier use
+ * the shared rules in `packages/core/scoring/brier.ts`.
  */
 import { accuracyCall, outcomeTarget } from "../core/scoring/brier.js";
 import { isSurrogateAffected, type BprMatch } from "./data.js";
@@ -21,14 +10,10 @@ import { BprModel, type BprParams } from "./model.js";
 export interface Stats {
   n: number;
   ties: number;
-  /** Correct calls. Ties are excluded from numerator and denominator (D-Q3). */
+  /** Correct calls. Ties are in neither count. */
   correct: number;
   decided: number;
-  /**
-   * Predictions of exactly 0.5. IN the accuracy denominator and never in the
-   * numerator, reported so the abstention rate stays visible separately from
-   * the miss rate.
-   */
+  /** Predictions of exactly 0.5: a miss for accuracy, counted here too. */
   noCall: number;
   brier: number;
   logLoss: number;
@@ -59,8 +44,7 @@ function accumulate(s: Stats, pRed: number, winner: BprMatch["winner"]): void {
   if (winner === "tie") s.ties += 1;
   if (pRed === 0.5) s.noCall += 1;
 
-  // One shared predicate — `null` is exactly the excluded (tied) case, and a
-  // 0.5 no-call returns `false` rather than half credit.
+  // `null` means a tie (excluded). A 0.5 prediction is a miss.
   const call = accuracyCall({ pRedWin: pRed, actualWinner: winner });
   if (call !== null) {
     s.decided += 1;
@@ -80,11 +64,7 @@ export interface RunOptions {
   stopAfterYear?: number;
   /** Feed the model unadjusted alliance scores instead of foul-adjusted ones. */
   useRawScore?: boolean;
-  /**
-   * Called for every SCORED match, after the prediction and before the update.
-   * Used to emit per-match jsonl for a paired bootstrap without giving every
-   * caller its own copy of the replay loop.
-   */
+  /** Called for every scored match, after the prediction and before the update. */
   onScored?: (m: BprMatch, pRed: number) => void;
 }
 
@@ -104,10 +84,7 @@ export function runEval(
     const pred = model.predict(m.redTeams, m.blueTeams, m.year, isElim);
     const outcome = m.winner === "red" ? 1 : m.winner === "blue" ? 0 : 0.5;
 
-    // D-07: a surrogate-affected match leaves the SCOREBOARD but never the
-    // state stream — it is still predicted and still updated on, exactly as
-    // the shared harness replays it, so excluding it cannot change any
-    // downstream prediction.
+    // A surrogate match is not scored, but is still predicted and updated on.
     const scored =
       opts.scoreYears.has(m.year) &&
       (opts.qualsOnly !== true || m.compLevel === "qm") &&

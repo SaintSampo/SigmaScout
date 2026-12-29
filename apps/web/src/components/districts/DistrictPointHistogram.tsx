@@ -1,31 +1,12 @@
 /**
- * ONE points-axis histogram, as the verdict drawer draws it (sketch 025 variant
- * A, quick task 261006-lxp): a responsive SVG at a fixed 560 unit width, scaled
- * to its container by CSS.
+ * The verdict drawer's points histogram.
  *
- * PAINT ORDER, back to front: the hatched cutoff zone, the likely band, the
- * bars, the median tick, the axis labels and hairline, then the dashed cutoff
- * and its label, then the cap label. A tick or a cutoff is never buried under a
- * bar.
+ * Every x position comes from `districtHistGeometry.ts`. Do not import the
+ * shared rank plot geometry directly. A tick or cutoff is painted over the bars.
  *
- * EVERY X POSITION COMES FROM `districtHistGeometry.ts`, the single adapter over
- * the shipped rank-plot geometry, with `VERDICT_PLOT_W` passed as the plot width;
- * every vertical number comes from its `VERDICT_GEOMETRY`. This file names the
- * shared geometry module nowhere: reaching past the adapter is exactly the bug
- * the adapter exists to prevent, and a comment-stripped grep proves it.
- *
- * THE BARS TOUCH. A wide axis is binned to about 95 bars so each one is wide
- * enough to see, and each bin is one crisp bar with no gap. Heights are
- * normalised to THIS PLOT's own tallest bin, so equal heights in two plots do
- * NOT mean equal draw counts: the band and the tiles carry concentration, the
- * bars carry SHAPE. The band, the tick and the percentiles come from the
- * unbinned counts, so binning moves nothing printed.
- *
- * ONE SCALE PER COLUMN. The axis maximum is passed in by the caller from
- * `maxEventPoints(season, tier)` and is never a numeric literal here.
- *
- * NO COLOUR IS WRITTEN HERE. Every fill and stroke comes from a CSS class in
- * theme.css's verdict block.
+ * A wide axis is binned. Heights are normalised to this plot's tallest bin, so
+ * two plots' heights do not compare. The band, tick and percentiles come from
+ * the unbinned counts. Colours live in `theme.css`.
  */
 import { useId } from "react";
 import { DISTRICT_LEDGER_VERDICT_LEGEND } from "./districtLedgerCopy.js";
@@ -45,25 +26,21 @@ export interface DistrictPointHistogramProps {
   /** Index is the point value; `denominator` is what the array sums to. */
   readonly counts: ArrayLike<number>;
   readonly denominator: number;
-  /** The axis ceiling: always `maxEventPoints`-derived, fixed per column. */
+  /** The axis ceiling, from `maxEventPoints`, fixed per column. */
   readonly maxPoints: number;
   readonly p10: number;
   readonly p50: number;
   readonly p90: number;
-  /**
-   * The cutoff on the grand total plot: a dashed line with its own label, and,
-   * where the stat line prints a likely range, the hatched zone that range
-   * spans. Absent where there is no cutoff to draw, and never a line at zero.
-   */
+  /** A dashed line with its label and, where there is a likely range, a hatched zone. Never a line at zero. */
   readonly cutoff?: { readonly position: number; readonly label: string; readonly zone?: { readonly p10: number; readonly p90: number } };
-  /** The label at the top right of a Qualification chart, naming its cap. */
+  /** Names the cap on a Qualification chart. */
   readonly capLabel?: string;
-  /** The plot's accessible name, kept visually hidden beside it. */
+  /** The visually hidden accessible name. */
   readonly label: string;
   readonly testId?: string;
 }
 
-/** A pattern id React can hand to `url(#...)`: `useId` output with every character outside [A-Za-z0-9_-] removed. */
+/** `useId` output made safe for `url(#...)`. */
 function hatchPatternId(raw: string): string {
   return `district-ledger-hatch-${raw.replace(/[^A-Za-z0-9_-]/g, "")}`;
 }
@@ -76,8 +53,7 @@ export function DistrictPointHistogram({ counts, denominator, maxPoints, p10, p5
   const height = top + g.PLOT_H + g.AXIS_H + g.BOTTOM_PAD;
   const baseline = top + g.PLOT_H;
 
-  // The bins: each start value's mass is the sum of its values, clamped at the
-  // array's end and at the axis ceiling.
+  // Bin the counts, clamped at the array's end and the axis ceiling.
   const last = Math.min(counts.length - 1, Math.round(maxPoints));
   const binSize = pointBinSize(maxPoints);
   const bins: { from: number; to: number; mass: number }[] = [];

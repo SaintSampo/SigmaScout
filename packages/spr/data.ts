@@ -1,28 +1,8 @@
 /**
- * BPR data loading.
- *
- * Reads the match stream through `packages/corpus/db.ts`'s
- * `selectMatchesChronological` — the SAME selector, the SAME exclusions and
- * the SAME total order that produce every historical OPR/EPA/VPR figure.
- *
- * This file used to run its own SQL, and the divergence was real rather than
- * cosmetic (quick task 260908-vqr, F-12): the private query dropped
- * `event_type = 100` and any row with a null score, so BPR was scored on a
- * population no other algorithm was scored on and its numbers were not
- * comparable to anything. Measured 2026-09-09: six design-era events and five
- * holdout-era events carry `event_type = 100` while `is_offseason = 0`, worth
- * 149 and 151 matches respectively — matches the shared harness KEPT.
- *
- * Since quick task 260919-368 the shared harness drops them too, for EVERY
- * algorithm at once: `excludeOffseason` now means "official play only"
- * (`OFFICIAL_EVENT_SQL`), because preseason Week 0 must not feed an official
- * calculation. The population is still one population, which was the point of
- * F-12; it is now the right one.
- *
- * The model's DESIGN still stays independent of `packages/harness`: nothing
- * fitted on 2023-2026 is imported here. `packages/corpus` is a
- * parameterless reader of raw TBA facts, so pointing at it contaminates
- * nothing — it removes a private population, it does not add a tuned one.
+ * SPR data loading. Matches come from `packages/corpus/db.ts`'s
+ * `selectMatchesChronological`, so SPR is scored on the same population and order as
+ * every other algorithm (official play only). Nothing fitted in `packages/harness`
+ * is imported here.
  */
 import { OFFICIAL_EVENT_SQL, openCorpusReadOnly, selectMatchesChronological } from "../corpus/db.js";
 
@@ -36,54 +16,32 @@ export interface BprMatch {
   week: number | null;
   redTeams: string[];
   blueTeams: string[];
-  /** Corrected alliance output: totalPoints - foulPoints - adjustPoints. */
+  /** Alliance score minus foul and adjust points. */
   redOut: number;
   blueOut: number;
-  /** Unadjusted alliance score, kept so foul/adjust correction itself is ablatable. */
+  /** Raw score, kept so the correction itself can be ablated. */
   redRaw: number;
   blueRaw: number;
   /** Foul points *awarded to* this alliance, i.e. conceded by the opponent. */
   redFoul: number;
   blueFoul: number;
-  /**
-   * TBA's `adjustPoints` — a manual scorekeeper correction, attributable to
-   * no robot — carried explicitly so the drop stays ablatable in the same
-   * spirit as `redRaw`/`redFoul` (quick task 260910-4bf).
-   */
+  /** TBA `adjustPoints`: a scorekeeper correction tied to no robot. */
   redAdjust: number;
   blueAdjust: number;
   winner: "red" | "blue" | "tie";
-  /**
-   * D-07 surrogate slots, carried straight through from the corpus. A match
-   * with a surrogate on either alliance is excluded from SCORING by
-   * `evaluate.ts` (the shared harness's own rule) while still being predicted
-   * and updated on, so the exclusion moves the scoreboard and never the state.
-   */
+  /** A match with a surrogate on either alliance is not scored, but still updates the model. */
   redSurrogates: string[];
   blueSurrogates: string[];
-  /** TBA `dq_team_keys`, carried through so a DQ policy stays expressible. */
+  /** TBA `dq_team_keys`. */
   redDqs: string[];
   blueDqs: string[];
-  /** TBA event type. 2/3/4 are the championship levels; carried for slicing. */
+  /** TBA event type. 2, 3 and 4 are the championship levels. */
   eventType: number;
 }
 
 /**
- * Mirrors `packages/core/algorithms/bpr.ts`'s `correctionsOf` — same name,
- * signature and semantics, checked by `packages/bpr/scoringTarget.test.ts`.
- * Reads `foulPoints` and `adjustPoints` off a parsed `score_breakdown` via one
- * shared per-alliance field ladder, so the two reads cannot drift from each
- * other within this file.
- *
- * Intentional behaviour unification: `loadMatches` used to let a malformed
- * `scoreBreakdownRaw` throw via an inline `JSON.parse`. This helper returns
- * zeros instead, matching the port — required both by "malformed yields
- * adjust = 0, never a skipped update" and by cross-module identity.
- * `loadMatches` selects with `excludeOffseason: true`, and the known
- * malformed-breakdown population is offseason (~21% of offseason matches
- * carrying one, plus 2018's 140 null-`adjustPoints` sides, all from one
- * offseason event), so no currently loaded row is expected to change
- * behaviour — quick task 260910-4bf's Task 3 measures whether that holds.
+ * Must match `correctionsOf` in `packages/core/algorithms/spr.ts` (checked by
+ * `scoringTarget.test.ts`). A malformed breakdown yields zeros, never a skipped match.
  */
 export interface ScoreCorrections {
   readonly redFoul: number;
@@ -134,12 +92,7 @@ interface SortRow {
   sort_time: number;
 }
 
-/**
- * Rows the shared selector KEEPS but whose score columns are null, so
- * `selectMatchesChronological`'s `?? 0` would silently feed the model a
- * zero-point alliance. Reported by `loadMatches` rather than filtered, because
- * a nonzero count is a corpus finding to explain, not a row to hide.
- */
+/** Data oddities are counted, not filtered: the selector reads a null score as 0. */
 export interface LoadDiagnostics {
   /** Matches with a winner but a null red or blue score. Expected: 0. */
   nullScoreWithWinner: number;
@@ -153,13 +106,8 @@ export function loadDiagnostics(): LoadDiagnostics {
 }
 
 /**
- * Every played, non-offseason match in the shared total order (sort time, then
- * event key, then competition-level play order, then set, then match number).
- *
- * The ordering is the selector's, not this file's: a lexicographic match-key
- * tiebreak — which is what this file used to apply — can place `qm10` before
- * `qm9`, so the two orderings genuinely differ on any event that reaches a
- * two-digit match number.
+ * Every played official match in the selector's order. Do not re-sort by match key:
+ * that would put `qm10` before `qm9`.
  */
 export function loadMatches(corpusPath: string): BprMatch[] {
   const db = openCorpusReadOnly(corpusPath);
@@ -180,7 +128,7 @@ export function loadMatches(corpusPath: string): BprMatch[] {
       sortTimes.set(s.match_key, s.sort_time);
     }
 
-    // Counted, never filtered — see LoadDiagnostics.
+    // Counted, never filtered. See LoadDiagnostics.
     const nullScoreWithWinner = (
       db
         .prepare<[], { c: number }>(
@@ -234,11 +182,7 @@ export function loadMatches(corpusPath: string): BprMatch[] {
   }
 }
 
-/**
- * The shared harness's D-07 rule: a match with a surrogate on either alliance
- * is excluded from SCORING. Exported so `evaluate.ts`, the reconciliation
- * script and any slicing analysis apply one definition rather than three.
- */
+/** A surrogate-affected match is excluded from scoring. Shared so every caller uses one rule. */
 export function isSurrogateAffected(m: BprMatch): boolean {
   return m.redSurrogates.length > 0 || m.blueSurrogates.length > 0;
 }

@@ -1,14 +1,6 @@
 /**
- * Human display labels for published metric keys (2026-09-01 redesign):
- * the site never again shows a raw artifact key like `hubShift2` as a
- * column header. One shared function so the Teams table
- * and any future surface can never disagree about what a key is called.
- *
- * Derivation, not a hand map: the component key sets differ per season
- * (`componentMapForSeason`), so a hand-typed label map would silently rot
- * the first time a season adds a key. camelCase and letter→digit
- * boundaries become spaces, then Title Case — "hubShift2" → "Hub Shift 2",
- * "foulsCommitted" → "Fouls Committed", "autoCoral" → "Auto Coral".
+ * Display labels for metric keys. Derived, not a hand map, because component
+ * keys change each season: "hubShift2" becomes "Hub Shift 2".
  */
 import { METRIC_GROUPS } from "./metricGroups.js";
 import { TOTAL_KEY } from "./metricKeys.js";

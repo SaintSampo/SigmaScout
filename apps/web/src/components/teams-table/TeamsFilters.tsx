@@ -6,24 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { teamFilterOptions, type TeamFilterOptionLists, type TeamFilterRow, type TeamFilters as TeamFiltersModel } from "./teamFilterModel";
 
 /**
- * The Country/State/District control row for the Teams page. Filter state
- * never lives here — this component reports changes up via callbacks; the
- * caller (`routes/teams.tsx`) owns reading/writing the URL through
- * `TeamsSearchSchema`, mirroring `EventFilters.tsx`'s own discipline
- * exactly.
- *
- * ONE wrapping control row for both viewports, deliberately no mobile sheet
- * — a difference from `EventFilters.tsx` worth naming rather than leaving as
- * an apparent oversight. The Events page's sheet exists because of its
- * staged "Apply filters" decision over FOUR dimensions (week plus three
- * region filters); this page has three dimensions and no staged-apply
- * decision, and three controls sized as the Events row already sizes them
- * (`w-full max-w-[10rem] sm:w-auto`) wrap cleanly at phone width inside a
- * `flex flex-wrap` row. If a fourth dimension is ever added here, revisit.
- *
- * `StringDimensionSelect`/`ActiveFilterChips` are copied from
- * `events-list/EventFilters.tsx`, not imported, since
- * `teams-table/` does not depend on `events-list/`.
+ * Country, State and District filters. The route owns the state in the URL.
+ * One wrapping row on all widths; revisit if a fourth filter is added.
  */
 
 const ALL_VALUE = "__all__";
@@ -32,7 +16,7 @@ function countActive(filters: TeamFiltersModel): number {
   return Object.values(filters).filter((value) => value !== undefined).length;
 }
 
-/** Copied from `events-list/EventFilters.tsx`'s identically-named function — see this file's header comment for why it is copied rather than imported. */
+/** Copied from `events-list/EventFilters.tsx` so `teams-table/` does not depend on `events-list/`. */
 function StringDimensionSelect({
   label,
   allLabel,
@@ -66,7 +50,7 @@ function StringDimensionSelect({
   );
 }
 
-/** Copied from `events-list/EventFilters.tsx`'s identically-named function, dropping the week dimension. Long country/district names truncate at a fixed max-width, the full text on the native title affordance. */
+/** Also copied from `EventFilters.tsx`, without the week. */
 function ActiveFilterChips({ filters }: { filters: TeamFiltersModel }) {
   const chips: Array<{ key: string; label: string }> = [];
   if (filters.country !== undefined) chips.push({ key: "country", label: filters.country });

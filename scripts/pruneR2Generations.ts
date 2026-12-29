@@ -1,67 +1,14 @@
 /**
- * Census-driven R2 generation prune.
+ * Prunes old R2 generations. It lists the whole bucket instead of predicting keys from the
+ * corpus, because prediction misses skipped seasons, keys from older corpus data and old presim
+ * sidecars.
  *
- * WHY A FULL LISTING, NOT ENUMERATE-THEN-SAMPLE. Predicting a superset of
- * keys from the corpus and sampling a small slice to verify nothing was
- * missed is structurally blind to three things a full listing sees
- * trivially:
+ * Default is a read only census; `--generation` previews and `--execute` deletes, one key at a
+ * time. Every guard runs before the first delete and throws `PruneRefusalError`. After deleting
+ * it lists the bucket again: `ok` means the requested generations are empty and every live one
+ * is unchanged. An exit code alone is not proof.
  *
- *   1. season slices a single-range `--seasons` argument skipped;
- *   2. corpus drift — a key published from a corpus that has since changed is
- *      no longer predictable from the corpus as it is today;
- *   3. superseded presim sidecars under a still-live algorithm id.
- *
- * WHAT THIS DOES INSTEAD. It lists the WHOLE bucket (`r2Client.listObjects`,
- * the only new R2 capability), classifies every key by the generation parsed
- * from its final path segment, and compares that against the live manifest
- * fetched fresh from the public origin. Default mode is a read-only census.
- * `--generation` (repeatable) previews a deletion; `--execute` performs it.
- * Deletion stays single-key through `r2Client.deleteObject`; there is no bulk
- * or prefix DELETE anywhere.
- *
- * THE PROOF. After an execute pass the tool ALWAYS re-lists the whole bucket
- * and builds a post-census: every requested generation must have 0 objects
- * left, and every live generation must have identical object and byte counts
- * to the pre-census. `ok` is true only when that holds. An exit code alone is
- * never evidence — read the report or a standalone census.
- *
- * FAIL CLOSED. Every guard below runs before the first DELETE and throws a
- * `PruneRefusalError` with a stable `code`:
- *
- *   - MANIFEST_UNAVAILABLE — the live manifest failed to fetch, was not 200,
- *     was not JSON, had no `algorithms` array, had an entry without string
- *     `id`/`version`, or had zero entries.
- *   - PUBLISHED_ID_NOT_IN_MANIFEST — some `PUBLISHED_ALGORITHM_IDS` member has
- *     no manifest entry (a second source disagrees with the first). A SURPLUS
- *     manifest id is simply treated as live, which is the safe direction.
- *   - MALFORMED_GENERATION_ARG — a requested value is not `id@version`, is
- *     duplicated, or the list is empty.
- *   - REQUESTED_IS_LIVE — a requested generation is named by the manifest.
- *   - NOT_IN_CENSUS — a requested generation has no objects in the fresh
- *     listing (the typo guard: a one-letter version slip must not "succeed").
- *   - LIVE_MISSING_FROM_CENSUS — a live generation is absent or has fewer
- *     than `minLiveGenerationObjects` objects; a broken pagination or parse
- *     yields at most one page, and a census that cannot see the live data
- *     cannot be trusted to call anything else orphaned.
- *   - RECENT_WRITE — a requested generation was written within
- *     `recentWriteRefusalHours` (one hour). A fresh generation the manifest does not name
- *     is the signature of another session's in-flight publish, and this
- *     checkout is shared. There is no bypass flag.
- *   - UNKNOWN_KEY_SHAPE / SELECTION_MISMATCH — re-asserted on every selected
- *     key: its kind must be a known page kind, and its independently re-parsed
- *     generation must be requested and not live; per-generation selection
- *     counts must equal the census counts.
- *
- * Selection is EXACT equality on the parsed final-segment generation string —
- * never a prefix or substring test — so `vpr@10.0.0+rolling-2026-09e` never
- * matches `...-09ee` or an `xvpr@...` key.
- *
- * Credentials never pass through this file: it does not read the environment
- * at all. They are read only inside `packages/harness/r2Client.ts`.
- *
- * Standalone-script shape: `parseArgs`, `async function main()`, an
- * entry-point guard — no corpus database import, since a list-based tool
- * must not depend on it.
+ * Selection is exact equality on the generation string, never a prefix or substring.
  */
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -72,9 +19,7 @@ import { PUBLISHED_ALGORITHM_IDS } from "../packages/harness/publishedAlgorithms
 import { deleteObject, listObjects, type ListedObject } from "../packages/harness/r2Client.js";
 import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh } from "./verifySubsetPublish.js";
 
-// ---------------------------------------------------------------------------
 // Refusals
-// ---------------------------------------------------------------------------
 
 export type PruneRefusalCode =
   | "MANIFEST_UNAVAILABLE"
@@ -97,9 +42,7 @@ export class PruneRefusalError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Key parsing
-// ---------------------------------------------------------------------------
 
 export type KeyKind = "teams" | "team" | "events" | "event" | "presim" | "asof" | "other";
 
@@ -110,39 +53,25 @@ export interface ParsedGenerationKey {
   readonly kind: KeyKind;
 }
 
-/**
- * The final path segment of every generation-bearing key. Hyphens are allowed
- * in the id (a deviation from a plain `[a-z0-9]+`) so a harness-style hyphenated
- * id can never be silently filed as unversioned.
- */
+/** The last path segment of a versioned key. Hyphens are allowed so a hyphenated id is never filed as unversioned. */
 const GENERATION_SEGMENT = /^([a-z0-9][a-z0-9-]*)@([^/@]+)\.json$/;
 
-/** The shape a `--generation` value must have: the segment without `.json`. */
+/** A `--generation` value: the segment without `.json`. */
 const GENERATION_ARG = /^[a-z0-9][a-z0-9-]*@[^/@]+$/;
 
-// The team shape is anchored from the END (`/{year}/{final segment}`) rather than
-// requiring a slash-free team-key segment: `artifactKey` does not validate
-// `teamKey`, and a full bucket listing has found a real published team key with
-// a trailing space and slash under every generation, live ones included. A
-// slash-free pattern would file those as `other`, which makes UNKNOWN_KEY_SHAPE
-// refuse otherwise-valid orphan generations. Selection is still exact
-// generation equality; this only decides whether a selected key is a
-// published shape.
+// The team pattern is anchored from the end because team keys are not validated: a real one with
+// a trailing space and slash is published. A stricter pattern would make UNKNOWN_KEY_SHAPE refuse.
 const KIND_PREFIXES: ReadonlyArray<readonly [KeyKind, RegExp]> = [
   ["teams", /^v1\/teams\/\d{4}\//],
   ["team", /^v1\/team\/.+\/\d{4}\/[^/]+$/],
   ["events", /^v1\/events\/\d{4}\//],
   ["event", /^v1\/event\/[^/]+\//],
   ["presim", /^v1\/presim\/[^/]+\//],
-  // The four as-of state families of quick task 261005-5g0 (`asOfIndexKey`,
-  // `asOfLogKey`, `asOfSeasonKey`, `asOfStartKey` in pageArtifacts.ts): two
-  // keyed by event, two by season, every one `{algorithmId}@{version}.json`.
-  // Added 2026-10-07 after the first prune of a post-5g0 generation refused
-  // UNKNOWN_KEY_SHAPE on `v1/asof-log/2016abca/spr@10.0.0+baseline.json`.
+  // The as-of state families (the `asOf*Key` builders in pageArtifacts.ts).
   ["asof", /^v1\/asof(-log|-season|-start)?\/[^/]+\//],
 ];
 
-/** The page kind a key's prefix names, or `other` when it matches none of the published shapes. */
+/** The page kind of a key, or `other`. */
 export function pageKindOfKey(key: string): KeyKind {
   for (const [kind, re] of KIND_PREFIXES) {
     if (re.test(key)) return kind;
@@ -150,11 +79,7 @@ export function pageKindOfKey(key: string): KeyKind {
   return "other";
 }
 
-/**
- * Parses `{prefix}/{algorithmId}@{version}.json`. The match is anchored to the
- * WHOLE final segment, so `.json.bak`, a missing `.json`, an `@` only in a
- * directory segment, or a second `@` all return null.
- */
+/** Parses `{prefix}/{algorithmId}@{version}.json`, matching the whole last segment; else null. */
 export function parseGenerationKey(key: string): ParsedGenerationKey | null {
   const segment = key.slice(key.lastIndexOf("/") + 1);
   const match = GENERATION_SEGMENT.exec(segment);
@@ -164,9 +89,7 @@ export function parseGenerationKey(key: string): ParsedGenerationKey | null {
   return { generation: `${algorithmId}@${version}`, algorithmId, version, kind: pageKindOfKey(key) };
 }
 
-// ---------------------------------------------------------------------------
 // Census
-// ---------------------------------------------------------------------------
 
 export interface CountAndBytes {
   objects: number;
@@ -205,12 +128,7 @@ function timeOf(iso: string): number {
   return Date.parse(iso);
 }
 
-/**
- * Aggregates a full listing. Generation-bearing keys group by parsed
- * generation; keys with no `@` are unversioned (broken down by their first two
- * path segments); keys that contain `@` but fail the parse are anomalous.
- * `generations` is sorted by bytes, largest first.
- */
+/** Groups a listing by generation. No `@` means unversioned; an `@` that fails to parse is anomalous. */
 export function buildCensus(objects: readonly ListedObject[], liveGenerations: ReadonlySet<string>, takenAt: string): Census {
   const totals: CountAndBytes = { objects: 0, bytes: 0 };
   const unversioned = { objects: 0, bytes: 0, byPrefix: {} as Record<string, CountAndBytes> };
@@ -270,9 +188,7 @@ export function buildCensus(objects: readonly ListedObject[], liveGenerations: R
   return { takenAt, totals, live, orphan, unversioned, anomalous, generations };
 }
 
-// ---------------------------------------------------------------------------
 // Live manifest
-// ---------------------------------------------------------------------------
 
 export interface FreshFetch {
   readonly status: number;
@@ -286,9 +202,8 @@ export interface LiveGenerations {
 }
 
 /**
- * Fetches `v1/manifest/algorithms.json` fresh (cache-busted, no-store) and
- * returns its `id@version` set. Fails closed on every fetch, status, parse or
- * shape problem, and cross-checks `PUBLISHED_ALGORITHM_IDS` as a second source.
+ * The live `id@version` set, fetched fresh. Fails closed on any problem and checks it against
+ * `PUBLISHED_ALGORITHM_IDS`.
  */
 export async function fetchLiveGenerations(
   origin: string,
@@ -342,16 +257,12 @@ export async function fetchLiveGenerations(
   return { live: new Set(entries.map((e) => `${e.id}@${e.version}`)), entries };
 }
 
-// ---------------------------------------------------------------------------
 // Guards and selection
-// ---------------------------------------------------------------------------
 
 export const DEFAULT_MIN_LIVE_GENERATION_OBJECTS = 10_000;
 /**
- * ONE HOUR (was six; Jacob, 2026-10-06: "shorten it"). The automated chain only ever asks to prune
- * the versions that were live BEFORE its own publish, which were written days earlier, so the
- * window never bites there. It exists for a hand-typed prune: a version being written right now
- * by another session is still refused, and one hour is enough to tell "being written" from "done".
+ * Refuses a generation written this recently: it may be another session's publish in progress,
+ * and this checkout is shared. No bypass flag.
  */
 export const DEFAULT_RECENT_WRITE_REFUSAL_HOURS = 1;
 export const DEFAULT_MAX_DELETE_FAILURES = 25;
@@ -362,11 +273,7 @@ export interface SelectionGuardOptions {
   readonly now: Date;
 }
 
-/**
- * Enforces, in order: MALFORMED_GENERATION_ARG, REQUESTED_IS_LIVE,
- * NOT_IN_CENSUS, LIVE_MISSING_FROM_CENSUS, RECENT_WRITE. Throws on the first
- * failure; returns nothing when every guard passes.
- */
+/** Runs the request guards in order and throws on the first failure. */
 export function assertPruneSelection(
   census: Census,
   requested: readonly string[],
@@ -433,12 +340,7 @@ export interface Selection {
   readonly byGeneration: Record<string, CountAndBytes>;
 }
 
-/**
- * Selects every key whose parsed generation EXACTLY equals a requested one.
- * Each selected key is then re-parsed independently and re-asserted: requested
- * and not live (else SELECTION_MISMATCH), and of a known kind (else
- * UNKNOWN_KEY_SHAPE).
- */
+/** Selects keys of exactly the requested generations, then checks each one again. */
 export function selectKeysForDeletion(
   objects: readonly ListedObject[],
   requested: readonly string[],
@@ -468,9 +370,7 @@ export function selectKeysForDeletion(
   return { keys, byGeneration };
 }
 
-// ---------------------------------------------------------------------------
 // runPrune
-// ---------------------------------------------------------------------------
 
 export interface PruneDeps {
   listObjects: (bucket: string, options?: { prefix?: string; onPage?: (pagesSoFar: number, objectsSoFar: number) => void }) => Promise<ListedObject[]>;
@@ -588,11 +488,7 @@ function emptyReport(startedAt: string, options: PruneOptions): PruneReport {
   };
 }
 
-/**
- * Census (no generations), preview (generations, no execute) or execute. See
- * the file header for the flow and every guard. Refusals are rethrown after the
- * report (when `outPath` is set and generations were given) records them.
- */
+/** Census, preview or execute. Refusals are written to the report, then rethrown. */
 export async function runPrune(options: PruneOptions, depsOverride: Partial<PruneDeps> = {}): Promise<{ ok: boolean }> {
   const deps: PruneDeps = { ...DEFAULT_DEPS, ...depsOverride };
   const log = deps.log;
@@ -682,7 +578,7 @@ export async function runPrune(options: PruneOptions, depsOverride: Partial<Prun
       return { ok: true };
     }
 
-    // --- Execute: single-key deletes through a bounded worker pool. ---
+    // Execute: single key deletes through a bounded pool.
     const maxFailures = options.maxDeleteFailures ?? DEFAULT_MAX_DELETE_FAILURES;
     const startedMs = deps.now().getTime();
     const failures: Array<{ key: string; message: string }> = [];
@@ -721,7 +617,7 @@ export async function runPrune(options: PruneOptions, depsOverride: Partial<Prun
     if (capHit) log(`STOPPED EARLY: failures exceeded the cap of ${maxFailures}`);
     report.deletes = { issued, succeeded, failed: failures.length, failures: failures.slice(0, FAILURES_KEPT) };
 
-    // --- The proof: always re-list the whole bucket. ---
+    // The proof: always list the whole bucket again.
     log("Post-census: re-listing the whole bucket...");
     let postCensus: Census | null = null;
     try {
@@ -779,9 +675,7 @@ export async function runPrune(options: PruneOptions, depsOverride: Partial<Prun
   }
 }
 
-// ---------------------------------------------------------------------------
 // CLI
-// ---------------------------------------------------------------------------
 
 export interface CliOptions {
   readonly bucket: string;
@@ -855,7 +749,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point.
+// Run `main()` only as the entry point.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

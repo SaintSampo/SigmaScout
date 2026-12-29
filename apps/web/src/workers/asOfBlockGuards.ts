@@ -1,26 +1,16 @@
 /**
- * THE AS-OF BLOCK'S SHAPE GUARDS (quick task 261005-5g0), shared by the two
- * protocols that carry as-of state across a Worker boundary: the Locks tabs'
- * `districtSimulationProtocol.ts` and the Simulation tab's
- * `simulationAsOfJob.ts`. One copy, so the two requests are checked with the
- * same strictness and cannot drift apart.
- *
- * Checked by hand, with no schema library and no import at all, because
- * `districtSimulationProtocol.ts` is part of the Live district Worker chunk and
- * the main bundle, neither of which carries `asOfState.ts`'s schemas.
+ * Shape checks for as-of state sent to a Worker, shared by the Locks and
+ * Simulation protocols. Written by hand with no imports: a schema library must
+ * stay out of the Live district Worker chunk and the main bundle.
  */
 
-/** Upper bound on an as-of block's `vars.length`: a season's RP rule module names a handful of threshold variables. */
+/** Cap on `vars.length`; a season has only a handful. */
 export const MAX_AS_OF_VARS = 16;
 
-/** Robots on one alliance of a remaining row: three, or four in the oldest seasons' rare surrogate shapes. */
+/** Alliance size cap: three, or four in rare old surrogate shapes. */
 const MAX_AS_OF_ALLIANCE = 4;
 
-/**
- * `asOfState.ts`'s `asOfLeagueLength`, restated: importing that module would
- * bring its schemas (and the schema library) into the Live Worker chunk and the
- * main bundle. `districtAsOfJob.test.ts` pins the two equal.
- */
+/** A copy of `asOfState.ts`'s `asOfLeagueLength`, to avoid importing its schemas. A test keeps them equal. */
 export function asOfLeagueTupleLength(varCount: number): number {
   return 5 + 5 * varCount;
 }
@@ -33,7 +23,7 @@ function isFiniteTuple(value: unknown, length: number): boolean {
   return Array.isArray(value) && value.length === length && value.every(isFiniteNumber);
 }
 
-/** `AsOfTeamTupleSchema`'s shape, checked by hand so the Worker carries no schema library for it. */
+/** `AsOfTeamTupleSchema`'s shape. */
 export function isAsOfTeamTuple(value: unknown, varCount: number): boolean {
   if (!Array.isArray(value) || value.length !== 3) return false;
   const [sprPart, sigmaPart, varsPart] = value as unknown[];
@@ -48,7 +38,7 @@ function isTeamList(value: unknown): boolean {
   return Array.isArray(value) && value.length <= MAX_AS_OF_ALLIANCE && value.every((teamKey) => typeof teamKey === "string" && teamKey.length > 0);
 }
 
-/** One remaining qualification row (`UpcomingMatch`) as an as-of block carries it. */
+/** One remaining qualification row (`UpcomingMatch`). */
 export function isAsOfRow(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Record<string, unknown>;
@@ -60,12 +50,7 @@ export function isAsOfRow(value: unknown): boolean {
   return isTeamList(row.redTeams) && isTeamList(row.blueTeams) && isTeamList(row.redSurrogates) && isTeamList(row.blueSurrogates);
 }
 
-/**
- * The model part every as-of block shares: the season, its threshold
- * variables, the league tuple sized for them, and at most `maxTeams` keyed team
- * tuples. Numeric validity beyond finiteness is `buildAsOfPricer`'s own typed
- * refusal.
- */
+/** The part every as-of block shares. `buildAsOfPricer` checks numbers beyond finiteness. */
 export function isAsOfModelBlock(block: Record<string, unknown>, maxTeams: number): boolean {
   if (!Number.isInteger(block.season)) return false;
   if (!Array.isArray(block.vars) || block.vars.length > MAX_AS_OF_VARS || !block.vars.every((name) => typeof name === "string")) return false;

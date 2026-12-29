@@ -1,25 +1,11 @@
 /**
- * The slot count each Locks tab prints beside its label (quick task
- * 261015-s1t, prototype 01 of the Locks tab sketch), and the rule that keeps
- * it equal to the Locked chip in the table under it.
+ * The slot count each Locks tab prints beside its label. A mounted ledger reports
+ * the Locked count its own chips print, so the label matches its table. A tab
+ * that is not mounted counts from the artifact. `prequalified` never holds a
+ * slot (see `packages/core/districts/locks.ts`).
  *
- * TWO SOURCES, IN ORDER:
- *
- * 1. THE MOUNTED LEDGER'S OWN COUNT. Each ledger reports the `locked` count
- *    its status chips print (`onLockedCount`), so the open tab always reads
- *    exactly what its table reads: the field view at Live, a rewound stop,
- *    the joint proof's extra locks on the champ tier, all of it, by
- *    construction rather than by a second computation.
- * 2. THE ARTIFACT, for the tab whose ledger is not mounted. The district
- *    tier applies the same championship field rule the District Locks table
- *    applies at Live (`championshipFieldLockedCount`), and otherwise counts
- *    the published verdicts: `locked` and `lockedAward` each hold a slot,
- *    `prequalified` never does (`packages/core/districts/locks.ts`: the
- *    slots are worked out after the prequalified teams are taken out).
- *
- * A report is keyed by the artifact it was computed from, so a report from
- * the previous district never prints over the next one while
- * `keepPreviousData` still shows the old rows.
+ * Reports are keyed by district so one district's count never prints over the
+ * next while `keepPreviousData` still shows old rows.
  */
 import type { DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { championshipFieldLockedCount } from "./districtFieldOverlay.js";
@@ -27,13 +13,13 @@ import { locksTabSlotsText } from "./districtLedgerCopy.js";
 
 export type LocksTier = "district" | "champ";
 
-/** What a mounted ledger reports: the Locked count its chips print, and the artifact it counted. */
+/** What a mounted ledger reports. */
 export interface LocksTabLockedReport {
   readonly districtKey: string;
   readonly locked: number;
 }
 
-/** The route's memory of the latest report per tier, all for one artifact. */
+/** The latest report per tier, all for one district. */
 export interface LocksTabReportedCounts {
   readonly districtKey?: string;
   readonly district?: number;
@@ -51,7 +37,7 @@ function holdsSlot(status: DistrictArtifact["teams"][number]["districtLock"]["st
   return status === "locked" || status === "lockedAward";
 }
 
-/** Source 2: the counts the artifact alone supports, used for a tab whose ledger has not reported. */
+/** The counts from the artifact alone, for a tab whose ledger has not reported. */
 export function locksTabFallbackCounts(artifact: DistrictArtifact, nowYear?: number): { readonly district: number; readonly champ: number } {
   const district = championshipFieldLockedCount(artifact, nowYear) ?? artifact.teams.filter((team) => holdsSlot(team.districtLock.status)).length;
   const champ = artifact.teams.filter((team) => holdsSlot(team.champLock.status)).length;
@@ -59,10 +45,8 @@ export function locksTabFallbackCounts(artifact: DistrictArtifact, nowYear?: num
 }
 
 /**
- * The printed count. "N of M slots called" while the Locked count fits the
- * published capacity; a bare "N locked" where it does not (a championship
- * field larger than its slot count: 2026 FIM seated 161 teams for 160 slots)
- * or where no capacity is published.
+ * Falls back to a bare "N locked" when there is no published capacity or the
+ * count exceeds it (a championship field can be larger than its slot count).
  */
 export function locksTabCountText(locked: number, slots: number | null): string {
   if (slots !== null && locked > slots) return locksTabSlotsText(locked, null);

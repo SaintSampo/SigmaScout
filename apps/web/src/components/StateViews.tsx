@@ -1,19 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { gameNotOutHeading } from "@/lib/seasonGame";
 
-/**
- * The one empty-state view every wave-4 table renders. `heading` and
- * `body` are supplied by the caller because they are parameterized per
- * resource — the Events page's filtered-to-zero case ("No events match
- * your filters") and the Teams page's year-gap case ("No teams for
- * {year}") are the same component with different text, not different
- * components.
- *
- * "Clear filters" is the one fixed literal string; it renders only when
- * `onClearFilters` is supplied (the one-click clear is a Teams/Events
- * filter concept, not universal to every empty state this component might
- * later serve).
- */
+/** The shared empty state. "Clear filters" shows only when `onClearFilters` is given. */
 export function EmptyState({
   heading,
   body,
@@ -36,31 +24,12 @@ export function EmptyState({
   );
 }
 
-/**
- * `GameNotOutState({ season, body })`: the empty state every tab or page that
- * needs the game shows for a ROSTER-ONLY season (listed for its events and
- * rosters before its game is out; `lib/seasonGame.ts`). The heading is the
- * shared `gameNotOutHeading(season)`; the caller passes the one plain line
- * that says what starts once the game comes out. It is `EmptyState` with
- * fixed heading copy, no new styling.
- */
+/** The empty state for a season listed before its game is out (`lib/seasonGame.ts`). */
 export function GameNotOutState({ season, body }: { season: number; body: string }) {
   return <EmptyState heading={gameNotOutHeading(season)} body={body} />;
 }
 
-/**
- * The one error-state view every wave-4 table renders, used identically for
- * a failed Teams or Events artifact fetch. Unlike `EmptyState`, both copy
- * lines are fixed templates owned by this component — only `resource` and
- * `year` vary per call site.
- *
- * `year` is OPTIONAL: the Compare page is this site's first page whose data
- * is not scoped to a single year — five simultaneous per-season fetches,
- * with no one honest year to substitute into "for {year}". When `year` is
- * omitted, the rendered line drops the trailing "for {year}" clause
- * entirely, producing "Couldn't load comparison data." All other call
- * sites pass a year and render byte-identically to before this change.
- */
+/** The shared error state for a failed fetch. Omit `year` for pages not tied to one season. */
 export function ErrorState({
   resource,
   year,

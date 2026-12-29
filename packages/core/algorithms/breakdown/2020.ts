@@ -1,28 +1,13 @@
 /**
- * 2020 (Infinite Recharge) component map. 2020's season was cancelled by
- * COVID-19 before any District Championship or Championship was played, so
- * the corpus carries `base` tier only.
- *
- * Never read: the per-robot fields (positional correspondence to the teams
- * array is unverified, same discipline every other component map applies).
- *
- * Validated at the parse boundary with Zod: every read field must be a
- * finite number, or `parse` throws rather than coercing a malformed field.
- *
- * `autoPoints` equals `autoInitLinePoints + autoCellPoints` and
- * `teleopPoints` equals `teleopCellPoints + controlPanelPoints +
- * endgamePoints` — neither roll-up key is read, since emitting both the
- * parts and the sum would double-count.
+ * 2020 (Infinite Recharge) component map. The season was cancelled before any
+ * championship, so the corpus has `base` tier only. Per robot fields and the
+ * `autoPoints` and `teleopPoints` roll ups are never read.
  */
 import { z } from "zod";
 import type { ParsedComponents, SeasonComponentMap } from "./constants.js";
 import { ADJUST_COMPONENT, ADJUST_POINTS_SCHEMA, FOULS_COMMITTED_COMPONENT } from "./constants.js";
 
-/**
- * Only the subset of TBA's `score_breakdown.{side}` object this map reads.
- * Unknown extra fields are ignored, not rejected — zod's default "strip"
- * mode drops them without erroring. Deliberately not `.passthrough()`.
- */
+/** Only the fields this map reads. Zod strips the rest; never `.passthrough()`. */
 const SideBreakdownSchema = z.object({
   autoInitLinePoints: z.number().finite(),
   autoCellPoints: z.number().finite(),
@@ -52,8 +37,7 @@ const OWN_FIELD_COMPONENT_MAP: Readonly<Record<string, keyof z.infer<typeof Side
 export const breakdown2020: SeasonComponentMap = {
   components: [...Object.keys(OWN_FIELD_COMPONENT_MAP), FOULS_COMMITTED_COMPONENT],
 
-  // Raw count fields — not point values, never emitted as a component
-  // (Pitfall Sigma1-1).
+  // Raw counts are not points and are never components.
   diagnosticKeys: ["foulCount", "techFoulCount"],
 
   parse(rawBreakdownJson: unknown, side: "red" | "blue"): ParsedComponents {
@@ -61,14 +45,13 @@ export const breakdown2020: SeasonComponentMap = {
     const own = parsed[side];
     const opponent = side === "red" ? parsed.blue : parsed.red;
 
-    // Object.create(null) + a fixed allowlist loop: raw TBA JSON is never
-    // spread onto the result, so a `__proto__` key cannot reach Object.prototype.
+    // A fixed allowlist onto a null prototype: a `__proto__` key in TBA JSON cannot reach `Object.prototype`.
     const result: ParsedComponents = Object.create(null) as ParsedComponents;
     for (const [canonical, tbaKey] of Object.entries(OWN_FIELD_COMPONENT_MAP)) {
       result[canonical] = own[tbaKey];
     }
 
-    // Fouls committed by this alliance = points the OPPONENT received.
+    // Our fouls committed are the opponent's foulPoints.
     result[FOULS_COMMITTED_COMPONENT] = opponent.foulPoints;
 
     return result;

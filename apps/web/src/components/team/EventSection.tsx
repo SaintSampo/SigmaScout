@@ -24,22 +24,18 @@ export interface EventSectionProps {
   algorithmId: PublishedAlgorithmId;
   season: number;
   metricHistory: readonly MetricHistoryRow[];
-  /** Whether the matches show before the reader asks. The list opens one event and folds the rest, so a long season stays a short page. */
+  /** Open before the reader asks. */
   defaultOpen: boolean;
-  /** The season's tier cut points, from the team file. They tier a row the live tick wrote, which has a value and no percentile. Absent on an older file, which then shows that row untiered. */
+  /** Tiers a live tick row, which has a value and no percentile. */
   tierCuts?: SeasonTierCuts;
 }
 
-/** A small tier-coloured box. No tier means a plain one, never a guessed colour. */
+/** No tier means a plain box, never a guessed colour. */
 function Tile({ tier, children }: { tier: Tier | undefined; children: ReactNode }) {
   return <span className={cn("rounded-md px-2 py-0.5 whitespace-nowrap", tier === undefined ? "bg-[var(--color-bg-inset)]" : `metric-tier--${tier}`)}>{children}</span>;
 }
 
-/**
- * The team's metrics when this event ended: the last history row for the
- * event, never the season's final values. Undefined for an event with no
- * played match yet.
- */
+/** The team's metrics at the end of this event, never season final. Undefined with no played match. */
 export function endOfEventMetrics(metricHistory: readonly MetricHistoryRow[], eventKey: string): MetricHistoryRow | undefined {
   let last: MetricHistoryRow | undefined;
   for (const row of metricHistory) {
@@ -48,14 +44,13 @@ export function endOfEventMetrics(metricHistory: readonly MetricHistoryRow[], ev
   return last;
 }
 
-/** One event: its name, one line of context, and the team's matches there behind a fold. */
 export function EventSection({ event, domain, teamKey, algorithmId, season, metricHistory, defaultOpen, tierCuts }: EventSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = `event-matches-${event.eventKey}`;
   const isUpcoming = event.matches.every((match) => match.actualWinner === undefined);
   const snapshot = endOfEventMetrics(metricHistory, event.eventKey)?.metrics;
   const total = snapshot?.[TOTAL_KEY];
-  // An algorithm that publishes only a total (OPR) has no parts.
+  // OPR publishes only a total.
   const parts = snapshot === undefined || metricKeysFor(algorithmId, season).length <= 1 ? [] : METRIC_GROUPS.map((group) => ({ ...group, metric: snapshot[group.metricKey] })).filter((part) => part.metric !== undefined);
 
   return (
@@ -70,7 +65,7 @@ export function EventSection({ event, domain, teamKey, algorithmId, season, metr
           <p className="text-role-body text-[var(--color-text-muted)]">
             {formatEventDate(event.startDate)}
             {isUpcoming && " · not played yet"}
-            {/* Only when both halves are published: a rank without its field size is not a claim a reader can check. */}
+            {/* A rank is only checkable with its field size. */}
             {event.rank !== undefined && event.totalTeams !== undefined && (
               <span data-testid={`event-standing-${event.eventKey}`}>
                 {" · ranked "}
@@ -78,7 +73,7 @@ export function EventSection({ event, domain, teamKey, algorithmId, season, metr
               </span>
             )}
           </p>
-          {/* Where the team stood when this event ended. Each tier comes from this row's own percentile, or the cut points for a live row, never from the season's final numbers. The Sigma carries no tier of its own. */}
+          {/* As of this event's end, tiered from this row, never from season final numbers. */}
           {total !== undefined && (
             <div data-testid={`event-snapshot-${event.eventKey}`} className="text-role-body flex w-full flex-wrap gap-[var(--spacing-xs)] pt-1">
               <Tile tier={resolveMetricTier(total, TOTAL_KEY, tierCuts)}>
@@ -105,7 +100,7 @@ export function EventSection({ event, domain, teamKey, algorithmId, season, metr
         </button>
       </div>
 
-      {/* Closed events render no rows at all, which keeps a long season light. */}
+      {/* Closed events render no rows, which keeps a long season light. */}
       {open && (
         <div id={panelId}>
           <ul className="md:hidden">
@@ -113,7 +108,7 @@ export function EventSection({ event, domain, teamKey, algorithmId, season, metr
               <MatchCard key={match.matchKey} match={match} domain={domain} teamKey={teamKey} season={season} algorithm={algorithmId} />
             ))}
           </ul>
-          {/* `touch-pan-xy`, not `touch-pan-x`: the plain one blocks every vertical swipe that starts on the table. */}
+          {/* `touch-pan-xy`: `touch-pan-x` blocks vertical swipes that start on the table. */}
           <div data-testid={`match-table-scroll-${event.eventKey}`} className="hidden min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain border-t border-[var(--color-border)] md:block">
             <MatchTable matches={event.matches} domain={domain} teamKey={teamKey} season={season} algorithm={algorithmId} />
           </div>

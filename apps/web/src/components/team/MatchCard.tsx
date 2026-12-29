@@ -11,7 +11,7 @@ import { scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch }
 
 type Side = "red" | "blue";
 
-/** What a card reads. A team page row and an event page row both fit it. */
+/** Fits a team page row and an event page row. */
 export type MatchCardMatch = Pick<TeamSeasonMatch, "matchKey" | "compLevel" | "setNumber" | "matchNumber"> &
   Parameters<typeof teamRowPrediction>[0] & {
     redTeams: readonly string[];
@@ -29,7 +29,7 @@ export type MatchCardMatch = Pick<TeamSeasonMatch, "matchKey" | "compLevel" | "s
     actualBlueBonusRp?: readonly boolean[] | null;
   };
 
-/** The one line that explains the strip, shown once per list of cards. */
+/** Explains the strip, once per list. */
 export function StripCaption({ hasBands }: { hasBands: boolean }) {
   return (
     <p className="text-role-label text-[var(--color-text-muted)]">
@@ -41,12 +41,12 @@ export function StripCaption({ hasBands }: { hasBands: boolean }) {
 const SIDE_INK: Record<Side, string> = { red: "var(--alliance-red)", blue: "var(--alliance-blue)" };
 const SIDE_SOFT: Record<Side, string> = { red: "var(--alliance-red-soft)", blue: "var(--alliance-blue-soft)" };
 
-/** A score's place on the shared axis, as a percent of the strip's width. */
+/** A score's position as a percent of the strip. */
 function at(value: number, domain: AxisDomain): string {
   return `${Math.max(0, Math.min(100, scaleToPlot(value, domain, 100)))}%`;
 }
 
-/** One alliance on the strip: soft bar for the expected range, line for the best guess, ring for the real score. */
+/** Soft bar for expected range, line for best guess, ring for real score. */
 function StripMarks({ side, top, predicted, sd, actual, domain }: { side: Side; top: number; predicted: number; sd: number | undefined; actual: number | undefined; domain: AxisDomain }) {
   const low = sd === undefined ? 0 : scaleToPlot(predicted - sd, domain, 100);
   const high = sd === undefined ? 0 : scaleToPlot(predicted + sd, domain, 100);
@@ -60,12 +60,8 @@ function StripMarks({ side, top, predicted, sd, actual, domain }: { side: Side; 
 }
 
 /**
- * One match as a phone card. It holds what the wide table's row holds, minus
- * the bonus point dots, stacked so nothing scrolls sideways. The strip uses
- * the same scale as the table, so cards compare with each other.
- *
- * With a `teamKey` the card is that team's: its number is bold and the card
- * says Won or Lost. Without one, as on an event page, it takes no side.
+ * One match as a phone card, on the same score scale as the table. With
+ * `teamKey` it bolds that team and says Won or Lost.
  */
 export function MatchCard({ match, domain, teamKey, season, algorithm }: { match: MatchCardMatch; domain: AxisDomain; teamKey?: string; season: number; algorithm: PublishedAlgorithmId }) {
   const played = match.actualWinner !== undefined;
@@ -84,7 +80,7 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
         <Link to="/match/$matchKey" params={{ matchKey: match.matchKey }} search={{ year: season, algorithm }} className="tap-target inline-flex items-center font-semibold text-[var(--color-text-primary)] hover:underline">
           {matchLabel(match)}
         </Link>
-        {/* A team on neither roster (a second robot's key at an offseason event) gets no result, never a guessed loss. */}
+        {/* A team on neither roster gets no result, never a guessed loss. */}
         {played && mySide !== undefined && (
           <StatusChip tone={match.actualWinner === "tie" ? "neutral" : match.actualWinner === mySide ? "positive" : "negative"}>
             {match.actualWinner === "tie" ? "Tie" : match.actualWinner === mySide ? "Won" : "Lost"}
@@ -124,7 +120,7 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
         ))}
       </div>
 
-      {/* Qualification matches only: playoffs award no bonus ranking points. Earned ones once played, the predicted ones before. */}
+      {/* Qualification only: playoffs award no bonus RP. */}
       {bonusCount > 0 && isBonusRpCompLevel(match.compLevel) && (
         <div data-testid={`match-card-bonus-${match.matchKey}`} className="flex items-center gap-[var(--spacing-md)] text-[13px] text-[var(--color-text-muted)]">
           <span>{played ? "Bonus points earned" : "Bonus points likely"}</span>

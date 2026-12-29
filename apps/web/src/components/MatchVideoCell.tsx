@@ -1,36 +1,21 @@
-/**
- * The shared "Video" cell for both match tables (quick task 260906-7eu Task
- * 2) — one implementation, two surfaces, the same rule `BonusRpDots.tsx`
- * already follows. Placed at the top level of `components/` (not under
- * `event/` or `team/`) precisely because both `event/EventMatchTable.tsx`
- * and `team/MatchTable.tsx` import it.
- */
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { parseMatchVideoKey, youTubeEmbedUrl } from "../lib/matchVideo.js";
 
 export interface MatchVideoCellProps {
-  /** The match's opaque key — used only to derive a stable per-row `data-testid`, never displayed. */
+  /** Used only for the `data-testid`. */
   matchKey: string;
-  /** The match's human label (e.g. "Qual 12"), reused for the trigger's accessible name and the dialog's title. */
+  /** e.g. "Qual 12". Used in the accessible name and dialog title. */
   matchLabel: string;
-  /** The raw, unparsed video key `EventMatchSchema.video`/`TeamSeasonMatchSchema.video` carried, or absent for a match with no published video. */
+  /** The raw video key; absent when the match has no video. */
   videoKey?: string;
 }
 
 /**
- * Renders NOTHING — not a dash, not a placeholder glyph, not a non-breaking
- * space — when `videoKey` is absent or does not parse (T-7eu-01: an
- * unparseable key is treated identically to a missing one, never passed
- * through to the iframe `src`). Most rows have no video; a per-row glyph on
- * all of them would be noise charged to every reader for the benefit of a
- * few.
+ * Renders nothing when `videoKey` is absent or does not parse, so a bad key
+ * never reaches the iframe `src`.
  *
- * When the key parses, renders a single button that opens an in-site player
- * over the page. `DialogContent` mounts only while the dialog is open —
- * Radix's own structural laziness, not a `loading` attribute — which is what
- * keeps an 80-row event page at zero iframes until a reader activates one
- * (T-7eu-04). Do NOT pass `forceMount` to `DialogPortal` or `DialogContent`:
- * that would silently defeat this entire requirement.
+ * `DialogContent` mounts only while open, which keeps a long event page at zero
+ * iframes. Do not pass `forceMount` to `DialogPortal` or `DialogContent`.
  */
 export function MatchVideoCell({ matchKey, matchLabel, videoKey }: MatchVideoCellProps) {
   const parsed = parseMatchVideoKey(videoKey);

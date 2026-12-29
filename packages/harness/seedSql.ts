@@ -1,17 +1,13 @@
 /**
- * The D1 bulk seed emitter: `emitSeedSql` writes `StateRow`s as a `.sql` file
- * for `wrangler d1 execute --file`, the bulk seed of the `algorithm_state` table.
- *
- * Node-only (`node:fs`/`node:path`), split out of `stateSnapshot.ts` so the
- * row format and its readers stay browser-safe. Never re-export this from
- * `stateSnapshot.ts`: that would pull these imports back into the browser graph.
+ * Writes the D1 seed `.sql` files. Node only, split from `stateSnapshot.ts` so the row format stays
+ * browser safe. Never re-export this from `stateSnapshot.ts`.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { StateRow } from "./stateSnapshot.js";
 import { isReservedEventCursorKey, stateBaselineEventKey } from "./stateBaseline.js";
 
-/** Doubles single quotes; applied to every string field, since `state_json` is arbitrary JSON text. */
+/** `state_json` is arbitrary JSON text, so every string field is escaped. */
 function escapeSqlString(value: string): string {
   return value.replace(/'/g, "''");
 }
@@ -27,21 +23,18 @@ function sqlRowTuple(row: StateRow): string {
 }
 
 /**
- * D1 caps a statement at 100,000 bytes and `wrangler d1 execute --file` fails
- * the whole import (`SQLITE_TOOBIG`) if one exceeds it; 90,000 leaves headroom
- * for the `INSERT INTO ... VALUES` prefix.
+ * D1 caps a statement at 100,000 bytes and `wrangler d1 execute --file` fails the whole import past
+ * it. 90,000 leaves headroom for the `INSERT` prefix.
  */
 export const DEFAULT_MAX_STATEMENT_LENGTH = 90_000;
 
-/** D1's hard limit, for the error message. */
 const D1_STATEMENT_LIMIT = 100_000;
-/** Cap on value tuples per `INSERT`; whichever cap is reached first starts a new statement. */
+/** Cap on value tuples per `INSERT`. */
 const DEFAULT_MAX_ROWS_PER_INSERT = 500;
 
 /**
- * Thrown when one row's own tuple exceeds `maxStatementLength`. Batching cannot
- * help; it means per-key data sits in a row meant for aggregates and belongs in
- * team rows, so a tick reads only the keys it folds.
+ * One row's tuple exceeds `maxStatementLength`, which batching cannot fix. Per key data is sitting in
+ * an aggregate row and belongs in team rows.
  */
 export class SeedRowTooLargeError extends Error {
   constructor(
@@ -62,21 +55,16 @@ export class SeedRowTooLargeError extends Error {
 }
 
 export interface EmitSeedSqlOptions {
-  /** The algorithm this seed is for; its rows are deleted first, since a re-baseline overwrites rather than merges. */
+  /** Its rows are deleted first: a rebaseline overwrites rather than merges. */
   readonly algorithmId: string;
-  /** Output `.sql` file path. */
   readonly out: string;
-  /** Overrides `DEFAULT_MAX_ROWS_PER_INSERT`. */
   readonly maxRowsPerInsert?: number;
-  /** Overrides `DEFAULT_MAX_STATEMENT_LENGTH`. */
   readonly maxStatementLength?: number;
 }
 
 /**
- * Writes rows as a `.sql` file for `wrangler d1 execute --file`: a leading
- * per-algorithm `DELETE` (the offline run is the authority), then batched
- * multi-row `INSERT`s capped by tuple count and statement length. One terminal
- * file write, so an interrupted emit leaves no half-file.
+ * Writes a per algorithm `DELETE`, then batched `INSERT`s. One final file write, so an interrupted
+ * emit leaves no half file.
  */
 export function emitSeedSql(rows: readonly StateRow[], options: EmitSeedSqlOptions): void {
   const { algorithmId, out } = options;
@@ -113,30 +101,26 @@ export function emitSeedSql(rows: readonly StateRow[], options: EmitSeedSqlOptio
   writeFileSync(out, `${statements.join("\n")}\n`, "utf8");
 }
 
-// ---------------------------------------------------------------------------
-// The fourth seed file: event_cursor rows + per-algorithm state-baseline
-// markers (quick task 260920-q75). Applied LAST, after every seed-<id>.sql.
-// ---------------------------------------------------------------------------
+// The fourth seed file: event cursor rows and state baseline markers. Applied last.
 
-/** One event's cursor entry for `emitCursorSeedSql`. */
 export interface CursorSeedEntry {
   readonly eventKey: string;
-  /** The last match key this run's replay folded for this event, or `null` for a window this run folded nothing for (a probe-only, zero-match event). */
+  /** Last match key folded for this event, or `null` for a probe only window with no matches. */
   readonly lastFoldedMatchKey: string | null;
 }
 
 export interface EmitCursorSeedSqlOptions {
-  /** This publish run's generation — written onto every state-baseline marker row, and the `WHERE EXISTS` guard's own generation. */
+  /** Written onto every marker row and used by its `WHERE EXISTS` guard. */
   readonly generation: string;
-  /** This run's stamp, written onto every cursor and marker row's timestamp columns. */
+  /** Timestamp for every cursor and marker row. */
   readonly computedAt: string;
-  /** Algorithm ids this run emitted a `seed-<id>.sql` state file for — exactly the set that gets a baseline marker row. */
+  /** Algorithms this run emitted a state file for; each gets a marker row. */
   readonly algorithmIds: readonly string[];
   readonly cursors: readonly CursorSeedEntry[];
   readonly out: string;
 }
 
-/** A supplied event key collided with a reserved `event_cursor` key (the tick-meta sentinel or a state-baseline marker prefix) — see `stateBaseline.ts`. Thrown rather than silently emitting a row that would clobber scheduler bookkeeping. */
+/** A cursor event key collided with a reserved `event_cursor` key (see `stateBaseline.ts`). */
 export class ReservedEventCursorKeyError extends Error {
   constructor(readonly eventKey: string) {
     super(
@@ -149,20 +133,12 @@ export class ReservedEventCursorKeyError extends Error {
 }
 
 /**
- * Writes the D1 seed's fourth file: one upsert per `cursors` entry (the
- * offline run's own last-folded match per event, `tba_etag` always reset to
- * `NULL` so the next tick re-polls TBA from scratch), followed by one
- * GUARDED upsert per `algorithmIds` entry — the state-baseline marker, which
- * only lands when that algorithm's own state rows at `generation` are
- * already present in `algorithm_state` (an `INSERT ... SELECT ... WHERE
- * EXISTS (...) ON CONFLICT DO UPDATE`, verified against a real SQLite engine
- * in `seedSql.test.ts`). Applying this file before the three `seed-<id>.sql`
- * files leaves the cursor rows in place but the marker rows absent — the
- * tick keeps refusing to fold until this file is re-applied.
+ * Writes the fourth seed file: one upsert per cursor, with `tba_etag` reset so the next tick polls
+ * TBA from scratch, then a guarded state baseline marker per algorithm. A marker only lands when that
+ * algorithm's state rows at `generation` exist, so applying this file early leaves folding refused
+ * until it is re-applied.
  *
- * Throws `ReservedEventCursorKeyError` before writing anything if any
- * `cursors` entry's `eventKey` collides with a reserved key. One terminal
- * `writeFileSync`, matching `emitSeedSql`'s no-half-file discipline.
+ * Throws `ReservedEventCursorKeyError` before writing anything.
  */
 export function emitCursorSeedSql(options: EmitCursorSeedSqlOptions): void {
   const { generation, computedAt, algorithmIds, cursors, out } = options;
@@ -215,21 +191,17 @@ export function emitCursorSeedSql(options: EmitCursorSeedSqlOptions): void {
 
 /** `writeSeedCommandsFile`'s inputs. */
 export interface WriteSeedCommandsFileOptions {
-  /** The live Worker's D1 database name (`apps/worker/wrangler.toml`'s `[[d1_databases]]` binding). */
+  /** The D1 database name in `apps/worker/wrangler.toml`. */
   readonly databaseName: string;
-  /** This run's seed files, in APPLY ORDER — the cursors file (`emitCursorSeedSql`'s `out`) must be last. */
+  /** In apply order; the cursors file must be last. */
   readonly seedFiles: readonly string[];
   readonly out: string;
 }
 
 /**
- * Writes `reports/publish/SEED-COMMANDS.txt`: the exact ordered `wrangler d1
- * execute` invocations for one run's seed files, one per line, in the order
- * supplied. `--env-file` has wrangler read the credential itself; no value
- * from `.env` is ever read or interpolated here. Kept in this module (rather
- * than as an inline `writeFileSync` in `publish.ts`) so every filesystem side
- * effect of the seed step sits behind the one module `publish.test.ts` already
- * mocks.
+ * Writes `SEED-COMMANDS.txt`, the ordered `wrangler d1 execute` lines for one run. `--env-file` lets
+ * wrangler read the credential, so nothing from `.env` is read here. It lives in this module so every
+ * seed file write sits behind the module `publish.test.ts` mocks.
  */
 export function writeSeedCommandsFile(options: WriteSeedCommandsFileOptions): void {
   const { databaseName, seedFiles, out } = options;

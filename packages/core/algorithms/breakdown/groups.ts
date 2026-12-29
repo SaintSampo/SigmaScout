@@ -1,53 +1,23 @@
 import { ADJUST_COMPONENT, FOULS_COMMITTED_COMPONENT } from "./constants.js";
 
 /**
- * Phase-level grouping of each season's score components — Auto, Teleop and
- * Endgame — published as first-class metrics alongside the raw components
- * and `total`.
+ * Auto, Teleop and Endgame groups of each season's components. Lives in core because a group's
+ * spread needs the covariances between components, which are not published.
  *
- * This lives in core, not in the web app, because the group's spread can
- * only be computed here: it is the quadratic form of the per-team
- * component covariance matrix restricted to the group's own indices
- * (`covariance.ts`'s `subsetVariance`). A client summing published
- * per-component spreads cannot reproduce it — that would need the
- * inter-component covariances, which are not published and are decidedly
- * non-zero.
- *
- * The mapping is declared per season, never derived from a key prefix. A
- * prefix heuristic breaks immediately: 2022's endgame component is the bare
- * `endgame`, 2023 has `link`, 2025 has `algae`, and almost all of 2026's
- * scoring is the `hub*` family, whose names carry no phase prefix at all.
- * `groups.test.ts` asserts every component of every registered season is
- * assigned exactly once or explicitly excluded, so a new season cannot be
- * registered without deciding its grouping.
+ * Declared per season, not guessed from name prefixes: many names carry no phase. `groups.test.ts`
+ * requires every component to be grouped once or excluded.
  */
 export type ComponentGroupId = "auto" | "teleop" | "endgame";
 
 export const COMPONENT_GROUP_IDS: readonly ComponentGroupId[] = ["auto", "teleop", "endgame"];
 
 /**
- * Components deliberately belonging to no group, and therefore never shown
- * as part of a phase.
- *
- * `adjust` is TBA's own `adjustPoints` — a manual scorekeeper correction
- * that belongs to no scoring phase and is almost always zero.
- * `foulsCommitted` is points conceded to the opponent, not points this
- * alliance scored. Grouping is unrelated to summing, so whether these two
- * still contribute to `total` is algorithm-dependent: EPA's published
- * `total` (`epa.ts`'s `teamMetrics()`) excludes `FOULS_COMMITTED_COMPONENT`
- * specifically, to match Statbotics' no-foul `epa.total_points`; `adjust`
- * still contributes to EPA's `total`.
+ * Components in no phase: `adjust` is a scorekeeper correction and `foulsCommitted` is points given
+ * to the opponent. Whether they count in `total` is up to the algorithm (EPA leaves out fouls).
  */
 export const UNGROUPED_COMPONENTS: readonly string[] = [ADJUST_COMPONENT, FOULS_COMMITTED_COMPONENT];
 
-/**
- * The published metric key for each group.
- *
- * These are PREFIXED, and must be: 2022's endgame component is named exactly
- * `endgame`, so a bare "endgame" group key would collide with it in the same
- * metrics record and silently overwrite a real component. `groups.test.ts`
- * asserts no group key collides with any component name in any season.
- */
+/** Metric key per group. Prefixed because some seasons have a component named exactly `endgame`. */
 export const COMPONENT_GROUP_METRIC_KEYS: Readonly<Record<ComponentGroupId, string>> = {
   auto: "phaseAuto",
   teleop: "phaseTeleop",
@@ -57,30 +27,9 @@ export const COMPONENT_GROUP_METRIC_KEYS: Readonly<Record<ComponentGroupId, stri
 export type SeasonComponentGroups = Readonly<Record<ComponentGroupId, readonly string[]>>;
 
 /**
- * Judgement calls worth stating, because they are not mechanical:
- *  - 2023 `link`: links are completed during teleop, grouped there.
- *  - 2025 `algae`: algae scoring is a teleop activity, grouped there.
- *  - 2026 `hub*`: `hubAuto` is the auto-period hub score; `hubTransition`
- *    and `hubShift1`..`hubShift4` are the teleop shifts; `hubEndgame` is the
- *    endgame period. `autoTower`/`endGameTower` group by their own names.
- *  - 2020 `autoInitLine`/`autoCell` are auto-period; `teleopCell`/
- *    `controlPanel` are teleop; `endgame` groups by its own name.
- *  - 2019 `habClimb`: TBA's own `teleopPoints` roll-up bundles HAB climb
- *    with hatch panels and cargo, but the climb is plainly an endgame
- *    action and is grouped as endgame here.
- *  - 2018 `vault`: the Vault is a teleop activity (cubes are exchanged
- *    during teleop for power-ups), so it groups there. Both Scale/Switch
- *    ownership components group by their own phase prefix — never merged
- *    into one cross-phase "ownership" group.
- *  - 2016 `breach`/`capture`: both are playoff-only bonuses (always 0 in
- *    quals) and both are grouped in teleop — that is where TBA itself
- *    counts them, inside its own `teleopPoints` roll-up. `teleopChallenge`
- *    and `teleopScale` are both endgame tower actions and are grouped as
- *    endgame despite their `teleop` name prefixes.
- *  - 2017 `kPaBonus`/`rotorBonus`: both are playoff-only bonuses and both
- *    are grouped in teleop, where TBA itself counts them. `teleopTakeoff`
- *    is the endgame action and is grouped as endgame despite its `teleop`
- *    name prefix.
+ * Grouped by when the action happens, which can differ from the TBA name or roll-up:
+ *  - 2016 and 2017 playoff-only bonuses are teleop, where TBA counts them.
+ *  - 2016 `teleopChallenge` and `teleopScale`, 2017 `teleopTakeoff` and 2019 `habClimb` are endgame.
  */
 const GROUPS_BY_SEASON: Readonly<Record<number, SeasonComponentGroups>> = {
   2016: {
@@ -118,11 +67,6 @@ const GROUPS_BY_SEASON: Readonly<Record<number, SeasonComponentGroups>> = {
     teleop: ["teleopGamePiece", "link"],
     endgame: ["endGameChargeStation", "endGamePark"],
   },
-  // 2024's component map was collapsed to phase granularity (see `2024.ts`
-  // for the measurement), so each group here holds exactly the one
-  // component of the same name. The group metric keys stay
-  // `phaseAuto`/`phaseTeleop`/`phaseEndgame`, so nothing collides —
-  // `groups.test.ts` pins that.
   2024: {
     auto: ["auto"],
     teleop: ["teleop"],
@@ -140,12 +84,12 @@ const GROUPS_BY_SEASON: Readonly<Record<number, SeasonComponentGroups>> = {
   },
 };
 
-/** `undefined` for a season with no registered grouping — the caller then publishes no group metrics for it rather than inventing an empty one. */
+/** `undefined` for an unregistered season, so no group metrics get published. */
 export function componentGroupsForSeason(season: number): SeasonComponentGroups | undefined {
   return GROUPS_BY_SEASON[season];
 }
 
-/** One group's component names for one season — `[]` when the season or group is unregistered. */
+/** Empty for an unregistered season. */
 export function componentsInGroup(season: number, group: ComponentGroupId): readonly string[] {
   return GROUPS_BY_SEASON[season]?.[group] ?? [];
 }

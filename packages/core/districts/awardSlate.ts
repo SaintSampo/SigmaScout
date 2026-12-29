@@ -1,69 +1,30 @@
 /**
- * THE ONE AWARD SLATE (quick task 261014-qje): how every event whose awards
- * are not posted prices its awards, at the district tier and the District
- * Championship tier alike (Q-01). One module holds the slot map, the declared
- * season award lists, the measured tables for both tiers, the district
- * eligibility, the district slate builder, the assignments, the odds and the
- * class weights. `dcmpAwardSlate.ts` keeps only what is DCMP specific (its
- * roles and `buildDcmpAwardSlate`) and imports the rest.
+ * The one award slate: how every event whose awards are not posted prices them,
+ * at the district tier and the District Championship tier. `dcmpAwardSlate.ts`
+ * adds only the DCMP specific parts.
  *
- * ---------------------------------------------------------------------------
- * WHAT A SLATE IS
- * ---------------------------------------------------------------------------
+ * Per event it gives the expected count of each of five slots and each team's
+ * chance of being allowed to win the three qualifying awards. Slots in pricing
+ * order: Impact (10 points, any team), Engineering Inspiration (8, veterans),
+ * Rookie All Star (8, rookies), judged rookie (5, rookies) and judged (5, any
+ * team). "Veteran" means not a rookie, so an unknown rookie state counts as one.
  *
- * Per event, an EXPECTED COUNT of each award slot given AT THIS EVENT and each
- * team's chance of being allowed to win Impact, Engineering Inspiration and
- * Rookie All Star there. Five slots, in pricing order (Q-02):
+ * HOW MANY: a slot's count sums the measured counts of the award types the
+ * priced season declares. A type no earlier season declared takes the mean of
+ * the season's other types with the same points.
  *
- *  - `impact`: 10 points, any team;
- *  - `engineeringInspiration`: 8 points, veterans only;
- *  - `rookieAllStar`: 8 points, rookies only;
- *  - `judgedRookie`: 5 points, rookies only (type 15, Rookie Inspiration);
- *  - `judged`: 5 points, any team (every other point paying team award).
+ * WHO CAN WIN: a team that already won Impact, Engineering Inspiration or
+ * Rookie All Star at an EARLIER district event that season cannot win that same
+ * award again.
  *
- * "Veteran" means not a rookie: the unknown rookie state counts as a veteran
- * for audiences. `TYPE_SLOT` maps every point paying type to its slot.
+ * WHO GETS THEM: a team's weight is the measured lift of its class. A thin class
+ * falls back to the pooled primary key, then to lift 1.
  *
- * HOW MANY (Q-03, Q-04, Q-10). A slot's count is the sum, over the award types
- * the PRICED season declares (`SEASON_AWARD_TYPES`), of each type's measured
- * count at the tier and role. A retired award adds nothing; a season with no
- * declared list is refused. A type no earlier season declared takes the mean
- * count of the season's other declared types with the same points
- * (`new-award`). At the DCMP the three qualifying awards' counts come from the
- * champ draws' count model instead (`buildDcmpAwardSlate`).
+ * THE PRICE: per slot in order, a capped water fill. A team keeps its single
+ * highest award, never a stack.
  *
- * WHO CAN WIN (Q-05). At a district event, a team that already won Impact,
- * Engineering Inspiration or Rookie All Star at an EARLIER district event that
- * season (a strictly smaller TBA week) cannot win that same award there:
- * `districtAwardEligibility`. At the DCMP, the qualifying awards follow
- * `dcmpAwardEligibility`.
- *
- * WHO GETS THEM (Q-06). A team's weight in a slot is the measured lift of its
- * class: Impact by `${bucket(prior Impact wins)}|${bucket(decorations)}`,
- * every other slot by `cellKey(bucket(decorations), rookie state)`. A class
- * below 100 observations falls to its primary rung (the first key pooled),
- * then to the slot pooled at lift 1. A field in which any profile lacks either
- * count prices every team at lift 1.
- *
- * THE PRICE (Q-08). Per slot in order, a capped water fill: cap = q times the
- * room the team has left, weight = lift times cap, the slot's count shared. The
- * team keeps its single highest award; never a stack.
- *
- * ---------------------------------------------------------------------------
- * WHERE THESE NUMBERS COME FROM
- * ---------------------------------------------------------------------------
- *
- * Every literal between the GENERATED markers was written by a transform
- * script from the printed output of
- *
- *     npx tsx scripts/measureAwardSlate.ts
- *
- * Not hand typed. The corpus guarded describe in
- * `scripts/measureAwardSlate.test.ts` re measures every registered season and
- * tier and asserts each count and lift within 1e-9 and each n exactly.
- *
- * NO AWARD PREDICTION REACHES `locks.ts`. A source test pins that this module
- * imports nothing from it: the slate prices cells only.
+ * The generated block comes from `scripts/measureAwardSlate.ts`, never typed by
+ * hand, and its test re measures it. Nothing here reaches `locks.ts`.
  */
 import { cellKey, decorationBucket, type AwardBaseRateSource, type RookieState } from "./awardBaseRates.js";
 import { dcmpAwardEligibility, dcmpEligibilityChance, type DcmpEligibilityTeam } from "./dcmpAwardEligibility.js";
@@ -71,24 +32,14 @@ import type { DcmpAwardCountAnchor, DcmpDrawnAwardType } from "./hypotheticalDcm
 import type { DistrictAwardProfile } from "./ledgerSimulation.js";
 
 /**
- * The award model a published district artifact's `awardProfile` counts were
- * derived for (quick task 261014-qje, Q-13). The publisher stamps it as the
- * artifact's top level `awardModelVersion` whenever it writes any profile. An
- * artifact WITHOUT the stamp carries the retired per team model (1.x): base
- * rate and ordering tables, and a prior judged award count that also counted
- * individual awards.
+ * The award model version the publisher stamps on a district artifact as
+ * `awardModelVersion` whenever it writes any `awardProfile`.
  *
- * Bump it with EVERY change to the slot map (`TYPE_SLOT`), a declared season
- * list (`SEASON_AWARD_TYPES`), the point values (`DISTRICT_POINT_AWARD_VALUES`)
- * or a measured table (`AWARD_SLATE_TABLES`), and re pin the digest in
- * `awardModelVersion.test.ts` in the same commit. The digest test fails on a
- * table change that leaves the version alone.
+ * Bump it with EVERY change to `TYPE_SLOT`, `SEASON_AWARD_TYPES`,
+ * `DISTRICT_POINT_AWARD_VALUES` or `AWARD_SLATE_TABLES`, and re pin the digest
+ * in `awardModelVersion.test.ts` in the same commit.
  */
 export const DISTRICT_AWARD_MODEL_VERSION = "2.0.0";
-
-// ---------------------------------------------------------------------------
-// Slots (Q-02)
-// ---------------------------------------------------------------------------
 
 /** One award slot. See the module header. */
 export type AwardSlot = "impact" | "engineeringInspiration" | "rookieAllStar" | "judgedRookie" | "judged";
@@ -123,11 +74,7 @@ export const QUALIFYING_SLOT_TYPE: Readonly<Partial<Record<AwardSlot, DcmpDrawnA
   rookieAllStar: 10,
 });
 
-/**
- * THE SLOT OF EVERY POINT PAYING TEAM AWARD TYPE (Q-02). Its keys equal
- * `DISTRICT_POINT_AWARD_VALUES`' keys and each slot's points equal each type's
- * value, pinned by equality in the test.
- */
+/** The slot of every point paying team award type. Keys and points match `DISTRICT_POINT_AWARD_VALUES`. */
 export const TYPE_SLOT: ReadonlyMap<number, AwardSlot> = new Map<number, AwardSlot>([
   [0, "impact"],
   [9, "engineeringInspiration"],
@@ -169,16 +116,12 @@ export function highestAwardSlot(awardTypes: Iterable<number>): AwardSlot | unde
   return best === undefined ? undefined : AWARD_SLOTS[best];
 }
 
-// ---------------------------------------------------------------------------
-// Measured table shapes
-// ---------------------------------------------------------------------------
-
 export type AwardSlateTier = "district" | "dcmp";
 
 /** The role of a measured count: the district tier's own, or a DCMP tier event's. */
 export type AwardSlateCountRole = "district" | "single" | "division" | "finals";
 
-/** Where a type's count came from (Q-04, Q-10). */
+/** Where a type's count came from. */
 export type SlateCountRule = "role" | "pooled" | "new-award";
 
 /** One type's expected count at one role. */
@@ -205,7 +148,7 @@ export interface SlateSlotLifts {
 
 /** One season's tables at one tier. */
 export interface AwardSlateSeasonTables {
-  /** The seasons the lifts were measured on (Q-07). */
+  /** The seasons the lifts were measured on. */
   readonly trainingSeasons: readonly number[];
   /** Per role, per declared award type, its expected count. The DCMP tier carries no qualifying award counts. */
   readonly counts: Readonly<Partial<Record<AwardSlateCountRole, Readonly<Record<number, AwardTypeCount>>>>>;
@@ -692,10 +635,6 @@ export const AWARD_SLATE_TABLES: AwardSlateTables = {
 };
 // END GENERATED: measureAwardSlate
 
-// ---------------------------------------------------------------------------
-// The declared season award lists (Q-03)
-// ---------------------------------------------------------------------------
-
 /** Thrown for a season with no declared award list: refused, never defaulted. */
 export class UnknownSeasonAwardListError extends Error {
   constructor(season: number) {
@@ -721,10 +660,6 @@ export function seasonAwardTypes(season: number, lists: Readonly<Record<number, 
   for (const type of list) if (!TYPE_SLOT.has(type)) throw new UnslottedAwardTypeError(season, type);
   return list;
 }
-
-// ---------------------------------------------------------------------------
-// The registered seasons
-// ---------------------------------------------------------------------------
 
 function seasonsOf(record: Readonly<Record<number, unknown>>): readonly number[] {
   return Object.keys(record)
@@ -757,16 +692,10 @@ export function awardSlateTables(season: number, tier: AwardSlateTier): AwardSla
   return tables;
 }
 
-// ---------------------------------------------------------------------------
-// The water fill
-// ---------------------------------------------------------------------------
-
 /**
- * Distributes `total` over teams in proportion to `weights`, never above each
- * team's cap: `t_j = min(cap_j, lambda weight_j)` with lambda chosen so the
- * sum is `total`. When the reachable caps sum to no more than `total`, every
- * team gets its cap. A zero weight or a zero cap never receives mass. A total
- * of 0 is all zeros.
+ * Splits `total` in proportion to `weights`, never above a team's cap. When the
+ * caps sum to no more than `total`, every team gets its cap. A zero weight or
+ * cap never receives anything.
  */
 export function waterFill(weights: readonly number[], caps: readonly number[], total: number): number[] {
   const n = weights.length;
@@ -806,10 +735,6 @@ export function waterFill(weights: readonly number[], caps: readonly number[], t
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Classes and lifts (Q-06)
-// ---------------------------------------------------------------------------
-
 /** The counts a class key reads. */
 export interface SlateClassCounts {
   readonly priorJudgedAwards: number;
@@ -844,10 +769,8 @@ function completeCounts(profile: DistrictAwardProfile): SlateClassCounts | undef
 }
 
 /**
- * One team's weight for one of the three qualifying awards at one tier: 0
- * outside the award's audience, else the class lift of the award's slot (lift
- * 1 for a profile lacking either count). Field free, so an eligibility helper
- * can call it per team. Throws `UnknownAwardSlateSeasonError` for a season the
+ * One team's weight for a qualifying award: 0 outside the audience, else its
+ * class lift (1 for a profile lacking either count). Throws for a season the
  * tier has no table for.
  */
 export function slateEntrantWeight(season: number, tier: AwardSlateTier, awardType: DcmpDrawnAwardType, profile: DistrictAwardProfile): number {
@@ -857,10 +780,6 @@ export function slateEntrantWeight(season: number, tier: AwardSlateTier, awardTy
   const counts = completeCounts(profile);
   return counts === undefined ? 1 : slateLift(tables, slot, counts).lift;
 }
-
-// ---------------------------------------------------------------------------
-// The slate one event carries
-// ---------------------------------------------------------------------------
 
 /** What one event gives: the district tier's own role, or a DCMP tier role (see `dcmpAwardSlate.ts`). */
 export type AwardSlateRole = "district" | "single" | "division" | "finals" | "wholeChampionship";
@@ -882,10 +801,7 @@ export interface AwardSlateExpected {
   readonly judged: number;
 }
 
-/**
- * THE SLATE one event's run carries. Plain data: it crosses a `postMessage`
- * structured clone boundary.
- */
+/** The slate one event's run carries. Plain data: it crosses `postMessage`. */
 export interface AwardSlateInput {
   readonly role: AwardSlateRole;
   readonly expected: AwardSlateExpected;
@@ -894,7 +810,7 @@ export interface AwardSlateInput {
     readonly counts: DcmpAwardCountAnchor["source"] | SlateCountRule;
     /** The weakest rule among the 5 point types' counts. */
     readonly judged: SlateCountRule;
-    /** Declared types priced by the new award prior (Q-10), sorted. */
+    /** Declared types priced by the new award prior, sorted. */
     readonly newAwardTypes?: readonly number[];
   };
   /**
@@ -923,9 +839,9 @@ export class MissingAwardTypeCountError extends Error {
 }
 
 /**
- * The sum of the declared types' counts in each slot at one role (Q-04).
- * `skipQualifying` leaves the three qualifying slots at 0 (the DCMP takes them
- * from the champ count model). Returns the rules the sums rest on.
+ * Sums the declared types' counts into slots at one role. `skipQualifying`
+ * leaves the three qualifying slots at 0 (the DCMP gets them from the champ
+ * count model).
  */
 export function declaredSlotCounts(
   season: number,
@@ -953,10 +869,6 @@ export function declaredSlotCounts(
   return { expected: sums, qualifyingRules, judgedRules, newAwardTypes: newAwardTypes.sort((a, b) => a - b) };
 }
 
-// ---------------------------------------------------------------------------
-// District eligibility (Q-05)
-// ---------------------------------------------------------------------------
-
 export interface DistrictAwardEligibilityInput {
   /** The season priced. */
   readonly season: number;
@@ -968,19 +880,16 @@ export interface DistrictAwardEligibilityInput {
   readonly weekOf: (eventKey: string) => number | null | undefined;
   /** Whether an event's awards are final at the position. */
   readonly awardFinal: (eventKey: string) => boolean;
-  /** One team's award profile (the zero profile for a team with none): an open earlier event weighs its entrants by `slateEntrantWeight` at the district tier (Q-11). */
+  /** One team's award profile (the zero profile if none). Weighs entrants of an open earlier event. */
   readonly profileOf: (teamKey: string) => DistrictAwardProfile;
 }
 
 /**
- * WHO CAN WIN AT DISTRICT EVENT E (Q-05): a team that already won Impact,
- * Engineering Inspiration or Rookie All Star at an EARLIER district event that
- * season (a strictly smaller TBA week; a null week on either event is never
- * earlier) cannot win that same award at E. Cross awards stay open. An earlier
- * event whose awards are still open contributes the pending chance
- * `dcmpAwardEligibility` uses. Implemented as `dcmpAwardEligibility` over the
- * earlier events only, then 1 minus its chance per award type. Sorted by team
- * key.
+ * Who can win at district event E: a team that already won a qualifying award at
+ * an earlier district event this season (a strictly smaller TBA week; a null
+ * week is never earlier) cannot win that same award at E. Other awards stay
+ * open. An earlier event whose awards are still open counts as a chance. Sorted
+ * by team key.
  */
 export function districtAwardEligibility(input: DistrictAwardEligibilityInput): SlateEligibility[] {
   const week = input.weekOf(input.eventKey);
@@ -1002,10 +911,6 @@ export function districtAwardEligibility(input: DistrictAwardEligibilityInput): 
     .sort((a, b) => (a.teamKey < b.teamKey ? -1 : a.teamKey > b.teamKey ? 1 : 0));
 }
 
-// ---------------------------------------------------------------------------
-// The district slate builder
-// ---------------------------------------------------------------------------
-
 export interface BuildDistrictAwardSlateInput {
   readonly season: number;
   /** The event's award field. */
@@ -1015,11 +920,8 @@ export interface BuildDistrictAwardSlateInput {
 }
 
 /**
- * A district role eligibility list fitted to one award field (quick task
- * 261014-qje): exactly the field's members, sorted by key, each from
- * `eligibility` or, where it lists none, chance 1 for all three (it held
- * nothing at an earlier district event the caller knows of: a guest from
- * outside the district, or a team the district list does not carry).
+ * Fits an eligibility list to one award field: exactly the field's members,
+ * sorted. A member it does not list gets chance 1 for all three.
  */
 export function districtEligibilityForField(
   eligibility: readonly SlateEligibility[],
@@ -1032,7 +934,7 @@ export function districtEligibilityForField(
   });
 }
 
-/** Builds one district event's slate (Q-04, Q-05, Q-10). Throws for an unregistered season or an undeclared season list. */
+/** Builds one district event's slate. Throws for an unregistered season or an undeclared season list. */
 export function buildDistrictAwardSlate(input: BuildDistrictAwardSlateInput): AwardSlateInput {
   const sums = declaredSlotCounts(input.season, "district", "district", { skipQualifying: false });
   return {
@@ -1046,10 +948,6 @@ export function buildDistrictAwardSlate(input: BuildDistrictAwardSlateInput): Aw
     eligibility: districtEligibilityForField(input.eligibility, input.awardField),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Who: the per team chances (Q-08)
-// ---------------------------------------------------------------------------
 
 /** One award field team's slate chances. `eight` is Engineering Inspiration for a veteran and Rookie All Star for a rookie. */
 export interface SlateAssignment {
@@ -1086,13 +984,10 @@ export function slateRoleTier(role: AwardSlateRole): AwardSlateTier {
 }
 
 /**
- * Every award field team's chances under one slate, in award field order
- * (Q-08). For each slot in order: cap = q times room (q is 0 outside the
- * audience, the eligibility chance for the three qualifying awards, 1 for the
- * 5 point slots), weight = lift times cap, the slot's count water filled, room
- * reduced by what was filled. Then p10 = impact, p8 = EI plus RAS, p5 =
- * judgedRookie plus judged, p0 = the room left, kept in the assignment shape
- * `slateAwardOutcomeOdds` reads.
+ * Every award field team's chances under one slate, in field order. For each
+ * slot in order: cap = q times the team's remaining room (q is 0 outside the
+ * audience, the eligibility chance for qualifying awards, else 1), weight = lift
+ * times cap, water fill the slot's count, then reduce room by what was filled.
  */
 export function slateAssignments(
   season: number,
@@ -1110,8 +1005,7 @@ export function slateAssignments(
   if (slate.role === "district") {
     for (const member of awardField) if (!eligibilityByTeam.has(member.teamKey)) throw new MissingSlateEligibilityError(member.teamKey);
   }
-  // ALL OR NOTHING per field: one profile without both counts prices every
-  // team at lift 1, never from a fabricated class.
+  // All or nothing per field: one profile without both counts prices every team at lift 1.
   const counts = profiles.map(completeCounts);
   const complete = counts.every((entry) => entry !== undefined);
 

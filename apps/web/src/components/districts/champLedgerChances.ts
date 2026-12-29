@@ -1,30 +1,11 @@
 /**
- * The Champ Locks tab's two PURE chance halves: the "to be there" chance that
- * weights the DCMP row, and the SECOND advancement run over the champ grand
- * totals.
+ * The Champ Locks tab's two chance pieces: the "to be there" chance that weights
+ * the DCMP row, and the second advancement run over the champ grand totals.
  *
- * No React, no `Worker`, and no estimator of its own. Both runs go through the
- * shipped `useDistrictAdvancementChance` hook and the shipped
- * `advancementChances` draws; this module owns only the widening, the
- * composition and the narrowing.
- *
- * WHY THERE IS NO PER-RUN FIELD MEMBERSHIP HERE. Requirement 2's "to be there"
- * chance is the per-team MARGINAL, which `advancementChances` already returns
- * as `chanceByTeam` — that map is literally the share of runs in which a team
- * sits inside the district's points slots, which IS the chance of being in the
- * DCMP field. Conditioning the DCMP's own predictions on a per-run field would
- * be a different and larger piece of work (an optional `membershipByRun` inside
- * `packages/core/districts/advancementChance.ts`'s existing per-run loop), and
- * it is deliberately not built: the DCMP's predictions come from the shipped
- * per-event machinery on the DCMP event artifact's REAL roster, so no run needs
- * a field of its own. Before the championship starts, at a rewound stop or at
- * Now, they come from the simulated Locked plus In range field instead
- * (`dcmpSimulatedField`, quick tasks 261007-mxf and 261014-j4i): one bake over one field the
- * stop already knows, still no per-run membership.
- *
- * THE CHIP STILL WINS. `reconcileChampAdvancementChances` is the shipped
- * narrowing at the champ tier: a chance prints under In range and Out of range
- * alone, and a disagreement with a guarantee is counted and never printed.
+ * "To be there" is just each team's marginal `chanceByTeam` from the district
+ * run. No per run field membership is needed, because DCMP predictions come from
+ * the real roster, or from one simulated Locked plus In range field before any
+ * championship has started.
  */
 import type {
   AdvancementChanceAwardDraw,
@@ -70,41 +51,30 @@ import { SHOW_SIMULATED_CHAMP_LIKELY_RANGE, type ChampNoCallReason, type LedgerC
 
 export interface BuildChampAdvancementChanceRunOptions {
   readonly artifact: DistrictArtifact;
-  /** The champ rows built AT THIS POSITION, in `champLedgerRows.ts`'s own sorted order. */
+  /** The champ rows built at this position, sorted. */
   readonly teams: readonly ChampLedgerTeam[];
-  /** The champ verdicts at the SAME position — the source of the qualifier sets. */
+  /** The champ verdicts at the same position. */
   readonly statuses: ChampLedgerStatusModel;
-  /** The per-event run's own signature when its result is in hand, or `null` while a run is in flight. `null` suppresses the request entirely. */
+  /** The per event run's signature, or `null` while it is in flight, which suppresses the request. */
   readonly runSignature: string | null;
   /** The rewind position id, so moving the slider always re-runs. */
   readonly positionId: string;
-  /** The dcmp event key this fold read — a district whose championship key changes is a different race. */
+  /** The dcmp event key this fold read. */
   readonly dcmpEventKey: string | undefined;
-  /** The per-team field chance the grand totals were mixed at. A moving field chance moves every grand total, so it moves the signature. */
+  /** The per team field chance the grand totals were mixed at. It moves every grand total. */
   readonly fieldChanceByTeam: ReadonlyMap<string, number>;
   /**
-   * CHAMP MODE (quick task 260927-6bf): the DCMP award draw specs from
-   * `buildChampAwardDraws`. When SUPPLIED, even as an empty array, each team
-   * is posted as its split district and DCMP parts so the run decides the
-   * winning alliance and the drawn awards per run. When ABSENT the shipped
-   * run is posted byte for byte.
+   * From `buildChampAwardDraws`. When supplied, even empty, each team is posted
+   * as split district and DCMP parts so the run decides the winning alliance and
+   * the awards per run.
    */
   readonly awardDraws?: readonly AdvancementChanceAwardDraw[];
 }
 
 /**
- * The champ chance signature.
- *
- * MIRRORS `chanceSignature`'s composition — the artifact's identity and publish
- * timestamp, the capacity, the position, the per-event run's signature, the
- * qualifier sets, the reservation and each team's own grand-total shape — and
- * adds the two things only this tier has: the dcmp event key, and the per-team
- * FIELD CHANCE. The field chance is in it because it is an input the grand
- * totals are a function of and nothing else in the list moves with it: a
- * district run that shifts one bubble team from 40% to 60% leaves the artifact,
- * the position, the per-event signature and every grand-total LENGTH untouched,
- * so a signature blind to it would leave the champ chances quietly stale in the
- * minutes they matter.
+ * The champ chance signature. Like `chanceSignature`, plus the dcmp event key and
+ * the field chances. A shifted field chance changes no length or timestamp, so
+ * without it the champ chances would go quietly stale.
  */
 function champChanceSignature(
   options: BuildChampAdvancementChanceRunOptions,
@@ -129,9 +99,7 @@ function champChanceSignature(
       .sort()
       .join(","),
     chanceTeams.map((team) => `${team.teamKey}=${String(team.counts.length)}/${String(team.denominator)}`).join(","),
-    // CHAMP MODE ONLY, appended so the shipped signature is unchanged without it:
-    // the award draw spec and each team's DCMP part, both inputs the line is a
-    // function of and nothing above moves with.
+    // Champ mode only, appended: the award draws and each team's DCMP part.
     ...(options.awardDraws === undefined
       ? []
       : [
@@ -160,13 +128,8 @@ function champModeSignature(awardDraws: readonly AdvancementChanceAwardDraw[]): 
 }
 
 /**
- * The SECOND advancement run: each team's CHAMP grand total (the variant-A
- * mixture, chance of being in the field already folded in) ranked against
- * `artifact.cmpSlots`.
- *
- * Every refusal is `prepareChanceRanking`'s — the shipped four, plus the two
- * exclusion bounds — reading `cmpSlots` in place of `dcmpSlots`. Nothing is
- * restated here but the capacity.
+ * The second advancement run: champ grand totals ranked against
+ * `artifact.cmpSlots`, with the same refusals as `prepareChanceRanking`.
  */
 export function buildChampAdvancementChanceRun(
   options: BuildChampAdvancementChanceRunOptions
@@ -175,8 +138,7 @@ export function buildChampAdvancementChanceRun(
   const prepared = prepareChanceRanking(teams, artifact.cmpSlots, runSignature);
   if (prepared === undefined) return undefined;
 
-  // CHAMP MODE: the SAME included teams (every refusal and the exclusion rule
-  // above are untouched), each posted as its split district and DCMP parts.
+  // With award draws, each included team is posted as split parts.
   const byKey = new Map(teams.map((team) => [team.teamKey, team] as const));
   const chanceTeams: AdvancementChanceTeam[] =
     awardDraws === undefined
@@ -207,13 +169,8 @@ export function buildChampAdvancementChanceRun(
     slots: artifact.cmpSlots!,
     awardQualified: statuses.awardQualified,
     prequalified: statuses.prequalified,
-    // ZERO HERE EVEN THOUGH THE VERDICTS RESERVE (quick task 261006-3gg). The
-    // run draws the DCMP's consuming awards itself, one winner per run through
-    // `awardDraws` and the winning alliance through each team's win chance, so
-    // the slots the verdicts hold back as a worst case are consumed inside the
-    // run as a realised case. Subtracting both would count every pending
-    // qualification twice. A Locked team never prints a chance in any case: the
-    // verdict wins and a disagreement is counted in `gaps`, never shown.
+    // Zero although the verdicts reserve slots. The run draws the DCMP's
+    // consuming awards and winners itself, so reserving too would count them twice.
     reservedSlots: 0,
     ...(awardDraws === undefined ? {} : { awardDraws }),
   };
@@ -224,14 +181,7 @@ export function buildChampAdvancementChanceRun(
   };
 }
 
-/**
- * The shipped narrowing at the champ tier: a chance prints under In range and
- * Out of range alone, and a disagreement with a guarantee is counted in `gaps`
- * and never printed.
- *
- * Delegates to `reconcileAdvancementChances` rather than restating it, so the
- * two tabs cannot come to disagree about which chips may carry a number.
- */
+/** The same narrowing as `reconcileAdvancementChances`, so both tabs print numbers under the same chips. */
 export function reconcileChampAdvancementChances(
   chanceByTeam: ReadonlyMap<string, number>,
   champStatuses: ChampLedgerStatusModel
@@ -239,22 +189,13 @@ export function reconcileChampAdvancementChances(
   return reconcileAdvancementChances(chanceByTeam, champStatuses);
 }
 
-// ---------------------------------------------------------------------------
-// The simulated line (quick task 260927-6bf)
-// ---------------------------------------------------------------------------
+// The simulated line
 
 /**
- * THE FIELD CHANCE, including the settled district tier.
- *
- * The district-tier run's raw marginal, widened by the district-tier verdicts
- * so a guarantee is never printed as a probability: `locked` and
- * `prequalified` read exactly 1, `lockedOut` reads exactly 0, and every team
- * the run could not rank is ABSENT rather than a silent zero. One more case:
- * where the district run was REFUSED because no district team has an open
- * category (`districtTierSettled`), there is no marginal to read, and In range
- * reads 1 and Out of range 0 — the verdicts are final there, so the field is a
- * settled tie of facts. While the district run is in flight (`raw` absent and
- * the tier not settled) In range and Out of range are ABSENT, never a guess.
+ * The chance of being in the DCMP field, with guarantees applied: Locked and
+ * Prequalified read 1, Locked out reads 0, unranked teams are absent. When the
+ * district tier is settled there is no run, so In range reads 1 and Out of range
+ * 0. While the run is in flight those two are absent.
  */
 export function champFieldChances(
   districtStatuses: DistrictLedgerStatusModel,
@@ -282,26 +223,18 @@ export function champFieldChances(
   return byTeam;
 }
 
-/** The minimum `dcmpSimulatedField` reads per team: the SHOWN district status, structural so the displayed model satisfies it as is. */
+/** The minimum `dcmpSimulatedField` reads per team: the shown district status. */
 export interface SimulatedFieldStatusModel {
   readonly byTeam: ReadonlyMap<string, { readonly status: string; readonly rangeCall?: LedgerRangeCall }>;
 }
 
 /**
- * THE SIMULATED DCMP FIELD before any championship has started, at a rewound
- * stop or at Now (quick tasks 261007-mxf and 261014-j4i): the teams the District
- * Locks tab SHOWS as Prequalified, Locked or In range at the position, after its simulated line has
- * settled. That chip, and not a provisional verdict level one, is the field
- * Jacob asked to simulate.
+ * The simulated DCMP field before any championship has started: the teams the
+ * District Locks tab shows as Prequalified, Locked or In range.
  *
- * - `pending` while the district line is still settling: the roster is not
- *   known yet, and baking a provisional one would bake twice.
- * - `refused` where the roster cannot be decided: the line is No call, or a
- *   team's capacity is unknown under a settled or simulated line.
- * - `ready` with the sorted roster, the Out of range teams and nothing else.
- *
- * Locked out teams (and a Declined one, which is not attending) ride every
- * arm, so their em dash renders at once.
+ * `pending` while the district line settles, so the roster is not baked twice.
+ * `refused` when the line is No call or a team's capacity is unknown. Every arm
+ * carries the Locked out and Declined teams, so their dash renders at once.
  */
 export function dcmpSimulatedField(districtShown: SimulatedFieldStatusModel, state: LedgerRangeState): SimulatedDcmpField {
   const lockedOut = new Set<string>();
@@ -346,22 +279,16 @@ export interface HypotheticalDcmpEstimatesOptions {
   readonly spreadScale: number;
 }
 
-/**
- * The three results the estimate can give, kept apart because they mean
- * different things to `champRangeState`: `noTable` is TERMINAL (no earlier
- * season to learn from), `awaitingFieldChances` is TRANSIENT (a field chance
- * is still coming).
- */
+/** `noTable` is terminal (no earlier season to learn from). `awaitingFieldChances` is transient. */
 export type HypotheticalDcmpEstimates =
   | { readonly kind: "ready"; readonly byTeam: ReadonlyMap<string, ChampDcmpEstimate> }
   | { readonly kind: "noTable" }
   | { readonly kind: "awaitingFieldChances" };
 
 /**
- * Every district team's DCMP estimate by FIELD RANK: the team's place in the
- * field chance weighted ranking of the district projections, looked up in the
- * walk-forward table for the season. Nothing about the real DCMP roster is
- * read, which is what keeps a rewound position free of registrations.
+ * Each district team's DCMP estimate by field rank in the chance weighted
+ * district projections, read from the walk forward table. Nothing about the real
+ * DCMP roster is read, so a rewound position needs no registrations.
  */
 export function hypotheticalDcmpEstimates(options: HypotheticalDcmpEstimatesOptions): HypotheticalDcmpEstimates {
   const table = hypotheticalDcmpTable(options.season);
@@ -383,60 +310,31 @@ export function hypotheticalDcmpEstimates(options: HypotheticalDcmpEstimatesOpti
 
 export interface BuildChampAwardDrawsOptions {
   readonly artifact: DistrictArtifact;
-  /** The stage per event AT THE POSITION; `undefined` at now, where each event's own `state` block answers. */
+  /** The stage per event at the position; `undefined` at Now, where each event's `state` answers. */
   readonly stageByEvent?: ReadonlyMap<string, DistrictStageFinality>;
-  /** Overrides the season's walk-forward setting; the backtest passes each grid setting explicitly. */
+  /** Overrides the season's setting, for the backtest. */
   readonly setting?: ChampCutoffSetting;
-  /**
-   * Whether the championship field is proven (quick task 261010-66y), the
-   * tab's one flag. While it is false the "awards are final" empty list is
-   * not returned. Absent reads true, the shipped behaviour.
-   */
+  /** Whether the championship field is proven. While false, the empty "awards are final" list is not returned. Absent reads true. */
   readonly fieldProven?: boolean;
 }
 
 /**
- * WHETHER THE DISTRICT'S CHAMPIONSHIP AWARDS ARE FINAL AT THE POSITION, as the
- * range state reads it: the district names a championship, every dcmp key's
- * Awards stage is final there, AND the field is proven (quick task
- * 261010-66y). While the field is not proven the artifact may know one
- * division, or one of two championships, and the awards of the events it has
- * not seen are still to be given, so nothing settles.
+ * Whether the district's championship awards are final at the position. While the
+ * field is not proven, events the artifact has not seen may still give awards.
  */
 export function champDcmpAwardsFinal(dcmpEventKeys: readonly string[], stageByEvent: ReadonlyMap<string, DistrictStageFinality>, fieldProven: boolean): boolean {
   return fieldProven && dcmpEventKeys.length > 0 && dcmpEventKeys.every((key) => stageByEvent.get(key)?.award ?? false);
 }
 
 /**
- * The DCMP judged award draws for the champ run at one position (Impact,
- * Engineering Inspiration, Rookie All Star, in that order).
+ * The DCMP judged award draws at one position: Impact, Engineering Inspiration,
+ * Rookie All Star, in that order. None once every championship's awards are final
+ * and the field is proven.
  *
- * - NONE once the DCMP awards stage is final at the position: posted awards
- *   are facts already in `statuses.awardQualified`. Not while the field is
- *   not proven (`fieldProven` false, quick task 261010-66y): the keys the
- *   artifact knows may be one division or one of two championships, and the
- *   others' awards are still to be drawn.
- * - Candidates are the teams holding that award at a DISTRICT tier event
- *   whose award stage is final at the position: the DCMP winner of a judged
- *   award had won the same award at a district event that season in 148 of
- *   149 (Impact), 110 of 111 (EI) and 84 of 85 (RAS) cases.
- * - Each district event whose award stage is still open contributes one
- *   entrant per run from its own roster, which is public before the event.
- * - A DCMP tier award is NEVER a candidate.
- *
- * THE RULE ITSELF LIVES IN CORE since quick task 261014-i8i:
- * `packages/core/districts/dcmpAwardEligibility.ts` decides the candidates and
- * the pending events. The per event DCMP award slate reads the same helper, so
- * the two cannot disagree.
- *
- * THE DRAWS PICK WINNERS WITH THE SLATE'S OWN CLASS WEIGHTS (quick task
- * 261014-qje, Q-11): a held candidate weighs its DCMP tier class lift, an open
- * district event's entrant its district tier class lift, and an entrant
- * already holding that award at a final district event weighs 0 there. No
- * separate champ weighting exists. The DCMP slate turns the same weights into
- * per team chances with its capped water fill; these draws draw a count from
- * the same count model (`setting.countMode`) and pick that many winners,
- * because qualification is a joint event.
+ * Candidates and pending events come from `core/districts/dcmpAwardEligibility.ts`,
+ * which the per event DCMP award slate reads too, with the same class weights.
+ * These draws pick a count of winners per run, not per team chances, because
+ * qualification is a joint event.
  */
 export function buildChampAwardDraws(options: BuildChampAwardDrawsOptions): AdvancementChanceAwardDraw[] {
   const { artifact, stageByEvent } = options;
@@ -445,10 +343,7 @@ export function buildChampAwardDraws(options: BuildChampAwardDrawsOptions): Adva
 
   const awardFinal = dcmpAwardFinalAt(artifact, stageByEvent);
 
-  // NONE once EVERY championship's awards are final (quick task 261006-lwo). A
-  // district with two championships still gets one set of draws — the count
-  // model is per district, and a second set is a cutoff-model question, not a
-  // guarantee one; the verdicts beside this run already count both.
+  // A district with two championships still gets one set of draws: the count model is per district.
   const dcmpEventKeys = dcmpEventKeysFor(artifact);
   if (options.fieldProven !== false && dcmpEventKeys.length > 0 && dcmpEventKeys.every(awardFinal)) return [];
 
@@ -464,31 +359,19 @@ export function buildChampAwardDraws(options: BuildChampAwardDrawsOptions): Adva
   }));
 }
 
-/** The TERMINAL refusal reasons, declared beside the cutoff arm that carries them. */
+/** The terminal refusal reasons. */
 export type { ChampNoCallReason };
 
 /**
- * THE ONE STATE both the chips and the cutoff view read (decision L2 and
- * Jacob's 2026-09-27 chip timing decision). Exactly four arms:
- *
- * - `settled`: the DCMP awards stage is final at the position, or `cmpSlots`
- *   is null. Nothing is drawn any more, so the shipped rank rule stands.
- * - `pending`: something upstream of the line is still computing.
- * - `simulated`: the champ run is complete, excluded no team and returned a
- *   line: its median and its 10 to 90 likely range.
- * - `noCall`: a TERMINAL refusal, with its reason.
- *
- * Every transient condition maps to `pending`, never `noCall`, so a reader can
- * only ever see `pending` to `simulated`, `pending` to `noCall`, or anything
- * to `settled` when the slider moves.
- *
- * The four arms themselves live in `ledgerRangeState.ts` since quick task
- * 261004-uw4, where the District Locks tab reads the same state; this name is
- * an alias of that type.
+ * The one state both the chips and the cutoff view read:
+ * - `settled`: DCMP awards are final, or `cmpSlots` is null; the rank rule stands.
+ * - `pending`: something upstream is still computing.
+ * - `simulated`: the champ run finished, excluded no team and returned a line.
+ * - `noCall`: a terminal refusal. A transient condition is never `noCall`.
  */
 export type ChampRangeState = LedgerRangeState;
 
-/** A Worker run as `champRangeState` needs to see it: whether one was built, and the hook's state. An alias of the shared input. */
+/** A Worker run as `champRangeState` sees it. */
 export type ChampRangeRunInput = LedgerRangeRunInput;
 
 export interface ChampRangeStateInputs {
@@ -497,24 +380,18 @@ export interface ChampRangeStateInputs {
   readonly cmpSlots: number | null;
   /** The per event run's signature, `null` while it is in flight. */
   readonly perEventRunSignature: string | null;
-  /** The per event run FAILED in the Worker: terminal, never `pending` forever. Absent reads as false. */
+  /** The per event run failed in the Worker: terminal. Absent reads as false. */
   readonly perEventRunFailed?: boolean;
   readonly districtRun: ChampRangeRunInput;
   readonly estimates: HypotheticalDcmpEstimates["kind"];
-  /**
-   * THE SIMULATED DCMP's state (`simulatedDcmpState`), supplied only before any
-   * championship has started, at a rewound stop and at Now (quick tasks
-   * 261007-mxf and 261014-j4i).
-   * When supplied it is read IN PLACE OF `estimates`: the estimate prices
-   * nothing there. Absent keeps the shipped order.
-   */
+  /** Supplied only before any championship has started. When set it is read instead of `estimates`. */
   readonly simulatedDcmp?: SimulatedDcmpState;
   /** Teams whose membership is `in` but whose DCMP row could not be priced. */
   readonly unpricedInTeams: number;
   readonly champRun: LedgerRangeLineRunInput;
 }
 
-/** Pure, and read by BOTH the chips and the cutoff view, so the two can never disagree. */
+/** Read by both the chips and the cutoff view, so they cannot disagree. */
 export function champRangeState(inputs: ChampRangeStateInputs): ChampRangeState {
   if (inputs.dcmpAwardsFinal || inputs.cmpSlots === null) return { kind: "settled" };
   if (inputs.perEventRunFailed === true) return { kind: "noCall", reason: "workerError" };
@@ -527,59 +404,40 @@ export function champRangeState(inputs: ChampRangeStateInputs): ChampRangeState 
   }
 
   if (inputs.simulatedDcmp !== undefined) {
-    // The bake in flight is still pending; a refused field or a failed bake is
-    // an unpriced DCMP, terminal. A landed bake falls through to the champ run.
+    // A landed bake falls through to the champ run.
     if (inputs.simulatedDcmp === "pending") return { kind: "pending" };
     if (inputs.simulatedDcmp === "unavailable") return { kind: "noCall", reason: "unpricedDcmp" };
   } else {
     if (inputs.estimates === "noTable") return { kind: "noCall", reason: "noHistoryTable" };
-    // Awaiting a field chance is transient only while the per event run or the
-    // district run is on its way, and both of those returned `pending` above;
-    // with neither coming, the missing chance is final.
+    // Transient cases returned `pending` above, so a chance still missing is final.
     if (inputs.estimates === "awaitingFieldChances") return { kind: "noCall", reason: "noFieldChance" };
   }
   if (inputs.unpricedInTeams > 0) return { kind: "noCall", reason: "unpricedDcmp" };
 
-  // The champ run's own reading: refused, failed, pending, a team left out,
-  // no line, or the line. Shared with the District Locks tab.
   return rangeStateFromRun(inputs.champRun);
 }
 
-/** The minimum `champCutoffView` reads per team: its median, and the chip it is shown with. */
+/** The minimum `champCutoffView` reads per team. */
 export interface ChampCutoffViewTeam {
   readonly teamKey: string;
   readonly projection: number;
 }
 
 export interface ChampCutoffViewOptions {
-  /** The ONE state the chips were cut with. */
+  /** The one state the chips were cut with. */
   readonly state: ChampRangeState;
-  /** The tab's own sorted rows. */
+  /** The tab's sorted rows. */
   readonly teams: readonly ChampCutoffViewTeam[];
-  /** The DISPLAYED statuses: `applyChampRangeState`'s output for the same state. */
+  /** The displayed statuses, after `applyChampRangeState` for the same state. */
   readonly displayStatus: (teamKey: string) => string | undefined;
-  /** The shipped midpoint view, built only for the `settled` arm. */
+  /** The midpoint view, built only for `settled`. */
   readonly settledView: () => LedgerCutoffView;
 }
 
 /**
- * THE CUTOFF VIEW, from the SAME `ChampRangeState` the chips read (decision
- * L2), so the stat line, every grand total dashed rule and every chip describe
- * one number:
- *
- * - `settled`: the shipped midpoint view, unchanged.
- * - `pending`: no figure, no range, no dashed rule.
- * - `noCall`: `unavailable`, carrying the reason, and no dashed rule.
- * - `simulated`: a `predicted` arm with `source: "simulated"` printing the
- *   simulated line. Its boundary pair is the lowest In range median and the
- *   highest Out of range median as the chips were cut, the line itself
- *   standing in for an empty side, so the between property holds by
- *   construction. The likely range rides along only while
- *   `SHOW_SIMULATED_CHAMP_LIKELY_RANGE` is on, which it is (Jacob,
- *   2026-09-27).
- *
- * A delegation to the shared `ledgerCutoffView` since quick task 261004-uw4,
- * with no tier, so the surface keeps the champ wording.
+ * The cutoff view from the same state the chips read, so the stat line, the
+ * dashed rule and every chip describe one number. The champ tab keeps its own
+ * wording by passing no tier.
  */
 export function champCutoffView(options: ChampCutoffViewOptions): LedgerCutoffView {
   return ledgerCutoffView({ ...options, showLikelyRange: SHOW_SIMULATED_CHAMP_LIKELY_RANGE });

@@ -1,15 +1,7 @@
 /**
- * The home page: the site argues its case before anything else. The hero
- * states the claim, the podium shows pooled 2024 to 2026 winner accuracy
- * for all three published algorithms — computed at run time from the same
- * `v1/compare/{year}.json` artifacts the Compare page reads, never a
- * hand-typed number — and three CTAs route into the tool.
- *
- * Fast-load discipline: three small compare artifacts fetch in parallel
- * behind the CDN; the hero and CTAs render immediately, the podium area
- * holds a fixed-height skeleton while pending and simply hides on error
- * (the front door never shows a page-level failure for a decorative proof
- * block — the Compare page is the canonical home of these numbers).
+ * The home page. The podium is computed from the same `v1/compare/{year}.json`
+ * files as the Compare page, never typed by hand. It hides on error so the
+ * front page never fails over it.
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries } from "@tanstack/react-query";
@@ -27,7 +19,7 @@ export const HOME_PODIUM_TESTID = "home-podium";
 
 const MEDAL_CLASSES = ["podium-step--gold", "podium-step--silver", "podium-step--bronze"] as const;
 const MEDAL_LABELS = ["1st", "2nd", "3rd"] as const;
-/** Step heights, best tallest — classic podium geometry (gold center handled by the render order below). */
+/** Step heights, best tallest. */
 const MEDAL_HEIGHTS_PX = [132, 104, 84] as const;
 
 function PodiumStep({ entry, place }: { entry: PodiumEntry; place: 0 | 1 | 2 }) {
@@ -42,7 +34,7 @@ function PodiumStep({ entry, place }: { entry: PodiumEntry; place: 0 | 1 | 2 }) 
   );
 }
 
-/** Exported for `index.test.tsx` only — the podium is the one part of this route with a data-shape failure mode worth testing in isolation, and rendering it alone needs a `QueryClientProvider` and nothing else. */
+/** Exported for its test. */
 export function Podium() {
   const results = useQueries({
     queries: PODIUM_SEASONS.map((year) => compareQueryOptions({ year })),
@@ -61,49 +53,26 @@ export function Podium() {
   }
   if (failed) return null;
 
-  // `pooledAccuracyPodium` throws by design on a malformed input — a
-  // missing `combined` slice, a zero pooled `scoredCount`. Guarding only
-  // `failed` above does not catch a well-formed HTTP 200 whose combined
-  // slice is absent for one algorithm.
-  //
-  // The guard belongs at THIS call site rather than in the helper or an
-  // error boundary: Compare wants the loud failure and its tests assert it,
-  // only the front door wants the block hidden, and only the caller knows
-  // which of the two it is. An error boundary would be a blunter instrument
-  // in the opposite direction: it would swallow every render bug in its
-  // subtree under the same "no podium" outcome, converting real breakage
-  // into invisible absence.
+  // `pooledAccuracyPodium` throws on malformed input, such as a missing combined
+  // slice. Catch it here, not in the helper: Compare wants the loud failure. An
+  // error boundary would also hide real render bugs.
   let podium: PodiumEntry[];
   try {
-    // `useQueries` preserves input order, so `PODIUM_SEASONS[index]` is
-    // exactly the year that query fetched — pairing them here (rather than
-    // re-deriving a year from the fetched data, which the artifact does not
-    // carry) is what lets `pooledAccuracyPodium` assert each slice against
-    // the season its own caller asked for.
+    // `useQueries` keeps input order, so index pairs each result with its season.
     podium = pooledAccuracyPodium(results.map((r, index) => ({ season: PODIUM_SEASONS[index]!, artifact: r.data! })));
   } catch {
     return null;
   }
-  // The medal layout below indexes places 0-2 unconditionally while the
-  // source array's length is `PUBLISHED_ALGORITHM_IDS.length`. Adding a fourth
-  // or dropping to two algorithms is a plain constant edit with no compile
-  // error here, so the length is checked rather than assumed.
+  // The layout below indexes places 0 to 2, so check the length.
   if (podium.length < 3) return null;
 
-  // Classic podium layout: silver left, gold center, bronze right.
   const ordered: { entry: PodiumEntry; place: 0 | 1 | 2 }[] = [
     { entry: podium[1]!, place: 1 },
     { entry: podium[0]!, place: 0 },
     { entry: podium[2]!, place: 2 },
   ];
-  // The caption's count is NOT guaranteed to be the same across all three
-  // algorithms: `pooledAccuracyPodium` accumulates each algorithm's scored
-  // count independently (a season with a null `winnerAccuracy` for one
-  // algorithm is skipped for THAT algorithm alone, per `homePodium.ts`), so
-  // "each" is not a safe claim in general even though it happens to be true
-  // of every currently published artifact. Collect the distinct counts and
-  // only claim "each" when there really is exactly one; otherwise render
-  // the honest min-max range.
+  // Each algorithm's scored count is summed on its own, so say "each" only when
+  // they all match. Otherwise show the range.
   const scoredCounts = podium.map((entry) => entry.scoredCount);
   const uniqueScoredCounts = Array.from(new Set(scoredCounts));
   const scoredCaption =
@@ -125,12 +94,7 @@ export function Podium() {
   );
 }
 
-/**
- * Cross-route search carry — the same documented escape hatch `Ribbon.tsx`'s
- * `preserveSearch` uses (see that function's doc comment): the target
- * routes' sort/filter params all carry `.catch()` defaults, so returning the
- * current params unchanged is identity behavior at runtime.
- */
+/** Passes search params through. Safe because the target params all have `.catch()` defaults. */
 function preserveSearch(prev: Record<string, unknown>): never {
   return prev as never;
 }
@@ -149,9 +113,6 @@ function HomePage() {
         </p>
       </div>
 
-      {/* A search bar ON the page, not only in the ribbon ("find your team"
-          is still the most common arrival intent). `className="w-full"`
-          fills this centered container. */}
       <div className="w-full max-w-[36rem]">
         <SearchBox className="w-full" />
       </div>

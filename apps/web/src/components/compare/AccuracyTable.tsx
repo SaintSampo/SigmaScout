@@ -18,47 +18,30 @@ import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../
 import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * The Compare accuracy table: one uniform table, five ascending season rows
- * against three `PUBLISHED_ALGORITHM_IDS`-ordered algorithm column-groups,
- * no tune/holdout tiering anywhere. A cell renders at weight 600 ONLY where
- * `buildRowEmphasis` (backed by `compareTie.ts`'s two computed tie tests)
- * names a real leader for that cell's metric — never a naive max/min, and
- * never by adding a treatment to the "losing" cell.
+ * The Compare accuracy table: one row per season, a column group per algorithm.
+ * A cell is emphasised only when `lib/compareTie.ts` names a real leader, never
+ * by a plain max or min.
  */
 
 export const COMPARE_ACCURACY_SCROLL_TESTID = "compare-accuracy-scroll";
 
-/** The Copywriting Contract's two exact header strings — read rather than retyped elsewhere on the page. */
+/** The two header strings, exported so nothing retypes them. */
 export const WINNER_ACCURACY_HEADER_LABEL = "Winner Accuracy";
 export const BRIER_HEADER_LABEL = "Brier Score (lower is better)";
 
 const ACCURACY_TABLE_ROW_COUNT = 5;
-/**
- * Year + one two-metric group (winner accuracy, Brier) per published
- * algorithm. Derived rather than hardcoded: the skeleton must keep
- * the same width as the real table when an algorithm is added, and a literal
- * here silently desyncs the loading state from the loaded one.
- */
+/** Year plus two columns per algorithm. Derived so the skeleton keeps the real table's width. */
 const ACCURACY_TABLE_COLUMN_COUNT = 1 + PUBLISHED_ALGORITHM_IDS.length * 2;
 
 /**
- * One (season, algorithm, compLevelView) triple's figures. `hasSlice` is the
- * discriminator between "the artifact published a slice, and its own figure
- * is genuinely null" and "no matching slice exists for this triple at all"
- * — both render identically (an em-dash), but the discriminator lets a
- * future consumer (e.g. the near-tie rule) tell the two cases apart without
- * re-deriving the search.
+ * One season, algorithm and comp level. `hasSlice` tells a published null apart
+ * from a missing slice; both render blank.
  */
 export interface AccuracyCell {
   readonly hasSlice: boolean;
   readonly brierScore: number | null;
   readonly winnerAccuracy: number | null;
-  /**
-   * The matched slice's own `scoredCount`. Exists solely so
-   * `buildRowEmphasis`'s accuracy tie test can build each cell's standard
-   * error from that cell's OWN count, per view, rather than a row- or
-   * artifact-level count. Never rendered.
-   */
+  /** Used by the accuracy tie test for this cell's standard error. Never rendered. */
   readonly scoredCount: number;
 }
 
@@ -69,16 +52,7 @@ export interface AccuracyRow {
 
 const ABSENT_CELL: AccuracyCell = { hasSlice: false, brierScore: null, winnerAccuracy: null, scoredCount: 0 };
 
-/**
- * Pure row model. Walks `COMPARE_SEASONS` in order, and for each season
- * walks `PUBLISHED_ALGORITHM_IDS` in order, selecting the single slice from
- * THAT season's own fetched artifact whose `algorithmId`/`season`/`compLevelView`
- * all match. A season with no fetched artifact, or an artifact carrying no
- * matching slice, yields the absent-cell discriminator — never a slice from
- * another season and never a fabricated zero. This function performs no
- * arithmetic on any published figure beyond this selection: the rendered
- * numbers ARE the artifact's numbers.
- */
+/** One row per season from that season's artifact. A missing slice gives the absent cell, never a zero. */
 export function buildAccuracyRows(
   artifactsByYear: ReadonlyMap<number, CompareArtifact>,
   compLevelView: CompareCompLevelView,
@@ -104,15 +78,8 @@ export function buildAccuracyRows(
   });
 }
 
-/**
- * Display-precision formatting — `compareTie.ts`'s `formatBrierDisplay`/
- * `formatWinnerAccuracyDisplay` are the single home for how a Compare figure
- * is printed, so the Brier near-tie test (defined on the DISPLAYED value)
- * and the digits a reader sees can never disagree. This wrapper only adds
- * the em-dash for a null/absent figure; the underlying published figures
- * stay deliberately unrounded — this is display formatting only, never a
- * second rounding pass.
- */
+// Printing goes through `compareTie.ts`, so the Brier tie test (on the
+// displayed value) and the digits shown cannot disagree. Null prints blank.
 function formatBrier(value: number | null): string {
   return value === null ? "" : formatBrierDisplay(value);
 }
@@ -121,17 +88,7 @@ function formatWinnerAccuracy(value: number | null): string {
   return value === null ? "" : formatWinnerAccuracyDisplay(value);
 }
 
-/**
- * The emphasis for one row — the two leader arrays (Brier lower-is-better,
- * Winner Accuracy higher-is-better), each naming the `PublishedAlgorithmId`s
- * whose cell renders at weight 600 for that metric. Performs NO comparison
- * arithmetic of its own: it maps the row into `compareTie.ts`'s candidate
- * shapes and delegates entirely to `resolveBrierLeaders`/
- * `resolveWinnerAccuracyLeaders`, so the rule has exactly one implementation
- * and `compareTie.test.ts` is the test of record for it. An empty array
- * means no emphasis anywhere for that metric in that row — the near-tie
- * state, rendered as full-ink plain weight on both/all cells, never greyed.
- */
+/** Which algorithms are emphasised in a row, per metric. Empty means too close to call. */
 export interface RowEmphasis {
   readonly brierLeaders: readonly PublishedAlgorithmId[];
   readonly winnerAccuracyLeaders: readonly PublishedAlgorithmId[];
@@ -153,13 +110,7 @@ export function buildRowEmphasis(row: AccuracyRow): RowEmphasis {
   };
 }
 
-/**
- * The two-row grouped header: a row-label header spanning two rows, three
- * algorithm-group headers each spanning two columns, each carrying a left
- * border so the group header's span and its two body columns land on the
- * same boundary — including the first group, so no group drifts out of
- * alignment.
- */
+/** Two header rows. Every group has a left border, so headers and body columns line up. */
 function AccuracyTableHeader() {
   return (
     <TableHeader>
@@ -199,11 +150,7 @@ export const PHONE_METRIC_OPTIONS = [
 ] as const;
 export const PHONE_BRIER_NOTE = "Brier score measures how good the win odds were. Lower is better.";
 
-/**
- * Seven columns do not fit a phone, and a table that scrolls sideways hides
- * SPR, the column most readers came for. So a phone shows one measure at a
- * time, with all three algorithms side by side.
- */
+/** A sideways scrolling table would hide SPR on a phone, so a phone shows one measure at a time. */
 function AccuracyPhoneTable({ rows }: { rows: readonly AccuracyRow[] }) {
   const [metric, setMetric] = useState<PhoneMetric>("accuracy");
   const columns = "grid grid-cols-[3.5rem_repeat(3,minmax(0,1fr))] items-center px-[var(--spacing-md)] py-[var(--spacing-sm)]";
@@ -261,11 +208,7 @@ export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableP
       data-testid={COMPARE_ACCURACY_SCROLL_TESTID}
       className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain"
     >
-      {/* Raw <table>, NOT shadcn's <Table>: <Table> wraps its own
-          [data-slot="table-container"] overflow-x-auto div, which absorbs
-          all horizontal overflow and would leave this testid'd region never
-          overflowing by construction. The row/cell primitives
-          (TableBody/TableRow/...) stay shadcn. */}
+      {/* A raw <table>: shadcn's <Table> adds its own scroll wrapper, so this region would never overflow. */}
       <table data-slot="table" className="zebra-rows w-auto caption-bottom text-sm">
         <AccuracyTableHeader />
         <TableBody>
@@ -276,10 +219,7 @@ export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableP
                 <TableCell className="numeric-cell">{row.season}</TableCell>
                 {PUBLISHED_ALGORITHM_IDS.map((algorithmId) => {
                   const cell = row.cells[algorithmId];
-                  // Weight ONLY, never colour — the near-tie state is
-                  // expressed by WITHHOLDING weight from the leader; a
-                  // non-leader cell renders exactly as it did before this
-                  // rule existed (same class set, same ink, same opacity).
+                  // A near tie withholds the emphasis. Other cells are never dimmed.
                   const accuracyIsLeader = emphasis.winnerAccuracyLeaders.includes(algorithmId);
                   const brierIsLeader = emphasis.brierLeaders.includes(algorithmId);
                   return (
@@ -314,11 +254,7 @@ export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableP
   );
 }
 
-/**
- * The pending state's placeholder: the real two-row header (so the pending
- * and populated states share an identical footprint) above `SkeletonRows`
- * sized for five rows and seven columns — never a spinner, never headerless.
- */
+/** The loading state: the real header over skeleton rows, so the size matches. */
 export function AccuracyTableSkeleton() {
   return (
     <div

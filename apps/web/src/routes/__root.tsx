@@ -4,11 +4,7 @@ import { Ribbon } from "../components/ribbon/Ribbon.js";
 import { BottomNav } from "@/components/kit/BottomNav";
 import { useIsCompactChrome } from "@/lib/breakpoints";
 
-/**
- * The root layout: ribbon, page, sponsor line, and on a narrow screen the
- * bottom bar. `year` and `algorithm` are validated here once, before any page reads
- * them. The layout itself fetches nothing.
- */
+/** Ribbon, page, sponsor line and, on a narrow screen, the bottom bar. */
 function RootLayout() {
   // Rendered only when the ribbon has dropped its links, not hidden with CSS,
   // so a page never holds two "Primary" navs.

@@ -1,124 +1,32 @@
 /**
  * The one rule for "this event's awards are posted", and the one builder of a
- * qualifying award record (quick task 261009-r9x). Pure: no I/O, no schema
- * library, and nothing imported beyond `./qualification.js`.
+ * qualifying award record. Pure. The Worker's merge and the offline publisher
+ * both use it.
  *
- * WHY THIS MODULE EXISTS. The Locks guarantee on both tabs holds slots back
- * until an event's awards are done (`./reservedSlots.ts`,
- * `./champReservedSlots.ts`), because an Impact award, and at a District
- * Championship also Engineering Inspiration, Rookie All Star and the winning
- * alliance, takes a slot whatever the winner's points are. The flag that ends
- * that reservation is `state.awardsPosted`. Before this task the live Worker
- * turned it true on the first award of any kind, so a list holding only Winner
- * and Finalist read as "awards final" while Impact was still due, and a team
- * could be shown Locked on a slot an Impact winner then took.
+ * The flag (`state.awardsPosted`) releases the slots held for consuming awards,
+ * so turning it true early can take a Locked back. A true flag also closes every
+ * category of the event (`categoryCorroboration.ts`).
  *
- * ONE RULE, TWO VANTAGES. The rule reads these facts about one event:
- *   - `judgedAwardListed`: the awards list holds an award that is neither
- *     Winner (1) nor Finalist (2). Read from the award type alone, never from
- *     the name.
- *   - `awardPointsPresent`: some team's row at that event carries award points
- *     above zero in the district rankings.
- *   - `playoffPointsPresent` (quick task 261009-vp9): some team's row at
- *     that event carries playoff points above zero. Read at the live vantage
- *     only.
- *   - `expectedAwardsListed` (quick task 261009-vp9): the list holds EVERY
- *     consuming award an event of this kind gives. Impact at a district tier
- *     event. Impact, Winner, Engineering Inspiration and Rookie All Star at a
- *     District Championship that is not a division. None at a division,
- *     which gives no consuming award. Read at the live vantage only.
- *   - `listSettled` (quick task 261009-tx6): the awards list has not changed
- *     for `AWARDS_SETTLE_MS`, 60 minutes. Read at the live vantage only.
- *   - `listSettledLong` (quick task 261009-vp9): the same list has not
- *     changed for `AWARDS_SETTLE_WITHOUT_IMPACT_MS`, 12 hours. Read at the
- *     live vantage only.
- * Who is asking decides how they combine:
- *   - `"live"` (the Worker, during the event) needs a judged award AND award
- *     points AND playoff points AND, where every expected award is listed,
- *     the list settled for 60 minutes. Where one of them is NOT listed it
- *     needs the list settled for 12 hours instead. A judged award with no points yet means TBA is
- *     still filling the event in, and Winner and Finalist alone say nothing
- *     about the judged awards. Waiting keeps the reservations held, which is
- *     the side that can never revoke a Locked. Every absent fact reads as
- *     the waiting side: not listed, not settled.
- *   - `"hindsight"` (the offline publisher, after the fact) needs EITHER of
- *     the first two and reads none of the others. The corpus is ingested
- *     once an event is over, so either fact is proof the ceremony happened.
- *     That is enforced, not assumed: the district publisher skips a district
- *     while one of its events is live or still watched (quick task
- *     261010-jyn), so this vantage is never asked during an event.
+ * `"live"` (the Worker) needs all of:
+ *  - a judged award (not Winner or Finalist): those two alone say nothing about
+ *    the judges;
+ *  - award points: without them TBA is still filling the event in;
+ *  - playoff points: award points may land first, and closing Playoffs with
+ *    none on any row takes locks back when they arrive;
+ *  - a settled list, since TBA lists awards in batches. 60 minutes when every
+ *    consuming award the event gives is listed, else 12 hours (some events give
+ *    none of one, and waiting forever would hold the reservation forever).
+ * Every absent fact reads as waiting, the side that can never revoke a Locked.
  *
- * WHY THE LIST HAS TO SETTLE. TBA can list an event's awards in batches. With
- * the first two facts alone the flag turned true at the first judged award
- * whose points were in the rankings, which releases the slot held for that
- * event's Impact award. An Impact award listed in a later batch was then
- * recorded after the held slot had already gone back to the points race, and
- * a team shown Locked on it could lose it. So the flag also waits until the
- * list has stood unchanged for an hour.
+ * `"hindsight"` (the offline publisher) needs a judged award or award points.
+ * It is never asked during an event: the publisher skips a live district.
  *
- * WHY IT WAITS FOR PLAYOFF POINTS (quick task 261009-vp9). A true flag closes
- * every category of the event at once (`categoryCorroboration.ts`: only the
- * awards flag cascades down). The district rankings are one feed with four
- * layers, and nothing proves the award points never land before the playoff
- * points. Walked on `2026orore` with the award points and a settled list
- * arriving before the playoff points: the flag turned true, the Playoffs
- * read final with no playoff point on any row, and the playoff points
- * arriving took one lock back in the published district verdict, one in the
- * published champ verdict and one on each tab. With this fact the flag
- * stays false until some row at the event carries a playoff point.
+ * ASSUMED, NOT VERIFIED: TBA computes an event's point categories together.
  *
- * THE ASSUMPTION THAT REMAINS, NOT VERIFIED against a live event: TBA
- * computes an event's point categories together, so playoff points carried
- * by a payload that also carries award points include the deciding match.
- * The fact asks for ANY playoff point above zero, not the winner's value,
- * because at an event whose winners carry no row that value never appears.
- *
- * WHY IT ALSO WAITS FOR THE AWARDS BY NAME (quick task 261009-vp9). The hour
- * alone has a hole: a list that sits unchanged for an hour WITHOUT its Impact
- * award turns the flag true, and the Impact listed after that takes a held
- * place. Replayed on the 2026 PNW fixture with the award arriving two hours
- * after the rest of the list, a late Impact took `frc5920` from held to
- * eliminated at five district events (`2026wasam` and `2026wasno` among
- * them), and at `2026pncmp` a late Impact took three held places and a late
- * Engineering Inspiration or Rookie All Star two each. Waiting for Impact
- * alone at the championship still lost two places to a late Engineering
- * Inspiration and two to a late Rookie All Star, which is why a championship
- * waits for EVERY consuming award it gives. With the rule below, all twelve
- * walks lose nothing.
- *
- * WHY IMPACT BY NAME IS USABLE NOW. Measured over the 109 local district
- * artifacts: 12 of 951 district events record no Impact award at all (eleven
- * in 2022, and `2026isde2`), ten championships record no Engineering
- * Inspiration (all 2020) and sixteen no Rookie All Star. Under a rule that
- * waited for the award forever those events would hold their reservation
- * forever. The 12 hour wait resolves them: a list that has stood unchanged
- * for 12 hours without an expected award is read as an event that gave none.
- * No division records a consuming award, so a division keeps the 60 minute
- * rule.
- *
- * THE RULE'S LIMITS, stated and not hidden. Each is the flag turning true
- * before an award that then takes a held place:
- *   1. A FURTHER RECIPIENT of a consuming award type that is ALREADY listed,
- *      listed more than an hour after the list last changed: a second Impact
- *      at a championship (72 of 109 give more than one), a fourth member of
- *      a winning alliance. The list already holds the type, so the flag does
- *      not wait for the further recipient.
- *   2. An event that lists NONE of an expected award for 12 unchanged hours
- *      and then lists it.
- *   3. The 24 hour watch and the catch up of quick task 261009-tx6 are
- *      unchanged: awards or points that land after an event's watch has
- *      ended wait for the catch up, and the flag stays false until then.
- * In every case the award is still recorded on the tick its list changes.
- *
- * WHAT THE CORPUS SAYS (measured 2026-10-09 over 953 district events, 110
- * District Championships and 64 divisions). No district event lists Winner and
- * Finalist only: every event with any award listed also lists a judged one.
- *
- * BOTH PRODUCERS CALL THIS MODULE. `packages/harness/districtRankingsMerge.ts`
- * (the Worker's merge) and `scripts/publishDistricts.ts` (the offline
- * publisher) read the flag through `awardsPostedRule` and build every
- * `qualifyingAwards` entry through `qualifyingAwardRecord`, so the two cannot
- * drift apart.
+ * Limits, each a flag true before an award that then takes a held place:
+ *  - a further recipient of an already listed type, listed over an hour later;
+ *  - an expected award listed after the list sat unchanged for 12 hours.
+ * The award is still recorded when the list changes.
  */
 import { AWARD_TYPE_WINNER, awardDisplayName, consumingAwardTypesForTier, isAwardOnly, isQualificationRelevantAward, type AwardTier } from "./qualification.js";
 
@@ -136,10 +44,7 @@ export function judgedAwardListed(awardTypes: Iterable<number>): boolean {
   return false;
 }
 
-/**
- * True when some team's `eventPoints` row at `eventKey` carries award points
- * above zero. Narrowed structurally so this module needs no artifact type.
- */
+/** True when some team's row at `eventKey` carries award points above zero. */
 export function awardPointsPresentAt(
   teams: readonly { readonly eventPoints: readonly { readonly eventKey: string; readonly award: number }[] }[],
   eventKey: string
@@ -150,11 +55,7 @@ export function awardPointsPresentAt(
   return false;
 }
 
-/**
- * True when some team's `eventPoints` row at `eventKey` carries playoff
- * points above zero (quick task 261009-vp9). Narrowed structurally so this
- * module needs no artifact type.
- */
+/** True when some team's row at `eventKey` carries playoff points above zero. */
 export function playoffPointsPresentAt(
   teams: readonly { readonly eventPoints: readonly { readonly eventKey: string; readonly elim: number }[] }[],
   eventKey: string
@@ -165,15 +66,12 @@ export function playoffPointsPresentAt(
   return false;
 }
 
-/** How long an awards list must stand unchanged before the live rule reads it as settled: 60 minutes (quick task 261009-tx6). */
+/** How long an awards list must stand unchanged before the live rule reads it as settled. */
 export const AWARDS_SETTLE_MS = 60 * 60 * 1000;
 
 /**
- * How long an awards list that LACKS a consuming award its event gives must
- * stand unchanged before the live rule reads the event as having given none:
- * 12 hours (quick task 261009-vp9). Named for the Impact award, the one a
- * district tier event gives. At a District Championship it is the wait for
- * any of the four.
+ * The longer wait for a list LACKING a consuming award its event gives, after
+ * which the event is read as having given none. Applies to any expected award.
  */
 export const AWARDS_SETTLE_WITHOUT_IMPACT_MS = 12 * 60 * 60 * 1000;
 
@@ -206,21 +104,9 @@ export function expectedAwardsListed(kind: AwardsEventKind, awardTypes: Iterable
 }
 
 /**
- * Whether the awards list in hand has stood unchanged for `thresholdMs`, by
- * default `AWARDS_SETTLE_MS` (quick task 261009-tx6; the threshold since
- * quick task 261009-vp9, which asks the same question at 12 hours). Pure: it
- * parses the stored time and reads no clock.
- *
- * `storedEtag` is the ETag of the last list the caller merged for the event
- * and `lastChangedAt` the ISO time that ETag last changed, both from the
- * caller's own record. `listEtag` is the ETag of the list in hand.
- *
- * TRUE ONLY when the list in hand IS the stored list (equal, non null ETags)
- * and the stored change time parses and is at least `thresholdMs` before
- * `nowMs`. EVERY UNKNOWN READS AS NOT SETTLED, at every threshold: no stored
- * ETag, a list whose response carried no ETag, a differing ETag, and a change
- * time that is absent, unparseable or in the future. Not settled keeps the
- * flag false, which keeps the reservations held.
+ * Whether the list in hand has stood unchanged for `thresholdMs`. True only
+ * when its ETag equals the stored one and the stored change time is at least
+ * that old. Every unknown (no ETag, bad or future time) reads as not settled.
  */
 export function awardsListSettled(
   storedEtag: string | null | undefined,
@@ -240,31 +126,13 @@ export function awardsListSettled(
 export interface AwardsPostedFacts {
   readonly judgedAwardListed: boolean;
   readonly awardPointsPresent: boolean;
-  /**
-   * Some row at the event carries playoff points above zero (quick task
-   * 261009-vp9, `playoffPointsPresentAt`). OPTIONAL: the live vantage reads
-   * an absent value as NOT present, which is the waiting side, and the
-   * hindsight vantage does not read it at all.
-   */
+  /** The optional facts are read at the live vantage only; absent reads as not met. */
   readonly playoffPointsPresent?: boolean;
-  /**
-   * The awards list has stood unchanged for `AWARDS_SETTLE_MS` (quick task
-   * 261009-tx6). OPTIONAL: the live vantage reads an absent value as not
-   * settled, and the hindsight vantage does not read it at all.
-   */
+  /** The list has stood unchanged for `AWARDS_SETTLE_MS`. */
   readonly listSettled?: boolean;
-  /**
-   * The list holds every consuming award an event of its kind gives (quick
-   * task 261009-vp9, `expectedAwardsListed`). OPTIONAL: the live vantage
-   * reads an absent value as NOT listed, which is the waiting side, and the
-   * hindsight vantage does not read it at all.
-   */
+  /** The list holds every consuming award an event of its kind gives. */
   readonly expectedAwardsListed?: boolean;
-  /**
-   * The awards list has stood unchanged for `AWARDS_SETTLE_WITHOUT_IMPACT_MS`
-   * (quick task 261009-vp9). OPTIONAL: read at the live vantage only, and
-   * only where an expected award is not listed. Absent reads as not settled.
-   */
+  /** The list has stood unchanged for `AWARDS_SETTLE_WITHOUT_IMPACT_MS`. */
   readonly listSettledLong?: boolean;
 }
 
@@ -272,19 +140,8 @@ export interface AwardsPostedFacts {
 export type AwardsPostedVantage = "live" | "hindsight";
 
 /**
- * Whether an event's awards read as posted.
- *
- * Live: a judged award AND award points AND playoff points AND a settled
- * list. Which settle fact counts depends on the list: where every expected award is listed
- * (`expectedAwardsListed` exactly `true`) it is `listSettled`, 60 minutes;
- * otherwise it is `listSettledLong`, 12 hours. Each is read as true only when
- * it is exactly `true`.
- *
- * Hindsight: either of the first two, and nothing else is read.
- *
- * This function only answers for the facts it is handed. A flag that is
- * already published true stays true, and that is the caller's rule: awards do
- * not un post.
+ * Whether an event's awards read as posted (see the module header). A flag
+ * already published true stays true: that is the caller's rule.
  */
 export function awardsPostedRule(facts: AwardsPostedFacts, vantage: AwardsPostedVantage): boolean {
   if (vantage === "hindsight") return facts.judgedAwardListed || facts.awardPointsPresent;
@@ -301,14 +158,9 @@ export interface QualifyingAwardRecord {
 }
 
 /**
- * The record one award at one event contributes to a recipient's
- * `qualifyingAwards`, or `null` when the award is not qualification relevant
- * at that tier (Winner at a district event, Finalist anywhere, every award
- * this pipeline carries no label for).
- *
- * Relevance is tested BEFORE the label is asked for, so a type with no
- * declared label returns `null` and never reaches `awardDisplayName`, which
- * throws for one.
+ * The record one award contributes to a recipient's `qualifyingAwards`, or
+ * `null` when not qualification relevant at that tier. Relevance is tested
+ * first because `awardDisplayName` throws for an undeclared type.
  */
 export function qualifyingAwardRecord(input: {
   readonly eventKey: string;

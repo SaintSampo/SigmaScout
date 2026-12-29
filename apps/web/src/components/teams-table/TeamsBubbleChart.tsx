@@ -1,53 +1,11 @@
 /**
- * The Teams page's bubble-chart view — a hand-rolled SVG scatter of the
- * currently filtered teams, X = Total, Y = Sigma Score, and point COLOUR is
- * a selectable rarity tier: Total by default, Sigma Score when the
- * "Colour by" control's `colorBy` prop says so. The route owns the actual
- * selection (it lives in the `tint` search param), which is why this
- * component's own `colorBy` state is fully controlled — see the
- * `onSelectTeam` doc below for the same navigation split applied to clicks.
+ * SVG scatter of the filtered teams: Total by Sigma Score, coloured by rarity
+ * tier. Without any Sigma Score (OPR, EPA) it shows one sentence instead.
  *
- * Sigma Score is published for SPR only. When no row carries one (every OPR
- * and EPA row set) the component renders a plain no-Sigma state instead of an
- * axis: no svg, no key, just one sentence pointing the reader at SPR. That
- * branch keys off the data (`model.hasAnySigma`), never off an algorithm id,
- * the same way the Teams table's Total column keys its split pill's right
- * half off `row.sigmaScore` presence.
- *
- * Not Recharts — a deliberate departure from this project's default charting
- * library. Recharts' `<Scatter>` mounts one React component and one SVG node
- * per point. At real field sizes (thousands of teams) that is thousands of
- * components rebuilt on every filter change and resize, on the page whose
- * stated top priority is load and interaction speed. `MetricHistoryChart.tsx`
- * correctly stays on Recharts because it plots one team's season — tens to
- * low hundreds of points, not thousands.
- *
- * Instead, the whole point cloud is drawn as at most four SVG `<path>` nodes
- * (`teamsBubbleModel.ts`'s `tonePathData`, one per non-empty tone). That
- * property is unchanged by hover/click and is still the reason Recharts is
- * not used here.
- *
- * A named export, statically imported — unlike `MetricHistoryChart`, which is
- * dynamically imported to keep Recharts out of the eager bundle. This
- * component pulls in no charting library at all, so a static import is
- * right: there is nothing to keep out of the eager bundle.
- *
- * Hover and click arrive by pointer hit-testing against a uniform-grid
- * spatial index (`teamsBubbleModel.ts`'s `buildHitIndex`/`hitTestNearest`),
- * not by per-point DOM. The whole interaction costs at most two additional
- * nodes at any team count: one highlight ring and one tooltip card.
- *
- * The invariant a future editor must not break: the tone-path memo
- * (`pathByTone`, below) is keyed on `[model, plot]` and must never gain hover
- * state as a dependency. Hover state entering that dependency list would
- * rebuild thousands of path strings on every mouse move, which is strictly
- * worse than the per-point DOM this whole design exists to avoid.
- *
- * The honest limit: `onSelectTeam` navigates programmatically (the route
- * owns the actual `navigate` call), so a chart point has no `href` and
- * therefore no middle-click, no cmd-click-to-new-tab, no right-click-copy-link
- * and no status-bar preview. The table's rows carry real anchors and remain
- * the route for all of that — an anchor per point is a DOM node per point.
+ * Not Recharts, which makes a node per point and is too slow for thousands of
+ * teams. The cloud is at most four `<path>` nodes, with hover and click done by
+ * hit testing. So `pathByTone` must never depend on hover state. The cost: a
+ * point has no `href`, so new tab and copy link live in the table only.
  */
 import {
   useCallback,
@@ -85,27 +43,16 @@ import {
 export interface TeamsBubbleChartProps {
   rows: readonly TeamRow[];
   /**
-   * This component imports nothing from `@tanstack/react-router` and stays a
-   * pure presentational unit — the route owns the actual navigate call. That
-   * is what lets this file's tests render the component bare, with no
-   * `RouterProvider`.
-   */
+     /** The route does the navigation, so tests can render this with no router. */
   onSelectTeam?: (point: BubblePoint) => void;
-  /** Which published rarity tier tints the point cloud. Defaults to `"total"`, matching `buildBubbleModel`'s own default. */
+    /** Which rarity tier colours the points. */
   colorBy?: BubbleColorBy;
-  /**
-   * Fired when the "Colour by" control's active segment changes. Optional,
-   * mirroring `onSelectTeam` — a bare render (as in most of this file's
-   * existing tests) shows the control with Total pressed and clicking it is
-   * inert, exactly like `onSelectTeam`'s existing bare-render behaviour.
-   */
   onColorByChange?: (next: BubbleColorBy) => void;
 }
 
-/** The visible label and accessible name for the "Colour by" control's labelling span. */
 const COLOR_BY_LABEL = "Colour by";
 
-/** Key-row labels, in `BUBBLE_TONE_DRAW_ORDER`. The first is deliberately not "Common": the wire cannot distinguish an unranked Total from a Common one, and the key must not claim it can. */
+/** Key labels. The first is not just "Common": the data cannot tell unranked from Common. */
 const TONE_KEY_LABEL: Readonly<Record<BubbleTone, string>> = {
   neutral: "Common / unranked",
   rare: "Rare",
@@ -119,11 +66,7 @@ function omissionNote(count: number, reason: string): string {
 }
 
 export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColorByChange }: TeamsBubbleChartProps) {
-  // Sizing: copies `MetricHistoryChart.tsx`'s measure-with-a-sane-fallback
-  // pattern verbatim — a `useLayoutEffect` reads the container's real width
-  // where one exists (a real browser) and falls back to
-  // `BUBBLE_CHART.fallbackWidth` where one does not (jsdom always measures
-  // 0), so both environments render a real, non-zero chart.
+    // Width is measured by hand with a fallback, as jsdom always measures 0.
   const containerRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number>(BUBBLE_CHART.fallbackWidth);
 
@@ -136,9 +79,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
     };
     measure();
     window.addEventListener("resize", measure);
-    // The cached svg rect below is invalidated, not re-measured, on scroll.
-    // Re-measuring eagerly on scroll would reintroduce exactly the layout
-    // cost the cache exists to avoid.
+        // Scroll only clears the cached rect; measuring here would cost layout.
     const invalidateRect = (): void => {
       rectRef.current = null;
     };
@@ -153,11 +94,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
   const model = useMemo(() => buildBubbleModel(rows, colorBy), [rows, colorBy]);
   const plot = useMemo(() => plotRectFor(width), [width]);
 
-  // At large team counts the `d` strings are the only real work this
-  // component does; grouping and path-building are memoized on
-  // `[model, plot]` so an unrelated re-render never rebuilds them. This
-  // dependency list must never gain hover state — see the file header
-  // comment.
+    // Must not depend on hover state (see the file header).
   const pathByTone = useMemo(() => {
     const groups = new Map<BubbleTone, BubblePoint[]>();
     for (const tone of BUBBLE_TONE_DRAW_ORDER) groups.set(tone, []);
@@ -171,29 +108,19 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
     return paths;
   }, [model, plot]);
 
-  // The spatial index for pointer hit-testing, kept on the same dependency
-  // list as `pathByTone` for the same reason — it depends only on the data
-  // and the geometry, never on the pointer.
   const hitIndex = useMemo(() => buildHitIndex(model.points, model.x, model.y, plot), [model, plot]);
 
-  // An INDEX into `model.points`, not a point object, so the "did the
-  // resolved point change" comparison below is a cheap number compare.
+    // An index, not a point, so the change check is cheap.
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  // The svg's bounding rect, cached rather than measured per pointer move
-  // (measuring immediately after a commit that moved the highlight would
-  // force a synchronous layout flush — the classic layout-thrash pattern, and
-  // it would run at pointer rate). Filled lazily on first use; invalidated to
-  // `null` (which costs nothing) by the resize/scroll listeners above and by
-  // pointer-leave.
+    // Cached: measuring on every pointer move would force layout each time.
   const rectRef = useRef<DOMRect | null>(null);
 
   const resolveHit = useCallback(
     (event: { currentTarget: SVGSVGElement; clientX: number; clientY: number }): number | null => {
       rectRef.current ??= event.currentTarget.getBoundingClientRect();
       const rect = rectRef.current;
-      // jsdom's unstubbed rect is all zeros; the guard keeps `scale` finite
-      // rather than producing `Infinity` from a zero divisor.
+            // An all zero rect (jsdom) must not give an infinite scale.
       const scale = rect.width > 0 ? width / rect.width : 1;
       const px = (event.clientX - rect.left) * scale;
       const py = (event.clientY - rect.top) * scale;
@@ -205,8 +132,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
   const handlePointerMove = useCallback(
     (event: ReactPointerEvent<SVGSVGElement>) => {
       const hit = resolveHit(event);
-      // No setState when the resolved point is unchanged — sliding the
-      // pointer across a single dot's hit disc causes no re-render at all.
+            // No re-render while the pointer stays on the same point.
       setHoveredIndex((current) => (current === hit ? current : hit));
     },
     [resolveHit],
@@ -219,10 +145,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
 
   const handleClick = useCallback(
     (event: ReactMouseEvent<SVGSVGElement>) => {
-      // Recomputed from the click's OWN coordinates rather than reading
-      // `hoveredIndex`: a touch tap fires `click` with no preceding
-      // `pointermove`, so a click that trusted hover state would silently do
-      // nothing on touch.
+            // Hit test the click itself: a touch tap has no `pointermove` first.
       const hit = resolveHit(event);
       if (hit === null) return; // A click on empty plot area must never navigate.
       onSelectTeam?.(model.points[hit]!);
@@ -232,23 +155,14 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
 
   const totalLabel = metricDisplayLabel(TOTAL_KEY);
 
-  /** The control's two segments, in display order. Labels are imported constants — never re-typed literals, per D-03. */
   const colorByOptions: readonly { value: BubbleColorBy; label: string }[] = [
     { value: "total", label: totalLabel },
     { value: "sigma", label: SIGMA_AXIS_LABEL },
   ];
 
-  // The no-Sigma state. Placed after every hook above so the hook order
-  // never changes between renders. The label for SPR is the one the ribbon's
-  // algorithm menu shows, read through `algorithmDisplayLabel` rather than
-  // re-typed.
-  //
-  // Gated on `rows.length > 0` so a filter that matches nothing keeps the
-  // ordinary empty state below. The copy is deliberately true in both cases
-  // that reach this branch, because it cannot tell them apart without an
-  // algorithm id: OPR and EPA (never any Sigma Score), and SPR before any team
-  // has played this season (a fresh Sigma layer per season, so no entries
-  // yet). "Choose SPR" would be wrong for the second, so it is not said.
+    // Must stay after every hook. With no rows, the normal empty state shows. The
+    // copy must hold for OPR and EPA and also for SPR before any team has played,
+    // so it does not tell the reader to choose SPR.
   if (rows.length > 0 && !model.hasAnySigma) {
     const sprLabel = algorithmDisplayLabel("spr");
     return (
@@ -262,11 +176,8 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
 
   const omissionNotes: string[] = [];
   if (model.omittedNoSigma > 0) {
-    // A Sigma entry is absent only when the SigmaScout layer never folded a
-    // match for that team (`SigmaScoreAccumulator.scoreByTeam` lists exactly
-    // the teams it has folded), but a fold can also be skipped for a fully
-    // demo or fully disqualified alliance, so "has not played" is not always
-    // literally true. This wording is true in every case.
+        // Does not say "has not played": a demo or disqualified alliance can also
+        // leave a team with no Sigma.
     omissionNotes.push(omissionNote(model.omittedNoSigma, `they have no ${SIGMA_AXIS_LABEL} for this season.`));
   }
   if (model.omittedNoTotal > 0) {
@@ -279,15 +190,9 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
 
   return (
     <div data-testid="teams-bubble-chart" className="flex flex-col gap-[var(--spacing-md)]">
-      {/*
-        The key row and the "Colour by" control share one flex row, the
-        control at its right end. They stay two SIBLINGS, never one nested
-        inside the other: `bubble-chart-key`'s four-children assertion in
-        `TeamsBubbleChart.test.tsx` pins its children by equality, and a
-        fifth child (the control) would break that pin.
-      */}
+            {/* The key and the control stay siblings: a test pins the key's children. */}
       <div className="flex flex-wrap items-center justify-between gap-[var(--spacing-sm)]">
-        {/* The key row, ordinary HTML above the svg, not inside it. */}
+                {/* The key row. */}
         <div
           data-testid="bubble-chart-key"
           className="flex flex-wrap items-center gap-[var(--spacing-sm)] text-role-label text-[var(--color-text-muted)]"
@@ -300,12 +205,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
           ))}
         </div>
 
-        {/*
-          The "Colour by" control. `aria-labelledby` rather than
-          `aria-label` so the visible "Colour by" span IS the accessible
-          name — a screen reader is not told the label twice. A static id is
-          safe because this chart renders once per page.
-        */}
+                {/* `aria-labelledby` so the visible text is the name and is read once. */}
         <div className="flex items-center gap-[var(--spacing-xs)] text-role-label text-[var(--color-text-muted)]">
           <span id="bubble-chart-color-by-label">{COLOR_BY_LABEL}</span>
           <div
@@ -334,17 +234,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
         </div>
       </div>
 
-      {/*
-        This sentence names the pointer affordance honestly rather than
-        claiming keyboard operability the chart does not have. Real DOM text,
-        so it reaches a screen reader too. The svg's axis titles and the
-        "Colour by" control's segment labels now both carry "Total" and
-        "Sigma Score" on screen, so `TeamsBubbleChart.test.tsx` asserts those
-        two exact strings SCOPED to `within(screen.getByRole("img"))` rather
-        than with an unscoped single-match `getByText` — a second on-screen
-        occurrence of either word is fine, as long as the axis title inside
-        the chart still carries it.
-      */}
+            {/* Promises pointer use only; the chart has no keyboard control. */}
       <p className="text-role-label text-[var(--color-text-muted)]">
         Hover a point for its team; click to open that team's page.
       </p>
@@ -366,7 +256,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
             onClick={handleClick}
             className={cn(onSelectTeam !== undefined && hoveredIndex !== null && "cursor-pointer")}
           >
-            {/* Gridlines and tick labels — every coordinate derives from `plot`, `model.x`/`model.y` and `BUBBLE_CHART`, no literal offsets. */}
+                        {/* Gridlines and tick labels. */}
             {model.x.ticks.map((tick) => {
               const tx = projectX(tick, model.x, plot);
               return (
@@ -390,14 +280,14 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
               );
             })}
 
-            {/* Tone paths, in BUBBLE_TONE_DRAW_ORDER, skipping empty groups — at most four DOM nodes regardless of team count. */}
+                        {/* One path per tone, empty ones skipped. */}
             {BUBBLE_TONE_DRAW_ORDER.map((tone) => {
               const d = pathByTone.get(tone);
               if (!d) return null;
               return <path key={tone} data-tone={tone} className={cn("bubble-tone", `bubble-tone--${tone}`)} d={d} />;
             })}
 
-            {/* Axis titles. X: the Total column's own label, never a re-typed literal. Y: SIGMA_AXIS_LABEL, the full name, per the recorded vocabulary rule, even though the table column abbreviates it to fit. */}
+                        {/* Axis titles. Y uses the full name, not the table's short one. */}
             <text x={plot.left + plot.width / 2} y={BUBBLE_CHART.height - 6} textAnchor="middle" fontSize={12} fill="var(--color-text-muted)">
               {totalLabel}
             </text>
@@ -412,17 +302,7 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
               {SIGMA_AXIS_LABEL}
             </text>
 
-            {/*
-              The highlight ring, the last child so it draws on top of the
-              tone paths. Reads its own coordinates off `hitIndex` (not off
-              `model.points` reprojected) — that is what guarantees the ring
-              is centred on the drawn dot. `pointerEvents` off so it can never
-              itself become a hit target. No `data-tone` attribute: that
-              attribute is the node-count invariant's own selector, and adding
-              it here would corrupt the measurement it exists to take. The ink
-              token, not a tier colour: the ring says which one, the fill
-              underneath still says which tier.
-            */}
+                        {/* Highlight ring, drawn last to sit on top. No `data-tone`: tests count nodes by it. */}
             {hoveredIndex !== null && (
               <circle
                 data-testid="bubble-chart-highlight"
@@ -438,17 +318,11 @@ export function TeamsBubbleChart({ rows, onSelectTeam, colorBy = "total", onColo
           </svg>
         )}
 
-        {/*
-          The tooltip card. `pointer-events-none` is load-bearing, not
-          cosmetic: without it the card would intercept the pointer, the svg
-          would fire `pointerleave`, the card would unmount, the pointer would
-          land back over the svg, and the tooltip would flicker in an infinite
-          loop. `aria-hidden`: this is a transient, pointer-only duplicate of
-          a table row — an ARIA live region would fire at pointer-move rate
-          and interrupt the user continuously, and leaving it exposed but
-          silent would put a node in the accessibility tree that appears and
-          vanishes under a pointer the AT user is not driving.
-        */}
+                {/*
+                  `pointer-events-none` is required, or the card steals the pointer and
+                  flickers. `aria-hidden`: it repeats a table row, and a live region
+                  would fire on every move.
+                */}
         {hoveredPoint && tooltipAnchor && (
           <div
             data-testid="bubble-chart-tooltip"

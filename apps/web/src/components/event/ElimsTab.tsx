@@ -7,28 +7,12 @@ import { EmptyState } from "../StateViews.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * The Elims tab: every elimination match of this event — `compLevel` in
- * the closed set `ef`/`qf`/`sf`/`f`, selected by `isElimCompLevel` and by
- * no filter written here — as ONE FLAT LIST with NO bracket grouping, each
- * round labelled by `matchLabel()`'s existing output. There is no bracket
- * because the structure genuinely cannot be recovered from the published
- * fields: from 2023 on, `compLevel` is `sf` for nearly every playoff match
- * (2025 alone publishes 3,923 `sf` rows against 5 `qf`), so a round would
- * have to be inferred from set-number ordering, and 2022's best-of-three
- * bracket needs an entirely different path. A partial bracket drawn from an
- * inference would be pixel-identical to a real one while being wrong in a
- * way the reader cannot detect.
+ * Every playoff match as one flat list, with no bracket. The published fields
+ * cannot rebuild the bracket: since 2023 nearly every playoff match is `sf`. A
+ * guessed bracket would look real while being wrong.
  *
- * Otherwise this is `QualsTab.tsx`'s sibling with one predicate swapped:
- * the same client-side merge, the same fresh-per-tab axis domain (an
- * elimination alliance's own score range sits mostly ABOVE a qualification
- * alliance's — measured `2025mnmi`: quals [28, 196], elims [91, 225] — so a
- * shared domain would crowd this tab into the plot's right-hand edge), and
- * `EventMatchTable` consumed completely unchanged: every bonus-RP dot on
- * every elimination row renders `unknown` because `isBonusRpCompLevel`
- * (already applied inside that table) returns `false` for all four
- * elimination levels — playoffs award no bonus RP, so `unknown` here is this
- * tab's NORMAL state, not a degraded one.
+ * The axis domain is this tab's own, since playoff scores run higher than quals.
+ * Bonus RP dots read `unknown` here because playoffs award none.
  */
 export interface ElimsTabProps {
   artifact: EventArtifact;
@@ -38,12 +22,7 @@ export interface ElimsTabProps {
 
 const ELIMS_SKELETON_ROW_COUNT = 6;
 
-/**
- * The pending state's placeholder — the same scroll-region wrapper shape the
- * populated tab uses (mirrors `QualsTabSkeleton`), so the pending and
- * populated states share a footprint and the panel does not jump when data
- * lands.
- */
+/** Pending state, with the populated tab's footprint so nothing jumps. */
 export function ElimsTabSkeleton() {
   return (
     <div data-testid="elims-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
@@ -53,27 +32,8 @@ export function ElimsTabSkeleton() {
 }
 
 /**
- * Renders `EmptyState` (no table, no axis header, no scroll region) when the
- * merged row list is empty — 239 of the corpus's 1,581 events (15%) carry
- * zero elimination matches, the single most common absent-data shape on this
- * page, not a defensive branch. Renders the full table for an event with
- * zero PLAYED but some scheduled elimination matches — empty means zero
- * elimination matches at all, never "none played yet".
- *
- * The body is IMPORTED from `QualsTab.tsx`'s exported `QUALS_EMPTY_STATE_BODY`
- * rather than retyped, so this tab renders the identical sentence rather
- * than a paraphrase. The `QUALS_` prefix reads oddly on this tab and that
- * is deliberate: the
- * sentence is shared by contract, and renaming or relocating it would mean
- * editing a dependency's shipped export and its test file for a purely
- * cosmetic gain, against the real risk of turning a green suite red.
- *
- * The sentence actually fits THIS tab BETTER than it fits Quals — its
- * not-yet-published framing is exactly right for the dominant case here (an
- * event mid-schedule whose bracket does not exist yet), and the
- * Championship-Finals case that made the sentence slightly wrong on the
- * Quals tab does not arise here, since a Championship Finals event has a
- * full 15-16 row elimination slate.
+ * `EmptyState` means the event has no playoff matches at all, not that none has
+ * been played. The body text is shared with the Quals tab.
  */
 export function ElimsTab({ artifact, season, algorithmId }: ElimsTabProps) {
   const rows = useMemo(() => mergeEventMatches(artifact.matches, artifact.upcoming, isElimCompLevel), [artifact]);

@@ -1,24 +1,7 @@
 /**
- * Content coverage for `districtLedgerContent.ts` (phase 10 plan 08).
- *
- * The same three jobs, in the same deliberately different styles, as
- * `awardsContent.test.ts`, and for the same recorded reasons.
- *
- * STRUCTURE is pinned BY EQUALITY against a hand typed literal array, never by
- * iterating the exported constant. This repo has a recorded iteration list
- * trap: a test that iterates a list silently absorbs a newly added entry.
- *
- * VOICE is asserted at RUNTIME over the exported string VALUES, never grepped
- * from source, because the content module's own doc comments legitimately use
- * dashes. The collector builds `{ where, text }` records so a failure names
- * the string that broke the rule.
- *
- * NUMBERS are pinned as substrings. Every figure either page states was
- * measured by committed code, and `REQUIRED_FIGURES` carries a comment naming
- * the generating source for each group. Pinning them means a prose rewrite
- * cannot quietly drop a sample size or drift a percentage away from what the
- * committed constant holds. If a measurement is rerun and a number moves, this
- * test failing is the CORRECT outcome: update the prose and this list together.
+ * Structure is compared with a hand typed list, so a new entry cannot slip in.
+ * Voice is checked on exported string values. Figures are pinned as substrings:
+ * if a rerun moves a number, update the prose and this list together.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -34,10 +17,7 @@ const EN_DASH = "–";
 const EM_DASH = "—";
 const PLUS_MINUS = "±";
 
-/**
- * The six section ids, hand typed, in render order. Changing
- * `DISTRICT_LEDGER_SECTIONS` without changing this is the failure caught here.
- */
+/** The section ids in render order, hand typed. */
 const EXPECTED_SECTION_IDS = [
   "how-district-points-work",
   "how-open-categories-are-predicted",
@@ -47,59 +27,38 @@ const EXPECTED_SECTION_IDS = [
   "what-this-does-not-model",
 ];
 
-/**
- * Every measured figure the page states, as it reads on the page.
- *
- * Sources, one group per generating command:
- *   - the reconciliation counts and the point values:
- *     `npx vitest run packages/core/districts/pointFormulas.reconciliation.test.ts`
- *     (10-01), whose qualification, selection and playoff blocks assert these
- *     populations against real TBA reported values.
- *   - the district championship weight: the same test's divisioned block, whose
- *     observations are recorded as base values "divided by the 3x DCMP weight"
- *     (10-01-SUMMARY).
- */
+/** Every measured figure on the page, grouped by the command that produces it. */
 const REQUIRED_FIGURES = [
-  // Qualification block: 29,796 checked, 0 mismatches.
+  // Qualification points reconciliation: 0 mismatches.
   "29,796",
-  // Alliance selection block: 20,209 checked, 0 mismatches.
+  // Alliance selection reconciliation: 0 mismatches.
   "20,209",
-  // Playoff block: 491 brackets routed, 10,547 values checked, 0 mismatches
-  // (re-measured 2026-10-09, quick task 261009-tx8: no bracket left unresolved).
+  // Playoff reconciliation: 0 mismatches.
   "491",
   "10,547",
   "0 mismatches",
-  // selectionPoints.ts, exhaustive over all 32 slot by alliance combinations.
+  // selectionPoints.ts
   "17 minus the alliance number",
-  // PLAYOFF_PLACEMENT_POINTS in bracket.ts: [30, 20, 13, 7, 0, 0, 0, 0].
+  // PLAYOFF_PLACEMENT_POINTS in bracket.ts
   "30 for first",
   "20 for second",
   "13 for third",
   "7 for fourth",
-  // districtTierWeight: the DCMP weight is 3 in every registered season.
+  // districtTierWeight
   "three times",
 
-  // --- `pnpm measure:award-slate` (quick task 261014-qje) -----------------
-  // `npx tsx scripts/measureAwardSlate.ts`, run 2026-10-14 and saved as
-  // `261014-qje-measure.txt`. Its DISTRICT TIER 2026 block prints the 2026
-  // expected counts per district event: impact 0.9709, engineeringInspiration
-  // 0.9806, rookieAllStar 0.9091 (over events with a rookie), judged 11.7087.
-  // Its DISTRICT POINT AWARD CENSUS checks 29871 team events with 0 mismatches.
+  // pnpm measure:award-slate
   "0.97 Impact awards",
   "0.98 Engineering Inspiration awards",
   "11.71 other team awards",
   "0.91 Rookie All Star awards",
   "29,871 rows, 0 mismatches",
 
-  // --- `pnpm measure:selection-agreement` ---------------------------------
-  // `npx tsx scripts/measureSelectionAgreement.ts --captain-seasons 2023-2026
-  //  --seasons 2026 --warmup-from 2026`, run 2026-12-28 under SPR 12.0.0. Cross checked against
-  // the exported MEASURED_* constants beside that script and, for the captain
-  // half, against selectionModel.reconciliation.test.ts's own assertions.
+  // pnpm measure:selection-agreement
   "485 events",
   "3,879 of 3,880", // MEASURED_PROGRESSIVE_CORRECT_SLOTS of MEASURED_CAPTAIN_SLOTS
   "99.97%",
-  "976 of 3,880", // MEASURED_NAIVE_CORRECT_SLOTS, the labelled baseline
+  "976 of 3,880", // MEASURED_NAIVE_CORRECT_SLOTS
   "25.15%",
   "3.75%", // MEASURED_CAPTAIN_COIN_FLOOR
   "2,256 turns", // MEASURED_PICK_TURNS
@@ -108,17 +67,14 @@ const REQUIRED_FIGURES = [
   "1,128 turns", // MEASURED_FIRST_PICK_TURNS and MEASURED_SECOND_PICK_TURNS
   "44.86%", // MEASURED_FIRST_PICK_EXACT_AGREEMENT
   "3.95%", // MEASURED_FIRST_PICK_COIN_FLOOR
-  "22.96%", // MEASURED_SECOND_PICK_EXACT_AGREEMENT — the figure 10-02 forbids softening
+  "22.96%", // MEASURED_SECOND_PICK_EXACT_AGREEMENT
   "7.85%", // MEASURED_SECOND_PICK_COIN_FLOOR
   "62.63%", // MEASURED_TOP3_AGREEMENT
-  "2026milac", // MEASURED_PROGRESSIVE_MISSES, the single named miss
-  "position 4", // MEASURED_MEDIAN_MODEL_RANK, second picks (10-02's PICK-ORDER block)
-  "position 2", // the same block's first pick median
+  "2026milac", // MEASURED_PROGRESSIVE_MISSES
+  "position 4", // MEASURED_MEDIAN_MODEL_RANK, second picks
+  "position 2", // first pick median
 
-  // --- `pnpm measure:alliance-win-probability` ----------------------------
-  // `npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026
-  //  --warmup-from 2026`, run 2026-12-28 under SPR 12.0.0. Cross checked against the exported
-  // MEASURED_* constants beside that script.
+  // pnpm measure:alliance-win-probability
   "23,153", // MEASURED_SCORED_ROWS
   "0.0516", // MEASURED_MEAN_ABSOLUTE_GAP
   "0.0399", // MEASURED_MEDIAN_ABSOLUTE_GAP
@@ -129,65 +85,27 @@ const REQUIRED_FIGURES = [
   "0.2494", // MEASURED_COIN_BRIER
   "0.2078", // MEASURED_SIGN_ONLY_BRIER
 
-  // --- the recorded limits ------------------------------------------------
-  // 10-06's districtBake.test.ts prints the seed to seed spread at the
-  // production draw budget; DISTRICT_BAKE_SCHEDULE_COUNT x
-  // DISTRICT_BAKE_DRAWS_PER_SCHEDULE is the 4,000.
+  // districtBake.test.ts: schedules times draws per schedule.
   "4,000 draws",
   "0.03525",
 
-  // --- `SIMULATION_DRAWS` ------------------------------------------------
-  // `apps/web/src/workers/simulationProtocol.ts` exports the one draw count
-  // every browser simulation on this site shares. The advancement chance is a
-  // share of exactly that many runs, so the page states the constant.
+  // SIMULATION_DRAWS in simulationProtocol.ts
   "1,000 runs",
 
-  // --- `pnpm measure:champ-cutoff` ----------------------------------------
-  // `npx tsx scripts/measureChampCutoff.ts`, re-run 2026-10-14 by quick task
-  // 261014-qje on freshly composed artifacts after the award draws moved onto
-  // the award slate (saved as `261014-qje-champ-cutoff-after.txt`). Its
-  // WALK-FORWARD TUNED LINES block: simulated MAE 17.6 (gate line 2: 17.58)
-  // and same position naive MAE 39.0 (gate line 3: 39.03), n = 69 with no
-  // season skipped; printed range coverage reads 48 of 69 (69.6%). The run
-  // before it read 17.62, 39.03 and 48 of 69 (261014-qje's before run); the
-  // figures published from 2026-10-07 until 261014-qje were 17.8, 40.5 and
-  // 49 of 69 (71.0%). Quick task 261015-3g4 reproduced 17.58, 39.03 and 48
-  // of 69 exactly on a fresh compose stamped awardModelVersion 2.0.0, with
-  // no --check-history drift.
+  // pnpm measure:champ-cutoff
   "17.6 points",
   "39.0 for the midpoint rule",
   "69 district seasons",
   "48 of 69 seasons, 70%",
 
-  // --- `pnpm measure:district-cutoff` -------------------------------------
-  // `npx tsx scripts/measureDistrictCutoff.ts`, run 2026-10-15 by quick task
-  // 261015-3g4 (joint arm, on the as-of path at spr@11.0.0+baseline, on a
-  // fresh compose carrying award model 2.0.0; saved as
-  // `261015-3g4-after-district-cutoff-report.txt`). Its All positions line:
-  // simulated MAE 1.2 and midpoint rule MAE 2.2 against the settled cutoff
-  // (gate line 1: 1.21 < 2.16, n = 205, PASS), n = 205 positions over 48
-  // district seasons; gate line 2 reads 184 of 205 (89.8%), FAIL above the
-  // 72% to 88% band, NO-GO, published as measured. The run before it,
-  // 261014-qv2 under the retired per team award model, read 1.20 < 1.93
-  // and 179 of 205 (87.3%, PASS). The 2026-10-07 stored odds run read 1.15
-  // against 1.77 and 181 of 203, retired because it priced open events with
-  // odds from after the stop.
+  // pnpm measure:district-cutoff
   "48 district seasons",
   "1.2 points on average over 205 positions",
   "2.2 for the midpoint rule",
   "184 of those 205 positions, 90%",
 ];
 
-/**
- * The nine recorded limitations, by their own row labels, hand typed. A later
- * edit cannot drop one without turning this red. Sources: 10-04 and quick task
- * 261007-4qr record the first four in `ledgerSimulation.ts` (the fourth is
- * the short roster rule, `draftedAllianceCount`); 10-06 the next three in
- * `districtBake.ts` and `publishDistricts.ts`, with quick task 260928-p8i
- * (SPR 9.0.0) adding the rookie rule's rating of a team with no result yet
- * (`packages/harness/sigmaCarry.ts`) among them; and 10-05 the rest in
- * `districtRefresh.ts`'s module header.
- */
+/** The recorded limitations by row label, hand typed so none can be dropped silently. */
 const EXPECTED_LIMITS = [
   "Declines are not modelled",
   "The award draw does not depend on how a team did on the field",
@@ -201,7 +119,7 @@ const EXPECTED_LIMITS = [
   "A Locked waits until an event's Impact award is listed and its award list has been unchanged for an hour",
 ];
 
-/** A retired name or a retired piece of vocabulary must never reach a public page. */
+/** Retired names and vocabulary must never reach a public page. */
 const RETIRED_VOCABULARY: readonly { readonly label: string; readonly pattern: RegExp }[] = [
   { label: "the retired internal rating name BPR", pattern: /\bBPR\b/ },
   { label: "the retired internal rating name VPR", pattern: /\bVPR\b/ },
@@ -210,7 +128,7 @@ const RETIRED_VOCABULARY: readonly { readonly label: string; readonly pattern: R
   { label: "a spread, which must never render", pattern: /\bspread\b/i },
 ];
 
-/** No singular first person anywhere on a public page. */
+/** No singular first person on a public page. */
 const FIRST_PERSON: readonly RegExp[] = [/\bI\b/, /\bmy\b/i];
 
 function tableStrings(where: string, table: DistrictLedgerTable | undefined): { where: string; text: string }[] {
@@ -235,7 +153,6 @@ function allStrings(): { where: string; text: string }[] {
   return out;
 }
 
-/** Every paragraph on the page, with the section it belongs to. */
 function allParagraphs(): { where: string; text: string }[] {
   const out: { where: string; text: string }[] = [{ where: "DISTRICT_LEDGER_LEAD", text: DISTRICT_LEDGER_LEAD }];
   for (const section of DISTRICT_LEDGER_SECTIONS) {
@@ -244,10 +161,7 @@ function allParagraphs(): { where: string; text: string }[] {
   return out;
 }
 
-/**
- * Sentence terminating periods only: a period followed by whitespace or by the
- * end of the string. A decimal point inside a figure is therefore not counted.
- */
+/** Counts periods followed by space or end, so decimals do not count. */
 function sentenceCount(text: string): number {
   return (text.match(/\.(\s|$)/g) ?? []).length;
 }
@@ -312,10 +226,7 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     const paragraphs = paragraphsOf("how-district-points-work");
     const anchor = paragraphs.findIndex((text) => text.startsWith("A team is also Locked when"));
     expect(anchor).toBeGreaterThan(-1);
-    // The joint proof paragraph (quick task 261009-2tr) follows the pooled
-    // Locked paragraph directly, then the settled playoffs paragraph (quick
-    // task 261008-26o), then the secured playoff points paragraph (quick task
-    // 261012-mw2), then these two.
+    // Order: pooled Locked, joint proof, settled playoffs, secured points, then these two.
     expect(paragraphs[anchor + 1]).toBe(
       "Once the District Championship alliances are picked, Locked on the Champ Locks tab also counts, for each team, the most rivals that can pass it or take a slot from it in any way the bracket and the awards can still fall, counting each rival once, and locks the team when that count is below the open slots. A championship played in divisions counts every division's bracket and the finals between the division winners. A district with two championships counts both of them."
     );
@@ -337,16 +248,16 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     expect(settled).toBeGreaterThan(-1);
     const secured = paragraphs[settled + 1]!;
     expect(secured.startsWith("A team still playing in the playoffs is credited the playoff points its wins have already secured")).toBe(true);
-    // Three sentences, no hyphen or dash of any kind, no tilde, no digit and no percentage.
+    // Three sentences, no dash, tilde, digit or percentage.
     expect(secured.split(". ")).toHaveLength(3);
     expect(secured).not.toMatch(/[-‐-―−~%\d]/);
-    // The rule is by WINS, never by matches played: the wording must not teach the refuted rule.
+    // The rule is by wins, never by matches played.
     expect(secured).toContain("by the wins each was on the field for");
     expect(secured).not.toMatch(/matches? (it|they|a team|a robot) (has |have )?played/);
     // The words the tab itself prints.
     expect(secured).toContain("reads at least that many points");
     expect(secured).toContain("the earned figure beside the team counts them");
-    // Said once in the whole page.
+    // Said once on the whole page.
     const everyParagraph = DISTRICT_LEDGER_SECTIONS.flatMap((section) => section.paragraphs);
     expect(everyParagraph.filter((text) => text.includes("its wins have already secured"))).toHaveLength(1);
     expect(everyParagraph.filter((text) => text.includes("sat out a win"))).toHaveLength(1);
@@ -365,7 +276,7 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     expect(live).toBeGreaterThan(-1);
     expect(paragraphs[live + 1]).toBe("Until a championship's points are posted for its whole field, a team not yet listed there is still treated as able to attend.");
     expect(paragraphs[live + 1]).not.toMatch(/[-‐-―−~]/);
-    // It is the section's last paragraph, and it is said once.
+    // The section's last paragraph, said once.
     expect(live + 1).toBe(paragraphs.length - 1);
     const everyParagraph = DISTRICT_LEDGER_SECTIONS.flatMap((section) => section.paragraphs);
     expect(everyParagraph.filter((text) => text.includes("still treated as able to attend"))).toHaveLength(1);
@@ -385,11 +296,10 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     );
     expect(live).toContain("not yet on the season's data");
     expect(live).toContain("cannot price yet");
-    // The shipped adjacency test finds the live paragraph by this opening, directly before the attend paragraph.
+    // Another test finds the live paragraph by this opening, just before the attend paragraph.
     expect(paragraphs[simulated + 2]!.startsWith("Until a championship's points are posted")).toBe(true);
     expect(paragraphs[simulated]).not.toMatch(/[-‐-―−~]/);
     expect(live).not.toMatch(/[-‐-―−~]/);
-    // The superseded rewound only wording is gone.
     expect(paragraphs.join(" ")).not.toContain("At a rewound point before the District Championship starts");
   });
 
@@ -438,7 +348,7 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     expect(paragraphs.find((text) => text.startsWith("Where the runs report"))).toBe(
       "Where the runs report which teams were left off every alliance, fifth to eighth means picked but out of the top four. At an event that has not started, fifth to eighth also counts the runs that left the team off every alliance."
     );
-    // The new paragraph sits directly after the alliance paragraph.
+    // Directly after the alliance paragraph.
     const settled = paragraphs.findIndex((text) => text.startsWith("An alliance whose placement is already settled"));
     expect(paragraphs[settled + 1]).toBe(
       "Where the runs report which teams were left off every alliance, fifth to eighth means picked but out of the top four. At an event that has not started, fifth to eighth also counts the runs that left the team off every alliance."
@@ -449,7 +359,7 @@ describe("districtLedgerContent: the rewound view and the championship field (26
     expect(paragraphs.find((text) => text.startsWith("The Playoffs list keeps"))).toBe(
       "The Playoffs list keeps third and fourth on separate rows, and its headline names the same best guess as the cell."
     );
-    // The superseded milestone wording is gone from the page.
+    // Old milestone wording must not return.
     expect(paragraphs.join(" ")).not.toMatch(/the milestone the bracket has actually reached|top four before the playoffs/);
   });
 });

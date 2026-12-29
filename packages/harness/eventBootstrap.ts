@@ -1,79 +1,34 @@
 /**
- * Event-blocked bootstrap, as ONE tested, exported helper so no call site
- * rolls its own resampler.
+ * Event blocked bootstrap. Matches in one event share teams and conditions, so resampling
+ * matches independently understates the error.
  *
- * Why blocking by event and not by match. Matches inside one event share
- * teams, a field, a game state and a day's officiating. Resampling MATCHES
- * independently pretends those are independent draws and therefore
- * understates every interval it produces. Measured on the tune pool:
- * match-level bootstrap SE **0.000896**, event-blocked SE **0.001219** —
- * the naive figure is 40% too small. An acceptance bar built on the naive
- * number would accept candidates that are indistinguishable from resampling
- * noise.
- *
- * Deliberately lives in `packages/harness`, not `packages/core` — this is a
- * TUNING/EVALUATION concern, and `packages/core` must stay free of anything
- * that is not Worker-importable prediction logic.
- *
- * ## The generic `statistic` parameter IS the design
- *
- * The same resampler produces two DIFFERENT standard errors, and the
- * distinction decides whether an acceptance rule is honest:
- *
- *   - **LEVEL SE** — `statistic = mean Brier of one model`. This is the
- *     0.001219 figure quoted above and the one to attach to a published
- *     interval around a single model's score.
- *   - **PAIRED-DIFFERENCE SE** — `statistic = mean of per-match
- *     (candidateBrier - incumbentBrier)`, both models scored on the SAME
- *     resampled events. This is what an acceptance bar on a difference
- *     actually needs: the bar is on a DIFFERENCE, so the paired SE is the
- *     faithful quantity. It is materially TIGHTER than either side's level
- *     SE, because the two models see the same matches and the shared
- *     match-difficulty variance cancels inside the difference before the
- *     resampling ever happens.
- *
- * Using a level SE where a paired SE belongs sets the bar far too high and
- * rejects real improvements; using a paired SE where a level SE belongs
- * publishes an interval that is too narrow. Both remain computable here on
- * purpose; an acceptance rule on a difference must take the PAIRED one.
+ * `statistic` decides which error you get. An acceptance rule on a difference between two
+ * models must use the paired per match difference. A published interval around one model's
+ * score must use its level. Using one for the other rejects real gains or overstates certainty.
  */
 
-/** The minimum a unit must carry for this module to block it: the event it belongs to. Any richer per-match record (a scored prediction, a paired Brier difference) structurally satisfies this. */
+/** The least a unit needs to be blocked: its event. */
 export interface EventBlockedUnit {
   readonly eventKey: string;
 }
 
 /** A resampled interval, reported with enough context that a reader can tell what was actually resampled. */
 export interface EventBootstrapResult {
-  /** `statistic` applied ONCE to the full, unresampled `units` — the value the standard error below is an uncertainty about. */
+  /** `statistic` on the full, unresampled units. */
   readonly pointEstimate: number;
-  /** Sample standard deviation of the resampled statistics — the event-blocked standard error. */
+  /** Sample standard deviation of the resampled statistics. */
   readonly standardError: number;
   readonly resamples: number;
-  /** Number of DISTINCT event blocks (the effective sample size, not `matchCount`). */
+  /** Number of event blocks, the effective sample size. */
   readonly eventCount: number;
   readonly matchCount: number;
   readonly seed: number;
-  /** The 2.5/97.5 percentiles of the resampled statistics — the percentile interval, reported alongside the SE rather than instead of it. */
+  /** The 2.5 and 97.5 percentiles of the resampled statistics. */
   readonly percentile: { readonly lower: number; readonly upper: number };
 }
 
-/**
- * 2000 resamples. At B resamples the Monte Carlo error on the reported
- * STANDARD ERROR is roughly `1 / sqrt(2B)` of that standard error — about
- * 1.6% here. The quantity this helper exists to keep apart is the ~36% gap
- * between the event-blocked and match-level figures (0.001219 vs 0.000896),
- * so 1.6% is an order of magnitude below the smallest difference that has
- * to be readable. More resamples would buy resolution nothing consumes;
- * fewer would put the resampler's own noise within sight of the effect.
- */
 export const DEFAULT_EVENT_BOOTSTRAP_RESAMPLES = 2000;
 
-/**
- * Default seed 42, matching `DEFAULT_SIGMA1_PARAMS.rpMonteCarloSeed`'s own
- * default — one arbitrary-but-fixed seed across the project rather than a
- * second arbitrary constant to remember.
- */
 export const DEFAULT_EVENT_BOOTSTRAP_SEED = 42;
 
 export interface EventBootstrapOptions {
@@ -81,15 +36,7 @@ export interface EventBootstrapOptions {
   readonly seed?: number;
 }
 
-/**
- * Deterministic PRNG (Mulberry32), the same construction
- * `packages/core/algorithms/simulation/rankSimulation.ts`'s `mulberry32`
- * uses, cited there to the same source. Copied rather than imported:
- * `rankSimulation.ts` is a browser-bundled client module — reaching into it
- * from here for four lines would create an import edge this module has no
- * other reason to have. The duplication is deliberate and is the same one
- * `rp/state.ts`'s header already documents accepting for `rpTeammateGains`.
- */
+/** Mulberry32, copied to avoid importing a browser client module. */
 function mulberry32(seed: number): () => number {
   let t = seed;
   return () => {
@@ -100,7 +47,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Sample (n-1 denominator) standard deviation — the bootstrap SE is the sample SD of the resampled statistics, not the population SD. */
 function sampleStandardDeviation(values: readonly number[]): number {
   if (values.length < 2) return 0;
   const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
@@ -108,12 +54,7 @@ function sampleStandardDeviation(values: readonly number[]): number {
   return Math.sqrt(sumSquares / (values.length - 1));
 }
 
-/**
- * Linear-interpolated percentile of an ALREADY-SORTED ascending array. The
- * plain nearest-rank alternative would quantize the reported interval to
- * 1/2000 of the resample distribution, which is visible at the third
- * significant figure of a 0.0012-scale standard error.
- */
+/** Linearly interpolated percentile of an ascending array. */
 function percentileOfSorted(sorted: readonly number[], fraction: number): number {
   if (sorted.length === 0) return Number.NaN;
   if (sorted.length === 1) return sorted[0]!;
@@ -126,23 +67,10 @@ function percentileOfSorted(sorted: readonly number[], fraction: number): number
 }
 
 /**
- * Resamples EVENT BLOCKS with replacement and applies `statistic` to each
- * resampled pool.
+ * Resamples event blocks with replacement and applies `statistic` to each pool. Blocks are in
+ * first appearance order, so a seed gives the same result on the same stream.
  *
- * Blocks are formed by grouping `units` on `eventKey` in FIRST-APPEARANCE
- * order (never a sort, and never a `Set` iteration whose order is incidental)
- * — so a caller replaying a chronological stream gets blocks in chronological
- * first-touch order, and two runs over the same stream draw the identical
- * blocks for the identical seed. Each of the `resamples` iterations draws
- * `eventCount` blocks with replacement and concatenates their member units;
- * `statistic` sees a pool of the same expected size as the original, made of
- * whole events.
- *
- * Throws for fewer than 2 distinct event blocks. A bootstrap over ONE block
- * resamples that same block every time, so every resampled statistic is
- * identical and the reported standard error is exactly 0 — a false claim of
- * perfect certainty, which is worse than no measurement at all. This is a
- * refusal to measure, not a defensive guard.
+ * Throws below 2 blocks: one block would report a standard error of 0, a false certainty.
  */
 export function eventBlockedBootstrap<T extends EventBlockedUnit>(
   units: readonly T[],
@@ -155,8 +83,6 @@ export function eventBlockedBootstrap<T extends EventBlockedUnit>(
     throw new Error(`eventBlockedBootstrap: resamples must be an integer >= 2, got ${resamples}`);
   }
 
-  // First-appearance grouping. `Map` preserves insertion order by spec, so
-  // this is a guarantee rather than an implementation detail.
   const blocksByEvent = new Map<string, T[]>();
   for (const unit of units) {
     const existing = blocksByEvent.get(unit.eventKey);
@@ -181,8 +107,7 @@ export function eventBlockedBootstrap<T extends EventBlockedUnit>(
     const pool: T[] = [];
     for (let b = 0; b < eventCount; b++) {
       const index = Math.floor(rng() * eventCount);
-      // `rng()` is [0, 1), so `index` is already in range; the clamp guards
-      // only the exact-1.0 case a future PRNG substitution could introduce.
+      // Guards against a future PRNG returning exactly 1.
       const block = blocks[index < eventCount ? index : eventCount - 1]!;
       for (const unit of block) pool.push(unit);
     }

@@ -1,23 +1,10 @@
 /**
- * A small, deterministic two-season corpus for the as-of capture tests
- * (quick task 261005-5g0): a 2023 warmup event (the cold start, so the 2024
- * season starts from a carried SPR state and a Sigma carry) and a 2024 season
- * shaped to exercise everything the as-of format has to get right.
- *
- *   - Two concurrent week 1 events sharing six teams, with one sort_time
- *     shared across them, so the cross-event tie order is exercised.
- *   - Week 2 events, one with a demo robot (`frc9970`) beside real teams, one
- *     still in progress (scheduled, unplayed qualification rows).
- *   - A championship division and its finals parent interleaved, so a team
- *     plays the division, then the parent, then the division again: two
- *     segments at one event.
- *   - A week 3 event whose schedule has landed and nothing is played, which
- *     gets a pre-schedule sidecar when presim is on for 2024.
- *
- * Every 2024 played match carries a real-shaped 2024 breakdown (the RP
- * threshold variables vary), so the RP beliefs, the population and the mean
- * shift all move. Every played sort_time other than the one deliberate tie is
- * unique, so a cut at any played row is an exact instant for the oracle.
+ * A deterministic two season corpus for the as of capture tests. 2023 is a warmup so 2024 starts
+ * from carried state. 2024 exercises:
+ *   - concurrent events sharing teams, with one shared sort_time (the cross event tie order)
+ *   - a demo robot, an event in progress, and an event with only a schedule
+ *   - a championship parent interleaved with its division (two segments at one event)
+ * Every other played sort_time is unique, so a cut at any played row is an exact instant.
  */
 import type { CorpusEvent, CorpusMatch } from "../../ingest/normalize.js";
 

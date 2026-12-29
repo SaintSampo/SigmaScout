@@ -432,7 +432,7 @@ describe("the restated useDistrictLedgerData.ts code", () => {
   // because the hook module cannot be imported in node. This digest covers
   // exactly those spans. When it fails, re-read the hook's changed code,
   // carry the change into `measureDistrictCutoff.ts`, then update the digest.
-  const HOOK_DIGEST = "2863f9ae4bbc26e71e3553516fc5c0f4ec4ec243bbd7ae6fe61538e8453ba6db";
+  const HOOK_DIGEST = "306c9fe232669ac85f9c5ffc9bbb26b1d227d0fb5fd76453a7a879dc2b5132db";
 
   it("matches the digest the restatement was written against", () => {
     const src = readFileSync("apps/web/src/components/districts/useDistrictLedgerData.ts", "utf8").replace(/\r\n/g, "\n");

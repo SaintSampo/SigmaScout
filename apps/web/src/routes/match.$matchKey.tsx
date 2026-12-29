@@ -22,11 +22,7 @@ import type { EventMatchRow } from "../components/event/eventMatchAxis.js";
 import type { PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
 import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.js";
 
-/**
- * The `/match/{matchKey}` route. Reuses `eventQueryOptions` UNCHANGED (no
- * new fetcher, no new artifact) so a reader arriving from the event page
- * hits a warm TanStack Query cache — the same artifact, the same query key.
- */
+/** The `/match/{matchKey}` route. Uses the event page's query, so arriving from there hits a warm cache. */
 export const Route = createFileRoute("/match/$matchKey")({
   validateSearch: MatchSearchSchema,
   component: MatchPage,
@@ -34,7 +30,7 @@ export const Route = createFileRoute("/match/$matchKey")({
 
 const MATCH_PAGE_EMPTY_STATE_BODY = "This usually means results haven't published yet. Check back shortly.";
 
-/** The pending state's placeholder — the single-row table shape, matching `QualsTabSkeleton`'s established pattern. */
+/** Pending state, shaped like the one row table. */
 function MatchPageSkeleton() {
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
@@ -50,22 +46,12 @@ function MatchPage() {
   const { algorithm } = Route.useSearch();
 
   const isValidKey = isValidMatchKey(matchKey);
-  // Declared unconditionally, before any early return — `eventKeyFromMatchKey`
-  // would throw on an invalid key, so this guards the call rather than
-  // letting the throw reach render. `""` never reaches `isValidEventKey`'s
-  // caller below because the query stays disabled and the invalid-key branch
-  // returns before the event key is ever used for a real lookup.
+  // `eventKeyFromMatchKey` and `seasonFromEventKey` throw on a bad key, and both
+  // values are needed before the early return.
   const eventKey = isValidKey ? eventKeyFromMatchKey(matchKey) : "";
-  // Also declared unconditionally and guarded the same way (`seasonFromEventKey`
-  // throws on an invalid key): Task 2's `useQueries` below needs a `season`
-  // value at the top of the component body, before the invalid-key early
-  // return, to build its (disabled, when invalid) query options.
   const season = isValidKey ? seasonFromEventKey(eventKey) : 0;
 
-  // 07-01-PLAN.md's established pattern, mirrored here exactly: the artifact
-  // query stays DISABLED until the algorithms manifest resolves a real
-  // version, and disabled entirely for an invalid match key so no fetch ever
-  // fires against a nonsense key.
+  // Wait for the real version, and never fetch for a bad key.
   const version = useAlgorithmVersion(algorithm);
 
   const { data, isPending, error, refetch } = useQuery({
@@ -73,21 +59,14 @@ function MatchPage() {
     enabled: isValidKey && version !== undefined,
   });
 
-  // Computed over ALL of the event's rows, never just this one — the site's
-  // one-shared-event-scale rule (sketch 003 variant C): this match's bands
-  // must be drawn on the same scale as the event's other matches, and a
-  // domain computed from a single row would be degenerate.
+  // The scale comes from all of the event's rows, so this match draws on the
+  // same scale as the others.
   const rows = useMemo(() => (data === undefined ? [] : mergeEventMatches(data.matches, data.upcoming, () => true)), [data]);
   const domain = useMemo(() => computeEventAxisDomain(rows), [rows]);
   const row = rows.find((candidate) => candidate.matchKey === matchKey);
 
-  // Task 2: the six roster team-season artifacts. ONE `useQueries` hook,
-  // declared here at the top level of the component body — before every
-  // early return — so its `queries` array may change LENGTH between renders
-  // (empty before the row resolves, six once it does) without this component
-  // ever changing how many HOOKS it calls. Mapping `useQuery` over a roster
-  // instead would be a hooks-count violation; this repo has already shipped a
-  // React #310 crash from hooks placed below an early return.
+  // One `useQueries`, above every early return: its array may change length, but
+  // the hook count may not (React error 310).
   const rosterKeys = useMemo(() => (row === undefined ? [] : [...row.redTeams, ...row.blueTeams]), [row]);
   const teamQueries = useQueries({
     queries: rosterKeys.map((teamKey) => ({
@@ -96,11 +75,7 @@ function MatchPage() {
     })),
   });
 
-  // Built here, not inside `MatchRobotGrid` (which stays a pure function of
-  // its props per Task 2's own contract). A team artifact that 404s or fails
-  // degrades to `{ isPending: false }` with no artifact — the card shows the
-  // fallback tile and the no-metrics note, never an error that takes down
-  // the whole match page.
+  // A failed team file leaves that card without metrics; it never fails the page.
   const byTeamKey: Record<string, MatchRobotRecord> = {};
   rosterKeys.forEach((teamKey, index) => {
     const result = teamQueries[index];
@@ -108,14 +83,6 @@ function MatchPage() {
     const teamArtifact = result.data;
     byTeamKey[teamKey] = {
       artifact: teamArtifact,
-      // `preMatchMetrics` reads the row PRECEDING this match in a team's
-      // `metricHistory`, and it is fed the PUBLISHED array directly. Between
-      // 260917-jr4 and 260923-3w7 it could not be: the tick wrote no team
-      // artifact, so for any match folded since the last republish the
-      // published array held neither this match's row nor the ones after it,
-      // and this page reconstructed them from the event artifact's `live`
-      // block. The tick writes the team artifact again, so the rows are
-      // already here.
       preMatch: teamArtifact !== undefined && row !== undefined ? preMatchMetrics(teamArtifact.metricHistory, matchKey, { played: row.played }) : undefined,
       isPending: result.isPending,
     };
@@ -129,17 +96,14 @@ function MatchPage() {
     );
   }
 
-  // A 404 means no artifact was ever published for this event — the same
-  // branch `event.$eventKey.tsx` applies, one level down. Every OTHER fetch
-  // failure (500, network error, a validation failure) stays the ordinary
-  // page-level error.
+  // 404 means nothing was published for this event.
   const is404 = error instanceof ArtifactFetchError && error.status === 404;
 
   const loadedRow = !error && data !== undefined ? row : undefined;
 
   return (
     <>
-      {/* Until the event file loads, the key stands in for the match's name and an empty line holds the meta line's place. */}
+      {/* Until the event file loads, the key stands in for the match's name. */}
       <PageHeader
         title={loadedRow === undefined ? matchKey : matchLabel(loadedRow)}
         meta={
@@ -187,9 +151,7 @@ function MatchPageBody({
   algorithm: PublishedAlgorithmId;
   byTeamKey: Readonly<Record<string, MatchRobotRecord>>;
 }) {
-  // `parseMatchVideoKey` is the ONLY resolver; an unparseable key renders
-  // nothing at all, identically to a missing one (T-7eu-01 preserved by
-  // reuse, never re-implemented). No video URL is ever constructed here.
+  // The only video key parser: never build a video URL here.
   const parsedVideo = parseMatchVideoKey(row.video);
 
   return (
@@ -204,9 +166,7 @@ function MatchPageBody({
         </div>
       )}
 
-      {/* Task 2: the six robots — this grid has its own per-card pending
-          state and paints independently of the heading/table above, which
-          already rendered from the event artifact alone. */}
+      {/* This grid has its own pending state and does not block the table above. */}
       <MatchRobotGrid redTeams={row.redTeams} blueTeams={row.blueTeams} byTeamKey={byTeamKey} season={season} algorithm={algorithm} tierCuts={data.tierCuts} />
     </div>
   );

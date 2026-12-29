@@ -22,12 +22,11 @@ export interface TeamHeaderProps {
   algorithmId: PublishedAlgorithmId;
   season: number;
   teamNumber: number;
-  /** The team's metrics after its last official match. Absent means the numbers shown are season-final, and the label says so. */
+    /** Metrics after the last official match. Absent means season final numbers are shown. */
   officialMetrics?: Metrics;
   tabs: ReactNode;
 }
 
-/** "Top 5%" for Legendary, "Top 25%" for Epic, "Top 50%" for Rare. Common gets no words. */
 function tierWords(tier: Tier | undefined): string | undefined {
   if (tier === undefined || tier === "common") return undefined;
   const band = TIER_BANDS.find((entry) => entry.tier === tier);
@@ -48,11 +47,7 @@ function rankLabel(entry: RankEntry): string {
   return entry.value ?? "";
 }
 
-/**
- * The Teams list filtered to the pool a rank was counted in. A state pool is
- * gated on country too, so a state link carries both or it would land on a
- * larger pool than the number describes.
- */
+/** The Teams list filtered to the rank's pool. A state pool also needs the country, or the link lands on a bigger pool. */
 function rankSearch(entry: RankEntry, season: number, algorithmId: PublishedAlgorithmId) {
   const base = { year: season, algorithm: algorithmId, sortDir: "desc" as const };
   if (entry.scope === "country") return { ...base, country: entry.value };
@@ -62,12 +57,9 @@ function rankSearch(entry: RankEntry, season: number, algorithmId: PublishedAlgo
 }
 
 /**
- * The top of a team page: who the team is, its record, where it ranks, and
- * one big rating with its three parts beside it.
- *
- * The rating and its parts are read after the team's last official match when
- * the route could find one, so they match the Teams list. The ± is the
- * season's Sigma: a single match row carries no tiered Sigma of its own.
+ * Team page header. Ratings are as of the last official match when known, to
+ * match the Teams list. The ± is the season's Sigma, since a match row has no
+ * tiered Sigma.
  */
 export function TeamHeader({ artifact, algorithmId, season, teamNumber, officialMetrics, tabs }: TeamHeaderProps) {
   const { record, metrics: seasonMetrics } = artifact.seasonStats;
@@ -76,13 +68,12 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
   const total = metrics[TOTAL_KEY];
   const totalTier = resolveMetricTier(total, TOTAL_KEY, artifact.tierCuts);
   const totalWords = tierWords(totalTier);
-  // An algorithm that publishes only a total (OPR) has no parts to show.
+    // OPR publishes only a total, so it has no parts.
   const parts =
     metricKeysFor(algorithmId, season).length > 1
       ? METRIC_GROUPS.map((group) => {
           const metric = metrics[group.metricKey];
-          // A part summed in the browser from rounded pieces is not the value
-          // the publisher ranked, so it never takes a tier from the cut points.
+                    // A part summed in the browser is not what the publisher ranked, so it gets no tier.
           const cuts = shown[group.metricKey] !== undefined ? artifact.tierCuts : undefined;
           return { key: group.id, label: group.label, metric, tier: resolveMetricTier(metric, group.metricKey, cuts) };
         })
@@ -93,7 +84,7 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
       title={artifact.nickname === "" ? `Team ${teamNumber}` : `${teamNumber} ${artifact.nickname}`}
       tabs={tabs}
       lead={
-        // Only when a photo is published. If it fails to load, the plain tile stands in.
+                // A photo that fails to load shows the plain tile.
         artifact.robotImageUrl !== undefined && (
           <Avatar className="size-16 rounded-lg after:rounded-lg md:size-24">
             <AvatarImage src={artifact.robotImageUrl} alt={`Team ${teamNumber} robot`} className="rounded-lg" />

@@ -1,30 +1,11 @@
 /**
- * Where an event is in its day, derived from the match list the tick already
- * holds, plus the rule for which TBA endpoints are worth polling in each phase
- * (quick task 261004-uyc). Pure: no I/O, no clock read (the caller hands `nowMs`
- * in), no `env`.
+ * Where an event is in its day, from the match list, and which TBA endpoints to poll in each phase.
+ * Pure. `alliances-posted` means a playoff row names both sides or the alliances endpoint returned
+ * some. `complete` means every playoff row is played and one colour has two wins in a finals set.
  *
- * THE SEVEN PHASES, in day order:
- *   no-schedule          TBA lists no match for the event at all.
- *   schedule-posted      a qualification schedule exists and nothing is played.
- *   quals-in-progress    some, not all, qualification matches are played.
- *   quals-complete       every qualification match is played; alliances are not
- *                        known yet (alliance selection is under way).
- *   alliances-posted     alliances are known: a playoff row names both alliances,
- *                        or the alliances endpoint already answered with some.
- *   playoffs-in-progress a playoff match has been played and the event is not over.
- *   complete             every playoff row is played and one colour has won the
- *                        finals series (two wins in the same finals set).
- *
- * A PHASE CAN MOVE BACKWARD, and the derivation allows it on purpose: TBA creates
- * the next playoff row after a result, so a `complete` event can regain an
- * unplayed row (a tied finals replay) and derive `playoffs-in-progress` again.
- * Nothing here is monotone, and nothing downstream may assume it is.
- *
- * `finalsDecided` is sharper than `districtEventState.ts`'s `playoffsDone` on
- * purpose, and stays local: a finals series is not over after match one, and a
- * phase of `complete` that fired early would stop the rankings poll while the
- * last matches still change standings. That module is not edited.
+ * A phase can move backward (a tied finals replay adds a row), so nothing may assume it is monotone.
+ * `finalsDecided` is stricter than `districtEventState.ts`'s `playoffsDone`: firing early would
+ * stop the rankings poll while standings still change.
  */
 import { isPlayed } from "../../../packages/ingest/normalize.js";
 import type { TbaMatch } from "../../../packages/ingest/schemas.js";
@@ -33,13 +14,13 @@ import type { LiveIngestState } from "./liveIngestState.js";
 export const EVENT_PHASES = ["no-schedule", "schedule-posted", "quals-in-progress", "quals-complete", "alliances-posted", "playoffs-in-progress", "complete"] as const;
 export type EventPhase = (typeof EVENT_PHASES)[number];
 
-/** The counts a phase is derived from. Everything `deriveEventPhase` needs and nothing it does not. */
+/** The counts a phase is derived from. */
 export interface LivePhaseFacts {
   readonly qualTotal: number;
   readonly qualPlayed: number;
   readonly playoffTotal: number;
   readonly playoffPlayed: number;
-  /** Playoff rows whose two sides BOTH name teams. A placeholder row TBA created with an empty side is not an alliance selection. */
+  /** Playoff rows with teams on both sides. A placeholder row is not an alliance selection. */
   readonly playoffWithBothAlliances: number;
   /** One colour holds two or more wins within a single finals set. */
   readonly finalsDecided: boolean;
@@ -51,7 +32,7 @@ export function deriveLivePhaseFacts(matches: readonly TbaMatch[]): LivePhaseFac
   let playoffTotal = 0;
   let playoffPlayed = 0;
   let playoffWithBothAlliances = 0;
-  // finals set number -> wins per colour
+  // finals set number to wins per colour
   const finalsWins = new Map<number, { red: number; blue: number }>();
 
   for (const match of matches) {
@@ -76,7 +57,7 @@ export function deriveLivePhaseFacts(matches: readonly TbaMatch[]): LivePhaseFac
   return { qualTotal, qualPlayed, playoffTotal, playoffPlayed, playoffWithBothAlliances, finalsDecided };
 }
 
-/** `alliancesKnown` is whether the alliances endpoint has answered with any alliance (the remembered `alliancesSeen`). */
+/** `alliancesKnown`: the alliances endpoint has returned some alliance. */
 export function deriveEventPhase(facts: LivePhaseFacts, alliancesKnown: boolean): EventPhase {
   if (facts.qualTotal === 0 && facts.playoffTotal === 0) return "no-schedule";
 
@@ -88,12 +69,12 @@ export function deriveEventPhase(facts: LivePhaseFacts, alliancesKnown: boolean)
     return facts.qualPlayed === 0 ? "schedule-posted" : "quals-in-progress";
   }
 
-  // Qualifications are all played, or there are none (a playoff only event).
+  // Quals are all played, or there are none (a playoff only event).
   if (facts.playoffWithBothAlliances > 0 || alliancesKnown) return "alliances-posted";
   return facts.qualTotal > 0 ? "quals-complete" : "schedule-posted";
 }
 
-/** How long after an official endpoint last changed it is still worth asking about. */
+/** How long after an official endpoint last changed it is still worth asking. */
 export const OFFICIAL_DATA_SETTLE_MS = 30 * 60 * 1000;
 
 export interface EndpointsToPoll {
@@ -101,7 +82,7 @@ export interface EndpointsToPoll {
   readonly alliances: boolean;
 }
 
-/** An endpoint is worth another poll while it has never been seen, or changed within the settle window. */
+/** Worth polling while never seen, or changed within the settle window. */
 function stillSettling(seen: boolean, changedAt: string | null, nowMs: number): boolean {
   if (!seen) return true;
   if (changedAt === null) return false;

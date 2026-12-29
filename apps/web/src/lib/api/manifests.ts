@@ -1,32 +1,16 @@
 /**
- * The narrow client-side algorithms-manifest fetcher.
- *
- * `AlgorithmsManifestClientSchema` deliberately declares its OWN narrow
- * schema rather than importing the harness's own full manifest-schema
- * module's `AlgorithmsManifestSchema`: the full schema transitively pulls in
- * the whole harness implementation — fine for `apps/worker`, wrong for a
- * browser bundle that only needs three id strings and their version labels.
- * This file declares only the preamble fields plus an array of entries
- * carrying `id`, `version`, `codeVersion` and `paramSetName`; any other key
- * on a real manifest entry (e.g. the real schema's optional `params`) is
- * silently stripped by Zod's default object mode, never validated — this
- * client has no use for it and must never import a schema that requires it.
- * The client must NOT import the harness manifest schema module.
- *
- * The fetch/parse/error shape mirrors `apps/worker/src/liveWindows.ts`'s
- * parse-or-throw discipline and `lib/api/teams.ts`'s named-error convention
- * — every thrown error here is a named `class X extends Error`, never a
- * bare `throw new Error(...)`.
+ * The algorithms manifest fetcher. It declares its own narrow schema on purpose:
+ * importing the harness's would pull the whole harness into the browser bundle.
  */
 import { z } from "zod";
 import { artifactUrl } from "../artifactOrigin.js";
 
-/** Must match `apps/worker/src/liveWindows.ts`'s `ALGORITHMS_MANIFEST_KEY` and `packages/harness/publish.ts`'s own manifest upload key exactly. */
+/** Must match the key in `apps/worker/src/liveWindows.ts` and `packages/harness/publish.ts`. */
 export const ALGORITHMS_MANIFEST_KEY = "v1/manifest/algorithms.json";
 
 const AlgorithmManifestEntryClientSchema = z.object({
   id: z.string().min(1),
-  /** `{codeVersion}+{paramSetName}` — the version identity. */
+  /** `{codeVersion}+{paramSetName}`. */
   version: z.string().min(1),
   codeVersion: z.string().min(1),
   paramSetName: z.string().min(1),
@@ -71,11 +55,7 @@ export async function fetchAlgorithmsManifest(): Promise<AlgorithmsManifestClien
   }
 }
 
-/**
- * The manifest changes only at a publish (05-UI-SPEC.md's "Algorithm
- * dropdown" populated row) — a long `staleTime` is correct: this is low-
- * stakes UI chrome, not a value that needs to track a live event tick.
- */
+/** The manifest only changes at a publish. */
 const ALGORITHMS_MANIFEST_STALE_TIME_MS = 30 * 60 * 1000;
 
 export function algorithmsManifestQueryOptions() {
@@ -83,10 +63,7 @@ export function algorithmsManifestQueryOptions() {
     queryKey: ["algorithms-manifest"] as const,
     queryFn: fetchAlgorithmsManifest,
     staleTime: ALGORITHMS_MANIFEST_STALE_TIME_MS,
-    // On failure the dropdown silently keeps the build-time list with no
-    // version suffix (05-UI-SPEC.md "Algorithm dropdown" error backstop) —
-    // a retry storm against a down/misconfigured manifest endpoint would be
-    // wasted work for chrome nobody is blocked on.
+        // On failure the dropdown keeps the built in list, so one retry is enough.
     retry: 1,
   };
 }

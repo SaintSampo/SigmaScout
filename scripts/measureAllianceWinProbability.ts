@@ -1,82 +1,15 @@
 /**
- * Measures the BROWSER'S alliance win probability against the site's own
- * published `pRedWin`.
+ * Measures the browser's alliance win probability
+ * (`allianceWinProbability.ts`, built from published `total` and `sigma`)
+ * against the site's own `pRedWin`. The published figure comes from SPR's raw
+ * variance, which is not published, so the gap can only be measured.
  *
- * ---------------------------------------------------------------------------
- * WHY THIS SCRIPT EXISTS
- * ---------------------------------------------------------------------------
+ * Walk forward: inputs come only from each team's state before the match
+ * (`publishedSprSnapshots.ts`). Every arm is scored with `scoreSet`, which counts
+ * ties; a scorer that drops them is not comparable. The multiplier diagnostic
+ * scales the variance and promotes nothing: the shipped function uses 1.
  *
- * `packages/core/algorithms/simulation/allianceWinProbability.ts` prices any
- * two rosters from the two numbers a published event artifact carries per team
- * (`metrics["total"].value`, `metrics["sigma"].value`). 10-RESEARCH.md rates the
- * assumption behind it — that `Phi((meanA - meanB) / sqrt(varA + varB))` over
- * the uncorrected `sum Sigma^2` is an honest approximation of SPR's real
- * `predict()` — as HIGH risk and genuinely unmeasured.
- *
- * A published number with no committed harness is the failure this project's
- * log names as its original sin. This script is that harness. 10-04 prices a
- * district bracket with the function; 10-08 states the gap on the methodology
- * page. Both quote what this printed, and nothing else.
- *
- * NO CONTROL ARM CAN RECONSTRUCT `pRedWin` FROM PUBLISHED FIELDS.
- * `Prediction.variance`'s own doc comment says so outright: `pRedWin` is
- * computed from SPR's RAW uncalibrated rating-space variance through a learned
- * `tau`, while the published `spread`/`variance` fields are display-calibrated
- * and structurally different quantities. That is exactly why the substitution
- * is measured end to end here rather than argued about.
- *
- * ---------------------------------------------------------------------------
- * WALK-FORWARD BY CONSTRUCTION
- * ---------------------------------------------------------------------------
- *
- * Every number the new formula sees comes from `scripts/publishedSprSnapshots.ts`
- * and nothing else: per played match, each involved team's `total` and `sigma`
- * as of its most recently played match STRICTLY BEFORE this one — which is what
- * a published event artifact carries for that team. A first-appearance team is
- * absent from the snapshot and its row is counted `unpriceable`, never
- * defaulted. Warmup seasons are replayed and not counted.
- *
- * ---------------------------------------------------------------------------
- * THE FOUR ARMS
- * ---------------------------------------------------------------------------
- *
- *   browser-formula   the new function over the before-match snapshot.
- *   published         `record.prediction.pRedWin` — what the site shows.
- *   coin              constant 0.5, the no-information floor that gives the
- *                     gap a scale.
- *   sign-only         clamped by the SIGN of the mean difference alone, which
- *                     separates how much of the formula's skill is the mean
- *                     from how much is the variance.
- *
- * ALL FOUR are scored through `scoreSet` from `packages/core/scoring/brier.ts`
- * and through nothing else. The published Brier counts ties against a target of
- * 0.5 and counts an exact-0.5 prediction as a no-call miss; a scratch
- * accumulator that silently drops ties has already manufactured a ~0.003
- * phantom regression on this project once. Two arms scored by two scorers is
- * not a comparison.
- *
- * ---------------------------------------------------------------------------
- * THE VARIANCE MULTIPLIER DIAGNOSTIC
- * ---------------------------------------------------------------------------
- *
- * The same mean absolute gap and Brier, recomputed with the combined variance
- * multiplied by 1, 2 and 3. The grid is chosen, not arbitrary: 3 is the roster
- * size `sigmaMatchBandVariance` multiplies in for the DISPLAY band, so the
- * multiplier-3 row directly re-tests `sigmaScore.ts`'s own documented finding
- * ("Win and tie odds keep the uncorrected variance: red's and blue's misses are
- * correlated, so widening it worsens Brier") at a new call site. EXPECTED
- * DIRECTION: multiplier 1 wins on Brier. Whatever comes out is reported in
- * whichever direction it came out. THE SHIPPED FUNCTION IS FIXED AT 1 AND THIS
- * SCRIPT PROMOTES NO MULTIPLIER.
- *
- * ---------------------------------------------------------------------------
- * CREDENTIAL-FREE AND OFFLINE
- * ---------------------------------------------------------------------------
- *
- * Read-only corpus, no network request, no R2 client, no environment variable,
- * no credential. Its `package.json` entry (`measure:alliance-win-probability`)
- * deliberately omits the `--env-file=.env` flag that `ingest:*` and `publish:*`
- * carry. The safe state here is structural, not procedural.
+ * Read-only corpus, no network, no credentials.
  *
  * Usage:
  *   npx tsx scripts/measureAllianceWinProbability.ts [--seasons 2026] [--warmup-from 2026] [--json]
@@ -102,45 +35,21 @@ import { parseSeasons } from "./scriptHelpers.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 
-// ═══════════════════════════════════════════════════════════════════════════
-// RECORDED CONSTANTS
-//
-// These are what the committed script PRINTED on the date below, over the
-// window below. They are not edited after being seen: changing the model means
-// re-running the command, not retyping a number. The corpus-guarded describe in
-// `measureAllianceWinProbability.test.ts` re-measures the same window and
-// asserts each of these within 1e-4, so a model change turns that test red
-// rather than leaving a stale number looking true.
-//
-// 10-08 quotes these on the methodology page.
-// ═══════════════════════════════════════════════════════════════════════════
+// Recorded results. `measureAllianceWinProbability.test.ts` re-measures and checks them to 1e-4,
+// and the methodology page quotes them. To change one, re-run `MEASURED_COMMAND` and update all
+// of them and the page copy in the same commit.
 
 /** The season spec whose rows the recorded figures were measured over. */
 export const MEASURED_WINDOW = "2026";
 /**
- * The warmup season. Equal to the scored season, i.e. NO earlier warmup: 2026
- * is replayed from the start of its own season.
- *
- * WHY, recorded rather than silently chosen. The wider window
- * (`--seasons 2026 --warmup-from 2025`) was measured first and its
- * corpus-guarded describe ran in 25,248 ms, over the plan's 25 s bar against
- * the node project's 30 s timeout. Per the plan's own instruction the window
- * was narrowed to 2026 alone and BOTH the constants below and the test that
- * pins them were restated in the same commit. The narrowed describe runs in
- * roughly 8 s. The wider run's figures, for reference and NOT pinned anywhere:
- * 20,475 scored rows, mean gap 0.0613, winner disagreement 5.19%, browser
- * Brier 0.1430 against the published 0.1396, accuracy 79.44% against 79.81%.
- * The narrowing costs 683 rows to a larger `unpriceable` count (a team's first
- * 2026 match has no carried-in rating), and moves every figure by less than a
- * point.
+ * Equal to the scored season, so there is no earlier warmup. A wider window made
+ * the test too slow.
  */
 export const MEASURED_WARMUP_FROM = 2026;
 /** The exact command that produced every recorded constant below. */
 export const MEASURED_COMMAND = "npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026 --warmup-from 2026";
 /** The date that command was run. */
 export const MEASURED_DATE = "2026-12-28";
-// An ingest that adds played 2026 matches moves these past the 1e-4 guard. Re-run the command and restate
-// every figure below, and the methodology copy that quotes them, in the same commit.
 
 /** Rows scored by every arm over `MEASURED_WINDOW`. */
 export const MEASURED_SCORED_ROWS = 23153;
@@ -176,10 +85,6 @@ export const MEASURED_COIN_BRIER = 0.24938452900272104;
 /** Brier of the sign-only arm, over the identical rows. */
 export const MEASURED_SIGN_ONLY_BRIER = 0.20778043290382062;
 
-// ───────────────────────────── pure helpers ─────────────────────────────
-// Everything in this section is pure and unit-tested in
-// measureAllianceWinProbability.test.ts.
-
 export const ARM_NAMES = ["browser-formula", "published", "coin", "sign-only"] as const;
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -188,23 +93,14 @@ export function coinProbability(): number {
   return 0.5;
 }
 
-/**
- * The mean difference's SIGN alone, clamped to the same bounds every other arm
- * uses. Separates how much of the formula's skill is the mean from how much is
- * the variance. An exact tie in means is an exact 0.5 — a no-call, which
- * `brier.ts` counts as a miss rather than crediting to a side.
- */
+/** Only the sign of the mean difference. Shows how much skill comes from the mean alone. An exact tie is a no call. */
 export function signOnlyProbability(meanDifference: number): number {
   const eps = ALLIANCE_WIN_PROBABILITY_EPSILON;
   if (!Number.isFinite(meanDifference) || meanDifference === 0) return 0.5;
   return meanDifference > 0 ? 1 - eps : eps;
 }
 
-/**
- * The browser formula with the combined variance scaled by `multiplier`, for
- * the diagnostic only. At `multiplier === 1` it is arithmetically identical to
- * `allianceWinProbability`, which the test asserts rather than assumes.
- */
+/** The browser formula with the variance scaled, for the diagnostic. At 1 it equals `allianceWinProbability`. */
 export function browserFormulaWithMultiplier(
   meanDifference: number,
   combinedVariance: number,
@@ -218,7 +114,7 @@ export function browserFormulaWithMultiplier(
   return Math.min(1 - eps, Math.max(eps, standardNormalCdf(z)));
 }
 
-/** Whether two probabilities fall on OPPOSITE sides of 0.5. An exact 0.5 on either side is not a disagreement about the winner; it is an abstention. */
+/** An exact 0.5 on either side is not a disagreement. */
 export function disagreeOnWinner(a: number, b: number): boolean {
   return (a > 0.5 && b < 0.5) || (a < 0.5 && b > 0.5);
 }
@@ -229,7 +125,7 @@ export interface GapStats {
   readonly p90: number;
 }
 
-/** Mean, median and 90th percentile of a gap vector. `undefined` — never NaN — for an empty vector. */
+/** `undefined`, never NaN, for an empty vector. */
 export function absoluteGapStats(gaps: readonly number[]): GapStats | undefined {
   if (gaps.length === 0) return undefined;
   const sorted = [...gaps].sort((a, b) => a - b);
@@ -241,10 +137,9 @@ export function absoluteGapStats(gaps: readonly number[]): GapStats | undefined 
   return { mean: sum / n, median, p90: sorted[p90Index]! };
 }
 
-/** Why a row was excluded. Each has its own counter; a lumped `skipped` count cannot be audited. */
+/** Why a row was excluded from every arm. */
 export type SkipReason = "fullyDemoMatch" | "fullyDqZeroScoreSide" | "coldStart" | "unpriceable";
 
-/** One scored row, carrying everything every arm and every diagnostic needs. */
 export interface ScoredRow {
   readonly season: number;
   readonly matchKey: string;
@@ -257,11 +152,6 @@ export interface ScoredRow {
 
 export type RowVerdict = { readonly kind: "scored"; readonly row: ScoredRow } | { readonly kind: "skipped"; readonly reason: SkipReason };
 
-/**
- * The gating rules, in one place so each has its own name and each is
- * separately assertable. Order matters only for which counter a doubly-bad row
- * lands in; every rule below excludes the row from every arm.
- */
 export function classifyRow(snapshotRow: PublishedSprSnapshotRow): RowVerdict {
   const match = snapshotRow.match;
   if (isFullyDemoAlliance(match.redTeams) || isFullyDemoAlliance(match.blueTeams)) {
@@ -273,8 +163,7 @@ export function classifyRow(snapshotRow: PublishedSprSnapshotRow): RowVerdict {
   ) {
     return { kind: "skipped", reason: "fullyDqZeroScoreSide" };
   }
-  // `pRedWin` was forced to exactly 0.5 on a cold-start match; it is not a
-  // prediction to compare against.
+  // Cold start matches have `pRedWin` forced to 0.5.
   if (snapshotRow.coldStart === true) return { kind: "skipped", reason: "coldStart" };
 
   const red = ratingsFromSnapshot(match.redTeams, snapshotRow.before);
@@ -282,7 +171,6 @@ export function classifyRow(snapshotRow: PublishedSprSnapshotRow): RowVerdict {
   const browserFormula = allianceWinProbability(red, blue);
   const published = snapshotRow.prediction.pRedWin;
   if (browserFormula === undefined || !Number.isFinite(published)) {
-    // The honest name for "the browser could not price this either".
     return { kind: "skipped", reason: "unpriceable" };
   }
 
@@ -311,7 +199,6 @@ export function classifyRow(snapshotRow: PublishedSprSnapshotRow): RowVerdict {
   };
 }
 
-/** Every arm's `scoreSet` block over one row set. One scorer, four arms. */
 export function scoreArms(rows: readonly ScoredRow[]): Record<ArmName, ScoreSetResult> {
   const by: Record<ArmName, ScoredPrediction[]> = {
     "browser-formula": [],
@@ -346,7 +233,6 @@ export function emptyCensus(): Census {
   return { totalRows: 0, fullyDemoMatch: 0, fullyDqZeroScoreSide: 0, coldStart: 0, unpriceable: 0, scored: 0 };
 }
 
-/** The share of scored rows where the browser formula and the published number pick different winners. */
 export function winnerDisagreementRate(rows: readonly ScoredRow[]): number | undefined {
   if (rows.length === 0) return undefined;
   let disagree = 0;
@@ -383,8 +269,6 @@ export function multiplierDiagnostic(rows: readonly ScoredRow[]): MultiplierDiag
   });
 }
 
-// ───────────────────────────── the measurement ─────────────────────────────
-
 export interface MeasurementResult {
   readonly rowsBySeason: Map<number, ScoredRow[]>;
   readonly censusBySeason: Map<number, Census>;
@@ -392,7 +276,7 @@ export interface MeasurementResult {
   readonly pooledCensus: Census;
 }
 
-/** Replays the window and classifies every emitted row. The caller owns `db`. */
+/** The caller owns `db`. */
 export function measureAllianceWinProbability(
   db: Corpus,
   options: { readonly seasons: readonly number[]; readonly warmupFrom?: number }
@@ -427,8 +311,6 @@ export function measureAllianceWinProbability(
 
   return { rowsBySeason, censusBySeason, pooledRows, pooledCensus };
 }
-
-// ───────────────────────────── reporting ─────────────────────────────
 
 function fmt(value: number | null | undefined, digits = 4): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "n/a";
@@ -602,9 +484,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point, so
-// the pure helpers above can be imported by the test file without opening a
-// corpus.
+// Only run `main()` as the entry point, so tests can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

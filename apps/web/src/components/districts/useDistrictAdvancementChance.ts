@@ -9,34 +9,11 @@ import {
 import type { DistrictAdvancementChanceRun } from "./districtLedgerChances.js";
 
 /**
- * The advancement chance's Worker lifecycle.
- *
- * A SECOND WORKER, not a second message to the first one. The per-event run's
- * Worker is terminated the moment its result arrives — that is
- * `useDistrictSimulationRun`'s own one-at-a-time contract, and it is the right
- * contract — and the chance's inputs do not exist until that result has been
- * convolved into grand totals on the main thread. Keeping the first Worker
- * alive to wait for them would hold an idle thread open for the whole time the
- * tab is on screen, which costs more than constructing a second one for the
- * few milliseconds this job takes.
- *
- * Everything else is the run hook's lifecycle verbatim, for the same reasons:
- * construct lazily INSIDE the effect (so a component test that never reaches a
- * chance never needs a `Worker` mock), wrap the construction in `try`/`catch`
- * (an unsupported browser throws synchronously from the constructor), terminate
- * on every terminal message, terminate again on unmount as a BACKSTOP, and keep
- * the monotonic run-id guard as defence in depth rather than as a substitute
- * for terminating.
- *
- * POST NOTHING WHEN THERE IS NOTHING TO RANK. An absent `run` constructs no
- * Worker and posts no message, so a finished district — where
- * `buildAdvancementChanceRun` refuses — keeps SC-5's promise exactly as it was
- * made: that tab, at that position, starts no thread at all.
- *
- * THE ERROR ARM CARRIES NO PAYLOAD. A chance that could not be computed prints
- * nothing, which is the same thing a pending one prints, so there is nothing a
- * `name` or a `message` could usefully say to a visitor and every reason not to
- * let one reach a screen.
+ * The advancement chance's Worker lifecycle. It is a second Worker because its
+ * inputs need the per event run's result convolved on the main thread, and the
+ * first Worker is terminated by then. Same lifecycle as
+ * `useDistrictSimulationRun`. With no `run`, no Worker is started. The error
+ * state carries no payload, so no error text can reach the screen.
  */
 
 export interface DistrictAdvancementChanceIdleState {
@@ -49,13 +26,13 @@ export interface DistrictAdvancementChanceRunningState {
 
 export interface DistrictAdvancementChanceCompleteState {
   readonly status: "complete";
-  /** The RAW run set, straight off the core: every points-competing team, before the verdicts narrow it. */
+  /** Every points competing team, before the verdicts narrow it. */
   readonly chanceByTeam: ReadonlyMap<string, number>;
   readonly draws: number;
   readonly lockSlots: number;
-  /** The UNRESERVED slot count the simulated line was taken against — `locks.ts`'s own `pointsSlots`. */
+  /** The unreserved slot count the simulated line was taken against. */
   readonly pointsSlots: number;
-  /** The simulated line, one entry per run. ABSENT where the core produced none; never an empty array and never a zero fill. */
+  /** The simulated line, one entry per run. Absent when there is none. */
   readonly cutoffByRun?: Float64Array;
   readonly signature: string;
 }
@@ -134,10 +111,7 @@ export function useDistrictAdvancementChance(run: DistrictAdvancementChanceRun |
         terminate();
         setState(ERROR_STATE);
       }
-      // Anything else cannot arrive on this Worker: it was handed a `chance`
-      // request, and the dispatcher answers one with a `chance-result` or an
-      // `error` and nothing in between. Ignored rather than treated as a
-      // failure, so a future message type cannot silently blank the line.
+      // Other message types are ignored so a new one cannot blank the line.
     };
 
     worker.onerror = (): void => {

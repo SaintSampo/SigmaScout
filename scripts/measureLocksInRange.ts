@@ -1,88 +1,24 @@
 /**
- * SEASON START "IN RANGE" TO "LOCKED AT END" (quick task 261014-hx6), for both
- * Locks tabs, on the as-of path. REPORT ONLY: this figure is never published.
- *
- * For every district season of 2023 to 2026: the teams each tab shows In range
- * at the season start, and how many of them end the season locked.
+ * Of the teams each Locks tab shows In range at season start, how many end the season locked, for
+ * 2023 to 2026, on the as-of path. Report only, never published.
  *
  *   npx tsx scripts/measureLocksInRange.ts [--district KEY] [--seasons ...] [--shard k/n] [--force] [--version V] [--independent-draws]
- *     One result file per district season, reading only the origin cache
- *     `measureDistrictCutoff.ts --fetch` filled.
+ *     One result file per district season, from the origin cache that
+ *     `measureDistrictCutoff.ts --fetch` fills.
  *
  *   npx tsx scripts/measureLocksInRange.ts --report [--json] [--independent-draws]
- *     Pools every file; refuses an incomplete set, and a file the other arm
- *     wrote.
+ *     Pools every file; refuses an incomplete set or a file from the other arm.
  *
- * TWO ARMS (quick task 261014-qv2), as in `measureDistrictCutoff.ts`: the
- * default draws the district chance runs (the District tab's and the Champ
- * tab's district run) jointly, as the tabs do; `--independent-draws` omits the
- * distributions map, the shipped independent draw, into `in-range-independent`.
- * The champ run itself is independent on both arms.
+ * Two arms as in `measureDistrictCutoff.ts`: district chance runs drawn jointly (default) or
+ * independently. The champ run itself is independent on both.
  *
- * THE DISTRICT TAB is `measureDistrictCutoff.ts`' own `districtTabAtPosition`
- * at index 0, the same call the backtest scores, so its season start state is
- * the backtest's. In range is the shown chip (`applyChampionshipFieldOverlay`
- * at a rewound position, then `applyLedgerRangeState`).
+ * The District tab reading is `districtTabAtPosition` at index 0, the backtest's own call. The
+ * Champ tab is `champTabAtPosition`, which restates `ChampLocksLedger.tsx` at a rewound stop,
+ * including the simulated DCMP bake. An unavailable bake is reported with its reason.
  *
- * THE CHAMP TAB restates `ChampLocksLedger.tsx` lines 391 to 905 at a rewound
- * stop (`atNow` false, so `fieldProven` is true and `finalsMayBeAbsent` false)
- * as plain calls, in the component's order, each block commented with its
- * line range: the champ tier events with every district team as the first
- * championship's roster, the main run with the unstarted championships
- * skipped, the district pass and the district range state as that tab shows
- * it, then THE SIMULATED DCMP BAKE (`dcmpSimulatedField`,
- * `assembleSimulatedDcmpBake`, the Worker job, `simulatedDcmpBakeView`), the
- * estimates, the champ rows, verdicts, award draws and chance run under the
- * signature `${main}#${bake}`, the champ range state and the shown chips. A
- * district whose bake reads unavailable is reported with the state the tab
- * would show there and the reason.
- *
- * THE FINALS. The district tab's yardstick is `districtTierFinalVerdicts`
- * (`measureLedgerTenets.ts`); the champ tab's is each team's published
- * `champLock.status`. Locked counts `locked` plus `lockedAward`. Prequalified
- * is counted on its own and never as locked. `contending` (a tie at the line)
- * counts as not locked.
- *
- * HISTORY: THE RETIRED STORED ODDS PATH (the 2026-10-14 scratch report,
- * before this script existed). Pooled over every district season on disk:
- * district tab 82.6% (2,650 of 3,207) In range at season start ended locked,
- * points only 72.1%; champ tab 85.0% (612 of 720), points only 66.8%. 2024
- * Chesapeake's champ tab read noCall there, because 2024mdsev carries a
- * `frc0` placeholder team.
- *
- * MEASURED ON THE AS-OF PATH (quick task 261014-hx6, run 2026-10-14 at
- * spr@11.0.0+baseline, 48 result files, report only, never published).
- * Pooled from summed counts: district tab 73.9% (2,338 of 3,165) In range at
- * season start ended locked, points only 63.2% (2,000), 37 ties at the line,
- * 790 not locked; champ tab 65.6% (582 of 887), points only 50.6% (449), 2
- * ties at the line, 303 not locked; no prequalified on either tab. The champ
- * side ran the simulated DCMP bake. Against the retired path (82.6% and
- * 85.0%) the as-of numbers are lower on both tabs, as expected: that path
- * priced open events with odds that already knew the weeks after the stop.
- *
- * MEASURED WITH THE JOINT DRAW (quick task 261014-qv2, run 2026-10-14 at
- * spr@11.0.0+baseline, 48 result files per arm, report only, never
- * published, on top of quick task 261014-ol6's weighted pick draft).
- * INDEPENDENT ARM: district tab 75.6% (2,364 of 3,129), champ tab 66.2% (579
- * of 874), reproducing 261014-ol6's after run. JOINT ARM: district tab 75.7%
- * (2,359 of 3,116) In range at season start ended locked, points only 64.9%
- * (2,023), 34 ties at the line, 723 not locked; champ tab 66.0% (577 of 874),
- * points only 50.2% (439), 3 ties at the line, 294 not locked; no
- * prequalified on either tab. The champ run itself draws independently on
- * both arms; only its field chances read the joint district run.
- *
- * MEASURED UNDER AWARD MODEL 2.0.0 (quick task 261015-3g4, run 2026-10-15
- * at HEAD fae9f14a, joint arm, spr@11.0.0+baseline, 48 result files, report
- * only, never published, on a fresh offline compose of the district
- * artifacts stamped awardModelVersion 2.0.0, the one award model of quick
- * task 261014-qje). Pooled from summed counts: district tab 75.7% (2,346 of
- * 3,098) In range at season start ended locked, points only 65.0% (2,013),
- * 34 ties at the line, 718 not locked; champ tab 65.5% (591 of 902), points
- * only 50.2% (453), 3 ties at the line, 308 not locked; no prequalified on
- * either tab. Every district season simulated on both tabs, no origin cache
- * miss. Against the joint arm under the retired per team award model
- * (261014-qv2: 2,359 of 3,116 and 577 of 874) the district share held at
- * 75.7% and the champ share moved from 66.0% to 65.5%.
+ * Finals: the district tab is scored against `districtTierFinalVerdicts`, the champ tab against
+ * each team's published `champLock.status`. Locked counts `locked` plus `lockedAward`.
+ * Prequalified is counted on its own; `contending` (a tie at the line) counts as not locked.
  */
 import { pathToFileURL } from "node:url";
 import type { DistrictArtifact } from "../packages/harness/pageArtifacts.js";
@@ -142,10 +78,6 @@ import {
   type TabSources,
 } from "./measureDistrictCutoff.js";
 
-// ---------------------------------------------------------------------------
-// The tally
-// ---------------------------------------------------------------------------
-
 export interface InRangeTally {
   readonly inRange: number;
   readonly lockedPoints: number;
@@ -200,10 +132,6 @@ export function pointsOnlyRate(tally: InRangeTally): number | null {
   return tally.inRange === 0 ? null : tally.lockedPoints / tally.inRange;
 }
 
-// ---------------------------------------------------------------------------
-// One tab at the season start
-// ---------------------------------------------------------------------------
-
 export interface TabInRange {
   /** The range state as the tab reads it: `simulated`, `pending`, `noCall:<reason>` or `settled:<kind>`. */
   readonly state: string;
@@ -247,25 +175,25 @@ export async function districtSeasonStart(ctx: DistrictTabContext, sources: TabS
 }
 
 /**
- * The Champ Locks tab at one rewound stop, `ChampLocksLedger.tsx` lines 391 to
- * 905 with `atNow` false: `fieldProven` true and `finalsMayBeAbsent` false.
+ * The Champ Locks tab at one rewound stop, restating `ChampLocksLedger.tsx` in its order, with
+ * `atNow` false: `fieldProven` true and `finalsMayBeAbsent` false.
  */
 export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: number, sources: TabSources) {
   const { artifact, timeline, dcmpEventKeys } = ctx;
   const fieldProven = true;
   const positionId = timeline.positions[positionIndex]!.id;
-  // Lines 498 to 517: the FIELD and the NUMBER readings at the stop.
+  // The field and the number readings at the stop.
   const stageByEvent = districtStageAtPosition(timeline, positionIndex, ctx.nowStageByEvent);
   const finalByEvent = districtStageAtPosition(timeline, positionIndex, ctx.nowFinalByEvent);
-  // Lines 529 to 550: the as-of load, the first championship over every district team.
+  // The as-of load, the first championship over every district team.
   const rewind = await loadAsOfRewind(rewindInputAt(ctx, positionIndex, stageByEvent, sources), sources.fetchers);
-  // Lines 567 to 574: the championships whose field is a fact at the stop.
+  // The championships whose field is a fact at the stop.
   const scheduleStopEventKey = asOfScheduleStopEventKey(positionId);
   const startedDcmpEventKeys = new Set(dcmpEventKeys.filter((key) => eventStartedAtPosition(timeline, positionIndex, key) || key === scheduleStopEventKey));
-  // Lines 600 to 604: an unstarted championship stays out of the main run.
+  // An unstarted championship stays out of the main run.
   const notStarted = dcmpEventKeys.filter((key) => !startedDcmpEventKeys.has(key));
   const skipEventKeys = notStarted.length === 0 ? undefined : new Set(notStarted);
-  // Lines 606 to 617: the data hook.
+  // The data hook.
   const priced = pricedRunAtStop({
     artifact,
     result: rewind,
@@ -280,7 +208,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
     draws: sources.draws,
     seed: sources.seed,
   });
-  // Lines 630 to 644: both passes read the number, and the field for the not picked note.
+  // Both passes read the number reading, and the field reading for the not picked note.
   const passOptions = {
     artifact,
     distributions: priced.distributions,
@@ -290,15 +218,14 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
     gaps: { ...priced.gaps, missingEventArtifacts: sources.unloadedEventKeys },
     distributionsPending: false,
   };
-  // Lines 651 to 660: the district tier pass.
+  // The district tier pass.
   const districtRows = buildDistrictLedgerRows({ ...passOptions, tier: "district" });
   const districtStatuses = computeDistrictLedgerStatuses({ artifact, teams: districtRows.teams });
   const districtLockedOut = new Set<string>();
   for (const [teamKey, result] of districtStatuses.byTeam) if (result.status === "lockedOut") districtLockedOut.add(teamKey);
-  // Lines 662 to 690: the district chance run and the field chance.
+  // The district chance run and the field chance.
   const runSignature = priced.runSignature;
-  // The SAME map the district rows were built from (quick task 261014-qv2),
-  // except on the independent arm, which omits it.
+  // The same distributions as the district rows, except on the independent arm.
   const districtChanceRun = buildAdvancementChanceRun({
     artifact,
     teams: districtRows.teams,
@@ -310,7 +237,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
   const districtChance: AdvancementChanceResult | undefined = districtChanceRun === undefined ? undefined : advancementChances(districtChanceRun.inputs, sources.draws, sources.seed);
   const districtTierSettled = !districtRows.teams.some((team) => team.hasOpenCategory);
   const fieldChanceByTeam = champFieldChances(districtStatuses, districtChance?.chanceByTeam, districtTierSettled && districtChanceRun === undefined);
-  // Lines 700 to 732: the district tier as the District Locks tab shows it.
+  // The district tier as the District Locks tab shows it.
   const districtBoundaryKind = predictedCutoff({
     teams: districtRows.teams,
     capacity: artifact.dcmpSlots,
@@ -332,7 +259,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
   });
   const districtShown = applyLedgerRangeState(districtStatuses, districtRows.teams, districtShownRange);
 
-  // Lines 741 to 757 and `useSimulatedDcmpBake.ts`: THE SIMULATED DCMP BAKE.
+  // The simulated DCMP bake (`useSimulatedDcmpBake.ts`).
   const simulatedDcmpActive = dcmpEventKeys.length > 0 && startedDcmpEventKeys.size === 0;
   const simulatedField = simulatedDcmpActive ? dcmpSimulatedField(districtShown, districtShownRange) : undefined;
   const eventKey = dcmpEventKeys[0];
@@ -361,7 +288,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
   const simulatedDcmp: SimulatedDcmpPricing | undefined = simulatedField === undefined ? undefined : { field: simulatedField, bake };
   const simulatedDcmpStatus = simulatedDcmp === undefined ? undefined : simulatedDcmpState(simulatedDcmp);
 
-  // Lines 767 to 780: the DCMP estimate by field rank.
+  // The DCMP estimate by field rank.
   const sourceByKey = new Map(artifact.teams.map((team) => [team.teamKey, team] as const));
   const estimates = hypotheticalDcmpEstimates({
     season: artifact.year,
@@ -375,7 +302,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
     spreadScale: champCutoffTuning(artifact.year).setting.spreadScale,
   });
 
-  // Lines 788 to 811: the champ rows, the verdicts and the award draws.
+  // Champ rows, verdicts and award draws.
   const rows = buildChampLedgerRows({
     ...passOptions,
     fieldChanceByTeam,
@@ -388,7 +315,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
   const statuses = computeChampLedgerStatuses({ artifact, teams: rows.teams, districtLockedOut, distributions: priced.distributions, fieldProven, finalsMayBeAbsent: false });
   const awardDraws = buildChampAwardDraws({ artifact, stageByEvent, fieldProven });
 
-  // Lines 824 to 845: the champ chance run, waiting on the bake and carrying its signature.
+  // The champ chance run waits on the bake and carries its signature.
   const champRunSignature =
     simulatedDcmpStatus === undefined ? runSignature : simulatedDcmpStatus === "ready" && runSignature !== null ? `${runSignature}#${bakeSignature}` : null;
   const champChanceRun =
@@ -397,7 +324,7 @@ export async function champTabAtPosition(ctx: ChampTabContext, positionIndex: nu
       : buildChampAdvancementChanceRun({ artifact, teams: rows.teams, statuses, runSignature: champRunSignature, positionId, dcmpEventKey: rows.dcmpEventKey, fieldChanceByTeam, awardDraws });
   const champChance = champChanceRun === undefined ? undefined : advancementChances(champChanceRun.inputs, sources.draws, sources.seed);
 
-  // Lines 852 to 905: the one range state, then the shown chips.
+  // The range state, then the shown chips.
   const rangeState = champRangeState({
     dcmpAwardsFinal: champDcmpAwardsFinal(dcmpEventKeys, stageByEvent, fieldProven),
     cmpSlots: artifact.cmpSlots,
@@ -436,10 +363,6 @@ export async function champSeasonStart(ctx: ChampTabContext, sources: TabSources
   };
 }
 
-// ---------------------------------------------------------------------------
-// One district season
-// ---------------------------------------------------------------------------
-
 /** Why a district season has no in-range reading, from the district artifact alone; `undefined` when it has one. */
 export function inRangeRefusalOf(artifact: DistrictArtifact): string | undefined {
   if (artifact.year < FIRST_BRACKET_SEASON) return `season ${String(artifact.year)} has no playoff bracket model (${String(FIRST_BRACKET_SEASON)} and later only)`;
@@ -449,7 +372,7 @@ export function inRangeRefusalOf(artifact: DistrictArtifact): string | undefined
 
 export interface InRangeResultFile {
   readonly kind: "in-range";
-  /** Which draw wrote this file (quick task 261014-qv2); `--report` refuses to pool the other arm's. */
+  /** `--report` refuses to pool the other arm's files. */
   readonly draw: DrawArm;
   readonly districtKey: string;
   readonly year: number;
@@ -485,10 +408,6 @@ export async function inRangeForDistrict(
   const champ = artifact.cmpSlots === null ? undefined : await champSeasonStart(champTabContext(artifact, sources.champ.eventArtifacts), { ...sources.champ, ...common });
   return { districtKey: artifact.districtKey, year: artifact.year, ...(district === undefined ? {} : { district }), ...(champ === undefined ? {} : { champ }) };
 }
-
-// ---------------------------------------------------------------------------
-// The CLI
-// ---------------------------------------------------------------------------
 
 async function runMode(eligible: readonly DistrictArtifact[], cli: CliArgs): Promise<void> {
   const cache = new OriginCache({ mode: "offline" });
@@ -552,7 +471,7 @@ async function reportMode(eligible: readonly DistrictArtifact[], refused: readon
     process.exitCode = 1;
     return;
   }
-  // THE ARM GUARD (quick task 261014-qv2): never pool a file the other draw wrote.
+  // Never pool a file the other draw wrote.
   const otherArm = pooled.files.filter((file) => file.draw !== draw).map((file) => file.districtKey);
   if (otherArm.length > 0) {
     console.log(`NO-GO draw mismatch: ${otherArm.join(", ")} were not written by the ${draw} arm`);

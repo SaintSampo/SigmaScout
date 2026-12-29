@@ -2,7 +2,7 @@
 // Command: npx tsx scripts/measureChampCutoff.ts --write-tuning
 // Generated: 2026-10-15
 // Source: data/local-publish/districts through the walk-forward selection over CHAMP_CUTOFF_TUNING_GRID; each season's setting is selected on seasons strictly before it
-// Quick task 260927-6bf. `--check-history` regenerates this file and fails on any drift.
+// `--check-history` regenerates this file and fails on any drift.
 import type { ChampCutoffTuningEntry } from "./hypotheticalDcmp.js";
 
 export const CHAMP_CUTOFF_TUNING: readonly ChampCutoffTuningEntry[] = [

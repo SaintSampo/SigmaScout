@@ -1,36 +1,10 @@
 /**
- * The Locks milestone picker (sketch 024 variant Q): pick an event, then
- * one of its thirteen milestones, instead of dragging through every match of
- * the season. Both the District Locks and the Champ Locks tab render this one
- * component.
+ * The milestone picker on both Locks tabs: pick an event, then a milestone.
  *
- * THE GEOMETRY FOLLOWS THE STOP COUNT (quick task 261007-3g2). The stepper sets
- * `--locks-picker-stops` from `DISTRICT_MILESTONE_KEYS.length`; `theme.css`
- * reads it for the grid columns and the line inset, and the fill and the now
- * mark below divide by the same count, so a new stop never needs a literal
- * changed in two files. At phone width a stop with a narrow word
- * (`DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS`) prints it through
- * `data-short`; its accessible name keeps the long words.
- *
- * THE URL IS THE ONLY SELECTION. The picker keeps no local state at all. The
- * pressed stop, the pills, the arrows, the Next text AND the event the menu
- * shows are all derived from `at` on every render. Through `milestoneFocusKey`
- * the menu shows a stop's own event, the season's first event at Season start,
- * and the live event (else the latest started one) at Live. This departs from
- * sketch 024 on purpose: the sketch left the menu alone on Season start and
- * Live, so on a finished district the menu kept naming the last event while the
- * Next text named the first, which Jacob reported on 2026-10-07 as "the event
- * does not update" (quick task 261007-3ik).
- *
- * A CLICK COMMITS AT ONCE. Every control here is discrete, so the delayed
- * commit a dragged control needs has no job to do and is gone on purpose.
- *
- * NO REWIND NOTE. Quick task 261005-04t printed one below the arrows row,
- * saying a rewound view's predictions knew later results; since 261005-5g0 a
- * rewound view is an as-of forecast and the note is gone.
- *
- * Every class below is a plain string bound to the `.locks-picker*` rules in
- * `theme.css`, never passed through `cn()`, and this file writes no colour.
+ * The stop count drives the layout through `--locks-picker-stops`, so adding a
+ * stop needs no literal changed. The URL is the only selection: everything is
+ * derived from `at`, including which event the menu shows at Season start and
+ * Live. Classes are plain strings, never through `cn()`.
  */
 import { useId, useMemo, type CSSProperties, type KeyboardEvent } from "react";
 import {
@@ -81,10 +55,9 @@ import {
 import { useIsMobile } from "@/lib/breakpoints";
 import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "./districtTimeline.js";
 
-/** How many stops every event carries; the stepper's columns, line and marks all derive from it. */
 const STOP_COUNT = DISTRICT_MILESTONE_KEYS.length;
 
-/** The stepper's inline style: the stop count as the custom property `theme.css` reads. */
+/** The stop count, as the property `theme.css` reads. */
 const STEPPER_STYLE = { "--locks-picker-stops": String(STOP_COUNT) } as CSSProperties;
 
 export interface LocksMilestonePickerProps {
@@ -95,7 +68,7 @@ export interface LocksMilestonePickerProps {
   readonly onAtChange: (id: string) => void;
 }
 
-/** The name the picker prints: "DCMP" for a district championship (Jacob, 2026-10-04: the full name made the menu too wide), else the ledger's own short form of TBA's district event name. */
+/** "DCMP" for a district championship (the full name made the menu too wide), else the short event name. */
 function displayName(input: { readonly eventName: string; readonly isDcmp: boolean }): string {
   return locksPickerEventName(input.eventName, input.isDcmp);
 }
@@ -114,7 +87,7 @@ interface MenuGroup {
   readonly events: DistrictMilestoneEvent[];
 }
 
-/** Numeric weeks ascending, then a null week, then the DCMP tier; events inside a group keep model order. */
+/** Weeks ascending, then no week, then the DCMP. */
 function menuGroups(events: readonly DistrictMilestoneEvent[]): MenuGroup[] {
   const byId = new Map<string, MenuGroup>();
   for (const event of events) {
@@ -131,7 +104,7 @@ function menuGroups(events: readonly DistrictMilestoneEvent[]): MenuGroup[] {
   return [...byId.values()].sort((a, b) => rank(a) - rank(b) || (a.week ?? 0) - (b.week ?? 0));
 }
 
-/** A group reads live while any event in it is live or the week is part played, done when every event is done, and not played yet when none has started. */
+/** Done if every event is done, up if none has started, else live. */
 function groupStatus(group: MenuGroup): DistrictMilestoneEventStatus {
   const statuses = group.events.map((event) => event.status);
   if (statuses.every((status) => status === "done")) return "done";
@@ -151,9 +124,7 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
   const { prev, next } = milestoneWalkNeighbours(model, selection);
   const groups = useMemo(() => menuGroups(model.events), [model]);
 
-  // Every enabled option is a started event, whose Schedule stop has happened,
-  // so its target is never null. A null target is a deliberate no op: the
-  // controlled select snaps back to the event the selection derives.
+  // A null target does nothing: the controlled select snaps back.
   function handleEventChange(eventKey: string): void {
     const target = milestoneFocusTarget(model, eventKey, selection);
     if (target !== null) onAtChange(target);
@@ -184,7 +155,7 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
   const isDcmp = (eventKey: string): boolean => model.byEvent.get(eventKey)?.input.isDcmp === true;
   const focusedGroup = groups.find((group) => group.events.some((event) => event.input.eventKey === focusKey));
 
-  /** How far an event had got at the chosen moment, in words: its last stop at or before that moment. */
+  /** The last stop an event had reached at the chosen moment, in words. */
   function reachedAt(event: DistrictMilestoneEvent): string {
     if (selection.kind === "start") return LOCKS_PICKER_GROUP_STATUS_WORDS.up;
     const reached = selection.kind === "live" ? event.milestones.findLast((milestone) => milestone.happened) : event.milestones.findLast((milestone) => milestone.positionIndex !== null && milestone.positionIndex <= positionIndex);
@@ -194,7 +165,7 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
 
   const selectedTitle =
     selection.kind === "milestone" ? locksPickerMilestoneTitle(displayName({ eventName: selection.milestone.eventName, isDcmp: isDcmp(selection.milestone.eventKey) }), selection.milestone.key) : undefined;
-  // The other events that were part way through at the chosen moment, so a reader knows what else the numbers below include.
+  // Other events part way through then, so a reader knows what else the numbers include.
   const alsoThen =
     selection.kind === "start" || selection.kind === "live"
       ? []
@@ -234,7 +205,7 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
           {LOCKS_PICKER_LIVE}
         </button>
       </div>
-      {/* A phone picks the event from one menu: the two rows of buttons do not fit it. */}
+      {/* A phone gets one menu: two rows of buttons do not fit. */}
       {isMobile ? (
         <div className="locks-picker-row">
           <label className="locks-picker-lbl" htmlFor={selectId}>

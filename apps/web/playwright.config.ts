@@ -1,38 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/**
- * The local page origin. `webServer.url` below, `vite.config.ts`'s
- * `preview.port`, each local project's `baseURL` and the
- * `VITE_ARTIFACT_ORIGIN` baked into the build must all be this one value.
- */
+/** `webServer.url`, `preview.port` in `vite.config.ts`, the local `baseURL`s and `VITE_ARTIFACT_ORIGIN` must all match. */
 const LOCAL_URL = "http://localhost:4173";
 
 /**
  * Two origins.
  *
- * DEPLOYED (`https://sigmascout.org`): `desktop`, `iphone-17`, `pixel-10`
- * and `phone-390`. These prove what shipped, so run them after a deploy.
- * `deep-link.spec.ts` needs the production router and SPA fallback, and
- * `event-live-artifact.spec.ts` reads real published bytes.
+ * Deployed (`https://sigmascout.org`): `desktop`, `iphone-17`, `pixel-10` and
+ * `phone-390`. Run these after a deploy.
  *
- * LOCAL (`http://localhost:4173`): `local-desktop` and `local-phone-390`,
- * for a page the developer just built. The data bucket's CORS policy does not
- * allow `localhost`, so the local build asks the preview server itself for
- * `/v1` and `vite.config.ts`'s preview proxy forwards it to the bucket.
+ * Local (`localhost:4173`): the `local-*` projects, for a fresh build. The data
+ * bucket's CORS policy blocks `localhost`, so the preview server proxies `/v1`.
  *
- * `webServer` has no per-project form, so any run builds and starts the local
- * preview. `reuseExistingServer` reuses a running one AS IS: after changing
- * app source, stop that server first or the run tests a stale build.
- *
- * Which spec runs where:
- *  - `no-page-pan`: every page, at phone and desktop widths.
- *  - `phone-layout`: the lists and cards a phone gets in place of tables,
- *    the bottom bar and the event tab strip. Phone projects only; its last
- *    block sets a tablet width itself.
- *  - `districts-ledger`: on `desktop`, and on `phone-390` for its own
- *    390px test.
- *  - `simulation-tab`, `simulation-run` and `compare-narrow-legibility` are
- *    local only: they read real artifact bytes through the local proxy.
+ * Any run builds and starts the local preview. `reuseExistingServer` reuses a
+ * running one as is: stop it after changing app source, or you test a stale build.
  *
  * The phone projects run Chromium: `e2e/support/touchDrag.ts` drives touch
  * through a CDP session, which only Chromium has.

@@ -1,23 +1,8 @@
 /**
- * THE ONE RANGE STATE both Locks tabs read (quick tasks 260927-6bf and
- * 261004-uw4).
- *
- * THE RULE, once: ONE state feeds the chips, the two filter counts, the stat
- * line and every grand total dashed rule, on both tabs. A surface that built
- * any of those from a second derivation is how the District Locks headline
- * came to sit below its own printed likely range: the headline was the
- * midpoint of two MEDIAN projections and the range was the 10th to 90th
- * percentile of the per run line, two different quantities printed side by
- * side.
- *
- * Extracted from the champ tab's mechanism rather than copied beside it. The
- * champ names (`ChampRangeState`, `champRangeState`, `applyChampRangeState`,
- * `champCutoffView`) are now aliases of and delegations to what is here, and
- * the champ suites pass unedited, which is the proof that tab did not move.
- *
- * Pure: no React, no Worker type, and no estimator of its own. The line is
- * `predictedCutoff.ts`'s `simulatedLine`, and the percentile convention is the
- * one that function already reads.
+ * The one range state both Locks tabs read. The chips, the filter counts, the
+ * stat line and every grand total dashed rule all come from it. Never derive one
+ * of them a second way, or the page prints two different quantities side by side.
+ * Pure: no React, no Worker type.
  */
 import type { DistrictLedgerShownCounts, DistrictLedgerShownState } from "./districtFieldOverlay.js";
 import {
@@ -29,20 +14,12 @@ import {
 } from "./predictedCutoff.js";
 
 /**
- * Exactly four arms (decision L2 and Jacob's 2026-09-27 chip timing decision):
+ * - `settled`: the tab's own boundary rule stands and this state changes nothing.
+ * - `pending`: something the line needs is still computing.
+ * - `simulated`: the run is complete, left no team out and returned a line.
+ * - `noCall`: a terminal refusal, with its reason.
  *
- * - `settled`: THE TAB'S OWN SHIPPED RULE STANDS and this state changes
- *   nothing. On both tabs that is a position where nothing is drawn any more.
- *   On the District Locks tab it is also the excluded team fallback; see
- *   `districtRangeState`.
- * - `pending`: something upstream of the line is still computing.
- * - `simulated`: the run is complete, excluded no team and returned a line:
- *   its median and its 10 to 90 likely range, from one call.
- * - `noCall`: a TERMINAL refusal, with its reason.
- *
- * Every transient condition maps to `pending`, never `noCall`, so a reader can
- * only ever see `pending` to `simulated`, `pending` to `noCall`, or anything
- * to `settled`.
+ * Every transient condition maps to `pending`, never `noCall`.
  */
 export type LedgerRangeState =
   | { readonly kind: "settled" }
@@ -50,31 +27,26 @@ export type LedgerRangeState =
   | { readonly kind: "simulated"; readonly points: number; readonly likely: SimulatedCutoffRange }
   | { readonly kind: "noCall"; readonly reason: ChampNoCallReason };
 
-/** What a contending team's chip SHOWS while the simulated line is not in hand: a neutral placeholder, never the tab's verdict level rule. */
+/** What a contending team's chip shows while there is no simulated line. */
 export type LedgerRangeCall = "pending" | "noCall";
 
-/** A Worker run as a range state needs to see it: whether one was built, and the hook's state. */
+/** A Worker run as the range state sees it. */
 export interface LedgerRangeRunInput {
   /** Whether the builder returned a run to post. */
   readonly built: boolean;
   readonly status: "idle" | "running" | "complete" | "error";
-  /** For `complete`: whether the result's signature is the CURRENT run's. A stale result is still pending. */
+  /** For `complete`: whether the result's signature is the current run's. A stale result is still pending. */
   readonly current?: boolean;
 }
 
-/** The run the LINE is read from: the run input, plus what a completed run says about its field and its line. */
+/** The run the line is read from. */
 export interface LedgerRangeLineRunInput extends LedgerRangeRunInput {
   readonly excludedTeams?: readonly string[];
   readonly cutoffByRun?: ArrayLike<number>;
   readonly draws?: number;
 }
 
-/**
- * The state a line run alone decides, in order: not built is a refusal, a
- * failed run is a refusal, anything not complete for the current inputs is
- * pending, a run that left a team out is a refusal, a run with no line is a
- * refusal, and otherwise the line.
- */
+/** The state a line run alone decides. The order of the checks matters. */
 export function rangeStateFromRun(run: LedgerRangeLineRunInput): LedgerRangeState {
   if (!run.built) return { kind: "noCall", reason: "runRefused" };
   if (run.status === "error") return { kind: "noCall", reason: "workerError" };
@@ -86,50 +58,30 @@ export function rangeStateFromRun(run: LedgerRangeLineRunInput): LedgerRangeStat
 }
 
 export interface DistrictRangeStateInputs {
-  /** The kind of `predictedCutoff` at this position: the boundary rule's own reading. */
+  /** The kind of `predictedCutoff` at this position. */
   readonly boundaryKind: PredictedCutoff["kind"];
   /** The per event run's signature, `null` while it is in flight. */
   readonly perEventRunSignature: string | null;
-  /** The per event run FAILED in the Worker: terminal, never `pending` forever. Absent reads as false. */
+  /** The per event run failed in the Worker. Terminal, never `pending` forever. */
   readonly perEventRunFailed?: boolean;
-  /** The district advancement chance run, whose per run line the headline is read from. */
+  /** The district advancement chance run. */
   readonly run: LedgerRangeLineRunInput;
 }
 
 /**
- * THE DISTRICT LOCKS TAB'S RANGE STATE (quick task 261004-uw4).
+ * The District Locks tab's range state.
  *
- * THE THREE WAY RULE, while anything is still open:
+ * A run that landed but left a team out is `settled`, not `noCall`: its line is
+ * ranked over a smaller field, so the boundary midpoint stands and every other
+ * team's chance still prints. A failed or unbuilt run is `noCall`. Never build a
+ * headline from fallback projections: it can print a cutoff of zero with every
+ * team In range.
  *
- * 1. THE RUN LANDED AND LEFT NO TEAM OUT: `simulated`. The headline is the
- *    median of the per run line, its likely range is the 10th to 90th
- *    percentile from the SAME call, and In range and Out of range cut at that
- *    number.
- * 2. THE RUN LANDED BUT LEFT A TEAM OUT: `settled`, the excluded team
- *    fallback. The simulated line there is the slot th highest of a SMALLER
- *    field, so it is not the district's line, and withholding every team's
- *    chance for one team whose grand total could not be built is the
- *    regression quick task 260925-uf8 closed. So the tab's shipped rule
- *    stands exactly as it did: the boundary midpoint as the predicted cutoff
- *    with no likely range, In range and Out of range cut at the median
- *    projections, and every other team's chance still printed.
- * 3. NOTHING USABLE CAME BACK: `pending` while either run is in flight (no
- *    figure, no dashed rule, Pending chips), and `noCall` with its reason
- *    when a run failed or could not be built (no figure, No call chips).
- *    Never a headline built from fallback projections, which is how a failed
- *    run came to print a predicted cutoff of zero with every team In range.
+ * The simulated line only ever replaces the boundary rule's `predicted` arm.
  *
- * `settled` is ALSO every position where the boundary rule did not predict
- * (final, absent, capacity unknown): the simulated line replaces only the
- * boundary rule's `predicted` arm, and nothing in flight or failed can turn a
- * settled position into a pending or refused one.
- *
- * WHY "NOT BUILT" IS `teamsExcluded`. With a predicted boundary the capacity
- * is published, the district has teams and a pool team is still open; with a
- * landed per event run the signature is not null. `prepareChanceRanking` can
- * then refuse only through its three exclusion bounds (the excluded set could
- * fill the capacity, nothing open survived the exclusion, or nothing survived
- * at all), and each of those means teams' grand totals could not be built.
+ * "Not built" reads as `teamsExcluded` because, with a predicted boundary and a
+ * landed per event run, `prepareChanceRanking` can only refuse when teams' grand
+ * totals could not be built.
  */
 export function districtRangeState(inputs: DistrictRangeStateInputs): LedgerRangeState {
   if (inputs.boundaryKind !== "predicted") return { kind: "settled" };
@@ -138,68 +90,52 @@ export function districtRangeState(inputs: DistrictRangeStateInputs): LedgerRang
 
   const { run } = inputs;
   if (!run.built) return { kind: "noCall", reason: "teamsExcluded" };
-  // The excluded team fallback: only for a run that LANDED for the current
-  // inputs. A failed run is still a refusal and a run in flight is still
-  // pending, both decided by `rangeStateFromRun` below.
+  // The excluded team fallback, only for a run that landed for the current inputs.
   const landed = run.status === "complete" && run.current !== false;
   if (landed && (run.excludedTeams?.length ?? 0) > 0) return { kind: "settled" };
   return rangeStateFromRun(run);
 }
 
-/**
- * The minimum one team's status result must carry for the range state to call
- * it again. `rangeCall` is named here, optional, so a result that never
- * carried one (the district tier's) and one that may (a displayed result)
- * both satisfy it.
- */
+/** The least a team's status result must carry. `rangeCall` is optional so results with and without it both fit. */
 export interface RangeCallableStatusResult {
   readonly status: DistrictLedgerShownState;
   readonly rangeCall?: LedgerRangeCall;
 }
 
-/**
- * The minimum a status model must carry. STRUCTURAL, the pattern
- * `ChanceRankingTeam`, `VerdictLookup` and `CutoffRankingTeam` already use, so
- * the district tier's `DistrictLedgerStatusModel` and the champ tier's
- * `ChampLedgerStatusModel` both satisfy it with no adapter, and every other
- * field of either model passes through by spread.
- */
+/** The least a status model must carry. Structural, so both tiers' models fit with no adapter. */
 export interface RangeCallableStatusModel<Result extends RangeCallableStatusResult> {
   readonly byTeam: ReadonlyMap<string, Result>;
   readonly counts: DistrictLedgerShownCounts;
 }
 
-/** The minimum the chips and the cutoff view read per team: the median the tab's own sort ordered on. */
+/** The team fields the chips and the cutoff view read. */
 export interface RangeCallableTeam {
   readonly teamKey: string;
   readonly projection: number;
 }
 
-/** One team's DISPLAYED status. `rangeCall` is set only for a contending team whose In range or Out of range call is withheld. */
+/** One team's displayed status. `rangeCall` is set only when the In range or Out of range call is withheld. */
 export type LedgerDisplayStatusResult<Result extends RangeCallableStatusResult> = Result & { readonly rangeCall?: LedgerRangeCall };
 
-/** The four fields the range state decides. Everything else on a status model is the verdicts' and passes through. */
+/** The fields the range state decides. */
 export interface LedgerDisplayFields<Result extends RangeCallableStatusResult> {
   readonly byTeam: ReadonlyMap<string, LedgerDisplayStatusResult<Result>>;
   readonly counts: DistrictLedgerShownCounts;
-  /** Set while the In range and Out of range calls are withheld: their filter chips print an em dash, never a count. */
+  /** Set while the In range and Out of range calls are withheld: their filter chips print an em dash. */
   readonly withheld: LedgerRangeCall | undefined;
-  /** The named terminal reason, for the `noCall` arm alone. */
+  /** Set for the `noCall` arm only. */
   readonly noCallReason: ChampNoCallReason | undefined;
 }
 
-/** The statuses the chips render: the verdict model, with the contending teams' calls taken from the range state. */
+/** The statuses the chips render. */
 export type LedgerDisplayStatusModel<Model, Result extends RangeCallableStatusResult> = Omit<Model, "byTeam" | "counts"> & LedgerDisplayFields<Result>;
 
-/** The four decided fields, from the verdicts' own map and counts. Generic over the result alone, so no field of it is lost. */
 function rangeCalledFields<Result extends RangeCallableStatusResult>(
   verdicts: ReadonlyMap<string, Result>,
   verdictCounts: DistrictLedgerShownCounts,
   teams: readonly RangeCallableTeam[],
   state: LedgerRangeState
 ): LedgerDisplayFields<Result> {
-  // The SAME map and the SAME counts object: a settled position hands back
-  // exactly what the verdicts produced.
   if (state.kind === "settled") return { byTeam: verdicts, counts: verdictCounts, withheld: undefined, noCallReason: undefined };
   const projectionByTeam = new Map(teams.map((team) => [team.teamKey, team.projection] as const));
   const byTeam = new Map<string, LedgerDisplayStatusResult<Result>>();
@@ -227,21 +163,10 @@ function rangeCalledFields<Result extends RangeCallableStatusResult>(
 }
 
 /**
- * THE CHIPS, from the ONE range state the cutoff view also reads.
- *
- * Touches ONLY contending teams, the ones the tab's verdict level rule called
- * In range or Out of range. Locked, the award locked variants, Locked out,
- * Prequalified and the capacity refusal come straight from the verdicts in
- * every arm, so they render immediately, and every other field of the model
- * passes through untouched.
- *
- * - `settled`: the tab's shipped rule, unchanged.
- * - `simulated`: In range iff the median projection is at or above the line.
- * - `pending` and `noCall`: the call is WITHHELD. The team is carried as
- *   `capacityUnknown`, the one state that already means no chip call, no
- *   chance line and visible under every filter, with `rangeCall` naming why,
- *   and the two counts read as withheld. The verdict level ordering never
- *   leaves this function in these two arms.
+ * Applies the range state to the chips. Only In range and Out of range teams can
+ * change. In `pending` and `noCall` their call is withheld: the team is carried
+ * as `capacityUnknown` (no chip call, no chance line, visible under every
+ * filter) with `rangeCall` naming why.
  */
 export function applyLedgerRangeState<Result extends RangeCallableStatusResult, Model extends RangeCallableStatusModel<Result>>(
   statuses: Model & RangeCallableStatusModel<Result>,
@@ -253,30 +178,23 @@ export function applyLedgerRangeState<Result extends RangeCallableStatusResult, 
 }
 
 export interface LedgerCutoffViewOptions {
-  /** The ONE state the chips were cut with. */
+  /** The state the chips were cut with. */
   readonly state: LedgerRangeState;
   /** The tab's own sorted rows. */
   readonly teams: readonly RangeCallableTeam[];
-  /** The DISPLAYED statuses: `applyLedgerRangeState`'s output for the same state. */
+  /** `applyLedgerRangeState`'s output for the same state. */
   readonly displayStatus: (teamKey: string) => string | undefined;
-  /** The tab's shipped boundary view, built only for the `settled` arm. */
+  /** The boundary view, built only for the `settled` arm. */
   readonly settledView: () => LedgerCutoffView;
   /** Whether the `simulated` arm carries its likely range. */
   readonly showLikelyRange: boolean;
 }
 
 /**
- * THE CUTOFF VIEW, from the SAME state the chips read, so the stat line, every
- * grand total dashed rule and every chip describe one number:
- *
- * - `settled`: the tab's shipped boundary view, unchanged.
- * - `pending`: no figure, no range, no dashed rule.
- * - `noCall`: `unavailable`, carrying the reason, and no dashed rule.
- * - `simulated`: a `predicted` arm with `source: "simulated"` printing the
- *   simulated line. Its boundary pair is the lowest In range median and the
- *   highest Out of range median as the chips were cut, the line itself
- *   standing in for an empty side, so the between property holds by
- *   construction.
+ * The cutoff view, from the same state the chips read. In the `simulated` arm
+ * the boundary pair is the lowest In range median and the highest Out of range
+ * median, with the line standing in for an empty side, so the line always sits
+ * between the two groups.
  */
 export function ledgerCutoffView(options: LedgerCutoffViewOptions): LedgerCutoffView {
   const { state } = options;

@@ -1,33 +1,11 @@
 /**
- * Reads a roster-only season back from the live origin and checks it by content (quick task 261024-lfa).
+ * Reads a roster-only season back from the live origin before anyone moves
+ * `CURRENT_SEASON`. `pnpm publish:roster-seasons` rewrites no manifest, so if this
+ * checkout's algorithm versions differ from the live manifest's, every upload
+ * succeeds and the site still reads nothing.
  *
- * WHY THIS SCRIPT EXISTS. `pnpm publish:roster-seasons` writes a roster-only season (2027 until its game
- * rules are registered) without rewriting any manifest. The site finds those objects only because their
- * keys carry the algorithm versions the LIVE algorithms manifest already names. So the run can succeed,
- * every upload can return 200, and the site can still read nothing, if this checkout's versions differ
- * from the live manifest's. This script is the proof step that closes that gap before anyone moves
- * `CURRENT_SEASON` (publish-then-reveal).
- *
- * WHAT IT CHECKS, per roster-only season in `--seasons`:
- *
- * 1. The live algorithms manifest names, for every published algorithm, the exact version this checkout
- *    publishes. A mismatch is reported FIRST, and that algorithm's pages are not fetched: the run wrote
- *    keys the site does not read, so there is nothing meaningful to compare.
- * 2. The events list answers 200, parses through the publisher's own `EventsArtifactSchema`, and lists
- *    exactly the corpus's events for the season (minus the ones `isCancelledEvent` judges cancelled),
- *    each with the registered roster's size as `teamCount` (demo keys excluded) and zero matches.
- * 3. The teams list answers 200 and holds zero teams.
- * 4. The event page of the event with the largest roster answers 200, parses through
- *    `EventArtifactSchema`, and carries exactly that roster, no matches, no upcoming matches and the
- *    corpus name.
- *
- * It prints VERIFIED and the one-line reveal, or every problem and exits 1.
- *
- * This script needs NO credential of any kind, exactly like `scripts/verifySubsetPublish.ts`: it reads no
- * environment variable, signs no request, and never imports `packages/harness/r2Client.ts`. It also never
- * imports `packages/harness/publish.ts`, whose import graph reaches that client; the expected event list
- * comes from a small query of its own, fed through the same `isCancelledEvent` predicate the publisher
- * applies. Every fetch carries a per-run cache-busting query and `cache: "no-store"`.
+ * Needs no credential: do not import `r2Client.ts`, or `publish.ts`, which pulls it
+ * in. Every fetch is cache busted.
  *
  *   npx tsx scripts/verifyRosterSeason.ts --seasons 2016-2020,2022-2027
  */
@@ -47,23 +25,19 @@ import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh, t
 
 const CORPUS_PATH = join("data", "corpus.sqlite");
 
-// ---------------------------------------------------------------------------
-// Expected, from the corpus
-// ---------------------------------------------------------------------------
-
 export interface ExpectedRosterEvent {
   readonly eventKey: string;
   /** The events list row's name: the corpus name, or the event key when it has none. */
   readonly listName: string;
   /** The event page's name: the corpus name, or the event key when it is null or empty. */
   readonly pageName: string;
-  /** The registered roster minus demo keys, sorted. Empty when the roster is unknown. */
+  /** Without demo keys, sorted. Empty when the roster is unknown. */
   readonly teamKeys: readonly string[];
 }
 
 export interface ExpectedRosterSeason {
   readonly season: number;
-  /** Sorted by event key, the order the publisher lists them in. */
+  /** Sorted by event key, as the publisher lists them. */
   readonly events: readonly ExpectedRosterEvent[];
 }
 
@@ -73,11 +47,7 @@ interface EventRow {
   start_date: string;
 }
 
-/**
- * The season's events as the publisher would write them at `nowMs`: every corpus event minus those
- * `isCancelledEvent` judges cancelled (zero played matches and a start date long past), each with its
- * registered roster minus demo keys.
- */
+/** The season's events as the publisher would write them at `nowMs`: cancelled ones dropped, demo keys out. */
 export function expectedRosterSeason(db: Corpus, season: number, nowMs: number): ExpectedRosterSeason {
   const rows = db.prepare(`SELECT event_key, name, start_date FROM events WHERE year = ? ORDER BY event_key ASC`).all(season) as EventRow[];
   const played = new Map(
@@ -108,7 +78,7 @@ export function expectedRosterSeason(db: Corpus, season: number, nowMs: number):
   };
 }
 
-/** The event with the largest roster; ties go to the smallest event key. `undefined` for a season with no events. */
+/** Ties go to the smallest event key. */
 export function largestRosterEvent(expected: ExpectedRosterSeason): ExpectedRosterEvent | undefined {
   let best: ExpectedRosterEvent | undefined;
   for (const e of expected.events) {
@@ -118,10 +88,6 @@ export function largestRosterEvent(expected: ExpectedRosterSeason): ExpectedRost
   }
   return best;
 }
-
-// ---------------------------------------------------------------------------
-// The pure comparison
-// ---------------------------------------------------------------------------
 
 export interface ObservedObject {
   readonly key: string;
@@ -151,12 +117,11 @@ function parseBody(obj: ObservedObject, problems: string[]): unknown {
   }
 }
 
-/** Every way one algorithm's roster-season objects differ from the corpus, one string per problem. Empty means it matches. */
+/** One string per problem. Empty means it matches. */
 export function compareRosterSeason(expected: ExpectedRosterSeason, observed: ObservedRosterAlgorithm): string[] {
   const problems: string[] = [];
   const { season } = expected;
 
-  // The events list.
   const eventsRaw = parseBody(observed.eventsList, problems);
   if (eventsRaw !== undefined) {
     const parsed = EventsArtifactSchema.safeParse(eventsRaw);
@@ -185,7 +150,7 @@ export function compareRosterSeason(expected: ExpectedRosterSeason, observed: Ob
     }
   }
 
-  // The teams list. A plain field read: the wire form packs metrics positionally, and only the row count matters here.
+  // A plain field read: the wire form packs metrics, and only the row count matters.
   const teamsRaw = parseBody(observed.teamsList, problems);
   if (teamsRaw !== undefined) {
     const teams = (teamsRaw as { teams?: unknown }).teams;
@@ -193,7 +158,6 @@ export function compareRosterSeason(expected: ExpectedRosterSeason, observed: Ob
     else if (teams.length !== 0) problems.push(`${observed.teamsList.key} holds ${teams.length} team(s), expected 0 for a roster-only season`);
   }
 
-  // The largest roster event's page.
   const target = largestRosterEvent(expected);
   if (target === undefined) {
     problems.push(`the corpus holds no ${season} events: run the ingest before verifying`);
@@ -227,17 +191,13 @@ export function compareRosterSeason(expected: ExpectedRosterSeason, observed: Ob
   return problems;
 }
 
-// ---------------------------------------------------------------------------
-// The run
-// ---------------------------------------------------------------------------
-
 export interface VerifyRosterSeasonsOptions {
   readonly seasons: readonly number[];
 }
 
 export interface VerifyRosterSeasonsDeps {
   readonly fetchFresh?: (key: string) => Promise<FreshFetchResult>;
-  /** Opens the corpus. The verifier closes it. */
+  /** The verifier closes it. */
   readonly openDb?: () => Corpus;
   readonly nowMs?: number;
   readonly log?: (line: string) => void;
@@ -268,7 +228,7 @@ export async function verifyRosterSeasons(options: VerifyRosterSeasonsOptions, d
     (deps.log ?? console.log)(line);
   };
 
-  // 1. The live algorithms manifest against this checkout.
+  // A version mismatch is reported first, and that algorithm's pages are not fetched.
   const manifestObj = await fetchFresh(ALGORITHMS_MANIFEST_KEY);
   const manifestProblems: string[] = [];
   const manifestRaw = parseBody({ key: ALGORITHMS_MANIFEST_KEY, ...manifestObj }, manifestProblems);
@@ -301,7 +261,6 @@ export async function verifyRosterSeasons(options: VerifyRosterSeasonsOptions, d
   for (const p of manifestProblems) log(`PROBLEM: ${p}`);
   problems.push(...manifestProblems);
 
-  // 2. Expected, from the corpus.
   const db = openDb();
   let expectedBySeason: ExpectedRosterSeason[];
   try {
@@ -310,7 +269,6 @@ export async function verifyRosterSeasons(options: VerifyRosterSeasonsOptions, d
     db.close();
   }
 
-  // 3. Each season and algorithm, read back.
   for (const expected of expectedBySeason) {
     const target = largestRosterEvent(expected);
     for (const { id, version } of okAlgorithms) {

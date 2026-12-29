@@ -1,21 +1,11 @@
 /**
  * `pnpm live:report <eventKey>`: what the live tick saw for one event and how
- * late the site was (quick task 261004-uyc). It reads the rows the Worker's
- * ingest log wrote to D1 (`apps/worker/migrations/0003_ingest_log.sql`), either
- * straight out of D1 through wrangler or from a JSON file (`--from-json`), and
- * prints four sections: the timeline, the post to published delay (overall and
- * per phase), the gaps and the failures, plus the TBA endpoint lag and the time
- * spent in each phase.
+ * late the site was, from the Worker's ingest log in D1 (or `--from-json`).
  *
- * THE D1 CALLS ARE `--command` CALLS AND PASS NO ENV FILE FLAG. Per project
- * memory a `--command` call fails with the `.env` token and works on the logged
- * in wrangler session, so this script never hands wrangler `.env` and never reads
- * it either.
+ * The D1 calls use wrangler `--command` with no env file: that works on the
+ * logged in wrangler session and fails with the `.env` token.
  *
- * `buildLiveReport` and `formatLiveReport` are pure: the same rows always give
- * the same report, which is what the tests pin. All arithmetic is on parsed epoch
- * milliseconds; a row whose time does not parse is skipped from the statistic it
- * would have fed and counted in `unparseable`.
+ * `buildLiveReport` and `formatLiveReport` are pure.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -28,15 +18,11 @@ import type { IngestLogKind, IngestLogRow } from "../apps/worker/src/ingestLog.j
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const D1_DATABASE = "sigmascout-state";
 
-/** Two consecutive `matches` observations further apart than this, while the event is in a phase that should be moving, are a gap. */
+/** A quiet stretch between `matches` observations longer than this, in an active phase, is a gap. */
 const OBSERVATION_GAP_SECONDS = 15 * 60;
 
-/** The phases in which matches are being played, so a quiet log is suspicious. */
+/** Phases where matches are being played. */
 const ACTIVE_PHASES: ReadonlySet<string> = new Set(["quals-in-progress", "playoffs-in-progress"]);
-
-// ---------------------------------------------------------------------------
-// Reading rows
-// ---------------------------------------------------------------------------
 
 const KINDS: readonly IngestLogKind[] = ["endpoint", "match", "phase", "failure"];
 
@@ -48,7 +34,7 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** One D1 result row (snake_case) or one report row (camelCase), as an `IngestLogRow`. `undefined` for anything that is not a row. */
+/** A D1 row (snake_case) or report row (camelCase) as an `IngestLogRow`, or `undefined`. */
 function normalizeRow(raw: unknown): IngestLogRow | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
@@ -76,10 +62,8 @@ function normalizeRow(raw: unknown): IngestLogRow | undefined {
 }
 
 /**
- * Wrangler's `--json` stdout: a JSON array of result objects, possibly after
- * banner text. Slices from the first `[`, parses, and returns the first
- * element's `results` as rows. A file of bare rows (an array whose first element
- * is itself a row) is accepted too, so `--from-json` takes either.
+ * Parses wrangler `--json` stdout, which may have banner text before the array.
+ * A plain array of rows is accepted too, for `--from-json`.
  */
 export function parseWranglerRows(stdout: string): IngestLogRow[] {
   const start = stdout.indexOf("[");
@@ -92,11 +76,7 @@ export function parseWranglerRows(stdout: string): IngestLogRow[] {
   return results.map(normalizeRow).filter((row): row is IngestLogRow => row !== undefined);
 }
 
-// ---------------------------------------------------------------------------
-// The report
-// ---------------------------------------------------------------------------
-
-/** One timeline line: a row, in the order the log recorded it. */
+/** One row, in log order. */
 export interface TimelineEntry {
   readonly at: string;
   readonly kind: IngestLogKind;
@@ -104,7 +84,7 @@ export interface TimelineEntry {
   readonly phase: string | null;
 }
 
-/** The four intervals of one folded match, in seconds. Each is null when an input is null. */
+/** The intervals of one folded match, in seconds. Null when an input is null. */
 export interface MatchLatency {
   readonly matchKey: string;
   readonly postToSeenSeconds: number | null;
@@ -113,7 +93,7 @@ export interface MatchLatency {
   readonly postToPublishedSeconds: number | null;
 }
 
-/** Count, median and worst of a set of seconds. The median of an even count is the mean of the two middle values. */
+/** The median of an even count is the mean of the two middle values. */
 export interface LatencyStats {
   readonly count: number;
   readonly medianSeconds: number | null;
@@ -129,7 +109,7 @@ export interface EndpointLag {
   readonly endpoint: string;
   /** How many changed bodies the log recorded for this endpoint. */
   readonly changes: number;
-  /** Seconds between TBA's `Last-Modified` and our observed time, over the rows that carry a Last-Modified. */
+  /** TBA's `Last-Modified` to our observed time, for rows that have one. */
   readonly lag: LatencyStats;
 }
 
@@ -137,7 +117,7 @@ export interface ObservationGap {
   readonly fromAt: string;
   readonly toAt: string;
   readonly seconds: number;
-  /** The phase of the earlier observation: the phase the quiet stretch began in. */
+  /** The phase of the earlier observation. */
   readonly phase: string;
 }
 
@@ -150,7 +130,7 @@ export interface FailureEntry {
 export interface PhaseSpan {
   readonly phase: string;
   readonly enteredAt: string;
-  /** Seconds until the next phase row; for the last phase, until the final row in the log. */
+  /** Until the next phase row, or the last row in the log. */
   readonly seconds: number | null;
 }
 
@@ -158,23 +138,23 @@ export interface LiveReport {
   readonly timeline: readonly TimelineEntry[];
   readonly matches: readonly MatchLatency[];
   readonly summary: {
-    /** Post to published, over matches that carry TBA's `post_result_time` and a published time. */
+    /** Over matches with TBA's `post_result_time` and a published time. */
     readonly overall: LatencyStats;
     readonly byPhase: readonly PhaseLatency[];
-    /** Matches TBA gave no `post_result_time` for. They NEVER enter the post to published figures above. */
+    /** Matches with no `post_result_time`. Never in the post to published figures. */
     readonly noPostTime: {
       readonly count: number;
-      /** `actual_time` to published instead, clearly a different measure: when the match was played, not when TBA posted the result. */
+      /** `actual_time` to published: a different measure, from when the match was played. */
       readonly playedToPublished: LatencyStats;
     };
-    /** Rows whose times did not parse and were skipped from a statistic. */
+    /** Times that did not parse and were skipped. */
     readonly unparseable: number;
   };
   readonly endpoints: readonly EndpointLag[];
   readonly gaps: {
     /** Match rows that were folded but never stamped published. */
     readonly foldedButUnpublished: readonly string[];
-    /** Matches TBA showed played on the last `matches` observation that no match row ever recorded as folded. */
+    /** Matches the last `matches` observation showed played that no match row recorded. */
     readonly neverFolded: number;
     readonly observationGaps: readonly ObservationGap[];
   };
@@ -213,8 +193,7 @@ function playedCountOf(detail: string | null): number | null {
 }
 
 export function buildLiveReport(rows: readonly IngestLogRow[]): LiveReport {
-  // A time that is present but does not parse is counted once here, then treated
-  // as absent by every statistic it would have fed.
+  // Count unparseable times once here. The statistics treat them as absent.
   let unparseable = 0;
   for (const row of rows) {
     for (const value of [row.observedAt, row.foldedAt, row.publishedAt, row.tbaLastModified]) {
@@ -263,7 +242,7 @@ export function buildLiveReport(rows: readonly IngestLogRow[]): LiveReport {
 
   const byPhase: PhaseLatency[] = [...byPhaseValues].map(([phase, values]) => ({ phase, stats: latencyStats(values) }));
 
-  // Endpoint lag: Last-Modified to observed, per endpoint, in the order each endpoint first appears.
+  // Endpoint lag per endpoint, in first seen order.
   const endpointRows = rows.filter((row) => row.kind === "endpoint");
   const endpointOrder: string[] = [];
   for (const row of endpointRows) if (!endpointOrder.includes(row.subject)) endpointOrder.push(row.subject);
@@ -278,7 +257,6 @@ export function buildLiveReport(rows: readonly IngestLogRow[]): LiveReport {
     return { endpoint, changes: own.length, lag: latencyStats(lags) };
   });
 
-  // Matches TBA showed played that no match row ever recorded.
   const matchesObservations = endpointRows.filter((row) => row.subject === "matches");
   const lastPlayed = matchesObservations.length === 0 ? null : playedCountOf(matchesObservations[matchesObservations.length - 1]!.detail);
   const distinctMatches = new Set(matchRows.map((row) => row.subject)).size;
@@ -372,25 +350,21 @@ export function formatLiveReport(report: LiveReport): string {
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------------------
-// The CLI
-// ---------------------------------------------------------------------------
-
-/** The SELECT for one event. `eventKey` is checked against `EVENT_KEY_PATTERN` BEFORE it reaches the SQL text. */
+/** `eventKey` is validated before it reaches the SQL text. */
 export function buildSelectCommand(eventKey: string): string {
   if (!EVENT_KEY_PATTERN.test(eventKey)) throw new Error(`"${eventKey}" is not an event key`);
   const sql = `SELECT event_key, tick_at, kind, subject, phase, tba_last_modified, tba_actual_time, tba_post_result_time, observed_at, folded_at, published_at, detail FROM ingest_log WHERE event_key = '${eventKey}' ORDER BY id`;
   return `npx wrangler d1 execute ${D1_DATABASE} --remote --json --command "${sql}"`;
 }
 
-/** True for a real calendar date written YYYY-MM-DD. The pattern alone would let 2026-13-45 through. */
+/** A real YYYY-MM-DD date: the pattern alone would pass 2026-13-45. */
 function isStrictDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-/** The prune statement. `date` must be a strict YYYY-MM-DD BEFORE it reaches the SQL text. Observed times are ISO strings, so a date sorts before every time on that day. */
+/** `date` is validated before it reaches the SQL text. A date sorts before every ISO time on that day. */
 export function buildPruneCommand(date: string): string {
   if (!isStrictDate(date)) throw new Error(`"${date}" is not a YYYY-MM-DD date`);
   return `npx wrangler d1 execute ${D1_DATABASE} --remote --command "DELETE FROM ingest_log WHERE observed_at < '${date}'"`;
@@ -398,7 +372,7 @@ export function buildPruneCommand(date: string): string {
 
 const USAGE = "usage: pnpm live:report <eventKey> [--from-json <path>] [--json]\n       pnpm live:report --prune-before <YYYY-MM-DD>";
 
-/** The effects the CLI needs, injected so a test never touches wrangler or the filesystem. */
+/** Injected so tests never touch wrangler or the filesystem. */
 export interface CliIo {
   exec(command: string, cwd: string): { status: number | null; stdout: string };
   readFile(path: string): string;
@@ -483,6 +457,5 @@ const nodeIo: CliIo = {
   error: (line) => console.error(line),
 };
 
-// Only auto-run as the entry point, so tests can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) process.exit(runCli(process.argv.slice(2), nodeIo));

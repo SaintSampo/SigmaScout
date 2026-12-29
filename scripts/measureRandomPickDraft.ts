@@ -1,124 +1,36 @@
 /**
- * Measures, WITHOUT SHIPPING, whether a random pick draft predicts who ends up
- * on a playoff alliance better than today's fixed draft (quick task 261014-mji).
+ * Measures, without shipping, whether a random pick draft predicts who ends up on a playoff
+ * alliance better than the fixed draft (greedy by published SPR in a fixed order). Run at the
+ * quals done position, where the fixed draft gives every team a 0% or 100% chance.
  *
- * ---------------------------------------------------------------------------
- * WHY
- * ---------------------------------------------------------------------------
+ * Arms, all through `simulateDistrictEvent`:
+ *   (a)  the fixed SPR draft, no pick option.
+ *   (b)  random pick, `pickPositionPmf` from real drafts of seasons from `--train-from` to the one
+ *        before the scored season.
+ *   (b2) the same from seasons from `--sensitivity-train-from`, only for later scored seasons.
+ *   (c)  fixed draft by qualification rank (`rankOrderRatings`). Its playoff bucket comes from a
+ *        rerun with its draft as `knownAlliances` and the real ratings.
  *
- * The Locks simulation (`packages/core/districts/ledgerSimulation.ts`) picks
- * greedily by published SPR mean in a fixed order and draws no randomness in
- * the draft. At Quals done the ranking is fixed, so every team's pick chance is
- * 0% or 100%. 2026 UNC Asheville (2026ncash) team 6932 read 0% and was picked
- * (alliance 7, second pick). Jacob decided: MEASURE FIRST, ship only if the
- * candidate wins.
+ * Tables are walk forward: only seasons before the scored one. Each team is rated by its SPR at
+ * the end of its own qualification matches at the event. Seasons before 2023 feed tables but
+ * cannot be scored.
  *
- * ---------------------------------------------------------------------------
- * THE ARMS, ALL THROUGH THE SHIPPED SIMULATION
- * ---------------------------------------------------------------------------
+ * Scored events are simulated with no remaining matches, baselines reproducing the real final
+ * ranking and no awards (they play no part in who is picked).
  *
- *   (a)  today's fixed draft: `simulateDistrictEvent` with no pick option.
- *   (b)  the random pick draft: the same call with `pickPositionPmf`, the
- *        measured pmf of where real picks sat in the still available list
- *        ordered by SPR (one pmf for first picks, one for second picks), from
- *        the PRIMARY tables (every season from `--train-from`, default 2016,
- *        to the season before the scored one).
- *   (b2) the same draft from the SENSITIVITY tables (seasons from
- *        `--sensitivity-train-from`, default 2023, to the season before), run
- *        only for scored seasons after that first season.
- *   (c)  a fixed draft by qualification rank: the same call with no option and
- *        ratings whose `total` falls with rank (`rankOrderRatings`), so the
- *        greedy pick takes the best ranked available team. Its playoff bucket
- *        comes from a rerun with its draft as `knownAlliances` and the REAL
- *        boundary ratings, because its first run prices the bracket from the
- *        substituted totals.
+ * Scoring: the chance of being on an alliance (captain or pick; a backup is not) by Brier, log loss
+ * clipped at 0.01 (the site's display bounds; 0.001 also printed), accuracy at the 50% call and a
+ * calibration table. Secondary: exact alliance and slot, and playoff bucket.
  *
- * ---------------------------------------------------------------------------
- * WALK FORWARD TABLES
- * ---------------------------------------------------------------------------
+ * Win rule, registered before any result: pooled Brier lower and log loss lower and accuracy the
+ * same or higher than (a). If the two table sets disagree, both are reported.
  *
- * The pmf used to score season Y is built ONLY from real drafts of seasons
- * before Y (`pickPositionTables`). Every position is measured against each
- * team's SPR at the end of its own qualification matches at that event: the
- * 10-02 replay path (`scripts/publishedSprSnapshots.ts`, read through
- * `boundaryRatingsByEvent` in `measureSelectionAgreement.ts`), the same
- * quantity the simulation picks by. Pre 2023 drafts are used for tables (the
- * draft itself, captain then round one 1 to 8 then round two 8 to 1, is the
- * same in every season; backups never enter a table) but cannot be SCORED,
- * because the simulation refuses seasons before 2023.
- *
- * ---------------------------------------------------------------------------
- * THE QUALS DONE POSITION
- * ---------------------------------------------------------------------------
- *
- * Every scored event is simulated with zero remaining matches and baselines
- * that reproduce the REAL final ranking exactly (`qualsDoneBaselines`), with
- * every team rated by its boundary SPR. Awards are skipped (`knownAwardPoints`
- * is an empty map): they play no part in who is picked.
- *
- * ---------------------------------------------------------------------------
- * SCORING (pre registered, not tuned after seeing numbers)
- * ---------------------------------------------------------------------------
- *
- * Primary: each ranked team's chance of being ON AN ALLIANCE (captain or pick;
- * a backup is not), scored against the real draft with Brier, log loss clipped
- * at 0.01 (the site's own display bounds: a chance never prints above 99% or
- * below "<1%"; 0.001 is printed beside it), accuracy at the 50% call, and a 12
- * row calibration table, per season and pooled. Secondary: the exact alliance
- * and slot (25 classes) and the playoff bucket (5 classes), multiclass Brier
- * and log loss.
- *
- * THE WIN RULE, pre registered by Jacob before any number was seen: the random
- * pick draft wins only if, pooled over the scored seasons, Brier is lower AND
- * log loss (0.01) is lower AND accuracy is the same or higher, against (a).
- * Each table set gets its own verdict; if they disagree, both are reported and
- * Jacob decides.
- *
- * ---------------------------------------------------------------------------
- * CREDENTIAL FREE AND OFFLINE
- * ---------------------------------------------------------------------------
- *
- * Read only corpus, no network request, no environment variable, no env file
- * flag. Nothing here is published: the option stays inert at default and no
- * caller in apps/ or packages/harness/ passes it.
+ * Offline: read only corpus, no network or environment variables.
  *
  * Usage:
  *   npx tsx scripts/measureRandomPickDraft.ts [--seasons 2023-2026] [--replay-from 2016] [--train-from 2016]
  *     [--sensitivity-train-from 2023] [--draws 1000] [--seed 20260830] [--stability] [--json PATH] [--limit-events N]
  *   npx tsx scripts/measureRandomPickDraft.ts --event 2026ncash [--replay-from 2016] [--train-from 2016]
- *
- * ---------------------------------------------------------------------------
- * MEASURED
- * ---------------------------------------------------------------------------
- *
- * Recorded, not pinned by any test. Report and JSON kept under
- * data/local-publish/pick-draft/ (gitignored): 261014-mji-report.txt and
- * 261014-mji.json.
- *
- *   command:  npx tsx scripts/measureRandomPickDraft.ts --stability --json data/local-publish/pick-draft/261014-mji.json
- *   date:     2026-10-14
- *   SPR:      spr@11.0.0+baseline, replayed 2016 to 2026 (boundary = after each team's last qualification match)
- *   scored:   2023 to 2026 at quals done, 1000 draws, seed 20260830
- *   teams:    2023 3,932 (110 events); 2024 4,119 (114); 2025 4,308 (120); 2026 5,053 (141);
- *             pooled 17,412 (485 events). Excluded: 16 events not eight alliances
- *             (the divisioned DCMP parents), 6 with an alliance team with no
- *             ranking row (2023gaalb, 2024vapor, 2025ncash, 2026mefal,
- *             2026txfor, 2026txmca); the simulation threw at none.
- *
- *   pooled                       Brier    log loss 0.01   accuracy
- *   (a) fixed SPR draft          0.1327   0.6197          86.73%  (2,310 of 17,412 called wrong)
- *   (b) random pick, 2016 on     0.0917   0.2886          86.95%
- *   (b2) random pick, 2023 on    0.0910   0.2880          87.03%  (2024 to 2026 only, 13,480 teams)
- *   (c) fixed rank draft         0.1865   0.8672          81.35%  (3,248 of 17,412 called wrong)
- *
- *   VERDICT (b) 2016 onward tables vs (a), pooled over 2023 to 2026: WIN
- *     (Brier lower, log loss lower, accuracy same or higher; Brier lower in 4 of 4 seasons)
- *   VERDICT (b2) 2023 onward tables vs (a), pooled over 2024 to 2026: WIN
- *     (Brier 0.0910 vs 0.1315, log loss 0.2880 vs 0.6141, accuracy 87.03% vs 86.85%; 3 of 3 seasons)
- *   VERDICT (c) fixed rank draft vs (a), pooled over 2023 to 2026: NO WIN (worse on all three)
- *   The two table sets agree. Stability: (b) at seed 20260831 moves pooled
- *   Brier by -0.00020 and log loss by -0.00081, accuracy 86.90%.
- *   Measurement only: nothing here changes a published number.
  */
 
 import { writeFileSync } from "node:fs";
@@ -183,9 +95,7 @@ export const NONE_SLOT_CLASS = SLOT_CLASS_COUNT - 1;
 export const PLAYOFF_BUCKET_LABELS: readonly string[] = ["first", "second", "third or fourth", "fifth to eighth", "not picked"];
 export const NOT_PICKED_BUCKET = 4;
 
-// ───────────────────────────── pure helpers ─────────────────────────────
-
-/** One round's walk forward table: the pmf and how many real turns built it. */
+/** One round's walk forward table and how many real turns built it. */
 export interface PickPositionTables {
   readonly pmf: PickPositionPmf;
   readonly firstTurns: number;
@@ -200,7 +110,7 @@ export class EmptyPickTableError extends Error {
   }
 }
 
-/** Raw empirical frequency of `modelRank` over positions 1 to the deepest observed. No smoothing; unseen positions inside that range are 0. */
+/** Frequency of `modelRank` over positions 1 to the deepest observed, unsmoothed; unseen positions are 0. */
 function positionFrequency(turns: readonly TurnResult[]): number[] {
   let deepest = 0;
   for (const turn of turns) if (turn.modelRank > deepest) deepest = turn.modelRank;
@@ -210,9 +120,8 @@ function positionFrequency(turns: readonly TurnResult[]): number[] {
 }
 
 /**
- * The WALK FORWARD tables for scoring `eventSeason`: every TurnResult with
- * `trainFrom <= season < eventSeason`, split by round. A season at or after
- * `eventSeason` never enters, which is the leak boundary.
+ * Walk forward tables for `eventSeason`: turns with `trainFrom <= season < eventSeason`. A season
+ * at or after `eventSeason` never enters (the leak boundary).
  */
 export function pickPositionTables(turns: readonly TurnResult[], eventSeason: number, trainFrom: number): PickPositionTables {
   const first: TurnResult[] = [];
@@ -243,10 +152,8 @@ export class DuplicateRankError extends Error {
 }
 
 /**
- * One baseline per ranked team, in real rank order: `earnedRpSum = maxRank -
- * rank + 1` and `matchesPlayed = 1`, so the average ranking points fall
- * strictly with rank and the simulated order is EXACTLY the real final ranking.
- * No key tiebreak can fire, because no two averages are equal.
+ * One baseline per ranked team so average ranking points fall strictly with rank: the simulated
+ * order is exactly the real final ranking and no tiebreak can fire.
  */
 export function qualsDoneBaselines(rankByTeam: ReadonlyMap<string, number>): SimTeamBaseline[] {
   const entries = [...rankByTeam.entries()].sort((a, b) => a[1] - b[1]);
@@ -267,11 +174,7 @@ export class MissingRankError extends Error {
   }
 }
 
-/**
- * The rank draft's ratings: `total = maxRank + 1 - rank`, strictly falling as
- * rank rises, so the greedy pick takes the best ranked available team; `sigma`
- * is kept from the real rating.
- */
+/** `total` falls strictly with rank, so the greedy pick takes the best ranked team. `sigma` is kept. */
 export function rankOrderRatings(
   ratings: ReadonlyMap<string, AllianceMemberRating>,
   rankByTeam: ReadonlyMap<string, number>
@@ -407,11 +310,10 @@ export class PlayoffBucketMassError extends Error {
 }
 
 /**
- * The five playoff chances (first, second, third or fourth, fifth to eighth,
- * not picked) from an elimination point histogram and the not selected draws,
- * point values from `playoffPoints`, mirroring `districtPlayoffOutcomes`' not
- * picked split: not picked is the smaller of the not selected share and the
- * zero point share, and fifth to eighth is the rest of the zero point share.
+/**
+ * The five playoff chances from an elimination point histogram. As in `districtPlayoffOutcomes`,
+ * "not picked" is the smaller of the not selected share and the zero point share; fifth to eighth
+ * is the rest of the zero share.
  */
 export function playoffBucketChances(
   season: number,
@@ -438,11 +340,7 @@ export function placementBucket(placement: number): number {
   return 3;
 }
 
-/**
- * The real placement of every alliance from its played sf and f rows, through
- * the shipped `bracketDecisionsFromPlayedMatches` and `routePlayedBracket`, or
- * `undefined` when the played rows do not place all eight alliances.
- */
+/** Real placement of every alliance from its played rows, or `undefined` when they do not place all eight. */
 export function realPlacements(matches: readonly PlayedBracketMatch[]): ReadonlyMap<number, number> | undefined {
   const routed = routePlayedBracket(bracketDecisionsFromPlayedMatches(matches));
   return routed.placementByAlliance.size === SCORED_ALLIANCE_COUNT ? routed.placementByAlliance : undefined;
@@ -479,15 +377,13 @@ export interface WinRuleVerdict {
   readonly accuracyNotLower: boolean;
 }
 
-/** Jacob's pre registered win rule: Brier lower AND log loss (0.01) lower AND accuracy the same or higher. */
+/** Brier lower and log loss (0.01) lower and accuracy the same or higher. */
 export function winRuleVerdict(candidate: ArmScore, baseline: ArmScore): WinRuleVerdict {
   const brierLower = candidate.brier !== undefined && baseline.brier !== undefined && candidate.brier < baseline.brier;
   const logLossLower = candidate.logLoss01 !== undefined && baseline.logLoss01 !== undefined && candidate.logLoss01 < baseline.logLoss01;
   const accuracyNotLower = candidate.accuracy !== undefined && baseline.accuracy !== undefined && candidate.accuracy >= baseline.accuracy;
   return { win: brierLower && logLossLower && accuracyNotLower, brierLower, logLossLower, accuracyNotLower };
 }
-
-// ───────────────────────────── corpus reads ─────────────────────────────
 
 interface EventRow {
   event_key: string;
@@ -521,8 +417,6 @@ function bracketSourceFromCorpus(db: Corpus, eventKey: string, alliances: readon
   return { alliances: alliances.map((a) => ({ allianceNumber: a.allianceNumber, picks: [...a.picks] })), matches };
 }
 
-// ───────────────────────────── the quals done input ─────────────────────────────
-
 /** One scored event's real facts. */
 export interface ScoredEvent {
   readonly eventKey: string;
@@ -535,10 +429,8 @@ export interface ScoredEvent {
 }
 
 /**
- * Why an event cannot be scored, or `null` when it can. The 10-02 rule plus
- * the simulation's own rating requirement, in this order: not exactly eight
- * alliances; an alliance team (backup included) with no ranking row; a ranked
- * team with no boundary total or no positive finite sigma.
+ * Why an event cannot be scored, or `null`: not eight alliances, an alliance team with no ranking
+ * row, or a ranked team with no boundary total or positive finite sigma.
  */
 export function eventExclusionReason(
   alliances: readonly EventAllianceSelection[],
@@ -576,11 +468,7 @@ export function boundaryMemberRatings(boundary: ReadonlyMap<string, BoundaryRati
   return out;
 }
 
-/**
- * The QUALS DONE input: zero remaining matches, baselines reproducing the real
- * final ranking, the real alliance count, ratings as given, no award profile
- * and an empty `knownAwardPoints` map (awards play no part in who is picked).
- */
+/** The quals done input: no remaining matches, the real ranking, no award profile. */
 export function qualsDoneInput(
   event: ScoredEvent,
   ratings: ReadonlyMap<string, AllianceMemberRating>,
@@ -625,8 +513,6 @@ export class SlotTallyMismatchError extends Error {
     this.name = "SlotTallyMismatchError";
   }
 }
-
-// ───────────────────────────── one event, every arm ─────────────────────────────
 
 export type ArmId = "a" | "b" | "b2" | "c";
 export const ARM_IDS: readonly ArmId[] = ["a", "b", "b2", "c"];
@@ -807,8 +693,6 @@ export function scoreEvent(db: Corpus, event: ScoredEvent, options: EventScoreOp
   return { records, playoffExclusion, rankBucketExclusion };
 }
 
-// ───────────────────────────── reporting helpers ─────────────────────────────
-
 function flagValue(args: readonly string[], name: string): string | undefined {
   const i = args.indexOf(name);
   return i === -1 ? undefined : args[i + 1];
@@ -900,8 +784,6 @@ function printVerdict(report: VerdictReport): void {
       `Brier lower in ${String(report.seasonsBrierLower)} of ${String(report.seasons.length)} seasons)`
   );
 }
-
-// ───────────────────────────── the full run ─────────────────────────────
 
 interface RunOptions {
   readonly scoredSeasons: number[];
@@ -1266,8 +1148,6 @@ function runFull(db: Corpus, options: RunOptions): number {
   return 0;
 }
 
-// ───────────────────────────── the single event run ─────────────────────────────
-
 function runSingleEvent(db: Corpus, eventKey: string, replayFrom: number, trainFrom: number, draws: number, seed: number): number {
   const row = selectEventRow(db, eventKey);
   if (row === undefined) {
@@ -1368,9 +1248,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point, so
-// the pure helpers above can be imported by the test file without opening a
-// corpus.
+// Only run `main()` as the entry point, so the test can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

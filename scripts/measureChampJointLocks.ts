@@ -1,87 +1,22 @@
 /**
- * THE GATE for the Champ Locks joint worst case lock proof (quick task
- * 261009-2tr, CONTEXT D4).
+ * The gate for the Champ Locks joint worst case lock proof.
  *
- *   "It is mission critical that no team is told they are locked at any stop,
- *   and then later they are not locked."                    (Jacob, 2026-10-08)
+ * TENET A: a team the Champ Locks tab shows `Locked` on points at any stop of a
+ * District Championship must be `locked` or `lockedAward` in the artifact's
+ * published `champLock.status` at Now.
  *
- * TENET A: a team the Champ Locks tab shows `Locked` on points at ANY stop of a
- * District Championship must be `locked` or `lockedAward` in the district
- * artifact's own published `champLock.status` at Now. Any other outcome is a
- * violation, and the run exits 1.
+ * Every 2023 to 2026 championship (single, divisioned, two championships) is
+ * swept stop by stop with the tab's own functions, once without and once with
+ * the joint proof, so the two runs differ by the proof alone. No Monte Carlo.
+ * Sources are the local district artifacts and the corpus (read only); without
+ * the corpus the run is skipped.
  *
- * THE STOPS, per single event District Championship of 2023 to 2026: Alliances
- * final, after Round 1 to Round 5, Playoffs final with the awards open, and
- * Now. Each is computed with the tab's OWN functions, exactly as
- * `ChampLocksLedger` computes them (`champTierEvents`, `buildDistrictTimeline`,
- * the district pass for the locked out set, `buildChampLedgerRows`,
- * `computeChampLedgerStatuses`), with distributions that carry the bracket
- * facts and nothing else: the milestones (`dcmpBracketMilestonesByTeam`) and
- * the secured playoff minimums (`securedElimEntry`, quick task 261012-mw2) in
- * both runs, and the joint proof's `dcmpBracket` (`dcmpBracketFactsFor`) in
- * the combined run only. So the two runs differ by the joint proof alone. No
- * Monte Carlo runs.
- *
- * THE YARDSTICK is the artifact's own published `champLock.status` at Now: the
- * all tier standing with every event final.
- *
- * SOURCES: `data/local-publish/districts` for the district artifacts, and
- * `data/corpus.sqlite`, opened READ ONLY, for each championship's alliances
- * (`event_alliances.picks`) and played playoff rows (`matches`, sf and f). No
- * network, no credential. When the corpus is absent the script prints that it
- * skipped and exits 0.
- *
- * EVERY CHAMPIONSHIP SHAPE (quick task 261009-kt3, CONTEXT D6). A DIVISIONED
- * championship (FIM, NE, ON, TX) is swept with every division advancing
- * together: Alliances final, Round 1 to 5 (a round with no played row in any
- * division has no stop), Divisions final with the finals not started, at four
- * divisions the finals after sf1 and sf2, after sf3 and sf4 and after sf5,
- * then the finals decided with the awards open, and Now. A district with TWO
- * CHAMPIONSHIPS (2026 California) advances both through the single event
- * stops. Each such stop passes an explicit stage per dcmp key (district events
- * at their Now stage), and the facts carry each key's role. At every
- * divisioned stop the D3 assertion holds: no team carries an open category of
- * ANY of its dcmp rows, division or finals, in its floor (a settled division
- * Playoffs value excepted) (`floorGap`). With the shipped single source fold
- * it reports 1,308 gaps; with every source folded, none. The skipped
- * list may hold only `no capacity`, `no District Championship` and
- * `unsupportedShape`, and the last must be empty for 2023 to 2026.
- *
- * THE CREDIT AND THE HEADER (quick task 261012-mw2). A team still in a
- * playoff bracket carries the playoff points it has secured in its floor
- * (`packages/core/districts/securedPlayoffPoints.ts` and
- * `districtLedgerRows.ts`). Both recipes hand the championship's entry the
- * secured minimums read from the rows at or before the stop, never at a
- * finals key, and the D3 assertion allows a secured minimum beside a settled
- * value. Two tenets are added, read off the rows the combined statuses came
- * from, at EVERY stop:
- *
- *   `creditAbovePaid`  no secured playoff minimum on a source is above the
- *                      playoff points the artifact's own row finally carries
- *                      for that team at that event. This is the floor that
- *                      must never be too high. It bites: with frc4561's paid
- *                      playoff points lowered to 30 on a copy of the 2026 FNC
- *                      artifact the sweep reports it at six stops
- *                      (`measureChampJointLocks.test.ts`).
- *   `headerGap`        the earned figure a team's row prints is the floor
- *                      the lock math counts. The planner of this task read
- *                      666 team stops differing at 9a6c9fae, the commit
- *                      before it (the settled playoff points the lock
- *                      counted and the header left out). It reads 0 now.
- *                      No doctored copy shows it
- *                      biting, because the header and the floor read the
- *                      same fields: the reading at 9a6c9fae is what does.
- *
- * Each stop record carries `securedInFloors` (counted where the Playoffs are
- * open at the stop and no exact settled value stands there) and
- * `headerChecked`. As this task executed the sweep over 48 championships and
- * 412 stops: secured minimums in floors 2,452 (single event 1,047,
- * divisioned 1,338, two championships 67), headers checked 67,336, both new
- * tenets 0, `VIOLATIONS: none` and `SKIPPED (0)`.
- *
- * Exit code 1 on any violation: tenet A, a team the shipped run locks that
- * the combined run does not, a floor gap, a credit above the payment, or a
- * header that is not the floor.
+ * Also checked at every stop:
+ *   floor gap         (divisioned) no open category of any dcmp row is in a
+ *                     floor, except a settled division Playoffs value
+ *   creditAbovePaid   no secured playoff minimum is above what TBA finally paid
+ *   headerGap         the earned figure a row prints is the floor the locks count
+ * and the joint run never loses a lock the shipped run had. Any violation exits 1.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -125,7 +60,7 @@ const AWARD_TYPE_WINNER = 1;
 // Stops
 // ---------------------------------------------------------------------------
 
-/** What every stop of one championship shares: the tab's own timeline and its Now memos. */
+/** What every stop of one championship shares. */
 export interface ChampJointContext {
   readonly dcmpKey: string;
   readonly dcmpEventKeys: readonly string[];
@@ -144,11 +79,9 @@ export interface ChampJointStop {
 }
 
 /**
- * The stops of CONTEXT D4 for one single event championship. Built from
- * `champTierEvents` and `buildDistrictTimeline` with no event artifacts,
- * so the round stops read the DCMP's
- * Alliance selection stage (Playoffs and Awards open) with the played rows of
- * Rounds 1 to r. A round with no played row has no stop.
+ * The stops for a single event championship. Round stops read the Alliance
+ * selection stage with the played rows of Rounds 1 to r. A round with no played
+ * row has no stop.
  */
 export function dcmpStops(artifact: DistrictArtifact, bracket: BracketSourceEvent): ChampJointStop[] {
   const dcmpEventKeys = dcmpEventKeysFor(artifact);
@@ -197,16 +130,14 @@ export function dcmpStops(artifact: DistrictArtifact, bracket: BracketSourceEven
   return stops;
 }
 
-/** Where a caller wants the champ rows a stop's statuses were computed from (quick task 261012-mw2): the sweep reads the header and the secured minimums off them. */
+/** Receives the champ rows a stop's statuses were computed from. */
 export interface StopCapture {
   rows?: ChampLedgerRowsResult;
 }
 
 /**
- * The tab's statuses at one stop. The district pass gives the locked out set,
- * the played rows give the bracket facts and the milestones, and the champ
- * rows and statuses are built by the tab's own functions. `withJoint` adds the
- * `dcmpBracket` facts, which is the only thing the joint proof reads.
+ * The tab's statuses at one stop, built by the tab's own functions. `withJoint`
+ * adds the `dcmpBracket` facts, the only thing the joint proof reads.
  */
 export function statusesAtStop(artifact: DistrictArtifact, stop: ChampJointStop, bracket: BracketSourceEvent, withJoint: boolean, capture?: StopCapture): ChampLedgerStatusModel {
   const { context, index } = stop;
@@ -255,19 +186,13 @@ export function statusesAtStop(artifact: DistrictArtifact, stop: ChampJointStop,
   return computeChampLedgerStatuses({ artifact, teams: rows.teams, districtLockedOut, distributions });
 }
 
-// ---------------------------------------------------------------------------
-// Stops of a divisioned championship and of two championships (261009-kt3)
-// ---------------------------------------------------------------------------
-
-/** One stop over several dcmp keys: each key's stage and played rows at the stop, stated explicitly. */
+/** One stop over several dcmp keys, each key's stage and played rows stated. */
 export interface ChampionshipStop {
   readonly label: string;
   readonly atNow: boolean;
-  /** Every dcmp key's stage at the stop (ignored at Now, which reads the artifact's own states). */
+  /** Ignored at Now, which reads the artifact's own states. */
   readonly stageByKey: ReadonlyMap<string, DistrictStageFinality>;
-  /** Every dcmp key's played playoff rows at the stop, by match key. */
   readonly playedKeysByKey: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The dcmp keys started at the stop. */
   readonly startedKeys: ReadonlySet<string>;
 }
 
@@ -276,7 +201,7 @@ const ALL_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: tru
 const ALLIANCES_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
 const PLAYOFFS_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: false };
 
-/** The Now stage of every event on the artifact, and the dcmp keys started at Now. */
+/** Every event's stage and the started keys at Now. */
 function nowStages(artifact: DistrictArtifact): { stageByEvent: Map<string, DistrictStageFinality>; started: Set<string> } {
   const stageByEvent = new Map<string, DistrictStageFinality>();
   const started = new Set<string>();
@@ -302,13 +227,9 @@ const divisionRoundOf = (match: PlayoffRow): number => {
 const keysOf = (rows: readonly PlayoffRow[]): Set<string> => new Set(rows.map((match) => match.matchKey));
 
 /**
- * The D6 stops of a DIVISIONED championship (every division advances
- * together): Alliances final, Round 1 to 5 (a round with no played row in any
- * division has no stop), Divisions final with the finals not started, at four
- * divisions the finals after sf1 and sf2, after sf3 and sf4 and after sf5, then
- * the finals decided with the awards open, and Now. Or, for TWO CHAMPIONSHIPS,
- * Alliances final, Round 1 to 5 and Playoffs final with the awards open, both
- * championships together, and Now.
+ * Stops of a divisioned championship (divisions advance together: Alliances,
+ * rounds, divisions final, finals steps, finals decided, Now) or of two
+ * championships (Alliances, rounds, playoffs final, Now).
  */
 export function championshipStops(artifact: DistrictArtifact, brackets: ReadonlyMap<string, BracketSourceEvent>): ChampionshipStop[] {
   const shape = championshipShape(dcmpEventKeysFor(artifact));
@@ -366,20 +287,9 @@ export function championshipStops(artifact: DistrictArtifact, brackets: Readonly
 }
 
 /**
- * The tab's statuses at one stop over several dcmp keys, built exactly as
- * `statusesAtStop` builds a single championship's: the district pass for the
- * locked out set, then the champ rows and statuses, with distributions that
- * carry each key's milestones (both runs; none for a finals key, which has no
- * eight alliance bracket) and, in the combined run only, each key's facts with
- * its role (`division`, `finals` with as many alliances as divisions, or
- * `championship`).
- *
- * `finalsMayBeAbsent` (quick task 261010-d7r, D2) is forwarded to
- * `championshipShape` and to `computeChampLedgerStatuses`. No call this
- * sweep makes passes it, so its output cannot move. The equivalence gate of
- * `scripts/champFieldStagedWalk.test.ts` (group 13) passes it to read,
- * through this same recipe, an artifact whose finals key rows have been
- * removed.
+ * Like `statusesAtStop`, over several dcmp keys. A finals key gets no playoff
+ * milestones (it has no eight alliance bracket). `finalsMayBeAbsent` is passed
+ * through; `champFieldStagedWalk.test.ts` uses it.
  */
 export function statusesAtChampionshipStop(
   artifact: DistrictArtifact,
@@ -438,22 +348,18 @@ export function statusesAtChampionshipStop(
   return computeChampLedgerStatuses({ artifact, teams: rows.teams, districtLockedOut, distributions, ...(finalsMayBeAbsent ? { finalsMayBeAbsent } : {}) });
 }
 
-// ---------------------------------------------------------------------------
-// The sweep
-// ---------------------------------------------------------------------------
-
 export interface JointStopRecord {
   readonly label: string;
   readonly pointsSlots: number;
-  /** `applied`, or the reason the proof did not run. */
+  /** `applied`, or why the proof did not run. */
   readonly joint: string;
   readonly shippedLocked: number;
   readonly jointOnly: number;
   readonly combinedLocked: number;
   readonly violations: number;
-  /** Rows of the combined run whose floor holds a secured playoff minimum (quick task 261012-mw2). */
+  /** Rows whose floor holds a secured playoff minimum. */
   readonly securedInFloors: number;
-  /** Teams of the combined run whose header was checked against its floor. */
+  /** Teams whose header was checked against the floor. */
   readonly headerChecked: number;
 }
 
@@ -465,7 +371,6 @@ export interface JointViolation {
   readonly pointsSlots: number;
   readonly bound: number | null;
   readonly finalStatus: LockStatus;
-  /** For a floorGap: the floor shown, and the most it may be. */
   readonly detail?: string;
 }
 
@@ -491,14 +396,12 @@ export interface JointSweep {
 const lockedOnPoints = (model: ChampLedgerStatusModel): string[] =>
   [...model.byTeam.values()].filter((result) => result.status === "locked" && !result.byAward).map((result) => result.teamKey);
 
-/** One stop of any shape, as the sweep reads it. */
 interface SweepStop {
   readonly label: string;
   readonly compute: (withJoint: boolean, capture?: StopCapture) => ChampLedgerStatusModel;
   /**
-   * The D3 floor assertion's facts (divisioned only): every dcmp key's stage at
-   * the stop, and per key the teams whose Playoffs are settled there (a decided
-   * placement, whose exact value may rejoin the floor).
+   * Floor check facts (divisioned only): each dcmp key's stage, and per key the
+   * teams whose Playoffs are settled.
    */
   readonly d3?: { readonly stageByKey: ReadonlyMap<string, DistrictStageFinality>; readonly settledByKey: ReadonlyMap<string, ReadonlySet<string>>; readonly securedByKey?: ReadonlyMap<string, ReadonlyMap<string, number>> };
 }
@@ -509,7 +412,7 @@ function sweepStops(artifact: DistrictArtifact, shape: SweptShape, dcmpKey: stri
   const violations: JointViolation[] = [];
   const firstBefore = new Map<string, number>();
   const firstAfter = new Map<string, number>();
-  // `eventKey|teamKey` -> the playoff points TBA finally paid there, off the artifact's own rows.
+  // `eventKey|teamKey` to the playoff points finally paid there.
   const paidElim = new Map<string, number>();
   for (const team of artifact.teams) for (const row of team.eventPoints) paidElim.set(`${row.eventKey}|${team.teamKey}`, row.elim);
 
@@ -540,9 +443,7 @@ function sweepStops(artifact: DistrictArtifact, shape: SweptShape, dcmpKey: stri
       stopViolations += 1;
       violations.push({ kind: "shippedLostLock", districtKey: artifact.districtKey, stop: stop.label, teamKey, pointsSlots: combined.pointsSlots, bound: null, finalStatus: finalStatus.get(teamKey) ?? "unknown" });
     }
-    // D3: no team carries an open category of ANY of its dcmp rows (division
-    // and finals alike) in its floor; a settled division Playoffs value is the
-    // one category that may rejoin it.
+    // Floor check: no open category of any dcmp row is in a floor. A settled division Playoffs value may be.
     if (stop.d3 !== undefined) {
       const d3 = stop.d3;
       for (const team of artifact.teams) {
@@ -576,9 +477,7 @@ function sweepStops(artifact: DistrictArtifact, shape: SweptShape, dcmpKey: stri
       }
     }
 
-    // THE CREDIT AND THE HEADER (quick task 261012-mw2), read off the rows the combined statuses came from. No
-    // secured playoff minimum in a floor is above what TBA finally paid at that event, and the earned figure a
-    // team's row prints is the floor the lock math counts.
+    // Secured minimums never exceed the final payment, and the header equals the floor.
     let securedInFloors = 0;
     let headerChecked = 0;
     for (const team of captured.rows?.teams ?? []) {
@@ -592,7 +491,7 @@ function sweepStops(artifact: DistrictArtifact, shape: SweptShape, dcmpKey: stri
       }
       for (const source of [...team.districtRow.sources, ...team.dcmpRow.sources]) {
         if (source.securedElim === undefined) continue;
-        // Counted where the secured minimum is what the floor holds: the Playoffs open at the stop and no exact settled value.
+        // Counted only where the secured minimum is what the floor holds.
         if (!source.stage.final.elim && source.settledElim?.exact !== true) securedInFloors += 1;
         const paid = paidElim.get(`${source.eventKey}|${team.teamKey}`) ?? 0;
         if (source.securedElim <= paid) continue;
@@ -629,7 +528,6 @@ function sweepStops(artifact: DistrictArtifact, shape: SweptShape, dcmpKey: stri
   return { districtKey: artifact.districtKey, shape, dcmpKey, stops: records, violations, earlier, qualifiers: qualifiers.length };
 }
 
-/** Every dcmp key's stage at a stop, and per division key the teams on an alliance its played rows have placed. */
 function d3Facts(
   artifact: DistrictArtifact,
   stop: ChampionshipStop,
@@ -655,7 +553,7 @@ function d3Facts(
   return { stageByKey, settledByKey, securedByKey };
 }
 
-/** The single event sweep, exactly as shipped (261009-2tr). */
+/** The single event sweep. */
 export function sweepJoint(artifact: DistrictArtifact, bracket: BracketSourceEvent): JointSweep {
   const stops = dcmpStops(artifact, bracket);
   return sweepStops(
@@ -666,7 +564,7 @@ export function sweepJoint(artifact: DistrictArtifact, bracket: BracketSourceEve
   );
 }
 
-/** The sweep of a divisioned championship or of two championships, with the D3 floor assertion at every divisioned stop. */
+/** Divisioned or two championships, with the floor check when divisioned. */
 export function sweepChampionship(artifact: DistrictArtifact, brackets: ReadonlyMap<string, BracketSourceEvent>): JointSweep {
   const shape = championshipShape(dcmpEventKeysFor(artifact));
   if (shape.kind !== "divisioned" && shape.kind !== "multiple") throw new Error(`sweepChampionship: ${artifact.districtKey} is ${shape.kind}`);
@@ -683,10 +581,6 @@ export function sweepChampionship(artifact: DistrictArtifact, brackets: Readonly
   );
 }
 
-// ---------------------------------------------------------------------------
-// Loading
-// ---------------------------------------------------------------------------
-
 export interface SkippedDistrict {
   readonly districtKey: string;
   readonly reason: string;
@@ -697,7 +591,7 @@ export interface LoadedJointDistricts {
   readonly skipped: SkippedDistrict[];
 }
 
-/** The 2023 to 2026 district artifacts the proof can run on, of every championship shape, and every other one with its reason. */
+/** The 2023 to 2026 artifacts the proof can run on, and the rest with reasons. */
 export function loadJointDistricts(dir: string = LOCAL_DISTRICT_DIR): LoadedJointDistricts {
   const kept: DistrictArtifact[] = [];
   const skipped: SkippedDistrict[] = [];
@@ -718,7 +612,7 @@ export function loadJointDistricts(dir: string = LOCAL_DISTRICT_DIR): LoadedJoin
   return { kept, skipped };
 }
 
-/** One championship's alliances and played playoff rows from the corpus, as the structural event `playedBracketMatchesFor` reads. */
+/** One championship's alliances and playoff rows from the corpus. */
 export function bracketFromCorpus(db: Corpus, alliancesBySeason: Map<number, ReturnType<typeof selectEventAlliancesForSeason>>, season: number, eventKey: string): BracketSourceEvent | undefined {
   let bySeason = alliancesBySeason.get(season);
   if (bySeason === undefined) {
@@ -741,7 +635,6 @@ export function bracketFromCorpus(db: Corpus, alliancesBySeason: Map<number, Ret
   return { alliances: alliances.map((alliance) => ({ allianceNumber: alliance.allianceNumber, picks: [...alliance.picks] })), matches };
 }
 
-/** Every dcmp key's corpus bracket for one artifact, or the first key the corpus lacks. */
 export function bracketsFromCorpus(
   db: Corpus,
   alliancesBySeason: Map<number, ReturnType<typeof selectEventAlliancesForSeason>>,
@@ -755,10 +648,6 @@ export function bracketsFromCorpus(
   }
   return { brackets };
 }
-
-// ---------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------
 
 function pad(value: string | number, width: number): string {
   return String(value).padStart(width);
@@ -775,7 +664,7 @@ function reportSweep(sweep: JointSweep): void {
   }
 }
 
-/** One shape's totals line set. */
+/** One group of totals. */
 function reportTotals(label: string, sweeps: readonly JointSweep[]): void {
   const sum = (pick: (stop: JointStopRecord) => number): number => sweeps.reduce((acc, sweep) => acc + sweep.stops.reduce((inner, stop) => inner + pick(stop), 0), 0);
   console.log(``);

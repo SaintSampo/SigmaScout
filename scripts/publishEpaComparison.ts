@@ -1,37 +1,7 @@
 /**
- * The offline EPA-vs-Statbotics comparison publisher (quick task 260908-n5o
- * Task 2), shaped like `scripts/publishDistricts.ts`: `parseArgs` from
- * `node:util`, deep relative imports with explicit `.js` extensions, a
- * `main()` guarded on being the process entry point, non-zero exit on
- * failure.
- *
- * This file never reads, prints or interpolates `.env` or any value from
- * it — `putObject` (`packages/harness/r2Client.js`) reads its own
- * credentials from `process.env`, exactly as every other publish tool in
- * this repo does; this file never touches `process.env` directly.
- * `--dry-run` composes, validates (through `EpaComparisonArtifactSchema`)
- * and prints the composed object's byte size without ever calling
- * `putObject`.
- *
- * Revision, same day, after reviewing the shipped page: this used to take
- * TWO report files, `--inclusive`/`--excluded`, and compose them into a
- * two-arm agreement table (offseason included vs excluded, both against
- * each team's season-final total). That table measured a quantity nobody is
- * shown anywhere on this site — see `EpaComparisonAgreementRowSchema`'s own
- * doc comment in `packages/harness/pageArtifacts.ts` for the measurement
- * that caught it. This publisher now takes ONE report file, `--report`,
- * which carries the `officialOnly` arm `scripts/epaVsStatbotics.ts` now
- * measures, and composes `agreement` from that arm alone.
- * `MismatchedEpaVersionError`, `MismatchedSeasonSetError` and
- * `MislabelledArmError` existed to stop two arm reports disagreeing with
- * each other or landing in the wrong CLI slot; with one report file there is
- * no second arm and no slot to mislabel, so all three are gone. The
- * anti-drift gate that remains, `MissingOfficialOnlyArmError`, is in the
- * same spirit: a report produced by a stale copy of `epaVsStatbotics.ts`
- * (one that predates the `officialOnly` arm) throws a NAMED error and
- * publishes nothing, rather than silently composing an artifact against the
- * wrong quantity all over again (this quick task's own `<threat_model>`
- * T-n5o-01).
+ * Publishes the EPA vs Statbotics comparison from one `scripts/epaVsStatbotics.ts` report.
+ * Agreement comes from the report's `officialOnly` arm, the ratings the site actually shows.
+ * `--dry-run` composes and validates without uploading.
  */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -47,9 +17,7 @@ import type { EpaVsStatboticsReport } from "./epaVsStatbotics.js";
 
 const DEFAULT_BUCKET = "sigmascout-artifacts";
 
-// ---------------------------------------------------------------------------
-// Composition gate — a named error, never a console warning or a best-effort merge
-// ---------------------------------------------------------------------------
+// A report without the arm must fail loudly, or the wrong quantity gets published.
 
 export class MissingOfficialOnlyArmError extends Error {
   constructor(season: number) {
@@ -67,13 +35,7 @@ export interface ComposeEpaComparisonOptions {
   readonly computedAt: string;
 }
 
-/**
- * Composes the one `EpaComparisonArtifact` from a single report. Pure with
- * respect to I/O — the caller reads the report file and passes the parsed
- * object in; this function performs no `fs`/`fetch` of its own, which is
- * what makes the missing-arm case here unit-testable with a small,
- * hand-built fixture and no network (`scripts/publishEpaComparison.test.ts`).
- */
+/** Pure: the caller reads the report file. */
 export function composeEpaComparisonArtifact(report: EpaVsStatboticsReport, options: ComposeEpaComparisonOptions): EpaComparisonArtifact {
   for (const entry of report.seasonEntries) {
     if (!entry.officialOnly) {
@@ -81,11 +43,8 @@ export function composeEpaComparisonArtifact(report: EpaVsStatboticsReport, opti
     }
   }
 
-  // Stat block one reads the officialOnly arm — each team's rating as of
-  // its own last official match, the exact number the Teams list and the
-  // team-page header show a visitor. This is the whole reason this
-  // revision exists: `minMatchesFiltered` is season-final and is never the
-  // number anyone sees.
+  // Agreement uses each team's rating as of its last official match, the number the site shows.
+  // `minMatchesFiltered` is season final and nobody sees it.
   const agreement: EpaComparisonArtifact["agreement"] = report.seasonEntries.map((entry) => ({
     season: entry.season,
     basis: "last-official-match",
@@ -95,10 +54,8 @@ export function composeEpaComparisonArtifact(report: EpaVsStatboticsReport, opti
     meanAbsoluteDifference: entry.officialOnly.meanAbsoluteDifference,
   }));
 
-  // Head-to-head accuracy always reads the offseason-INCLUSIVE report — the
-  // production arm the live site actually serves. Scoring excludes offseason
-  // matches regardless (`aggregateScores`' own default), so this is "the arm
-  // the site runs", not "the arm with different scoring".
+  // Head to head accuracy uses the offseason inclusive run, which is what the site runs.
+  // Scoring still excludes offseason matches.
   const headToHead: EpaComparisonArtifact["headToHead"] = report.seasonEntries.map((entry) => ({
     season: entry.season,
     ourWinnerAccuracy: entry.winProbability.ourWinnerAccuracy,
@@ -122,9 +79,7 @@ export function composeEpaComparisonArtifact(report: EpaVsStatboticsReport, opti
   });
 }
 
-// ---------------------------------------------------------------------------
-// I/O — report read, R2 write
-// ---------------------------------------------------------------------------
+// I/O
 
 function readReport(path: string): EpaVsStatboticsReport {
   return JSON.parse(readFileSync(path, "utf8")) as EpaVsStatboticsReport;
@@ -186,7 +141,7 @@ async function main(): Promise<void> {
   await run(options);
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point.
+// Run `main()` only as the entry point.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

@@ -1,21 +1,8 @@
 /**
- * The robot-photo selection rule (D-03, TEAM-02, threat T-06-04, plan
- * 06-03): turns a heterogeneous TBA `Media` array into a single robot photo
- * URL, or an honest `null` when no usable photo exists (~25% of teams).
- *
- * The order of operations is the load-bearing part:
- *   1. keep only entries whose `type` is in `PHOTO_MEDIA_TYPES`;
- *   2. keep only entries whose `direct_url` is a non-empty `https://` URL;
- *   3. among the survivors, return the first with `preferred === true`,
- *      else the first survivor, preserving TBA's own array order as the
- *      deterministic tie-break;
- *   4. return `null` when nothing survives.
- *
- * Filtering by type BEFORE reading `direct_url` is what stops an `avatar`
- * entry's inline base64 payload, or a social-profile entry with no image at
- * all, from ever being treated as an image source. Requiring the `https://`
- * scheme is what stops a hostile or malformed value from reaching an image
- * source attribute in the browser.
+ * Picks one robot photo URL from TBA's media list: an allowed type with an
+ * `https://` `direct_url`, preferring `preferred`, else TBA's order; `null` if
+ * none. Filtering by type first keeps avatar base64 and social entries out. The
+ * `https://` check keeps bad values out of an image source.
  */
 import type { TbaMedia } from "./schemas.js";
 

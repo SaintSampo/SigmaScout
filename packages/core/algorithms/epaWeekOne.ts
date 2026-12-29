@@ -1,40 +1,13 @@
 /**
- * Statbotics' week 1 population, and the single place this project writes
- * down what "week 1" means in corpus terms.
+ * Statbotics' week 1 averages, frozen once week 1 ends.
  *
- * THE OFF-BY-ONE: Statbotics' `avg.py` computes every season-level `Year`
- * aggregate from matches where `m.week == 1`. This corpus stores TBA's
- * week 0-indexed, so Statbotics' week 1 is this corpus's `week === 0`.
- * Getting that backwards fails silently — the model still runs and every
- * downstream assertion still passes, just calibrated on the wrong week —
- * which is why the mapping is a named, corpus-backed-tested constant
- * rather than an inline `=== 0` at the read site.
+ *  - Statbotics' week 1 is `week === 0` here: TBA weeks start at 0. Getting this wrong fails
+ *    silently.
+ *  - `week: null` (championship, preseason, offseason) is neither week 1 nor after it.
+ *  - The first match with a week above 0 seals. That match was predicted before the seal, from the
+ *    live estimate. Week 1 matches arriving after the seal are ignored.
  *
- * THE NULL-WEEK POLICY: championship, preseason and offseason events all
- * carry `week = null`, a heterogeneous bucket spanning both before and
- * after week 1. A null-week match is never part of the week-1 population
- * and never triggers the week-1 freeze — it is unplaced, and treating
- * unplaced play as either would be a guess.
- *
- * THE FREEZE RULE: a week-1 aggregate is knowable the moment week 1 ends.
- * Matches stream in chronological order, so the first match carrying a
- * numeric week greater than 0 proves every week-1 match has already
- * passed — the freeze trigger needs no lookahead, which is what makes it
- * walk-forward-legal. Before the seal, `frozen` is `null` and every caller
- * falls back to its live expanding estimate.
- *
- * ONE-MATCH LAG: the seal happens inside `update`, so the very first
- * week-2 match of a season is predicted before its own fold seals the
- * aggregate, and still reads the live estimate. Left as-is deliberately —
- * closing it would mean a second, lazily-computed read path in `predict`
- * that could drift.
- *
- * LATE WEEK-1 ARRIVALS: once sealed, this state ignores late-arriving
- * week-1 matches rather than reopening — a frozen constant that keeps
- * moving is not a constant.
- *
- * This module must stay importable by the Cloudflare Worker: no Node-only
- * APIs, no better-sqlite3, no Cloudflare bindings.
+ * Must stay Worker importable.
  */
 import {
   emptyExpandingStats,
@@ -43,92 +16,52 @@ import {
   type ExpandingStats,
 } from "../scoring/expandingStats.js";
 
-/**
- * The value of `UpcomingMatch.week` that corresponds to Statbotics'
- * `m.week == 1`. See this module's header for the 0-indexing evidence; do
- * not inline this as a literal anywhere, and do not "fix" it to 1.
- */
+/** Statbotics' week 1 as `UpcomingMatch.week`. 0 is correct; do not change it to 1. */
 export const STATBOTICS_WEEK_ONE_CORPUS_WEEK = 0;
 
-/**
- * True when this match belongs to the population Statbotics averages its
- * `Year` aggregates over. `null` is not week 1 — see the null-week policy
- * in this module's header.
- */
 export function isStatboticsWeekOne(week: number | null): boolean {
   return week === STATBOTICS_WEEK_ONE_CORPUS_WEEK;
 }
 
-/** The frozen week-1 aggregate: Statbotics' `year.score_mean` / `year.score_sd` targets. */
+/** Statbotics' `year.score_mean` and `year.score_sd`. */
 export interface EpaWeekOneAggregate {
   readonly mean: number;
   readonly sd: number;
 }
 
-/**
- * The frozen week-1 foul aggregate: Statbotics' `year.get_foul_rate()` and
- * `year.no_foul_mean` targets, frozen by the same seal as `score_sd`.
- * `noFoulMean` is kept beside the rate because the two have different
- * consumers: the rate is `predictCore`'s post-win-probability scalar, and
- * `noFoulMean` is `carryRescaleRatioFor`'s numerator.
- */
+/** Statbotics' `get_foul_rate()` and `year.no_foul_mean`, frozen by the same seal. */
 export interface EpaWeekOneFoulAggregate {
-  /** `foul_mean / no_foul_mean` — `get_foul_rate()`. */
+  /** `foul_mean / no_foul_mean` (`get_foul_rate()`). */
   readonly rate: number;
-  /** `year.no_foul_mean` — the week-1 mean of `score - foulPoints - adjustPoints`. */
+  /** Week 1 mean of `score - foulPoints - adjustPoints`. */
   readonly noFoulMean: number;
 }
 
-/**
- * League-scoped week-1 calibration state. Three facts, all flat in team
- * count, which puts them in the LEAGUE row rather than on a team row
- * (`packages/harness/stateSnapshot.ts`).
- */
+/** League level state: it goes in the LEAGUE row, not on a team. */
 export interface EpaWeekOneState {
-  /** Welford accumulator over WEEK-1 alliance scores only, separate from the season-wide expanding one. */
+  /** Week 1 alliance scores only. */
   readonly stats: ExpandingStats;
-  /** The frozen aggregate, or `null` while week 1 is still running (or if the seal found too little data). */
+  /** `null` while week 1 runs, or if the seal found too little data. */
   readonly frozen: EpaWeekOneAggregate | null;
-  /** Welford accumulator over WEEK-1 alliance NO-FOUL totals — `score - foulPoints - adjustPoints`, the quantity `avg.py` averages into `year.no_foul_mean`. */
+  /** Week 1 `score - foulPoints - adjustPoints` per alliance. */
   readonly noFoulStats: ExpandingStats;
   /**
-   * Welford accumulator over week-1 alliance foul totals —
-   * `foulPoints + adjustPoints`, taken as the complement of the no-foul
-   * side from the same score, so `noFoulMean + foulMean` equals the raw
-   * score mean over the same folded population by construction, and
-   * therefore `(1 + rate) * noFoulMean === scoreMean` exactly.
+   * Week 1 `foulPoints + adjustPoints`, the complement of the above, so
+   * `(1 + rate) * noFoulMean` equals the raw score mean.
    */
   readonly foulStats: ExpandingStats;
-  /** The frozen foul record, or `null` while week 1 runs (or when the seal found no usable foul population — see `EPA_WEEK_ONE_MIN_FOUL_OBS`). */
   readonly frozenFoul: EpaWeekOneFoulAggregate | null;
-  /** Whether the freeze has already been ATTEMPTED. Distinct from `frozen !== null`: a seal that found too little data is sealed with nothing frozen, and must not be retried. */
+  /** True once the freeze was tried, even if nothing froze. It is never retried. */
   readonly sealed: boolean;
 }
 
-/**
- * Minimum week-1 alliance-score observations before a freeze takes effect.
- * 2 is `standardDeviation`'s own contract boundary — below it there is no
- * variance to report at all. A legality floor, not a tuned threshold.
- */
+/** Below 2 there is no variance. */
 export const EPA_WEEK_ONE_MIN_OBS = 2;
 
-/**
- * Minimum week-1 foul/no-foul observations before a foul-rate freeze takes
- * effect. 1 is a mean's own contract boundary, a separate constant from
- * `EPA_WEEK_ONE_MIN_OBS` because the two gates govern different records
- * with different mathematical requirements.
- */
+/** A mean needs only 1. */
 export const EPA_WEEK_ONE_MIN_FOUL_OBS = 1;
 
-/**
- * The foul rate used when no usable week-1 foul information exists. 0
- * means "publish each alliance's plain no-foul total" — the identity
- * element of the `(1 + rate)` scalar, not a tuned value.
- *
- * Upstream's own guard is weaker: `get_foul_rate()` substitutes a
- * denominator of 1 and publishes `foul_mean` itself as a rate when the
- * no-foul mean is missing. This project refuses the divide instead.
- */
+/** 0 means publish the plain no-foul total. */
 export const EPA_FALLBACK_FOUL_RATE = 0;
 
 const EMPTY_WEEK_ONE_STATE: EpaWeekOneState = {
@@ -144,15 +77,7 @@ export function emptyEpaWeekOneState(): EpaWeekOneState {
   return EMPTY_WEEK_ONE_STATE;
 }
 
-/**
- * Folds one alliance score into the week-1 accumulator, if and only if the
- * match belongs to Statbotics' week-1 population AND the aggregate has not
- * already been sealed.
- *
- * Never mutates its input. A non-finite score is dropped rather than folded —
- * one `NaN` would poison the whole aggregate and every prediction downstream of
- * it, silently.
- */
+/** Folds a week 1 score until sealed. Non finite scores are dropped, since one NaN poisons all. */
 export function foldWeekOneAllianceScore(state: EpaWeekOneState, week: number | null, score: number): EpaWeekOneState {
   if (state.sealed) return state;
   if (!isStatboticsWeekOne(week)) return state;
@@ -161,17 +86,8 @@ export function foldWeekOneAllianceScore(state: EpaWeekOneState, week: number | 
 }
 
 /**
- * Folds one alliance's no-foul / foul split into the week-1 accumulators,
- * under exactly the gates `foldWeekOneAllianceScore` above applies.
- *
- * Both values are dropped together when either is non-finite: they are two
- * halves of one observation of one alliance's score, and folding half of
- * it would break the `noFoulMean + foulMean === scoreMean` identity the
- * complement construction exists to guarantee.
- *
- * The caller owns the two exclusions this function cannot see — a
- * ruling-zero alliance and an alliance whose breakdown did not parse. This
- * function only knows about weeks and finiteness.
+ * Both halves fold together or not at all, to keep `noFoulMean + foulMean` equal to the score mean.
+ * The caller excludes ruling zeros and unparsed breakdowns.
  */
 export function foldWeekOneFoulSplit(
   state: EpaWeekOneState,
@@ -190,17 +106,8 @@ export function foldWeekOneFoulSplit(
 }
 
 /**
- * `get_foul_rate()`'s ratio, with this project's guards: `foul_mean /
- * no_foul_mean`, or `null` when the quantity is not one a prediction may
- * be multiplied by. Both the seal below and `epa.ts`'s live pre-seal read
- * call this one function, so a second copy of the ratio can never drift.
- *
- * Refused rather than fudged: a non-finite input on either side; a
- * no-foul mean that is not strictly positive; a negative foul mean, which
- * would deflate both published scores and which the sport cannot produce.
- *
- * A rate of exactly 0 is a real answer: no foul points were observed. Only
- * `null` means "unusable".
+ * `foulMean / noFoulMean`, or `null` if unusable: non finite, no-foul mean not positive, or
+ * negative foul mean. 0 is a real answer. The seal and the live read in `epa.ts` share this.
  */
 export function foulRateFrom(noFoulMean: number, foulMean: number): number | null {
   if (!Number.isFinite(noFoulMean) || !Number.isFinite(foulMean)) return null;
@@ -212,19 +119,8 @@ export function foulRateFrom(noFoulMean: number, foulMean: number): number | nul
 }
 
 /**
- * Seals the week-1 aggregate the first time a match proves week 1 is over.
- *
- * `week === null` never seals (unplaced play is neither week 1 nor after
- * it), and `week === 0` never seals (that is week 1). A seal that finds
- * fewer than `EPA_WEEK_ONE_MIN_OBS` observations, or a non-finite or
- * non-positive spread, records `sealed` and leaves `frozen` at `null` — a
- * zero SD would make the logistic scale infinite.
- *
- * One seal moment, two records: `frozen` (mean/sd) and `frozenFoul`
- * (rate/no-foul mean) are frozen in this one call, from the same week-1
- * population, but their gates are independent (`EPA_WEEK_ONE_MIN_OBS`
- * governs `frozen`, `EPA_WEEK_ONE_MIN_FOUL_OBS` governs `frozenFoul`), so
- * either may come out `null` while the other freezes.
+ * Seals on the first match past week 1. A zero sd would make the logistic scale infinite, so it
+ * freezes nothing. The score and foul records are gated separately.
  */
 export function sealWeekOneIfPast(state: EpaWeekOneState, week: number | null): EpaWeekOneState {
   if (state.sealed) return state;
@@ -239,11 +135,6 @@ export function sealWeekOneIfPast(state: EpaWeekOneState, week: number | null): 
   return { ...state, frozen: { mean, sd }, frozenFoul, sealed: true };
 }
 
-/**
- * The `frozenFoul` half of the seal above. Returns `null` — not a
- * substituted value — whenever the week-1 foul population cannot produce a
- * rate a prediction may be multiplied by.
- */
 function sealFoulRecord(state: EpaWeekOneState): EpaWeekOneFoulAggregate | null {
   if (state.noFoulStats.count < EPA_WEEK_ONE_MIN_FOUL_OBS) return null;
   if (state.foulStats.count < EPA_WEEK_ONE_MIN_FOUL_OBS) return null;

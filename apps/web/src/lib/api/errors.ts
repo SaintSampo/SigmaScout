@@ -1,16 +1,4 @@
-/**
- * Named error classes for the client fetch boundary — matching this repo's
- * no-bare-error convention (`apps/worker/src/liveWindows.ts`'s
- * `ManifestReadError`/`ManifestValidationError`, `packages/harness/pageArtifacts.ts`'s
- * `MissingVersionSeparatorError`: every thrown error in this repo is a named
- * `class X extends Error` with `this.name` set in the constructor, never a
- * bare `throw new Error(...)`).
- *
- * Both carry `resource` and `year` because the UI-SPEC's error copy is
- * "Couldn't load {resource} for {year}." and the component reads those
- * fields off the caught error to render it (05-UI-SPEC.md Copywriting
- * Contract).
- */
+/** Fetch errors. They carry `resource` and `year` for the "Couldn't load {resource} for {year}." copy. */
 export class ArtifactFetchError extends Error {
   readonly resource: string;
   readonly year: number;

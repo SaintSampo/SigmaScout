@@ -8,15 +8,7 @@ import { EventsList } from "../components/events-list/EventsList.js";
 import { EventFilters } from "../components/events-list/EventFilters.js";
 import { applyEventFilters, isDisplayableEvent, sortEvents, type EventFilters as EventFiltersModel, type EventSortKey } from "../components/events-list/filterModel.js";
 
-/**
- * The Events page. Reads the validated params, issues the single events query
- * for the year, derives filter options from the fetched rows, applies the
- * filters and sort, and renders the list. A year change preserves filters
- * and sort — `applyYearChange`'s cross-route spread already does this, and
- * `eventSort`/`eventSortDir` (not `sort`/`sortDir`) is exactly why it does
- * so correctly rather than being silently corrupted by the Teams-specific
- * metric-key resolution (see `searchParams.ts`'s own doc comment).
- */
+/** The Events page: one events query for the year, then filter, sort and list. */
 export const Route = createFileRoute("/events")({
   validateSearch: EventsSearchSchema,
   component: EventsPage,
@@ -27,9 +19,7 @@ function EventsPage() {
   const navigate = Route.useNavigate();
   const { year, algorithm, week, country, state, district, eventSort, eventSortDir } = search;
 
-  // Same disabled-until-resolved seam `teams.tsx` uses: the artifact query
-  // stays off until the algorithms manifest resolves a real version, rather
-  // than firing with a placeholder.
+  // Wait for the manifest's real version rather than fetch with a placeholder.
   const version = useAlgorithmVersion(algorithm);
 
   const { data, status, refetch } = useQuery({
@@ -37,16 +27,11 @@ function EventsPage() {
     enabled: version !== undefined,
   });
 
-  // `status` stays "pending" while the query is disabled (no version yet) —
-  // EventsList's own "pending" branch (skeleton + real headers) covers that
-  // wait identically to the "fetch in flight" case, so no extra state is
-  // needed here.
+  // A disabled query reads as "pending", which `EventsList` already covers.
 
-  // `isDisplayableEvent` drops PAST resultless unofficial events before ANY
-  // other derivation, so the filter dropdowns never offer a week that only
-  // those hidden rows would populate. Upcoming offseason events stay. Local
-  // date, not UTC: en-CA formats as "YYYY-MM-DD", and `startDate` is the
-  // event's own local date.
+  // Drop past unofficial events with no results first, so the dropdowns never
+  // offer a week only those rows would fill. en-CA gives a local YYYY-MM-DD;
+  // `startDate` is the event's local date, so do not use UTC.
   const todayIso = new Date().toLocaleDateString("en-CA");
   const allEvents = (data?.events ?? []).filter((event) => isDisplayableEvent(event, todayIso));
   const filters: EventFiltersModel = { week, country, state, district };

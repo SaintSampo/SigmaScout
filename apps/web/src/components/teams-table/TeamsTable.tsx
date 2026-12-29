@@ -1,16 +1,7 @@
 /**
- * The single-scroll-container virtualized, pinned Teams table: TanStack
- * Table's column pinning composed with TanStack Virtual's row virtualizer
- * over exactly ONE native scrolling element, which is also the virtualizer's
- * scroll element. A second scrolling region anywhere in this file breaks
- * that composition: do not introduce one.
- *
- * This component is CONTROLLED for sort: it renders rows in whatever order
- * the caller passes (`routes/teams.tsx` resolves the sort key and calls
- * `sortTeamRows` before handing rows here) and only reports which column
- * header was clicked via `onSortChange` — it never reorders rows itself.
- * That keeps the URL as the single source of truth for sort state, rather
- * than a second, driftable copy living in table state.
+ * Virtualized Teams table with pinned columns. It needs exactly one scrolling
+ * element: do not add another. Sort is controlled by the URL, so rows render in
+ * the order given.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTable } from "@tanstack/react-table";
@@ -25,15 +16,7 @@ import type { SortDirection, TeamRow } from "./rowModel";
 const ROW_HEIGHT_PX = 44;
 const VIRTUAL_OVERSCAN = 8;
 const SKELETON_ROW_COUNT = 12;
-/**
- * The scroll viewport fills everything below the table's own top edge rather
- * than a fixed fraction of the viewport (was `min(70vh, 720px)`, which left
- * dead space under the table on any tall screen — raised at plan 05-08's
- * real-device sign-off). Measured at runtime because the space above the
- * table is not a constant: the ribbon wraps to two rows on a phone, and the
- * page heading and filter row differ per route. `100dvh` (not `vh`) so a
- * mobile browser's collapsing URL bar does not leave a gap.
- */
+// The scroll box fills the screen below the table's top edge, measured at run time.
 const SCROLL_VIEWPORT_BOTTOM_GAP_PX = 24;
 const SCROLL_CONTAINER_MIN_HEIGHT_PX = 320;
 
@@ -44,20 +27,13 @@ export interface TeamsTableProps {
   rows: readonly TeamRow[];
   algorithmId: string;
   season: number;
-  /** Grouped (Auto/Teleop/Endgame/Total, the default) vs full components — a URL-backed toggle; the route owns the state. */
+    /** Grouped (default) or full components. */
   view: TeamsTableView;
   sortKey: string;
   sortDirection: SortDirection;
   onSortChange: (columnId: string) => void;
   onRetry: () => void;
-  /**
-   * Whether a Country/State/District filter is currently active. Branches
-   * the empty state (below) between the year-gap copy and a filtered-to-zero
-   * copy that names the filters as the cause and offers a Clear-filters
-   * action, mirroring `EventsList.tsx`'s own empty branch — otherwise a
-   * filter's zero-result state wrongly tells the reader to check a
-   * different year.
-   */
+    /** A filtered to nothing list gets copy that blames the filters, not the year. */
   hasActiveFilter?: boolean;
   onClearFilters?: () => void;
 }
@@ -69,12 +45,7 @@ function cellClassName(columnId: string): string {
 export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, sortDirection, onSortChange, onRetry, hasActiveFilter, onClearFilters }: TeamsTableProps) {
   const parentRef = useRef<HTMLDivElement>(null);
 
-  // Below `MOBILE_BREAKPOINT_PX`, nickname unpins and rank/teamNumber
-  // tighten (`buildColumns`'s own `isNarrow` doc comment). Reuses the SAME
-  // sitewide breakpoint hook `Ribbon.tsx`/`SearchBox.tsx` use, so this
-  // table's compact pinning always agrees with the ribbon's compact layout
-  // on which viewports are narrow. `useIsMobile` subscribes to
-  // `matchMedia`'s `change` event, so it re-evaluates live on resize/rotate.
+    // Narrow screens pin less and tighten columns.
   const isNarrow = useIsMobile();
   const isF3Width = useIsF3MetricFirstWidth();
 
@@ -98,33 +69,18 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
 
   const tableRows = table.getRowModel().rows;
 
-  // The hook must run unconditionally (React's rules of hooks) even during
-  // loading/empty/error early returns below; the virtual item LIST is simply
-  // unused on those branches.
+    // Must run before the early returns (rules of hooks).
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT_PX,
     overscan: VIRTUAL_OVERSCAN,
-    // Without this, the virtualizer's `scrollRect` starts at the library's
-    // own `{ width: 0, height: 0 }` default until the first ResizeObserver
-    // callback fires — a real first-paint flash of zero rows on every load
-    // (jsdom's stubbed ResizeObserver never calls back at all).
+        // Without this the first paint shows no rows until ResizeObserver fires.
     initialRect: { width: 960, height: 640 },
   });
 
-  // Fill the viewport below wherever the table actually starts. Recomputed on
-  // resize and orientation change; falls back to a sane min so the table is
-  // never collapsed to nothing while measuring.
-  //
-  // MUST stay ABOVE the empty/error early returns below: an empty or error
-  // render must call the same number of hooks as a table render, or React
-  // throws error #310 when a state change crosses between them.
-  //
-  // Keyed on `status` rather than `[]` because it also runs on renders where
-  // `parentRef` is unattached and `measure()` bails; re-running on status
-  // change is what makes it measure for real once the scroll container
-  // actually exists.
+    // Must stay above the early returns, or React throws error #310. Keyed on
+    // `status` so it measures again once the scroll container exists.
   const [scrollHeight, setScrollHeight] = useState<number>(SCROLL_CONTAINER_MIN_HEIGHT_PX);
   useLayoutEffect(() => {
     const measure = (): void => {
@@ -143,9 +99,7 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
     };
   }, [status]);
 
-  // An empty or error state renders OUTSIDE the horizontally scrolling table
-  // region entirely, so it is fully visible at phone width without a
-  // sideways scroll — never nested inside the virtualized container below.
+    // Outside the scroll region, so it shows on a phone with no sideways scroll.
   if (status === "empty") {
     if (hasActiveFilter) {
       return (
@@ -161,14 +115,8 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
 
   const isLoading = status === "loading";
   const virtualItems = isLoading ? [] : rowVirtualizer.getVirtualItems();
-  // Rows stay in normal table flow; two spacer rows hold the place of the
-  // rows above and below the rendered window so the scroll extent still
-  // equals the virtualizer's total size. The earlier layout positioned each
-  // row absolutely inside a `position: relative` `<tbody>`, which WebKit does
-  // not honor as a containing block (bugs.webkit.org/show_bug.cgi?id=240961):
-  // on Safari the rows resolved against the scroll container instead, so
-  // the first row rendered underneath the sticky header and every row sat
-  // one header-height too high.
+    // Spacer rows, not absolutely positioned rows: WebKit ignores
+    // `position: relative` on `<tbody>` (bugs.webkit.org/show_bug.cgi?id=240961).
   const firstVirtual = virtualItems[0];
   const lastVirtual = virtualItems[virtualItems.length - 1];
   const paddingTop = firstVirtual ? firstVirtual.start : 0;
@@ -178,32 +126,16 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
     <div
       ref={parentRef}
       data-testid="teams-table-scroll"
-      // `.data-card` is the white card the table sits in. Its
-      // `overflow: hidden` is overridden by this element's own inline
-      // `overflow: auto` — inline always wins — so the card contributes
-      // border, radius and shadow only, and scroll behavior is untouched.
+            // The inline `overflow: auto` below beats `.data-card`'s `overflow: hidden`.
       className="data-card"
-      // `fit-content` capped at 100%: the card hugs the table's declared
-      // total width instead of stretching across an ultrawide viewport; when
-      // the declared total exceeds the viewport, fit-content resolves to the
-      // available width and the inner overflow scrolls as before.
+            // The card hugs the table, and scrolls once it is wider than the screen.
       style={{ overflow: "auto", height: scrollHeight, width: "fit-content", maxWidth: "100%", position: "relative" }}
     >
       <table
         style={{
-          // `table-layout: fixed` makes every column's ACTUAL rendered width
-          // equal its DECLARED `size`. Under `auto`, the browser resizes
-          // columns to content instead, desyncing each pinned column's
-          // sticky `left` (derived from DECLARED sizes) from where its
-          // neighbour actually rendered — most visible in the virtualized
-          // BODY rows, which sit outside normal table flow.
+                    // Fixed layout keeps real widths equal to declared ones, which the pinned columns' `left` depends on.
           tableLayout: "fixed",
-          // `max-content`, not `100%`: at `100%` the table always fills its
-          // container, which stretches a mostly-empty card on a wide
-          // viewport. `max-content` under `table-layout: fixed` resolves to
-          // exactly the sum of the declared column sizes, so the table can
-          // never stretch and pinned columns' sticky `left` offsets stay in
-          // sync with those same declared sizes by construction.
+                    // `max-content`, not `100%`, so the table never stretches.
           width: "max-content",
           minWidth: table.getTotalSize(),
           borderCollapse: "separate",
@@ -218,14 +150,7 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
                 const isSortable = sortableIds.has(header.column.id);
                 const isActive = isSortable && header.column.id === sortKey;
                 const ariaSort = !isSortable ? undefined : isActive ? (sortDirection === "asc" ? "ascending" : "descending") : "none";
-                // Below the breakpoint the rank header's VISIBLE text is the
-                // bare "Rank" (`columns.tsx`'s own `isNarrow` branch), so
-                // which algorithm's rank it is still has to reach assistive
-                // tech and hover via `aria-label`/`title` on the `<th>`
-                // itself — a bare `<span>`'s `role="generic"` drops
-                // `aria-label` outright, and the `<th>` is not wrapped in a
-                // button since `rank` is never sortable. Wide mode needs
-                // neither: the visible text already IS the full accessible name.
+                                // Narrow headers just say "Rank", so the full name goes on the `<th>` (a span would drop `aria-label`).
                 const rankAccessibleName = isNarrow && header.column.id === "rank" ? rankColumnAccessibleLabel(algorithmId) : undefined;
 
                 return (
@@ -238,11 +163,7 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
                     title={rankAccessibleName}
                     className="text-role-label truncate"
                     style={{
-                      // `minWidth`/`maxWidth` paired with `width`: see the
-                      // body `TableCell`'s identical style-object comment
-                      // below. The header row itself stays in normal table
-                      // flow and doesn't need this, but carries the same
-                      // pair for defense in depth.
+                                            // Equal min and max, as on body cells.
                       width: header.getSize(),
                       minWidth: header.getSize(),
                       maxWidth: header.getSize(),
@@ -293,9 +214,7 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
                   onClick={(event) => {
                     if ((event.target as HTMLElement).closest("a") === null) event.currentTarget.querySelector("a")?.click();
                   }}
-                  // Fixed row height keeps every row exactly the size the
-                  // virtualizer estimated, so the spacers above and below
-                  // line up with `virtualRow.start`/`end`.
+                                    // Must match the virtualizer's estimate.
                   style={{ height: ROW_HEIGHT_PX }}
                 >
                   {row.getAllCells().map((cell) => {
@@ -307,21 +226,14 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
                         data-pinned={pinned ? "true" : "false"}
                         className={cellClassName(cell.column.id)}
                         style={{
-                          // Rows are in normal table flow under
-                          // `tableLayout: "fixed"`, so `width` alone would
-                          // do; the EQUAL `minWidth`/`maxWidth` pair is kept
-                          // for defense in depth (it was load-bearing when
-                          // rows were absolutely positioned and blockified
-                          // out of the column grid).
+                                                    // The equal min and max widths are a backstop.
                           width: cell.column.getSize(),
                           minWidth: cell.column.getSize(),
                           maxWidth: cell.column.getSize(),
                           position: pinned ? "sticky" : undefined,
                           left: pinned ? cell.column.getStart("start") : undefined,
                           zIndex: pinned ? 1 : undefined,
-                          // Rows sit on a white card, so the opaque
-                          // pinned-cell backing must match the card, not the
-                          // slate page.
+                                                    // Opaque, matching the card.
                           background: pinned ? "var(--color-bg-surface)" : undefined,
                         }}
                       >

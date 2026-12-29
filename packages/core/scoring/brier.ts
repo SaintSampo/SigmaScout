@@ -1,37 +1,15 @@
 /**
- * Brier score and winner accuracy, with the boundary contracts made explicit
- * rather than inherited from whatever a comparison operator happens to do:
- *
- *   - A predicted probability of exactly 0.5 expresses no preference against
- *     a match that HAD a winner. It enters the winner-accuracy denominator
- *     and is always counted incorrect: a model that declines to call a
- *     decided match has failed to predict it. It is still counted as an
- *     explicit "no-call" so the abstention rate stays visible separately
- *     from the miss rate.
- *   - An actual tie has no winner to have predicted. It is excluded from
- *     winner accuracy, but IS scored in Brier against an outcome of 0.5 —
- *     the honest target for a result halfway between the two labels — and
- *     counted as an explicit "tie".
- *   - An empty set returns `null` metrics, never `0` (a real, terrible
- *     score) and never `NaN` (which does not survive `JSON.stringify`).
- *
- * A no-call is counted as a miss, not excluded from the denominator: it is
- * the USER's decision that abstention is failure, and excluding it would
- * score any event-scoped algorithm (whose predicted margin is exactly 0 at
- * the start of every event, before that event has a rank) on a strictly
- * EASIER population than an algorithm that always states a preference —
- * every match it found hardest silently deleted from its own denominator,
- * invalidating any cross-algorithm accuracy comparison.
- *
- * Brier scoring is deliberately UNCHANGED by that decision: a 0.5
- * prediction against a decided match already scores 0.25, which is the
- * honest squared error for an abstention and needs no special case.
+ * Brier score and winner accuracy. Edge cases:
+ *   - `pRedWin === 0.5` on a decided match is a miss, not excluded. Excluding it
+ *     would score a model that abstains on an easier set of matches.
+ *   - A tie is left out of winner accuracy and scored 0.5 in Brier.
+ *   - An empty set gives `null`, never 0 or `NaN` (which JSON cannot carry).
  */
 
 export type MatchOutcome = "red" | "blue" | "tie";
 
 export interface ScoredPrediction {
-  /** Predicted probability the red alliance wins, in the closed interval [0, 1]. */
+  /** Red win probability in [0, 1]. */
   pRedWin: number;
   actualWinner: MatchOutcome;
 }
@@ -39,26 +17,16 @@ export interface ScoredPrediction {
 export interface ScoreSetResult {
   /** Mean squared error against the outcome target (0 = perfect). `null` iff `count === 0`. */
   brierScore: number | null;
-  /**
-   * Fraction of non-tie predictions whose favored side matched the actual winner.
-   * A `pRedWin === 0.5` no-call is IN this denominator and never in the numerator.
-   * `null` iff the denominator is 0, which happens only for a set of ties (or an
-   * empty set).
-   */
+  /** Share of non tie predictions that favored the winner. `null` if there are none. */
   winnerAccuracy: number | null;
-  /** Total predictions scored — the Brier population, including ties and no-calls. */
+  /** All predictions scored, ties and no calls included. */
   count: number;
-  /** Predictions whose actual result was a tie. Excluded from winner accuracy. */
   tieCount: number;
-  /**
-   * Predictions with `pRedWin === 0.5` — no preference expressed. Reported so the
-   * abstention rate stays visible, but NOT excluded from winner accuracy: against a
-   * decided match a no-call is counted as a miss.
-   */
+  /** Predictions of exactly 0.5. Still counted as misses. */
   noCallCount: number;
 }
 
-/** The Brier-score target for an outcome: 1 for a red win, 0 for a blue win, 0.5 for a tie. */
+/** The Brier target: 1 red, 0 blue, 0.5 tie. */
 export function outcomeTarget(actualWinner: MatchOutcome): number {
   if (actualWinner === "red") return 1;
   if (actualWinner === "blue") return 0;
@@ -66,20 +34,11 @@ export function outcomeTarget(actualWinner: MatchOutcome): number {
 }
 
 /**
- * The winner-accuracy correctness rule for ONE prediction, extracted so
- * every caller shares the EXACT SAME rule and cannot drift apart.
- *
- *   - Returns `null` for a prediction excluded from the accuracy denominator
- *     ENTIRELY: an actual tie has no winner to have predicted.
- *   - Returns `true` for a correct STRICT call.
- *   - Returns `false` otherwise, including a `pRedWin === 0.5` no-call: an
- *     abstention against a decided match is counted as a miss, never
- *     silently credited to whichever side an operator rounds toward.
+ * The correctness rule for one prediction, shared by every caller. `null` for an
+ * actual tie, `false` for a 0.5 no call.
  */
 export function accuracyCall(prediction: ScoredPrediction): boolean | null {
   if (prediction.actualWinner === "tie") return null;
-  // Only a STRICT preference can be credited, so a 0.5 no-call falls through
-  // both branches and returns `false` — see this function's own doc comment.
   const favoredWinner: "red" | "blue" | null =
     prediction.pRedWin > 0.5 ? "red" : prediction.pRedWin < 0.5 ? "blue" : null;
   return favoredWinner !== null && favoredWinner === prediction.actualWinner;
@@ -93,7 +52,7 @@ const EMPTY_RESULT: ScoreSetResult = {
   noCallCount: 0,
 };
 
-/** Scores a set of predictions, returning Brier score, winner accuracy, and the counts that qualify them. */
+/** Brier score, winner accuracy and their counts. */
 export function scoreSet(predictions: readonly ScoredPrediction[]): ScoreSetResult {
   const count = predictions.length;
   if (count === 0) return EMPTY_RESULT;
@@ -113,8 +72,6 @@ export function scoreSet(predictions: readonly ScoredPrediction[]): ScoreSetResu
     if (isTie) tieCount += 1;
     if (isNoCall) noCallCount += 1;
 
-    // Every non-tie prediction is in the denominator, including a no-call.
-    // `accuracyCall` returns `null` for exactly the excluded (tied) case.
     const call = accuracyCall(prediction);
     if (call !== null) {
       accuracyDenominator += 1;

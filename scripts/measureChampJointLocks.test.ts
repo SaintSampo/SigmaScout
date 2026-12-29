@@ -1,34 +1,12 @@
 /**
- * The FNC 2026 pins for the Champ Locks joint worst case lock proof (quick
- * task 261009-2tr, CONTEXT D5), through the sweep's own `dcmpStops` and
- * `statusesAtStop`, so the pinned sets are exactly what the tab computes.
+ * FNC 2026 pins for the joint lock proof, through the sweep's own `dcmpStops`
+ * and `statusesAtStop`. Skips with a message when the local district artifact is
+ * absent. The 2026nccmp alliances and playoff rows are written out below; a
+ * corpus gated test holds them equal to the corpus.
  *
- * Gated on the local district artifact
- * (`data/local-publish/districts/v1__district__2026fnc.json`, gitignored): it
- * skips with a message when absent, never a silent pass. No corpus is needed:
- * the 2026nccmp alliances and played playoff rows are written out below, from
- * `data/corpus.sqlite` as the plan recorded them.
- *
- * The values are the planner's independent reproduction of CONTEXT D2 with its
- * readings. If the implementation ever differs, check the inputs first (floors
- * at Round 5, C 6, K 14, one award per team, placement values 75, 39 and 21,
- * alive alliances 1 and 2) and never change the proof to meet a pin.
- *
- * QUICK TASK 261012-mw2 (a team still in the bracket is credited the playoff
- * points it has secured) moved two pins, to the values the run showed and
- * never fitted. FNC Round 5: the locked set gains frc4561 (the team Jacob
- * asked about, a finalist with 60 secured), five teams become six, and the
- * bounds of the four finalists' robots pinned here read 11 (frc9496 and
- * frc9032 were 12, frc4795 14, frc4561 16). California Round 5: 15 Locked
- * become 17, frc7415 and frc3128 join. No team left a set and no other pin
- * of this file moved.
- *
- * THE FNC ROWS NOW CARRY WHO WAS ON THE FIELD. The credit is read from each
- * winning side's three robots, so a row that fields an alliance's first
- * three picks where a backup played would credit a robot for a win it sat
- * out. `FNC_FIELDED` names the seven sides a backup played on, from the
- * corpus, and a corpus gated test below holds every row written here equal
- * to the corpus row.
+ * If a pin fails, check the inputs first (floors at Round 5, C 6, K 14, one
+ * award per team, placement values 75, 39 and 21, alive alliances 1 and 2).
+ * Never change the proof to meet a pin.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -73,10 +51,8 @@ const FNC_ROWS: readonly (readonly [string, number, number, "red" | "blue"])[] =
 ];
 
 /**
- * THE SIDES A BACKUP PLAYED ON (quick task 261012-mw2), by match key suffix and alliance number, from the corpus.
- * Every other side fielded its alliance's first three picks. frc6004 played for alliance 1 from sf7 to the first
- * Finals match and frc8205 came back for the second; frc6639 played alliance 2's sf11 in frc7763's place (TBA paid
- * frc7763 72 of the champion's 90 for it, and frc6639 21); frc11179 played alliance 5's sf5 in frc3229's place.
+ * The sides a backup played on; every other side fielded its first three picks.
+ * This matters because playoff credit goes to the robots on the field.
  */
 const FNC_FIELDED: Readonly<Record<string, Readonly<Record<number, readonly string[]>>>> = {
   sf5m1: { 5: ["frc8738", "frc11179", "frc4828"] },
@@ -136,10 +112,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
     ]);
   });
 
-  // QUICK TASK 261012-mw2: frc4561 joins. It is a finalist on alliance 2 and has secured 60, so its floor reads 292
-  // where it read 232, and 11 rivals at most can finish ahead of it where 16 could. Before this task the set was
-  // frc2724, frc3506, frc4795, frc9032 and frc9496, and the bounds of frc9496, frc9032, frc4795 and frc4561 read
-  // 12, 12, 14 and 16. The six bounds below them did not move.
+  // frc4561 is a finalist with 60 secured, so its floor is 292 and at most 11 rivals can pass it.
   it("Round 5: 15 points slots, and the joint proof locks exactly frc2724, frc3506, frc4561, frc4795, frc9032 and frc9496", () => {
     const model = statusesAtStop(artifact, stopNamed("Round 5"), bracket, true);
     expect(model.pointsSlots).toBe(15);
@@ -153,7 +126,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
     expect([...model.jointProof.locked].sort()).toEqual(["frc2724", "frc3506", "frc4561", "frc4795", "frc9032", "frc9496"]);
     const jointByLockedBy = [...model.byTeam.values()].filter((result) => result.lockedBy?.includes("joint") === true).map((result) => result.teamKey).sort();
     expect(jointByLockedBy).toEqual(["frc2724", "frc3506", "frc4561", "frc4795", "frc9032", "frc9496"]);
-    // The team Jacob asked about, 2026-10-12: Locked, by the ceiling test and by the joint proof.
+      // Locked by the ceiling test and by the joint proof.
     expect({ status: model.byTeam.get("frc4561")?.status, lockedBy: model.byTeam.get("frc4561")?.lockedBy, floor: model.floorByTeam?.get("frc4561") }).toEqual({ status: "locked", lockedBy: "ceiling+joint", floor: 292 });
     const bounds = Object.fromEntries(
       ["frc2724", "frc9496", "frc9032", "frc4795", "frc3506", "frc4561", "frc8429", "frc1533", "frc7890", "frc6500"].map((teamKey) => [teamKey, jointLockBound(input, teamKey)])
@@ -197,9 +170,8 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
   it("the sweep's stop records carry the secured minimums in floors and the headers checked, and the artifact as published breaks nothing (quick task 261012-mw2)", () => {
     const sweep = sweepJoint(artifact, bracket);
     expect(sweep.violations).toEqual([]);
-    // Pinned as the run showed. A secured minimum is counted where the Playoffs are open at the stop and no exact
-    // settled value stands there: nobody has one before Round 2 (sf1 to sf6 pay nothing), and none is counted once
-    // the Playoffs read final. Every one of the 90 teams has its earned figure checked against its floor at every stop.
+    // A secured minimum counts only where the Playoffs are open with no exact settled value: none before
+    // Round 2 (sf1 to sf6 pay nothing) and none once the Playoffs are final.
     expect(sweep.stops.map((stop) => ({ label: stop.label, securedInFloors: stop.securedInFloors, headerChecked: stop.headerChecked }))).toEqual([
       { label: "Alliances final", securedInFloors: 0, headerChecked: 90 },
       { label: "Round 1", securedInFloors: 0, headerChecked: 90 },
@@ -213,9 +185,8 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
   });
 
   it("creditAbovePaid bites: with frc4561 paid 30 on a copy of the artifact, the sweep reports its secured minimum above the payment at six stops (quick task 261012-mw2)", () => {
-    // THE COPY IS BUILT HERE, IN MEMORY: frc4561's playoff points at the championship lowered from TBA's 90 to 30,
-    // below what the rows secure it from Round 2 on. Alliance 2 held 13 table points after sf8 (39 at the
-    // championship weight), 20 after sf11 (60), and won the Finals (90). frc4561 was on the field for every win.
+    // An in memory copy with frc4561's championship playoff points lowered from 90 to 30, below what the rows
+    // secure from Round 2 on (39 after sf8, 60 after sf11, 90 after the Finals).
     const dcmpKey = "2026nccmp";
     const lowered: DistrictArtifact = {
       ...artifact,
@@ -233,7 +204,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
       { stop: "Playoffs final, awards open", teamKey: "frc4561", detail: "secured 90 at 2026nccmp, paid 30" },
       { stop: "Now", teamKey: "frc4561", detail: "secured 90 at 2026nccmp, paid 30" },
     ]);
-    // And nothing of the kind over the artifact as published (the test above holds every kind at none).
+    // The published artifact reports none.
     expect(sweepJoint(artifact, bracket).violations.filter((violation) => violation.kind === "creditAbovePaid")).toEqual([]);
   });
 
@@ -253,56 +224,8 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
 });
 
 /**
- * Quick task 261009-kt3: the divisioned and two championship pins, as the
- * implementation executes them (never fitted). Gated on the local district
- * artifacts AND `data/corpus.sqlite`, which carries the division and finals
- * brackets; skips with a message when either is absent.
- *
- * As 261009-kt3 executed them, against the planner's prototype: FIM 2026 at
- * Divisions final locked 50, not 60 (the finals seats open to any rival cost
- * 6, and 4 teams with no championship row kept the tab's hypothetical DCMP
- * ceiling while the finals had not started); NE 2026 at Divisions final locked
- * 12, not 17 (the same hypothetical ceiling on eight teams with no row); every
- * other set equalled the prototype's.
- *
- * QUICK TASK 261009-pgq replaced the four FIM and NE sets with the sets as
- * executed after its two changes, never fitted: a team with no championship
- * row leaves the field once every division has started (D1), and the judged
- * budget is what each division can still give (D3 as revised: the whole 14
- * while a division's Awards are open, 14 minus the teams already carrying
- * award points there once they read final). Every 2026 FIM and NE division
- * posted 12, so K is 8 at both FIM pinned stops and 4 at both NE ones (it was
- * 56 and 28). FIM Divisions final 50 to 63, FIM Finals decided 63 to 64, NE
- * Divisions final 12 to 18, NE Finals decided 15 to 16. No team left a set, S'
- * did not move, and every member is `locked` or `lockedAward` at Now. The two
- * CA pins did not move. A near miss list keeps only the teams its set still
- * does not hold; the loop below also asserts that no team that missed
- * qualification is in ANY pinned set.
- *
- * QUICK TASK 261009-tx9 replaced the four FIM and NE sets again with the sets
- * as executed, never fitted, after the divisioned proof was brought in line
- * with the backup robot rule: an alliance has one backup for the whole
- * championship, a backup is an unselected team of the alliance's own
- * division, and a team already on an alliance is never a backup. FIM
- * Divisions final 63 to 65 (frc494 and frc1188 join, each at bound 82 against
- * S' 83). FIM Finals decided 64 to 64, NE Divisions final 18 to 18 and NE
- * Finals decided 16 to 16: those three sets did not move. No team left a set,
- * S' did not move, and every member is `locked` or `lockedAward` at Now. The
- * two CA pins and the FNC pins did not move. The FIM Divisions final near
- * misses are now frc5675 (bound 83) and frc3707 (bound 84).
- *
- * QUICK TASK 261010-d7r replaced three of the four FIM and NE sets with the
- * sets as executed, never fitted, after its rule D1: a rival that already
- * holds a posted award at a division whose Awards read final takes no further
- * judged award (`champJointLock.ts`). Every one of these stops reads the
- * divisions' Awards final, so the rule applies at each. FIM Divisions final
- * 65 to 66 (frc5675 joins; it was the near miss at bound 83 against S' 83).
- * NE Divisions final 18 to 20 and NE Finals decided 16 to 18 (frc2713 and
- * frc4909 join both; they were the two near misses of both). FIM Finals
- * decided 64 to 64 did not move. No team left a set, S' did not move, and
- * every member is `locked` or `lockedAward` at Now. The two CA pins and the
- * FNC pins did not move. The one FIM Divisions final near miss left is
- * frc3707; the NE sets have none left.
+ * Divisioned and two championship pins, as the implementation computes them.
+ * Gated on the local district artifacts and the corpus.
  */
 const KT3_PATHS = ["fim", "ne", "ca"].map((district) => `data/local-publish/districts/v1__district__2026${district}.json`);
 const KT3_AVAILABLE = KT3_PATHS.every((path) => existsSync(path)) && existsSync(CORPUS_PATH);
@@ -380,8 +303,7 @@ describe("measureChampJointLocks: the FIM, NE and CA 2026 pins (261009-kt3, D7)"
       stop: "Round 5",
       slots: 46,
       shape: "multiple",
-      // QUICK TASK 261012-mw2: 15 Locked become 17. frc7415 and frc3128 join, each still in its championship's
-      // bracket with playoff points secured; both were on the near miss list, which keeps the six it still names.
+      // frc7415 and frc3128 are still in their brackets with playoff points secured.
       locked: "frc1323 frc1538 frc1678 frc254 frc294 frc3128 frc3256 frc3476 frc4414 frc581 frc5940 frc6036 frc7415 frc9408 frc9470 frc972 frc973",
       nearMisses: "frc6995 frc971 frc599 frc687 frc8 frc604",
     },
@@ -408,7 +330,7 @@ describe("measureChampJointLocks: the FIM, NE and CA 2026 pins (261009-kt3, D7)"
       expect(locked).toEqual(pin.locked.split(" ").sort());
       const finalStatus = new Map(artifact.teams.map((team) => [team.teamKey, team.champLock.status] as const));
       for (const teamKey of locked) expect(["locked", "lockedAward"], teamKey).toContain(finalStatus.get(teamKey));
-      // Nobody who missed qualification is in the set (quick task 261009-pgq): read off the artifact's own verdict at Now.
+      // Nobody who missed qualification is in the set.
       const missed = artifact.teams.filter((team) => team.champLock.status !== "locked" && team.champLock.status !== "lockedAward").map((team) => team.teamKey);
       expect(missed.length).toBeGreaterThan(0);
       expect(locked.filter((teamKey) => missed.includes(teamKey))).toEqual([]);

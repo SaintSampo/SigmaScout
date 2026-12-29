@@ -1,20 +1,9 @@
 /**
- * 2023 (Charged Up) RP rule module. Source: 2023 FRC Game Manual §6.4.3, Table 6-2.
- * Verified by corpus reconciliation (`reconciliation.test.ts`) against TBA's
- * recorded `activationBonusAchieved`/`sustainabilityBonusAchieved` flags: 0/27116
- * mismatches, full season, all event types.
+ * 2023 (Charged Up) ranking point rules (Game Manual 6.4.3, Table 6-2).
  *
- * Deliberately never read: `autoPoints`/`teleopPoints` (roll-ups),
- * `autoCommunity`/`teleopCommunity` (per-node grids), `links` (structural array;
- * `linkPoints` is read instead), `coopGamePieceCount` (the RP gate is the
- * `coopertitionCriteriaMet` boolean), and the per-robot
- * `autoChargeStationRobot1/2/3`/`endGameChargeStationRobot1/2/3`/`mobilityRobot1/2/3` fields.
- *
- * Thresholds compare with `>=` (the manual states every bonus as "at least N").
- * District Championship does NOT get the Sustainability tier bump; only
- * Championship does. Coopertition requires BOTH alliances'
- * `coopertitionCriteriaMet` (AND, never OR: OR produced 609/6000 mismatches), so
- * `parse` reads both sides of the raw object.
+ * Only Championship raises the Sustainability threshold, not District
+ * Championship. Coopertition needs BOTH alliances' `coopertitionCriteriaMet`
+ * (AND, never OR), so `parse` reads both sides.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
@@ -33,39 +22,32 @@ const Rp2023Schema = z.object({
   blue: SideSchema,
 });
 
-/** Activation Bonus threshold: `totalChargeStationPoints >= 26`. Not tiered. */
+/** Activation Bonus, on `totalChargeStationPoints`. */
 const ACTIVATION_BONUS_THRESHOLD: RpTieredThreshold = { base: 26, districtChampionship: 26, championship: 26 };
 
-/**
- * Sustainability Bonus threshold in LINKS (`linkPoints / 5`) when BOTH
- * alliances' coopertition criteria are NOT met. District Championship does
- * NOT bump (matches base): only Championship raises the threshold.
- */
+/** Sustainability Bonus in links (`linkPoints / 5`) without coopertition. */
 const SUSTAINABILITY_THRESHOLD_NON_COOP: RpTieredThreshold = { base: 5, districtChampionship: 5, championship: 6 };
 
-/** Sustainability Bonus threshold in LINKS when BOTH alliances' coopertition criteria ARE met. */
+/** The same with coopertition. */
 const SUSTAINABILITY_THRESHOLD_COOP: RpTieredThreshold = { base: 4, districtChampionship: 4, championship: 5 };
 
-/**
- * Points per link. `linkPoints / LINK_POINTS_PER_LINK` is an exact integer across all
- * 27,116 corpus sides; `parse` and `BONUS_PREDICATES` share this one spelling.
- */
+/** Points per link, shared by `parse` and `BONUS_PREDICATES`. */
 const LINK_POINTS_PER_LINK = 5;
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "totalChargeStationPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: Table 6-2: AUTO DOCKED 8 / ENGAGED 12 (1 ROBOT max); endgame PARK 2 / DOCKED 6 / ENGAGED 10 per robot; gcd 2.
+    // AUTO DOCKED 8 / ENGAGED 12 (1 robot); endgame PARK 2 / DOCKED 6 / ENGAGED 10 per robot.
     lattice: { step: 2, min: 0, max: 42 },
   },
   {
     name: "linkPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: Table 6-2: LINK 5; 3 ROWS of 9 NODES, so 9 links.
+    // LINK 5; 3 rows of 9 nodes, so 9 links.
     lattice: { step: 5, min: 0, max: 45 },
   },
 ];
@@ -118,7 +100,7 @@ export const rp2023: RpRuleModule = {
 
     const activationBonus = own.totalChargeStationPoints >= ACTIVATION_BONUS_THRESHOLD[tier];
 
-    // Coopertition requires BOTH alliances' criteria met — AND, never OR.
+    // Both alliances' criteria: AND, never OR.
     const bothCoopMet = own.coopertitionCriteriaMet && opponent.coopertitionCriteriaMet;
     const links = own.linkPoints / LINK_POINTS_PER_LINK;
     const sustainabilityThreshold = bothCoopMet ? SUSTAINABILITY_THRESHOLD_COOP[tier] : SUSTAINABILITY_THRESHOLD_NON_COOP[tier];
@@ -144,11 +126,7 @@ export const rp2023: RpRuleModule = {
     };
   },
 
-  /**
-   * `sustainabilityBonus` also gates on BOTH alliances' untracked
-   * `coopertitionCriteriaMet`, so it is evaluated at the stricter non-coop table
-   * (the conservative-gate convention: understates, never overstates).
-   */
+  /** Coopertition is not tracked, so sustainability uses the stricter table (understates, never overstates). */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

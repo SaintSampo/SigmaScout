@@ -1,21 +1,11 @@
 /**
- * Paired walk-forward evaluation on 2023-2026.
- *
- * Scores one parameter file (incumbent only) or two (incumbent vs candidate,
- * paired over the same match stream) on the 2023-2026 seasons. The design
- * years (2016-2022) are evaluated by `cli.ts`; this entry point covers the
- * later seasons. 2023-2026 was released for use on 2026-09-14 (quick task
- * 260914-ndu), so a run needs no special flag and may be repeated.
- *
- * `--years` binds the halt-after season to the maximum year named. Naming
- * 2023 therefore means the replay stops at the end of 2023 and a 2024
- * match is never stepped at all, which keeps a single-season run cheap.
+ * Walk forward evaluation on 2023-2026: one parameter file, or two compared over the
+ * same matches. 2016-2022 is evaluated by `cli.ts`. The replay stops after the last
+ * season named in `--years`.
  */
 import { pathToFileURL } from "node:url";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-// A parameterless resampler: no tuned knobs, no season-specific knowledge.
-// Reusing the tested helper is strictly better than a fourth hand-rolled one.
 import { eventBlockedBootstrap } from "../harness/eventBootstrap.js";
 import { accuracyCall } from "../core/scoring/brier.js";
 import { HOLDOUT_YEARS, matches } from "./cli.js";
@@ -28,11 +18,7 @@ function argValue(flag: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-/**
- * Resolves `--years` against HOLDOUT_YEARS. A design year is rejected with a
- * message pointing at cli.ts, so the two eras stay reachable only through
- * their own entry points.
- */
+/** Parses `--years`. Only HOLDOUT_YEARS are accepted. */
 export function resolveYears(csv: string | undefined): {
   years: Set<number>;
   stopAfterYear: number;
@@ -53,8 +39,7 @@ export function resolveYears(csv: string | undefined): {
     years.add(y);
   }
   if (years.size === 0) throw new Error(`holdout: --years named no years`);
-  // The halt-after year is bound to the maximum named year, so naming 2023
-  // structurally prevents stepping a single 2024 match.
+  // Nothing after the last named year is stepped.
   return { years, stopAfterYear: Math.max(...years) };
 }
 
@@ -63,12 +48,7 @@ function load(path: string): BprParams {
   return { ...DEFAULTS, ...(raw.params ?? (raw as unknown as BprParams)) };
 }
 
-/**
- * One match, scored by both models. Exported (with the two statistics
- * below) so a design-era contrast measures the same quantity with the same
- * code a 2023-2026 run uses, rather than a second hand-rolled approximation
- * of it.
- */
+/** One match scored by both models. */
 export interface Paired {
   readonly eventKey: string;
   readonly matchKey: string;
@@ -139,7 +119,7 @@ function main(): void {
     return;
   }
 
-  // ---- Paired incumbent-vs-candidate over the SAME match stream. ----
+  // Paired incumbent and candidate over the same matches.
   const candidateParams = load(candidatePath);
   const collect = (p: BprParams): Map<string, { m: BprMatch; pRed: number }> => {
     const out = new Map<string, { m: BprMatch; pRed: number }>();
@@ -203,9 +183,7 @@ function main(): void {
   report("non-champs", units.filter((u) => u.eventType < 2 || u.eventType > 4));
 }
 
-// Only run when invoked directly. holdout.test.ts imports `resolveYears` from
-// this module, and an unguarded main() would make merely importing it throw
-// (no parameter file argument) or start a full evaluation.
+// Only run when invoked directly: holdout.test.ts imports from this module.
 const entry = process.argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(entry).href) {
   main();

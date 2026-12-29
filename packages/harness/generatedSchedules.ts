@@ -1,56 +1,23 @@
 /**
- * A rules-based random qualification-schedule generator, the shared
- * matches-per-team helpers, and the balance measurements used to check it.
+ * A seeded random qualification schedule generator, matches per team helpers and balance
+ * measurement, for the pre schedule sidecar. See `docs/models/rung2-generated-schedules.md`.
  *
- * The pre-schedule sidecar needs a PAIRING STRUCTURE (which slot plays with and
- * against which, in which match) onto which `buildPreScheduleArtifact` shuffles
- * the real roster; this module is its only source. `publish.ts` reads the
- * matches-per-team helpers and servable roster range from here.
- * `docs/models/rung2-generated-schedules.md` is its measurement record.
+ * Rules:
+ * 1. Every team gets exactly `matchesPerTeam` credited appearances. Leftover slots are
+ *    surrogate appearances, one each on distinct teams.
+ * 2. No team twice in a match.
+ * 3. Minimise repeat partners (weighted 3, since partners' outcomes are tightly coupled),
+ *    repeat opponents and back to back matches.
+ * 4. Spread each team's appearances toward a gap of `matchCount / matchesPerTeam`.
  *
- * THE RULES
- *
- * 1. EXACT APPEARANCE COUNT. A schedule for `numTeams` at `matchesPerTeam` has
- *    `ceil(numTeams * matchesPerTeam / 6)` matches — six slots each. Every team
- *    gets exactly `matchesPerTeam` RANKING-CREDITED appearances. The leftover
- *    `rows*6 - numTeams*matchesPerTeam` slots are SURROGATE appearances, given
- *    to that many DISTINCT teams, one flagged appearance each (40 teams at
- *    11 → 4 surrogate slots on 4 distinct teams).
- *
- * 2. NO TEAM TWICE IN A MATCH. Enforced by construction — a team placed in a
- *    match is removed from that match's candidate pool.
- *
- * 3. MINIMISE REPEATS. The objective minimised across restarts is
- *
- *        3 * excessPartnerPairs + 1 * excessOpponentPairs + 1 * backToBackCount
- *
- *    where `excessPartnerPairs` counts, over unordered team pairs, how many
- *    times beyond the first they share an ALLIANCE, `excessOpponentPairs` the
- *    same for facing each other, and `backToBackCount` how many consecutive-
- *    match appearances occur. Partners weigh heaviest because alliance partners'
- *    outcomes are coupled far more tightly than opponents', so a repeated
- *    partnership distorts a rank band more than a repeated matchup.
- *
- * 4. SPREAD. A per-candidate recency penalty pushes each team's appearances
- *    toward the natural spacing `matchCount / matchesPerTeam`.
- *
- * Construction is greedy and randomised with restarts: build `restarts`
- * candidates from the seeded stream and return the best by the objective.
- *
- * PURE: no I/O, no clock, no `Math.random`; the only entropy is the caller's
- * `rng`, so the same seed always yields the same schedule.
+ * Greedy and randomised with restarts. Pure: the only entropy is the caller's `rng`.
  */
 
 /** Six slots per match: two alliances of three. */
 const SLOTS_PER_MATCH = 6;
 const ALLIANCE_SIZE = 3;
 
-/**
- * One generated match: `red`/`blue` are three ZERO-BASED slot indices into a
- * (shuffled) team list, and `redSurrogate`/`blueSurrogate` flag, positionally,
- * which of those three slots is a surrogate appearance (plays the match, earns
- * no ranking credit).
- */
+/** One match: three zero based team indices per side, with surrogate flags by position. */
 export interface ScheduleMatch {
   readonly red: readonly number[];
   readonly blue: readonly number[];
@@ -134,18 +101,11 @@ const SPLIT_MASKS: readonly number[] = (() => {
 })();
 
 /**
- * Builds ONE greedy-randomised candidate. Feasibility is guaranteed rather than
- * hoped for: at match `i` of `rows`, a team still needing `rows - i`
- * appearances MUST play this match, and since the remaining need sums to
- * exactly `(rows - i) * 6` at most six teams can be in that state at once. Those
- * teams are force-placed first; the remaining slots are filled greedily.
+ * Builds one greedy random candidate. It cannot get stuck: a team needing as many appearances
+ * as there are matches left is placed first, and at most six teams can be in that state.
  *
- * SPEED, NOT BEHAVIOUR: pair counts live in flat typed tables and each team's
- * repeat penalty against the match so far is a running sum, updated as a team
- * joins. The `rng` call sequence, the cost expression and every tie-break are
- * exactly those of the plain-`Map` construction this replaced, so the output for
- * a given stream is unchanged; `generatedSchedules.test.ts` pins that with
- * golden digests.
+ * The `rng` call order, cost expression and tie breaks fix the output for a seed.
+ * `generatedSchedules.test.ts` pins it with golden digests.
  */
 function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => number, tables: PairTables): Candidate {
   const rows = scheduleMatchCount(numTeams, matchesPerTeam);
@@ -154,7 +114,7 @@ function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => num
   partner.fill(0);
   opponent.fill(0);
 
-  // Rule 1: the surrogate teams, chosen uniformly at random among distinct teams.
+  // Rule 1: surrogate teams, chosen at random.
   const order = Array.from({ length: numTeams }, (_, i) => i);
   for (let i = numTeams - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -226,8 +186,7 @@ function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => num
       join(bestTeam);
     }
 
-    // Rule 3, locally: of the ten ways to split six teams into two alliances,
-    // take the one with the fewest existing partnerships, random tie-break.
+    // Of the ten 3/3 splits, take the one with the fewest existing partnerships.
     const split = bestSplit(chosen, partner, numTeams, rng);
     const red = split.red;
     const blue = split.blue;
@@ -263,9 +222,8 @@ function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => num
     }
   }
 
-  // Rule 1's surrogate flags, on each surrogate team's appearance nearest the
-  // row after two complete rounds. Placement has no effect on the sidecar: the
-  // rank simulation has no notion of match order.
+  // Flag each surrogate team's appearance nearest the end of two rounds. The rank simulation
+  // ignores match order, so placement does not affect the sidecar.
   const surrogateTargetRow = Math.floor((2 * numTeams) / SLOTS_PER_MATCH);
   for (const t of surrogateTeams) {
     const mine = appearances[t]!;
@@ -279,9 +237,7 @@ function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => num
     else (match.blueSurrogate as boolean[])[match.blue.indexOf(t)] = true;
   }
 
-  // The module header's objective, from the running counts: `objectiveOf` on the
-  // finished matches gives the same number. Appearance lists are built in
-  // ascending row order, so consecutive entries one apart are back-to-backs.
+  // Same value as `objectiveOf`, from the running counts.
   let backToBackCount = 0;
   for (const list of appearances) {
     for (let x = 1; x < list.length; x++) if (list[x]! - list[x - 1]! === 1) backToBackCount++;
@@ -290,7 +246,7 @@ function buildCandidate(numTeams: number, matchesPerTeam: number, rng: () => num
   return { matches, objective };
 }
 
-/** The ten distinct 3/3 splits of six teams, scored by existing partnerships only (opponent counts are a consequence of the split, and weighting both here double-counts). */
+/** Scores partnerships only: opponent counts follow from the split, and weighting both double counts. */
 function bestSplit(six: readonly number[], partner: Int32Array, numTeams: number, rng: () => number): { red: number[]; blue: number[] } {
   let best: { red: number[]; blue: number[] } | undefined;
   let bestScore = Number.POSITIVE_INFINITY;
@@ -341,10 +297,6 @@ export function generateSchedule(
   }
   return best!.matches;
 }
-
-// ---------------------------------------------------------------------------
-// Balance measurement
-// ---------------------------------------------------------------------------
 
 export interface ScheduleBalance {
   readonly matchCount: number;

@@ -1,17 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { TeamSearch } from "../../lib/searchParams.js";
 
-/**
- * Shared shape both empty states take. `nickname` is the RAW published
- * value (may be `""`) — both components fall back to `Team {teamNumber}`
- * themselves, matching the team header's own fallback rule, so a caller
- * never has to pre-compute the fallback twice.
- */
+/** Shared props. `nickname` may be `""`; the components fall back to `Team {teamNumber}`. */
 export interface TeamStateProps {
   teamNumber: number;
   nickname: string;
   year: number;
-  /** `activeYears` — `undefined` when unknown (e.g. the current year's fetch itself 404'd, so the team's active-year list was never learned this session) or empty. */
+    /** Undefined or empty when unknown. */
   activeYears?: readonly number[];
 }
 
@@ -19,13 +14,7 @@ function displayNickname(nickname: string, teamNumber: number): string {
   return nickname === "" ? `Team ${teamNumber}` : nickname;
 }
 
-/**
- * A year the team's URL names but did not play. Keeps the page, states the
- * fact, and offers the team's active years as one-click links — never a
- * silent redirect. When `activeYears` is undefined or empty, the chip row
- * (and its "This team's active seasons:" label) is omitted ENTIRELY rather
- * than left dangling with nothing after it.
- */
+/** A year the team did not play. Links to active years instead of redirecting. */
 export function YearMismatchEmptyState({ teamNumber, nickname, year, activeYears }: TeamStateProps) {
   const name = displayNickname(nickname, teamNumber);
   const hasActiveYears = activeYears !== undefined && activeYears.length > 0;
@@ -56,12 +45,7 @@ export function YearMismatchEmptyState({ teamNumber, nickname, year, activeYears
   );
 }
 
-/**
- * A valid team-year whose artifact carries zero events — an upstream data
- * gap, deliberately distinct copy from `YearMismatchEmptyState` above (that
- * copy would falsely assert the team didn't compete). No Retry: the fetch
- * succeeded, so retrying returns the same empty artifact.
- */
+/** A year with no events: a data gap, so the copy must not say the team did not compete. No Retry: the fetch worked. */
 export function NoEventDataState({ teamNumber, nickname, year }: TeamStateProps) {
   const name = displayNickname(nickname, teamNumber);
 

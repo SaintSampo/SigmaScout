@@ -2,7 +2,7 @@
 // Command: npx tsx scripts/measureChampCutoff.ts --write-history
 // Generated: 2026-10-09
 // Source: data/local-publish/districts (gitignored; every district detail artifact with a published cmpSlots and DCMP results)
-// Quick task 260927-6bf. `--check-history` regenerates this file and fails on any drift.
+// `--check-history` regenerates this file and fails on any drift.
 import type { DcmpHistory } from "./hypotheticalDcmp.js";
 
 export const DCMP_HISTORY: DcmpHistory = {

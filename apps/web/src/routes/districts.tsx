@@ -18,10 +18,7 @@ import { CHAMP_LEDGER_TAB_LABEL, DISTRICT_LEDGER_TAB_LABEL } from "../components
 import { locksTabCounts, mergeLocksTabReport, type LocksTabLockedReport, type LocksTabReportedCounts } from "../components/districts/locksTabCounts.js";
 import type { DistrictArtifact } from "../../../../packages/harness/pageArtifacts.js";
 
-/**
- * The `/districts` route: the Locks page. District files do not depend on the
- * algorithm; `algorithm` is carried only so team links keep it.
- */
+/** The Locks page. District files ignore the algorithm; it is carried so team links keep it. */
 export const Route = createFileRoute("/districts")({
   validateSearch: DistrictsSearchSchema,
   component: DistrictsPage,
@@ -45,17 +42,14 @@ function DistrictsPage() {
   const { year, algorithm, district, tab } = Route.useSearch();
   const navigate = Route.useNavigate();
 
-  // A season listed before its game is out has no district files: locks need
-  // the game's rules. Both queries stay off and the page says so.
+  // No game yet means no district files, so both queries stay off.
   const rosterOnly = isRosterOnlySeason(year);
 
   const indexQuery = useQuery({ ...districtsIndexQueryOptions({ year }), enabled: !rosterOnly, placeholderData: keepPreviousData });
 
-  // District keys start with their year ("2026fnc"), so a year change leaves
-  // `?district=` on the old season. Once this year's list loads, move to the
-  // same district in the new year, or clear it when that year has none. A key
-  // this year's list does not carry moves the same way when the list has the
-  // district under another key, so a link from before a re-key still opens.
+  // District keys start with the year, so after a year change move to the same
+  // district in the new list, or clear it. A re-keyed district moves the same
+  // way, so old links still open.
   const indexForYear = indexQuery.isPlaceholderData ? undefined : indexQuery.data;
   const carriedDistrict = district === undefined || indexForYear === undefined ? undefined : sameDistrictKey(district, indexForYear.districts);
   const districtIsStale = district !== undefined && (!district.startsWith(String(year)) || (carriedDistrict !== undefined && carriedDistrict !== district));
@@ -66,16 +60,15 @@ function DistrictsPage() {
     void navigate({ search: (prev) => ({ ...prev, district: carriedDistrict }), replace: true });
   }, [districtIsStale, indexForYear, carriedDistrict, navigate]);
 
-  // No fetch until a real district is picked. The page never picks one itself.
+  // The page never picks a district itself.
   const districtQuery = useQuery({
     ...districtQueryOptions({ districtKey: effectiveDistrict ?? "", year }),
     enabled: effectiveDistrict !== undefined && !rosterOnly,
     placeholderData: keepPreviousData,
   });
 
-  // The count beside each tab's label. The open tab reports the Locked count
-  // its own chips print, so the two always agree; the other tab reads what
-  // the district file alone supports.
+  // The open tab reports the Locked count its chips print, so the two agree. The
+  // other tab uses what the district file alone supports.
   const [reportedCounts, setReportedCounts] = useState<LocksTabReportedCounts>({});
   const reportDistrictLocked = useCallback((report: LocksTabLockedReport) => setReportedCounts((prev) => mergeLocksTabReport(prev, "district", report)), []);
   const reportChampLocked = useCallback((report: LocksTabLockedReport) => setReportedCounts((prev) => mergeLocksTabReport(prev, "champ", report)), []);
@@ -83,13 +76,11 @@ function DistrictsPage() {
 
   const indexError = indexQuery.error;
   const indexIs404 = indexError instanceof ArtifactFetchError && indexError.status === 404;
-  // Read only after the 404 and error checks: `keepPreviousData` can still hand back last year's list.
   const index = !rosterOnly && indexError === null ? indexQuery.data : undefined;
 
   const districtError = districtQuery.error;
   const districtIs404 = districtError instanceof ArtifactFetchError && districtError.status === 404;
 
-  /** One order of states for both tabs: not published, failed, loading, loaded. */
   function panel(populated: (artifact: DistrictArtifact) => ReactNode): ReactNode {
     if (districtIs404) {
       return <EmptyState heading={`No published district data for ${effectiveDistrict ?? ""} yet`} body="This usually means the district hasn't been published yet. Check back shortly." />;

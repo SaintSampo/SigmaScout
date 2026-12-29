@@ -1,170 +1,47 @@
 /**
- * THE DISTRICT CUTOFF BACKTEST (fast task 261006, todo
- * `district-cutoff-line-backtest`; rebuilt on the as-of path by quick task
- * 261014-hx6): the District Locks tab's simulated line, walk-forward, at the
- * season start and at the end of every competition week of every district
- * season, against the cutoff that season settled on.
+ * District cutoff backtest: the District Locks tab's simulated line, walk forward, at season start
+ * and after each competition week, against the cutoff the season settled on.
  *
- * Modes (every one but `--fetch` reads only local files):
+ * Modes (all but `--fetch` read only local files):
  *
  *   npx tsx scripts/measureDistrictCutoff.ts --fetch [--origin URL] [--version V]
- *     Fills the origin cache (see THE ORIGIN CACHE) for the selected seasons.
+ *     Fills the origin cache for the selected seasons.
  *
  *   npx tsx scripts/measureDistrictCutoff.ts --dry-run [--district KEY] [--seasons 2023,2024]
- *     The positions and the projected GENERATED bake count, from the district
- *     artifacts alone.
+ *     Positions and projected GENERATED bake count, from the district artifacts alone.
  *
  *   npx tsx scripts/measureDistrictCutoff.ts [--district KEY] [--seasons ...] [--shard k/n] [--force] [--version V] [--independent-draws]
  *     The backtest. One result file per district season.
  *
  *   npx tsx scripts/measureDistrictCutoff.ts --report [--json] [--verbose] [--independent-draws]
- *     Pools every result file and prints the pre-registered gate.
+ *     Pools the result files and prints the gate.
  *
- * TWO ARMS (quick task 261014-qv2). The default is the JOINT arm: the chance
- * run draws every event that carries per run data once, shared by its teams,
- * exactly as the tab does. `--independent-draws` is the shipped independent
- * draw (the chance builder is called without the distributions map), kept so
- * the two arms can be compared; its files go to a sibling directory
- * (`district-cutoff-independent`), every file records which draw wrote it, and
- * `--report` refuses to pool a file written by the other arm.
+ * Two arms. The default joint arm draws each event with per run data once, shared by its teams, as
+ * the tab does. `--independent-draws` draws each team alone, for comparison. Its files go to a
+ * sibling directory and `--report` never pools the two.
  *
- * THE BROWSER'S OWN CODE, IN THE COMPONENT'S OWN ORDER. This script defines no
- * model. At every position it calls what `DistrictLedger.tsx` calls at a
- * rewound stop: `districtStageAtPosition` (the field and the number
- * readings), `loadAsOfRewind`, `assembleAsOfDistrictEvents`, the Worker job
- * `runDistrictSimulationJob` with the as-of runner `runAsOfEvent`,
- * `buildDistrictLedgerRows`, `computeDistrictLedgerStatuses`,
- * `buildAdvancementChanceRun`, `advancementChances`, `predictedCutoff`,
- * `districtRangeState`, then `applyChampionshipFieldOverlay` and
- * `applyLedgerRangeState` for the shown chips. Between the assembly and the
- * rows it restates `useDistrictLedgerData.ts`' rewound memo as plain calls
- * (`pricedRunAtStop`), each block commented with the hook's line range.
+ * This script defines no model. At each position it calls what `DistrictLedger.tsx` calls at a
+ * rewound stop, in the same order, and restates the hook's memos in `pricedRunAtStop`.
  *
- * THE POSITIONS. Season start, then the last rail step of each competition
- * week, exactly the jump chips the retired rewind slider supplied and
- * `measureChampCutoff.ts` still derives. A position where nothing is open any
- * more prints the midpoint rule, not a simulated line, and is counted as
- * settled rather than scored.
+ * Positions are season start and the last step of each competition week. A position with nothing
+ * open prints the midpoint rule, so it counts as settled and is not scored.
  *
- * THE WINDOW IS 2023 TO 2026 BY CONSTRUCTION. `simulateDistrictEvent` declares
- * a playoff bracket for 2023 and later only (the eight alliance double
- * elimination format). An earlier district season is refused before anything
- * is loaded, and the report lists it as refused.
+ * 2023 and later only: `simulateDistrictEvent` has no playoff bracket before that.
  *
- * THE TARGET. The tab's own settled cutoff at season end: the midpoint of the
- * last team inside the slots and the first team outside them over the final
- * rows, which is what the District Locks tab prints once every team has
- * finished (`predictedCutoff`, kind `final`). The published DCMP cut line
- * (`insights.dcmpCutLinePoints`) is reported beside it, not scored: it is the
- * total at the last qualifying slot (the slots-th highest) on the publisher's
- * verdict pass
- * (`recomputeDistrictVerdicts`), not a midpoint of a boundary pair, so the two
- * are not the same quantity. Until quick task 261007-il9 that pass also ranked
- * the all tier total, and artifacts published before then carry the all tier
- * line.
+ * Target: the tab's own settled cutoff at season end, the midpoint of the last team in and the
+ * first team out. TBA's `insights.dcmpCutLinePoints` is reported beside it but not scored: it is the
+ * total at the last qualifying slot, a different quantity.
  *
- * PREDICT BEFORE UPDATE, ON THE AS-OF PATH. Every open event at a position is
- * priced the way the live tab prices a rewound stop since quick task
- * 261005-5g0: from the model as it stood at the stop's cut. A REAL event
- * (folded by the cut) has its remaining qualification rows priced, and its
- * roster rated, by the as-of pricer from the as-of state; a GENERATED event
- * (unstarted at the cut) is baked over generated schedules with the same
- * pricer. No stored per row prediction, no `teams[].metrics` and no baked
- * sidecar reaches pricing. An event whose as-of objects are not published, or
- * whose roster cannot be priced at the cut, reads UNAVAILABLE at the stop and
- * is counted, never priced from stored odds.
+ * Predict before update: every open event is priced from the as-of model state at the stop's cut.
+ * No stored prediction, `teams[].metrics` or baked sidecar may reach pricing, or later results leak
+ * in. An event that cannot be priced at the cut is counted as unavailable, never priced from stored
+ * odds. `scripts/asOfRewindWeb.test.ts` proves the truncation; the leak checks here test every
+ * scored position.
  *
- * `scripts/asOfRewindWeb.test.ts` is the truncation proof for the assembly:
- * the requests a rewound stop builds equal the requests built from a world
- * truncated at the cut. Seven leak checks per scored position back it here:
- * three on the row build (awards only from award final events, earned never
- * above the season final total, open events open on every row) and four on
- * the as-of plan (every REAL row strictly after the cut and the split exact,
- * baselines at or before the cut, played playoff rows at or before the cut,
- * GENERATED requests carrying no rows and no ratings).
- *
- * HISTORY: THE RETIRED STORED ODDS PATH. Until quick task 261014-hx6 this
- * script priced open events from the first qualification row after the
- * position, each row carrying the prediction stored when it was played, with
- * alliance and playoff cells read from each event artifact's publish time
- * `teams[].metrics`. A week 5 event at season start was so priced with odds
- * that already knew weeks 1 to 4, and playoffs with end of season ratings: a
- * look ahead leak. Its figures, kept as history only:
- *   - 2026-10-07 (after quick task 261007-jvz's finality cascade): 203 scored
- *     positions over 47 district seasons, simulated MAE 1.15 against the
- *     midpoint rule's 1.77, the range holding the settled cutoff at 181 of
- *     203 (89.2%), three positions above the band's ceiling.
- *   - 2026-10-06 (after quick task 261007-4qr's short roster rule): 193
- *     positions over 45 seasons, 1.17 against 1.80, 171 of 193 (88.6%).
- *
- * MEASURED ON THE AS-OF PATH (quick task 261014-hx6, run 2026-10-14 at
- * spr@11.0.0+baseline, 1,000 draws, seed 20260830, 48 result files): 205
- * scored positions over 48 district seasons, 2023 to 2026. Simulated MAE 1.25
- * against the midpoint rule's 2.43 (bias 0.20 and -0.62); the range held the
- * settled cutoff at 183 of 205 (89.3%). Gate 1 PASS, gate 2 FAIL (above the
- * band, as the retired run also was), overall NO-GO; the range is shown with
- * its coverage quoted, the champ ruling. All seven leak checks passed at 205
- * of 205. 1,194 GENERATED events and 0 REAL events at scored positions, none
- * unavailable, no season skipped. 48 settled positions and 1 excluded team
- * fallback (2024chs) were not scored, 0 no call. 1,197 bakes at a mean of
- * 191 ms. Published on the District Locks methodology page, source 9.
- *
- * MEASURED WITH THE JOINT DRAW (quick task 261014-qv2, run 2026-10-14 at
- * spr@11.0.0+baseline, 1,000 draws, seed 20260830, 48 result files per arm,
- * on top of quick task 261014-ol6's weighted pick draft). INDEPENDENT ARM
- * (`--independent-draws`, the shipped draw): 205 scored positions, simulated
- * MAE 1.19 against the midpoint rule's 1.93, the range holding the settled
- * cutoff at 194 of 205 (94.6%), reproducing 261014-ol6's after run position
- * for position; gate 1 PASS, gate 2 FAIL. JOINT ARM (the default: each event
- * with per run data drawn once per advancement run, shared by its teams): 205
- * scored positions, simulated MAE 1.20 against 1.93, the range holding at 179
- * of 205 (87.3%), the mean printed range 3.9 points wide against 4.9; gate 1
- * PASS, gate 2 PASS, GO. Per week the joint range held 37 of 48 at season
- * start (77.1%), then 36 of 42, 36 of 40, 38 of 41, 29 of 31, 2 of 2 and 1 of
- * 1. Against the independent arm it lost 15 positions and gained none; the
- * simulated line moved at 16. Chance calibration, report only: Brier 0.1134 on
- * both arms over 28,236 printed chances. The largest joint chance request was
- * 4,244,000 cells (one byte each), 2026fim at season start. All seven leak
- * checks passed at 205 of 205 on both arms; 1,194 GENERATED events and 0 REAL
- * at scored positions, the same 48 settled positions and 1 excluded team
- * fallback (2024chs) unscored.
- *
- * MEASURED UNDER AWARD MODEL 2.0.0 (quick task 261015-3g4, run 2026-10-15
- * at HEAD fae9f14a, joint arm, spr@11.0.0+baseline, 1,000 draws, seed
- * 20260830, 48 result files, on a fresh offline compose of the district
- * artifacts stamped awardModelVersion 2.0.0, the one award model of quick
- * task 261014-qje). 205 scored positions over 48 district seasons, 2023 to
- * 2026. Simulated MAE 1.21 against the midpoint rule's 2.16 (bias 0.01 and
- * -1.48); the range held the settled cutoff at 184 of 205 (89.8%), the mean
- * printed range 3.9 points wide (3.87). Gate 1 PASS, gate 2 FAIL (above the
- * band: the settled cutoff sat above the range at 11 positions and below it
- * at 10), overall NO-GO; published as measured, with the coverage quoted.
- * Per week the range held 41 of 48 at season start (85.4%), then 38 of 42,
- * 35 of 40, 38 of 41, 29 of 31, 2 of 2 and 1 of 1. Chance calibration,
- * report only: Brier 0.1132 over 28,236 printed chances. The largest joint
- * chance request was 4,244,000 cells (one byte each), 2026fim at season
- * start. All seven leak checks passed at 205 of 205. 1,194 GENERATED events
- * and 0 REAL at scored positions, none unavailable, no season skipped, no
- * origin cache miss. 48 settled positions and 1 excluded team fallback
- * (2024chs) unscored, 0 no call. The dry run projected 1,198 GENERATED
- * bakes; the run made 1,197 at a mean of 241 ms (on a loaded machine).
- * Against the joint arm under the retired per team award model (261014-qv2:
- * 1.20 against 1.93, 179 of 205) the line held its accuracy, the midpoint
- * rule moved from 1.93 to 2.16, and the range held a net 5 more positions,
- * which took it over the band's ceiling of 180. Published on the District
- * Locks methodology page, source 9.
- *
- * THE GATE, registered before the first full run:
- *
- *   1. The simulated line's MAE against the settled cutoff is below the
- *      midpoint rule's MAE at the same positions.
- *   2. The printed 10 to 90 range holds the settled cutoff in 72% to 88% of
- *      the scored positions (nominal 80%), the champ line's own band.
- *
- * Both are read over every scored position pooled; the per week split is
- * reported and not gated. Both bars were re-registered unchanged on
- * 2026-10-14, before the first as-of run, and again unchanged in quick task
- * 261014-qv2's plan, before any joint draw number existed.
+ * The gate, over all scored positions pooled (the per week split is report only):
+ *   1. The simulated line's MAE is below the midpoint rule's MAE at the same positions.
+ *   2. The printed 10 to 90 range holds the settled cutoff in 72% to 88% of positions.
+ * The bars are registered before a run; do not move them to fit a result.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -257,10 +134,6 @@ export const EVENT_ALGORITHM_ID = "spr";
 /** The first season `simulateDistrictEvent` has a playoff bracket for. Earlier district seasons are refused before anything loads. */
 export const FIRST_BRACKET_SEASON = 2023;
 
-// ---------------------------------------------------------------------------
-// Small readers of the district artifact
-// ---------------------------------------------------------------------------
-
 /** Every district tier event key of one district season, sorted. */
 export function districtEventKeysOf(artifact: DistrictArtifact): string[] {
   const keys = new Set<string>();
@@ -268,7 +141,7 @@ export function districtEventKeysOf(artifact: DistrictArtifact): string[] {
   return [...keys].sort();
 }
 
-/** The district tier events STARTED at now, by their own `state` blocks (`DistrictLedger.tsx` `startedKeys`): the tab's rewound fetch set. */
+/** District tier events started as of now, by their `state` blocks (the tab's rewound fetch set). */
 export function startedDistrictEventKeysOf(artifact: DistrictArtifact): string[] {
   const keys = new Set<string>();
   for (const team of artifact.teams) {
@@ -277,7 +150,7 @@ export function startedDistrictEventKeysOf(artifact: DistrictArtifact): string[]
   return [...keys].sort();
 }
 
-/** The component's own `now` memo: each district tier event's stage from its own `state` block, first team seen wins. */
+/** Each district tier event's stage from its `state` block; first team seen wins. */
 function nowStageByEventOf(artifact: DistrictArtifact): Map<string, DistrictStageFinality> {
   const map = new Map<string, DistrictStageFinality>();
   for (const team of artifact.teams) {
@@ -289,7 +162,7 @@ function nowStageByEventOf(artifact: DistrictArtifact): Map<string, DistrictStag
   return map;
 }
 
-/** The district's district tier events, deduplicated, in the order first seen (`DistrictLedger.tsx` `districtEvents`). */
+/** District tier events, deduplicated, in first seen order. */
 function districtEventsOf(artifact: DistrictArtifact): { eventKey: string; eventName: string; week: number | null }[] {
   const byKey = new Map<string, { eventKey: string; eventName: string; week: number | null }>();
   for (const team of artifact.teams) {
@@ -300,16 +173,14 @@ function districtEventsOf(artifact: DistrictArtifact): { eventKey: string; event
   return [...byKey.values()];
 }
 
-/** The component's own timeline, from the district's district tier events and the event artifacts in hand. */
+/** The component's timeline, built from the district tier events and the event artifacts in hand. */
 export function districtTimelineOf(artifact: DistrictArtifact, eventArtifacts: ReadonlyMap<string, EventArtifact>): DistrictTimeline {
   return buildDistrictTimeline({ events: timelineEventsOf(districtEventsOf(artifact), districtMilestoneEvents(artifact, ["district"])), eventArtifacts });
 }
 
 /**
- * Season start, then the last timeline position of each distinct week, in
- * week order: the measurement points the retired rewind slider's jump chips
- * supplied, derived as `measureChampCutoff.ts` derives them. Only positions
- * strictly before `nowIndex` are returned; now itself is the settled season.
+ * Season start, then the last timeline position of each week. Only positions before `nowIndex`:
+ * now itself is the settled season.
  */
 export function measurementPositions(timeline: DistrictTimeline): { index: number; label: string }[] {
   const lastIndexByWeek = new Map<number, number>();
@@ -327,7 +198,7 @@ function isAllFinal(stage: DistrictStageFinality | undefined): boolean {
   return stage !== undefined && stage.qual && stage.alliance && stage.elim && stage.award;
 }
 
-/** The events with an open category at the stop, sorted (`useDistrictLedgerData.ts` `openEventKeys`, lines 711 to 719, module private there). */
+/** Events with an open category at the stop, sorted. Mirrors a private helper in `useDistrictLedgerData.ts`. */
 function openEventKeys(keys: readonly string[], stageByEvent: ReadonlyMap<string, DistrictStageFinality>): string[] {
   return keys
     .filter((eventKey) => {
@@ -336,10 +207,6 @@ function openEventKeys(keys: readonly string[], stageByEvent: ReadonlyMap<string
     })
     .sort();
 }
-
-// ---------------------------------------------------------------------------
-// The as-of pricing layer
-// ---------------------------------------------------------------------------
 
 /** Thrown when an event artifact's `algorithmVersion` is not the run's: one version per run, never mixed. */
 export class EventArtifactVersionError extends Error {
@@ -359,11 +226,8 @@ export function assertEventArtifactVersions(eventArtifacts: ReadonlyMap<string, 
 export type JobOutcome = { readonly failed: false; readonly entry: DistrictSimulationEventEntry } | { readonly failed: true };
 
 /**
- * One process's memo of Worker job results, keyed by the request's own run
- * signature (`districtRunSignature([request])`, which folds the cut, the mode,
- * the roster and the rows or bake parameters) under the run version. Two
- * positions that resolve to the same cut, and the in-range script's two tabs,
- * share every bake through it.
+ * Memo of Worker job results, keyed by run version and request signature, so positions with the
+ * same cut and the in range script share bakes.
  */
 export interface RunMemo {
   readonly entries: Map<string, JobOutcome>;
@@ -374,12 +238,7 @@ export function createRunMemo(): RunMemo {
   return { entries: new Map(), stats: { bakes: 0, bakeMs: 0, realRuns: 0, hits: 0 } };
 }
 
-/**
- * Runs ONE request through the Worker's own job with the as-of runner. One
- * event per job is equivalent to the tab's one job per stop: the job isolates
- * each event's failure and seeds every event alike
- * (`districtSimulationProtocol.ts` `runDistrictSimulationJob`).
- */
+/** Runs one request through the Worker's job. One event per job matches the tab: the job isolates failures and seeds every event alike. */
 export function runSingleRequest(request: DistrictSimulationEventRequest, version: string, memo: RunMemo, draws: number, seed: number): JobOutcome {
   const key = `${version}|${districtRunSignature([request])}`;
   const hit = memo.entries.get(key);
@@ -412,10 +271,9 @@ type DcmpFactsRequest = NonNullable<Parameters<typeof dcmpBracketFactsAtPosition
 type RequestInput = DistrictSimulationEventRequest["input"];
 
 /**
- * `useDistrictLedgerData.ts` `securedElimForRequest`, lines 306 to 329,
- * restated: the hook module imports React and an `@/` alias that node cannot
- * resolve, so its exports cannot be imported here. A digest test in
- * `measureDistrictCutoff.test.ts` fails the moment the hook's copy changes.
+ * Restates `securedElimForRequest` in `useDistrictLedgerData.ts`: node cannot import that module
+ * (React and an `@/` alias). A digest test in `measureDistrictCutoff.test.ts` fails if the hook's
+ * copy changes.
  */
 function securedElimForRequest(params: {
   readonly eventArtifact: EventArtifact | undefined;
@@ -442,11 +300,7 @@ function securedElimForRequest(params: {
   return secured.size === 0 ? undefined : secured;
 }
 
-/**
- * `useDistrictLedgerData.ts` `attachRequestFacts`, lines 393 to 451, restated
- * for a rewound stop (`live` false), which returns after the request loop.
- * Restated for the reason `securedElimForRequest` above states.
- */
+/** Restates the hook's `attachRequestFacts` for a rewound stop (`live` false). */
 function attachRequestFactsRewound(
   map: Map<string, DistrictEventDistributions>,
   params: {
@@ -490,11 +344,7 @@ function attachRequestFactsRewound(
   }
 }
 
-/**
- * `useDistrictLedgerData.ts` `divisionedDcmpBracketFacts`, lines 468 to 498,
- * restated for the reason `securedElimForRequest` above states. A rewound stop
- * passes no `finalsMayBeAbsent` (false).
- */
+/** Restates the hook's `divisionedDcmpBracketFacts`. A rewound stop passes `finalsMayBeAbsent` false. */
 function divisionedDcmpBracketFacts(params: {
   readonly artifact: DistrictArtifact;
   readonly eventArtifacts: ReadonlyMap<string, EventArtifact>;
@@ -557,14 +407,10 @@ export interface PricedRun {
   readonly gaps: Partial<DistrictLedgerGaps>;
 }
 
-/**
- * THE REWOUND MEMOS OF `useDistrictLedgerData.ts`, lines 588 to 688, as plain
- * calls in the hook's order, for a run that has landed.
- */
+/** The rewound memos of `useDistrictLedgerData.ts` as plain calls, in the hook's order. */
 export function pricedRunAtStop(params: PricedRunParams): PricedRun {
   const { artifact, result, eventArtifacts, stageByEvent, tierByEvent } = params;
-  // Lines 588 to 602: the as-of assembly (the view is `ready`: a load that
-  // throws aborts the script loudly instead of reading as `failed`).
+  // A load that throws aborts the script loudly instead of reading as `failed`.
   const assembled = assembleAsOfDistrictEvents({
     artifact,
     result,
@@ -577,9 +423,8 @@ export function pricedRunAtStop(params: PricedRunParams): PricedRun {
     candidateKeys: openEventKeys(params.allowedEventKeys ?? allDistrictTierEventKeys(artifact), stageByEvent),
   });
 
-  // Lines 620 to 624: the run. The tab posts every request in one message,
-  // and a message the Worker's guard refuses is a run error; that one check is
-  // made on the whole set, then each event runs in its own job.
+  // The tab posts every request in one message and a refused message is a run error, so the guard
+  // checks the whole set once. Then each event runs in its own job.
   let runFailed = false;
   const entries: DistrictSimulationEventEntry[] = [];
   if (assembled.events.length > 0) {
@@ -597,7 +442,7 @@ export function pricedRunAtStop(params: PricedRunParams): PricedRun {
     if (runFailed) entries.length = 0;
   }
 
-  // Lines 626 to 678: entries to distributions, then the request facts.
+  // Entries to distributions, then the request facts.
   const distributions = new Map<string, DistrictEventDistributions>();
   const unresolved = new Set(assembled.eventsWithUnresolvedElimMatches);
   for (const entry of entries) {
@@ -633,7 +478,7 @@ export function pricedRunAtStop(params: PricedRunParams): PricedRun {
     distributions.set(eventKey, existing === undefined ? { eventKey, byTeam: new Map(), dcmpBracket } : { ...existing, dcmpBracket });
   }
 
-  // Lines 680 to 688: unavailable events and excluded matches.
+  // Unavailable events and excluded matches.
   const fromRun = entries.flatMap((entry) => (entry.status === "unavailable" ? [{ eventKey: entry.eventKey, name: entry.name }] : []));
   const unavailableEvents = assembled.asOfUnavailable.length === 0 ? fromRun : [...assembled.asOfUnavailable, ...fromRun];
   const asOfExcluded = entries.flatMap((entry) => (entry.status === "ok" && entry.excludedMatchKeys !== undefined ? [entry.eventKey] : []));
@@ -673,10 +518,6 @@ export function recordingFetchers(fetchers: AsOfFetchers): { fetchers: AsOfFetch
   };
 }
 
-// ---------------------------------------------------------------------------
-// The District Locks tab at one rewound stop
-// ---------------------------------------------------------------------------
-
 /** What one run reads beside the district artifact. */
 export interface TabSources {
   /** The tab's rewound fetch set: every event started at now, loaded at `version`. */
@@ -688,11 +529,7 @@ export interface TabSources {
   readonly memo: RunMemo;
   readonly draws: number;
   readonly seed: number;
-  /**
-   * THE INDEPENDENT ARM (quick task 261014-qv2): the chance builder is called
-   * without the distributions map, which is the shipped independent draw.
-   * Absent or false is the joint arm, as the tab draws.
-   */
+  /** True calls the chance builder without distributions (independent draws). The tab draws jointly. */
   readonly independentDraws?: boolean;
 }
 
@@ -706,7 +543,7 @@ export interface DistrictTabContext {
   readonly candidates: AsOfRewindInput["candidates"];
 }
 
-/** `DistrictLedger.tsx` lines 253 to 391: the memos that do not move with the stop. */
+/** The memos that do not move with the stop. */
 export function districtTabContext(artifact: DistrictArtifact, eventArtifacts: ReadonlyMap<string, EventArtifact>): DistrictTabContext {
   const districtEvents = districtEventsOf(artifact);
   return {
@@ -719,7 +556,7 @@ export function districtTabContext(artifact: DistrictArtifact, eventArtifacts: R
   };
 }
 
-/** The Champ Locks tab's per artifact memos (`ChampLocksLedger.tsx` lines 391 to 538). */
+/** The Champ Locks tab's per artifact memos. */
 export interface ChampTabContext {
   readonly artifact: DistrictArtifact;
   readonly dcmpEventKeys: readonly string[];
@@ -728,11 +565,11 @@ export interface ChampTabContext {
   readonly nowStageByEvent: ReadonlyMap<string, DistrictStageFinality>;
   readonly nowFinalByEvent: ReadonlyMap<string, DistrictStageFinality>;
   readonly tierByEvent: ReadonlyMap<string, DistrictTier>;
-  /** Every champ tier event, the first championship carrying every district team as its roster (quick task 261007-mxf). */
+  /** Every champ tier event; the first championship carries every district team as its roster. */
   readonly candidates: AsOfRewindInput["candidates"];
 }
 
-/** Every district and dcmp tier event started at now (`ChampLocksLedger.tsx` `startedKeys`): the champ tab's rewound fetch set. */
+/** District and dcmp tier events started as of now (the champ tab's rewound fetch set). */
 export function startedChampEventKeysOf(artifact: DistrictArtifact): string[] {
   const keys = new Set<string>();
   for (const tier of ["district", "dcmp"] as const) {
@@ -773,7 +610,7 @@ export function champTabContext(artifact: DistrictArtifact, eventArtifacts: Read
   };
 }
 
-/** The `loadAsOfRewind` input either tab builds at one stop (`useAsOfRewind.ts` lines 97 to 136). */
+/** The `loadAsOfRewind` input either tab builds at one stop. */
 export function rewindInputAt(
   ctx: Pick<DistrictTabContext, "artifact" | "timeline" | "candidates">,
   positionIndex: number,
@@ -819,25 +656,19 @@ function showDistrictStatuses(
   teams: ReturnType<typeof buildDistrictLedgerRows>["teams"],
   rangeState: ReturnType<typeof districtRangeState>
 ) {
-  // `DistrictLedger.tsx` lines 548 and 556: the field overlay at a rewound
-  // position (`atLive` false, the raw model untouched), then the range state.
+  // A rewound position is never live, so the field overlay leaves the raw model alone.
   return applyLedgerRangeState(applyChampionshipFieldOverlay(statuses, artifact, { atLive: false }), teams, rangeState);
 }
 
-/**
- * THE DISTRICT LOCKS TAB AT ONE REWOUND STOP, `DistrictLedger.tsx` lines 319
- * to 556 in order: the two stage readings, the as-of load, the priced run,
- * the rows, the verdicts, the chance run, the boundary rule and the range
- * state, then the shown chips.
- */
+/** The District Locks tab at one rewound stop, in the component's order. */
 export async function districtTabAtPosition(ctx: DistrictTabContext, positionIndex: number, sources: TabSources): Promise<DistrictTabAtPosition> {
   const { artifact, timeline } = ctx;
   const positionId = timeline.positions[positionIndex]!.id;
-  // Lines 319 to 338: the FIELD reading and the NUMBER reading at the stop.
+  // The field reading and the number reading at the stop.
   const stageByEvent = districtStageAtPosition(timeline, positionIndex, ctx.nowStageByEvent);
   const finalByEvent = districtStageAtPosition(timeline, positionIndex, ctx.nowFinalByEvent);
 
-  // Lines 347 to 359 and `useAsOfRewind.ts` lines 97 to 136: the as-of load.
+  // The as-of load.
   const recorder = recordingFetchers(sources.fetchers);
   const rewind = await loadAsOfRewind(rewindInputAt(ctx, positionIndex, stageByEvent, sources), recorder.fetchers);
   const stop = resolveStopCut(timeline, positionIndex, recorder.indexes);
@@ -846,7 +677,7 @@ export async function districtTabAtPosition(ctx: DistrictTabContext, positionInd
     throw new Error(`${artifact.districtKey} ${positionId}: the recomputed cut does not match the load's cut ${rewind.cutId}`);
   }
 
-  // Lines 393 to 401: the data hook.
+  // The data hook.
   const priced = pricedRunAtStop({
     artifact,
     result: rewind,
@@ -860,7 +691,7 @@ export async function districtTabAtPosition(ctx: DistrictTabContext, positionInd
     seed: sources.seed,
   });
 
-  // Lines 413 to 428: the rows read the NUMBER, and the field for the not picked note.
+  // Rows read the number reading, and the field reading for the not picked note.
   const rows = buildDistrictLedgerRows({
     artifact,
     distributions: priced.distributions,
@@ -872,9 +703,8 @@ export async function districtTabAtPosition(ctx: DistrictTabContext, positionInd
   });
   const statuses = computeDistrictLedgerStatuses({ artifact, teams: rows.teams });
 
-  // Lines 449 to 461: the chance run, on the landed run's signature.
-  // The SAME map the rows were built from (quick task 261014-qv2), except on
-  // the independent arm, which omits it.
+  // The chance run takes the same distributions the rows were built from, except on the
+  // independent arm.
   const chanceRun = buildAdvancementChanceRun({
     artifact,
     teams: rows.teams,
@@ -885,7 +715,7 @@ export async function districtTabAtPosition(ctx: DistrictTabContext, positionInd
   });
   const chance = chanceRun === undefined ? undefined : advancementChances(chanceRun.inputs, sources.draws, sources.seed);
 
-  // Lines 474 to 536: the boundary rule's kind and the one range state.
+  // The boundary rule's kind and the range state.
   const boundary = predictedCutoff({
     teams: rows.teams,
     capacity: artifact.dcmpSlots,
@@ -925,10 +755,6 @@ export async function districtTabAtPosition(ctx: DistrictTabContext, positionInd
   };
 }
 
-// ---------------------------------------------------------------------------
-// The backtest, one district at one position
-// ---------------------------------------------------------------------------
-
 export interface PositionLeakChecks {
   /** Every award qualified team holds a consuming award at a district tier event whose awards are final at the position. */
   readonly awardsFromFinalEventsOnly: boolean;
@@ -949,10 +775,8 @@ export interface PositionLeakChecks {
 export type AsOfLeakChecks = Pick<PositionLeakChecks, "realRowsAfterCut" | "baselinesAtOrBeforeCut" | "playedPlayoffsAtOrBeforeCut" | "generatedCarriesNoSchedule">;
 
 /**
- * THE AS-OF LEAK CHECKS at one stop, read off the load's own plans and the
- * requests the assembly built, against the cut `resolveStopCut` reads from the
- * same INDEXes. `scripts/asOfRewindWeb.test.ts` is the truncation proof for
- * the assembly itself; these check every stop the backtest scores.
+ * Leak checks at one stop: the load's plans and built requests must only use facts at or before the
+ * cut `resolveStopCut` reads from the same INDEXes.
  */
 export function asOfLeakChecks(params: {
   readonly rewind: AsOfRewindResult;
@@ -1001,12 +825,9 @@ export function asOfLeakChecks(params: {
 }
 
 /**
- * THE CHANCE CALIBRATION, REPORT ONLY (quick task 261014-qv2): every printed
- * chance (the teams `reconcileAdvancementChances` lets through the shown
- * chips) paired with the season's final district verdict, 1 for `locked` and
- * 0 for `eliminated` or `contending`. `lockedAward`, `prequalified` and
- * `unknown` finals are left out and counted. Ten equal width bins over the
- * chance.
+ * Report only: each printed chance paired with the final district verdict (1 for `locked`, 0 for
+ * `eliminated` or `contending`). `lockedAward`, `prequalified` and `unknown` are left out and
+ * counted.
  */
 export interface ChanceCalibration {
   readonly pairs: number;
@@ -1077,7 +898,7 @@ export function sumCalibrations(parts: readonly ChanceCalibration[]): ChanceCali
   return { pairs, brierSum, leftOut, bins };
 }
 
-/** The joint cells and bytes one chance request carries (quick task 261014-qv2). */
+/** The joint cells and bytes one chance request carries. */
 export interface JointLoad {
   readonly cells: number;
   readonly bytes: number;
@@ -1124,7 +945,7 @@ export interface PositionRow {
   /** The unavailable events by the `name` that refused them. */
   readonly unavailable: Readonly<Record<string, number>>;
   readonly leaks: PositionLeakChecks;
-  /** The printed chances at this position paired with the final verdicts (quick task 261014-qv2, report only). */
+  /** Printed chances here paired with the final verdicts (report only). */
   readonly calibration: ChanceCalibration;
 }
 
@@ -1144,7 +965,7 @@ export interface DistrictBacktest {
   readonly outcomes: readonly PositionOutcome[];
   /** Started district tier events with no artifact at the run version. */
   readonly eventsWithoutArtifact: readonly string[];
-  /** The largest joint load one chance request carried at any position of this season (quick task 261014-qv2). */
+  /** The largest joint load of any chance request this season. */
   readonly maxJoint: JointLoad;
 }
 
@@ -1222,8 +1043,7 @@ function outcomeAtPosition(
       unpricedEvents: unavailable.count,
       unavailable: unavailable.byName,
       leaks,
-      // `DistrictLedger.tsx` line 560: the printed chances are the run's,
-      // narrowed by the shown chips.
+      // The printed chances are the run's, narrowed by the shown chips.
       calibration: calibrationOf(tab.chance === undefined ? new Map() : reconcileAdvancementChances(tab.chance.chanceByTeam, tab.display).byTeam, finals),
     },
   };
@@ -1255,12 +1075,8 @@ export function refusalOf(artifact: DistrictArtifact): string | undefined {
 }
 
 /**
- * One district season at every measurement position, on the as-of path.
- * Refuses, before any fetcher is called, a season before 2023, a district
- * with no published capacity, one whose district tier season is not finished
- * (its settled cutoff does not exist yet), and one whose settled cutoff is
- * absent (every team inside the slots). Throws on an event artifact at another
- * version.
+ * One district season at every measurement position. Refusals happen before any fetch. Throws on
+ * an event artifact at another version.
  */
 export async function backtestDistrict(artifact: DistrictArtifact, sources: TabSources): Promise<DistrictOutcome> {
   const fail = (reason: string): DistrictOutcome => ({ ok: false, districtKey: artifact.districtKey, year: artifact.year, reason });
@@ -1293,10 +1109,6 @@ export async function backtestDistrict(artifact: DistrictArtifact, sources: TabS
     },
   };
 }
-
-// ---------------------------------------------------------------------------
-// Summaries and the gate
-// ---------------------------------------------------------------------------
 
 export interface LineStats {
   readonly n: number;
@@ -1364,7 +1176,7 @@ export interface GateVerdict {
   readonly go: boolean;
 }
 
-/** THE GATE, registered before the first full run: both conditions over every scored position pooled. */
+/** Both conditions over every scored position pooled. */
 export function gateVerdict(summary: BacktestSummary): GateVerdict {
   const fmt = (value: number): string => (Number.isNaN(value) ? "-" : value.toFixed(2));
   const conditions: GateCondition[] = [
@@ -1384,23 +1196,11 @@ export function gateVerdict(summary: BacktestSummary): GateVerdict {
   return { conditions, go: conditions.every((condition) => condition.pass) };
 }
 
-// ---------------------------------------------------------------------------
-// The origin cache
-// ---------------------------------------------------------------------------
-
 /**
- * THE ORIGIN CACHE: a gitignored mirror of `data.sigmascout.org` keys, read
- * offline by every run. Event artifacts sit at `v1/event/{eventKey}/spr@{V}.json`,
- * as-of objects at their key functions' own paths (`asOfIndexKey` and kin), the
- * manifest at `v1/manifest/algorithms.json`. A 404 is stored as a sibling
- * `.404` marker and reads `null`, as `lib/api/asOf.ts` reads a 404.
- *
- * OFFLINE (the default) never touches the network: a key with neither a body
- * nor a marker throws `OriginCacheMissError` naming it, which aborts the run.
- * It never reads as unavailable. FILL fetches a miss from the origin through
- * an injected fetch, Zod parses it with the object's own schema, then writes
- * it (temp file, then rename). Only a 404 becomes a marker; any other failure
- * throws and caches nothing.
+ * A gitignored mirror of `data.sigmascout.org` keys, so runs are offline. A 404 is stored as a
+ * `.404` marker and reads `null`. Offline, a key with neither body nor marker throws
+ * `OriginCacheMissError`: it must never read as unavailable. Fill mode fetches misses and writes
+ * only after a Zod parse; only a 404 becomes a marker, other failures cache nothing.
  */
 export const ORIGIN_CACHE_DIR = "data/local-publish/origin-cache";
 /** Where the result files live, one directory per run version. Gitignored. */
@@ -1596,10 +1396,6 @@ export async function runVersionOf(cache: OriginCache, cliVersion: string | unde
   return entry.version;
 }
 
-// ---------------------------------------------------------------------------
-// Projection and shards
-// ---------------------------------------------------------------------------
-
 export interface ProjectedPosition {
   readonly label: string;
   readonly positionId: string;
@@ -1651,14 +1447,10 @@ export function assignShards(items: readonly { readonly key: string; readonly we
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// Result files
-// ---------------------------------------------------------------------------
-
-/** The result kinds: each backtest's joint arm, and its independent arm in a sibling directory (quick task 261014-qv2). */
+/** Result kinds: each backtest's joint arm, and its independent arm in a sibling directory. */
 export type ResultKind = "district-cutoff" | "in-range" | "district-cutoff-independent" | "in-range-independent";
 
-/** Which draw wrote a result file (quick task 261014-qv2). */
+/** Which draw wrote a result file. */
 export type DrawArm = "joint" | "independent";
 
 export function drawArmOf(cli: Pick<CliArgs, "independentDraws">): DrawArm {
@@ -1698,7 +1490,7 @@ export function poolResultFiles<T extends { readonly version: string }>(dir: str
 
 export interface DistrictCutoffResultFile {
   readonly kind: "district-cutoff";
-  /** Which draw wrote this file (quick task 261014-qv2); `--report` refuses to pool the other arm's. */
+  /** `--report` refuses to pool the other arm's files. */
   readonly draw: DrawArm;
   readonly districtKey: string;
   readonly year: number;
@@ -1711,10 +1503,6 @@ export interface DistrictCutoffResultFile {
   readonly realRuns: number;
   readonly outcome: DistrictOutcome;
 }
-
-// ---------------------------------------------------------------------------
-// The CLI
-// ---------------------------------------------------------------------------
 
 export const DEFAULT_SEASONS: readonly number[] = [2023, 2024, 2025, 2026];
 
@@ -1730,7 +1518,7 @@ export interface CliArgs {
   readonly district: string | undefined;
   readonly seasons: ReadonlySet<number>;
   readonly shard: { readonly k: number; readonly n: number } | undefined;
-  /** The independent arm (quick task 261014-qv2). */
+  /** The independent arm. */
   readonly independentDraws: boolean;
 }
 
@@ -1865,8 +1653,8 @@ async function fetchMode(eligible: readonly DistrictArtifact[], refused: readonl
     cache.clearMemo();
   }
   printRefusedByConstruction(refused);
-  // A caught error is a fetch failure (also in `stats.failed`) or a refusal
-  // such as a version mismatch; the larger count is the honest floor.
+  // A caught error may be a fetch failure (also in `stats.failed`) or a refusal such as a version
+  // mismatch, so report the larger count.
   const failed = Math.max(failures, cache.stats.failed);
   console.log(
     `fetched ${String(cache.stats.fetched)} objects (${String(cache.stats.bytes)} bytes), not published (404) ${String(cache.stats.notFound)}, already cached ${String(cache.stats.hits)}, failed ${String(failed)}`
@@ -1974,7 +1762,7 @@ async function reportMode(eligible: readonly DistrictArtifact[], refused: readon
     process.exitCode = 1;
     return;
   }
-  // THE ARM GUARD (quick task 261014-qv2): never pool a file the other draw wrote.
+  // Never pool a file the other draw wrote.
   const otherArm = pooled.files.filter((file) => file.draw !== draw).map((file) => file.districtKey);
   if (otherArm.length > 0) {
     console.log(`NO-GO draw mismatch: ${otherArm.join(", ")} were not written by the ${draw} arm`);

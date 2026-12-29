@@ -1,226 +1,48 @@
 /**
- * Measures Jacob's two District Locks tenets over every published
- * district season, at every stage position the tab's rewind rail can land on.
+ * Sweeps every district season at every stage position of the District Locks rewind rail and
+ * checks two tenets: a team ever shown `Locked` never fails to qualify on points, and a team ever
+ * shown `Locked out` never qualifies on points.
  *
- * ---------------------------------------------------------------------------
- * THE TWO TENETS, IN JACOB'S OWN WORDS (2026-09-25)
- * ---------------------------------------------------------------------------
+ * It needs measuring, not proving: rewinding lowers floors and raises ceilings (harder to lock) but
+ * also un-awards Impact, which hands slots back to the points pool (easier). One points slot is
+ * held back per district event whose Impact award is still to come
+ * (`packages/core/districts/reservedSlots.ts`), and the pooled remaining points argument adds locks
+ * the ceiling test cannot reach. The census counts both so a reader can see they fire.
  *
- *   "No team that ever is displayed as 'locked' should ever fail to qualify on
- *   points; no team that is ever displayed as 'locked out' should ever end up
- *   qualifying on points."
+ * The final outcome is `districtTierFinalVerdicts(artifact)`: the tab's own verdict with every
+ * district tier category final, on district tier points alone, so championship points are on
+ * neither side. It is not `districtLock.status` and not the verdict at `now`. Outcomes:
  *
- * A status word on that tab is a PROMISE. `Locked` says the slot is already
- * guaranteed; `Locked out` says it is already gone. Both are made from a floor
- * and a ceiling recomputed at the rewound position, against a `dcmpSlots`
- * capacity and an award-consumed slot count that are themselves rewound — and
- * that last part is what makes the tenets non-trivial rather than a
- * monotonicity argument on paper. Rewinding LOWERS every floor and RAISES every
- * ceiling, which on its own can only make locking harder; but rewinding also
- * un-awards Impact, and each un-awarded Impact hands a slot back to the points
- * pool, which makes locking easier. The two effects point in opposite
- * directions, so only a measurement settles it.
+ *   - `locked`       qualified on points.
+ *   - `lockedAward`  qualified by an award. Points alone is unknowable, because
+ *                    `computeLocksWithQualifiers` short-circuits award qualifiers. Indeterminate.
+ *   - `eliminated`   not qualified.
+ *   - `contending`   an unbroken tie at the cut line: neither team counts as qualified.
+ *   - `unknown`      cannot arise, null `dcmpSlots` seasons are skipped and named.
  *
- * THE FIRST RUN OF THIS SWEEP (2026-09-25) FOUND THIRTEEN TENET-A VIOLATIONS,
- * every one of them an un-awarded Impact handing its slot back. Quick task
- * 260925-ms7 closed that by HOLDING BACK one points slot for every
- * district-tier event whose Impact award is still to come
- * (`packages/core/districts/reservedSlots.ts`), and this sweep is what proves
- * it: tenet A now measures ZERO. The size of the reservation is reported in
- * the census below, so a future reader can watch it fire rather than infer it
- * from an absence of failures.
+ * Scoring each display:
+ *   `Locked` (on points): locked is kept, lockedAward is indeterminate, eliminated or contending
+ *   is a tenet A violation.
+ *   `Locked out`: eliminated is kept, locked is a tenet B violation, lockedAward is indeterminate,
+ *   contending is an unresolved tie, counted under its own name.
+ * The `Locked · award` chip promises something else and is counted separately.
  *
- * THIS SWEEP IS ALSO WHAT LICENSED THE POOLED REMAINING-POINTS LOCK (quick
- * task 260925-pl6). That argument locks a team when no achievable distribution
- * of the district's remaining points could lift enough rivals past it, which
- * makes MORE teams read `Locked` and therefore makes MORE promises. Measured
- * here: 213 more team-positions read `Locked` across 110 of the 4,022 swept
- * positions, and both tenets stayed at zero. The census carries those two
- * counts and the size of the pool beside them, for the same reason the
- * reservation's own numbers are there — so a reader can watch the argument
- * fire rather than take an unchanged zero on trust. (213 and 110 were measured
- * under the floor shipped then; the next paragraph has today's counts.)
+ * This script defines no status rule. It calls the same modules as `DistrictLedger.tsx` in the
+ * same order, on the raw verdict model (no Live field overlay, which shows the field rather than
+ * the guarantee).
  *
- * THE FLOOR AND THE YARDSTICK BOTH CARRIED CHAMPIONSHIP POINTS UNTIL QUICK TASK
- * 261005-04t (2026-10-05). `pointTotal` is TBA's ALL TIER total, so once a
- * District Championship had been played every team's championship points sat
- * in the District tab's lock floor at every position, AND in the publisher's
- * `districtLock.status` this sweep scored against. Both sides knew who played
- * the championship, so they agreed with each other and the sweep read zero
- * while a rewound week one view was calling teams `Locked` on points earned two
- * months later. The displays now come from a district tier floor
- * (`districtLockBounds`) and the yardstick is the district tier final standing
- * (`districtTierFinalVerdicts`), which carries no championship points either.
+ * An empty event artifact map is enough: the timeline then has no match steps. A within quals
+ * position only has a looser floor and ceiling than the following `qualsDone` step, so it cannot
+ * make a promise that step does not. With no distributions, `In range` / `Out of range` are
+ * reported but are not part of either tenet; `Locked` and `Locked out` do not read distributions.
  *
- * Measured over the same 109 seasons, 4,022 positions and 921,658 team
- * positions, before and after:
- *
- *   `Locked` on points shown   130,718 -> 77,115  (kept 75,950, award 1,165)
- *   `Locked out` shown         190,854 -> 167,333 (kept 167,288, award 45)
- *   `Locked · award` chip       24,192 -> 24,192
- *   pooled only locks              213 -> 6,552, at 110 -> 1,074 positions
- *   slots held back             26,604 -> 26,604, at 3,804 positions
- *   tenet A, tenet B, unresolved ties: 0, 0, 0
- *
- * Fewer promises, and every one of them kept. The pooled argument now carries
- * far more of the `Locked` displays, because without championship points the
- * gaps between teams are small beside what one event can still hand out, which
- * is exactly the case the ceiling test cannot reach.
- *
- * AGAINST THE PUBLISHER'S VERDICT (`publishedFinalVerdicts`, passed as the
- * second argument) the same sweep reported 571 tenet A and 477 tenet B rows on
- * the older local publish set. None of them was a broken promise on this tab.
- * They were two yardsticks disagreeing: over places a team earned and gave up,
- * over teams that played the championship from below the line, and over ties
- * the all tier total happened to break. Quick task 261007-il9 brought the
- * publisher onto the district tier total. On artifacts rebuilt offline
- * 2026-10-07 the sweep read 562 and 454 before that change and 4 and 0 after
- * it. The four residual tenet A rows are 2019fma frc5113 and frc6943, at
- * 2019paben:awards and at now. Their cause is the award rule, not the total:
- * frc1391 won Chairman's at 2019paben, an event it has no district tier row
- * for. The publisher resolved that award's tier and consumed the slot, the
- * tab counted an award only at an event on the team's own district tier rows,
- * and the 55 point tie shifted. Quick task 261007-jvz then moved the tab onto
- * the district wide award rule, reading one artifact derived tier map with the
- * publisher (`eventTierByKey`). Against the publisher's verdicts the sweep
- * reads 0 and 0, and the publisher and the tab's district tier final standing
- * agree on every team (37 differing before it, 0 after).
- *
- * THIS SWEEP READS THE RAW VERDICT MODEL ONLY. It calls
- * `computeDistrictLedgerStatuses` and does not import `districtFieldOverlay`:
- * the tenets are about the guarantee, and the Live overlay shows the field.
- *
- * ---------------------------------------------------------------------------
- * "QUALIFIED ON POINTS" IS THE DISTRICT TIER FINAL STANDING
- * ---------------------------------------------------------------------------
- *
- * The final outcome is `districtTierFinalVerdicts(artifact)`: the tab's own
- * verdict for every team with every district tier category final, on district
- * tier points alone. It is the site's own answer to "who earned a place at the
- * District Championship", recomputed through the same modules the displays
- * came from, so a violation is a promise the tab broke to itself. It is NOT
- * `team.districtLock.status`, which ranked the all tier total until quick
- * task 261007-il9 and differs from it now only on the award rule (see above), and
- * it is NOT the verdict at the `now` position, which leaves an event open
- * wherever its recorded state does not read finished (see
- * `districtTierFinalVerdicts`). The outcome names below still say "at now" for
- * the history's sake; read them as "in the final standing". Its four reachable
- * values are NOT two buckets:
- *
- *   - `locked`       -> qualified ON POINTS.
- *   - `lockedAward`  -> qualified, by an AWARD rather than by points. Whether
- *                       points alone would ALSO have sufficed is UNKNOWABLE
- *                       from the artifact, because `computeLocksWithQualifiers`
- *                       short-circuits every award qualifier before the points
- *                       math runs and its own doc comment says so: "a team that
- *                       is both award-qualified and points-safe still reports
- *                       lockedAward — the award is what guarantees it". So this
- *                       is an INDETERMINATE outcome, counted under its own name
- *                       and never scored as a broken promise. A `Locked` chip
- *                       shown to a team that went to the district championship
- *                       on an Impact award did not mislead anybody.
- *   - `eliminated`   -> not qualified.
- *   - `contending`   -> a tie AT the cut line that `locks.ts` deliberately
- *                       refuses to break. `threatCount(T)` counts every other
- *                       team `R` with `ceiling(R) >= floor(T)` — `>=`, not `>`,
- *                       "since a tie is settled by a tiebreaker this model does
- *                       not carry and must count as a possible loss" — and
- *                       `locked` needs `threatCount < slots`. Two teams tied
- *                       for the last slot are therefore both `contending` at
- *                       the finish and NEITHER is reported as having qualified.
- *                       Fifty of these 109 seasons end that way on district
- *                       tier points (fifteen on the publisher's all tier
- *                       total before quick task 261007-il9, which
- *                       championship points happened to untie).
- *   - `unknown`      -> capacity not published. Cannot arise: every artifact
- *                       with a null `dcmpSlots` is skipped and counted by name.
- *
- * SO EACH DISPLAY IS SCORED INTO ONE OF FOUR OUTCOMES rather than pass/fail:
- *
- *   `Locked` (on points) shown, final verdict ...
- *     locked          -> KEPT
- *     lockedAward     -> AWARD-QUALIFIED AT NOW (indeterminate, see above)
- *     eliminated      -> VIOLATION of tenet A
- *     contending      -> VIOLATION of tenet A (never guaranteed the slot)
- *
- *   `Locked out` shown, final verdict ...
- *     eliminated      -> KEPT
- *     locked          -> VIOLATION of tenet B
- *     lockedAward     -> AWARD-QUALIFIED AT NOW (it qualified, but by an award,
- *                        which says nothing about the points claim that was
- *                        made — counted, not scored)
- *     contending      -> UNRESOLVED TIE AT NOW (told the slot was already gone,
- *                        finished alive but unresolved — a weaker broken
- *                        promise than tenet B names, counted under its own name
- *                        rather than folded into either bucket)
- *
- * The `Locked · award` chip variant is NOT tenet A's subject and is counted
- * separately: that chip's promise is "an award guarantees this", which the
- * points math never made.
- *
- * ---------------------------------------------------------------------------
- * THE BROWSER'S OWN STATUS CODE, CALLED THROUGH THE COMPONENT'S OWN WIRING
- * ---------------------------------------------------------------------------
- *
- * This script defines NO status rule. It calls the same modules
- * `apps/web/src/components/districts/DistrictLedger.tsx` calls, in the same
- * order, with the same arguments:
- *
- *   1. `districtTierEvents` over `artifact.teams` for the district's event
- *      list, and `deriveStageFromState(entry.state).final` for the `now` stage
- *      per event (first team seen wins, exactly as the component's memo does).
- *   2. `buildDistrictTimeline({ events, eventArtifacts: new Map() })`.
- *   3. `districtStageAtPosition(timeline, i, nowStageByEvent)`.
- *   4. `buildDistrictLedgerRows({ artifact, distributions, stageByEvent: atNow
- *      ? undefined : stageByEvent })` — the `atNow ? undefined` fallback is the
- *      component's own: at `now` every stage comes from the artifact's own
- *      `state` blocks and nothing is overridden.
- *   5. `computeDistrictLedgerStatuses({ artifact, teams: rows.teams })`, the
- *      RAW model. The component then lays the Live field overlay over it for
- *      display; this sweep stops here on purpose.
- *
- * All three district modules are React free: `districtLedgerStatus.ts` imports
- * only `packages/core/districts/*`, and `districtLedgerRows.ts` /
- * `districtTimeline.ts` reach `apps/web/src/lib/{liveEvent,simulationInputs,
- * teamKey}.ts`, none of which imports React or a `.tsx`.
- *
- * WHY AN EMPTY EVENT-ARTIFACT MAP IS THE RIGHT SWEEP SET, not a shortcut. With
- * no event artifacts the timeline carries no MATCH steps, so its positions are
- * exactly: season start, then each event's `qualsDone` / `alliance` /
- * `playoffs` / `awards`, then now. A within-quals position only LOOSENS both
- * ends relative to the `qualsDone` step that follows it — its floor is no
- * higher and its ceiling no lower, because the qualification category is still
- * open there and becomes final only at `qualsDone`, and the award set is
- * identical at both. A looser floor/ceiling pair at the same pool and slot
- * count can only produce FEWER `Locked` and FEWER `Locked out` displays, so no
- * promise is made inside quals that is not also made at the `qualsDone` step
- * this sweep does visit.
- *
- * WHAT THE EMPTY DISTRIBUTION MAP COSTS, stated rather than absorbed: with no
- * simulated or baked distribution for an open cell, every open cell renders
- * `unavailable`, the grand total renders `unavailable`, and a team's
- * `projection` falls back to its earned district-tier total. That changes
- * `In range` / `Out of range`, which are decided by a projection cut line — so
- * those two counts are reported for completeness and are NOT the subject of
- * either tenet. It does not touch `Locked` or `Locked out` at all: those come
- * from the floor, the ceiling, the slot count and the award set, none of which
- * reads a distribution.
- *
- * ---------------------------------------------------------------------------
- * CREDENTIAL-FREE AND OFFLINE
- * ---------------------------------------------------------------------------
- *
- * Read-only local artifacts, no network request, no environment variable, no
- * credential. Its `package.json` entry (`measure:ledger-tenets`) deliberately
- * omits the `--env-file=.env` flag that `ingest:*` and `publish:*` carry.
+ * Offline: read only local artifacts, no network, environment or credential.
  *
  * Usage:
  *   npx tsx scripts/measureLedgerTenets.ts [--dir <path>] [--json]
  *   pnpm measure:ledger-tenets
  *
- * Exits 1 when any VIOLATION exists. The indeterminate buckets never affect the
- * exit code — a tool that failed on 7,081 teams that went to the district
- * championship on an Impact award would be reporting the wrong thing loudly.
+ * Exits 1 on any violation. Indeterminate buckets never affect the exit code.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -244,23 +66,19 @@ import {
   type DistrictCategoryCeilings,
 } from "../apps/web/src/components/districts/districtLedgerStatus.js";
 
-/** 10-06's dry run wrote every published district season here. Read-only. */
+/** Where the offline publish writes district artifacts. */
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";
 
-/**
- * The district DETAIL files alone. The two underscores after `district` are
- * load-bearing: `v1__districts__2026.json` is the per-year INDEX artifact,
- * which carries no `teams` array at all and must not be parsed as a detail.
- */
+/** District detail files only. `v1__districts__{year}.json` is the per year index, which has no `teams`. */
 const DISTRICT_DETAIL_FILE = /^v1__district__(.+)\.json$/;
 
-/** Nothing is fetched, so every event artifact is absent and every open cell renders unavailable — see the header. */
+/** Nothing is fetched, so every open cell renders unavailable. */
 const NO_EVENT_ARTIFACTS: ReadonlyMap<string, EventArtifact> = new Map<string, EventArtifact>();
 const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map<string, DistrictEventDistributions>();
 
 export interface LoadedDistricts {
   readonly artifacts: readonly DistrictArtifact[];
-  /** District keys skipped because `dcmpSlots` is null — TBA published no capacity, so `locks.ts` reports `unknown` for every team and no promise is ever displayed. Counted out by name, never silently dropped. */
+  /** District keys skipped for a null `dcmpSlots` (no published capacity, so no promise is ever shown). Listed by name. */
   readonly skippedNoCapacity: readonly string[];
   /** Index files (`v1__districts__{year}.json`) seen and correctly not parsed as districts. */
   readonly indexFilesSeen: number;
@@ -289,10 +107,10 @@ export function loadDistrictArtifacts(dir: string): LoadedDistricts {
   return { artifacts, skippedNoCapacity, indexFilesSeen };
 }
 
-/** The two promises under test. `lockedAward` displays are neither, and are counted on their own. */
+/** The two promises under test. `lockedAward` displays are neither. */
 export type LedgerTenet = "A-locked-must-qualify-on-points" | "B-locked-out-must-not-qualify-on-points";
 
-/** How one `Locked` or `Locked out` display turned out. Only `violation` fails a tenet; see the header for why the other two are not failures. */
+/** How one display turned out. Only `violation` fails a tenet. */
 export type LedgerTenetOutcome = "kept" | "violation" | "award-qualified-at-now" | "unresolved-tie-at-now";
 
 export interface LedgerTenetViolation {
@@ -304,22 +122,12 @@ export interface LedgerTenetViolation {
   /** The step kind the position sits on — `qualsDone` / `alliance` / `playoffs` / `awards`, or the two reserved ids. */
   readonly positionKind: string;
   readonly teamKey: string;
-  /**
-   * The floor and ceiling at the offending position, recomputed HERE for the
-   * report line alone. They decide nothing: the status under test came entirely
-   * from `computeDistrictLedgerStatuses`, and these two numbers exist so a
-   * reader can see WHICH pair produced it.
-   */
+  /** Floor and ceiling at the offending position, recomputed for the report line only; they decide nothing. */
   readonly floor: number;
   readonly ceiling: number;
-  /**
-   * The team's final DISTRICT TIER total: `districtLockBounds` with no rows,
-   * which is `pointTotal` minus every point earned at the District
-   * Championship. The all tier `pointTotal` is not printed, because it is not
-   * what either the display or the yardstick ranks.
-   */
+  /** The final district tier total (`districtLockBounds` with no rows), without championship points. */
   readonly finalTotal: number;
-  /** The team's final verdict in the yardstick the sweep was scored against: `districtTierFinalVerdicts` unless the caller passed another map. */
+  /** The yardstick's final verdict. */
   readonly finalStatus: LockStatus;
 }
 
@@ -347,33 +155,27 @@ export interface DistrictTenetSweep {
   readonly outOfRangeShown: number;
   readonly prequalifiedShown: number;
   readonly capacityUnknownShown: number;
-  /** The YARDSTICK's final verdict census: `districtTierFinalVerdicts` unless the caller passed another map. */
+  /** The yardstick's final verdict census. */
   readonly finalLocked: number;
   readonly finalLockedAward: number;
   readonly finalEliminated: number;
   readonly finalContending: number;
   /** False when at least one district-tier event is not finished at `now` (a cancelled or still-running season). Reported, never a filter. */
   readonly everyEventFinishedAtNow: boolean;
-  /** Slots HELD BACK for Impact awards still to come, summed over every position — the size of the 260925-ms7 reservation across this season's sweep. */
+  /** Slots held back for Impact awards still to come, summed over every position. */
   readonly reservedSlotsTotal: number;
-  /** Positions at which at least one slot was held back. Zero would mean the reservation never fired and every "0 violations" below was free. */
+  /** Positions with at least one slot held back. Zero would mean the reservation never fired. */
   readonly positionsWithReservedSlots: number;
-  /** `Locked` displays the POOLED remaining-points argument produced where the ceiling test did not (quick task 260925-pl6) — the gain, counted at the team-position. */
+  /** `Locked` displays from the pooled argument where the ceiling test did not reach. */
   readonly lockedByPooledOnly: number;
   /** Positions at which at least one team locked on the pooled argument alone. */
   readonly positionsWithPooledOnlyLock: number;
-  /** The district's remaining points, summed over every position — the size of the pool the argument was asked against. Zero would mean it never fired. */
+  /** The remaining points summed over every position. Zero would mean the pooled argument never fired. */
   readonly pooledRemainingPointsTotal: number;
   readonly violations: readonly LedgerTenetViolation[];
 }
 
-/**
- * The floor/ceiling pair at one position, for a VIOLATION REPORT LINE ONLY.
- *
- * READ FROM THE TAB'S OWN `districtLockBounds`, the one place the District
- * Locks floor and open ceiling are derived, so this file restates no rule.
- * Nothing in this file branches on the result.
- */
+/** Floor and ceiling at one position, for a violation report line only. Nothing branches on it. */
 function floorAndCeilingForReport(
   source: DistrictArtifact["teams"][number],
   team: DistrictLedgerTeam,
@@ -386,45 +188,14 @@ function floorAndCeilingForReport(
 /** Every category of an event decided: the stage a finished district tier event reads at. */
 const ALL_CATEGORIES_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: true };
 
-/**
- * THE PUBLISHER'S OWN FINAL VERDICTS: each team's `districtLock.status`, read
- * straight off the artifact.
- *
- * NOT THE DEFAULT YARDSTICK since quick task 261005-04t. Until quick task
- * 261007-il9 the publisher ranked the ALL TIER `pointTotal`, so once a
- * championship had been played these verdicts knew who played it; it now ranks
- * the district tier total. It differed from the yardstick only on the award
- * rule until quick task 261007-jvz moved the tab onto the publisher's district
- * wide rule; on artifacts rebuilt offline 2026-10-07 the two agree on every
- * team. Exported so a caller can still score against them on purpose, which is
- * how the corrupted fixture test proves the checker can fail and how the 571
- * and 477 (older local set), the 562 and 454 to 4 and 0 (261007-il9) and the 4
- * to 0 (261007-jvz, rebuilt 2026-10-07) in this file's header were measured.
- */
+/** Each team's published `districtLock.status`. Not the default yardstick; a caller may score against it on purpose. */
 export function publishedFinalVerdicts(artifact: DistrictArtifact): ReadonlyMap<string, LockStatus> {
   return new Map(artifact.teams.map((team) => [team.teamKey, team.districtLock.status] as const));
 }
 
 /**
- * THE YARDSTICK: the standing with every district tier category final, on
- * district tier points alone.
- *
- * Built through the tab's own modules: a stage map marking all four categories
- * final for every district tier event key in the artifact, the real row
- * builder with that map and no distributions, and
- * `computeDistrictLedgerStatuses`. A team with no result reads `unknown`.
- *
- * DELIBERATELY NOT THE VERDICT AT `now`. Before quick task 261007-jvz, 19 of
- * the 109 local seasons carried an event whose own state blocks did not read
- * finished (curtailed events, the 2020 cancellations and 2022gacar), and
- * against `now` 186 `Locked` and 307 `Locked out` displays ended `contending`,
- * all of them inside those 19 seasons (55 and 127 under the floor shipped
- * before 261005-04t). That was a quirk of the recorded state, not a broken
- * promise: the points those events handed out are in the artifact. The
- * finality cascade reads all of them finished, and the census line "seasons
- * with an unfinished district-tier event at now" reads 0. The forced final
- * standing stays the yardstick, because it also covers an artifact whose rows
- * carry no state block.
+ * The yardstick: every district tier category forced final, built through the tab's own modules.
+ * Not the verdict at `now`, so an artifact whose rows carry no state block still works.
  */
 export function districtTierFinalVerdicts(artifact: DistrictArtifact): ReadonlyMap<string, LockStatus> {
   const stageByEvent = new Map<string, DistrictStageFinality>();
@@ -452,13 +223,8 @@ export function outcomeForLockedOutShown(finalStatus: LockStatus): LedgerTenetOu
 }
 
 /**
- * Sweeps one district season across every stage position, through the
- * component's own wiring.
- *
- * `finalVerdicts` IS THE YARDSTICK every `Locked` and `Locked out` display is
- * scored against. It defaults to `districtTierFinalVerdicts(artifact)`; every
- * read of a final status and the four final census counts come from this map
- * and from nowhere else.
+ * Sweeps one district season at every stage position. Every read of a final status comes from
+ * `finalVerdicts`.
  */
 export function sweepDistrict(
   artifact: DistrictArtifact,
@@ -477,8 +243,7 @@ export function sweepDistrict(
     else if (finalStatus === "contending") finalContending += 1;
   }
 
-  // The component's own two memos: the district's district-tier event list, and
-  // the `now` stage per event from the `state` blocks alone.
+  // The component's two memos: the district tier event list and the `now` stage per event.
   const eventsByKey = new Map<string, { eventKey: string; eventName: string; week: number | null }>();
   const nowStageByEvent = new Map<string, DistrictStageFinality>();
   let everyEventFinishedAtNow = true;
@@ -566,8 +331,7 @@ export function sweepDistrict(
         continue;
       } else if (status.status === "locked") {
         lockedPointsShown += 1;
-        // `"pooled"` and not `"both"`: the ceiling test did NOT reach this
-        // display, so it exists only because points are conserved.
+        // `"pooled"` only: the ceiling test did not reach this display.
         if (status.lockedBy === "pooled") {
           lockedByPooledOnly += 1;
           pooledOnlyHere += 1;
@@ -667,7 +431,7 @@ export interface LedgerTenetCensus {
   readonly reservedSlotsTotal: number;
   /** Positions at which at least one slot was held back. */
   readonly positionsWithReservedSlots: number;
-  /** `Locked` displays the pooled remaining-points argument produced where the ceiling test did not — the gain quick task 260925-pl6 was measured by. */
+  /** `Locked` displays from the pooled argument where the ceiling test did not reach. */
   readonly lockedByPooledOnly: number;
   /** Positions at which at least one team locked on the pooled argument alone. */
   readonly positionsWithPooledOnlyLock: number;
@@ -801,8 +565,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const dir = dirFlag === -1 ? LOCAL_DISTRICT_DIR : (argv[dirFlag + 1] ?? LOCAL_DISTRICT_DIR);
 
   const loaded = loadDistrictArtifacts(dir);
-  // One argument on purpose: `Array.map` would hand `sweepDistrict` the index
-  // as its yardstick.
+  // One argument on purpose: `Array.map` would pass the index as the yardstick.
   const sweeps = loaded.artifacts.map((artifact) => sweepDistrict(artifact));
   const census = censusOf(sweeps);
   const violations = sweeps.flatMap((s) => s.violations);
@@ -829,8 +592,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   if (violations.length > 0) process.exitCode = 1;
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point, so
-// the pure helpers above can be imported by the test file without sweeping.
+  // Only run `main()` as the entry point, so the test can import the helpers.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err: unknown) => {

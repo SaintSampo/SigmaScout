@@ -14,31 +14,13 @@ import { CalibrationSection } from "../components/compare/CalibrationSection.js"
 import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
 
 /**
- * The `/compare` route: the five-artifact fetch/parse path plus the real
- * `AccuracyTable`.
- *
- * Declares NO `validateSearch` of its own: `__root.tsx` already validates
- * `year`/`algorithm` through `RootSearchSchema` at the router boundary, and
- * this page deliberately ignores both — Compare filters by neither.
- * `COMPARE_SEASONS` (a module constant derived from `SEASONS`, never
- * `?year=`) is the only source of "which years this page fetches", so a
- * hand-edited `/compare?year=2023` still renders all five seasons.
+ * The accuracy comparison page. It ignores `year` and `algorithm`: the seasons
+ * shown come from `COMPARE_SEASONS`.
  */
 export const Route = createFileRoute("/methodology/compare")({
   component: ComparePage,
 });
 
-/**
- * The methodology note's and the calibration section's pending-state
- * placeholders are declared HERE, in `compare.tsx`, rather than added as
- * skeleton siblings inside `MethodologyNote.tsx` or `CalibrationSection.tsx`
- * — neither ships one by its own design, and adding one to each would mean
- * editing two files this component otherwise has no reason to touch. Both
- * compositions size their repeated `Skeleton` lines from a named module
- * constant, never a bare number at the call site, matching
- * `AccuracyTable.tsx`'s own precedent.
- */
-// One line: `MethodologyNote` is a single static sentence.
 const METHODOLOGY_NOTE_SKELETON_LINE_COUNT = 1;
 const CALIBRATION_SECTION_SKELETON_TEXT_LINE_COUNT = 3;
 
@@ -64,11 +46,7 @@ function CalibrationSectionSkeleton() {
   );
 }
 
-/**
- * The pending branch's shape-preserving composition, in the populated
- * page's own order — so the page's footprint does not jump when the five
- * artifacts land.
- */
+/** Same order as the loaded page, so nothing jumps. */
 function ComparePendingSections() {
   return (
     <>
@@ -80,28 +58,18 @@ function ComparePendingSections() {
 }
 
 function ComparePage() {
-  // The ONE compLevelView state: drives AccuracyTable below and the
-  // calibration section. MethodologyNote is static copy and reads neither. `CompLevelSwitcher` is fully
-  // controlled and declares no selection state of its own, so this is the
-  // single source of truth.
+  // Shared by the accuracy table and the calibration section.
   const [compLevelView, setCompLevelView] = useState<CompareCompLevelView>(DEFAULT_COMP_LEVEL_VIEW);
 
   const results = useQueries({
     queries: COMPARE_SEASONS.map((year) => compareQueryOptions({ year })),
   });
 
-  // One page-level state derived from all five results, in the SAME fixed
-  // branch order `event.$eventKey.tsx`'s `renderTabState` uses: 404, other
-  // error, pending, populated. Five independent per-year branches are
-  // explicitly not the shape — every "inherits the page-level error" claim
-  // on this page rests on there being exactly one.
+  // One page state for all the year queries: 404, error, pending, loaded.
   const is404 = results.some((r) => r.error instanceof ArtifactFetchError && r.error.status === 404);
   const otherError = results.some((r) => r.error && !(r.error instanceof ArtifactFetchError && r.error.status === 404));
   const isPending = results.some((r) => r.isPending);
 
-  // Five entries at most, rebuilt each render — no useMemo warranted for a
-  // map this small; COMPARE_SEASONS' own order is what buildAccuracyRows
-  // walks, so this map's construction order is never load-bearing.
   const artifactsByYear = new Map<number, CompareArtifact>();
   COMPARE_SEASONS.forEach((year, index) => {
     const data = results[index]?.data as CompareArtifact | undefined;
@@ -120,10 +88,6 @@ function ComparePage() {
         {COMPARE_LEAD}
       </p>
 
-      {/* The switcher renders from first paint alongside the title, gated
-          on nothing — it filters already-fetched data and issues no
-          request of its own, present during the pending branch exactly as
-          it is when populated. */}
       <div className="mb-[var(--spacing-md)]">
         <CompLevelSwitcher value={compLevelView} onValueChange={setCompLevelView} />
       </div>
@@ -142,15 +106,10 @@ function ComparePage() {
       {!is404 && !otherError && !isPending && (
         <>
           <AccuracyTable artifactsByYear={artifactsByYear} compLevelView={compLevelView} />
-          {/* A DOM SIBLING of AccuracyTable's scroll region, never a
-              descendant — mounting the note inside the table would put the
-              words it discloses (tune/holdout) inside the component whose
-              own test asserts they never appear. Static copy: it reads no
-              artifact and ignores the switcher. */}
+          {/* Keep the note outside the table: it says words the table's test forbids. */}
           <div className="mt-[var(--spacing-md)]">
             <MethodologyNote />
           </div>
-          {/* Fed the SAME compLevelView state the accuracy table receives above. */}
           <CalibrationSection artifactsByYear={artifactsByYear} compLevelView={compLevelView} />
         </>
       )}

@@ -1,66 +1,26 @@
 /**
- * THE LIVE AS-OF CAPTURE (quick task 261005-5g0, Part 2): the tick's half of
- * the as-of state, the offline publisher's `packages/harness/asOfCapture.ts`
- * being the other. Both read tuples with the same `asOfState.ts` readers and
- * hand them to the same reducer, `applyAsOfFold`, so a live INDEX, LOG and
- * season object agree with a republish's by construction.
+ * The tick's half of the as-of state (`packages/harness/asOfCapture.ts` is the publisher's). Both
+ * use the same `asOfState.ts` readers and the same reducer, `applyAsOfFold`, so live and republished
+ * objects agree. SPR only, since the wire format describes `SprState`.
  *
- * TWO HALVES, matching the tick's two phases:
+ *   - Phase A (`AsOfTickCapture`) reads each tuple and the league before and after each fold.
+ *   - Phase B (`writeAsOfFolds`) runs best effort after state has advanced. It writes LOG first and
+ *     the season object last, so no reader meets an INDEX row its LOG lacks, or a tail its INDEX
+ *     lacks. A season object created here has `L0: null`.
  *
- *   - PHASE A (`AsOfTickCapture`): inside the fold loop, each tuple key's
- *     tuple BEFORE the match's first fold step and AFTER its last (the talent
- *     observation), and the league tuple before and after (the row before is
- *     what an INDEX the match opens records as `lb`). Reads only: every reader
- *     returns a copy or a snapshot, and nothing here touches the fold.
- *   - PHASE B (`writeAsOfFolds`): best effort, after state has advanced. Reads
- *     the event's INDEX and LOG and the season object from R2 (absent means
- *     start empty), applies every captured fold in order, and writes the three
- *     back, LOG first and the season object last, so a reader never meets an
- *     INDEX row its LOG lacks or a tail its INDEX lacks. A season object the
- *     Worker creates has `L0: null` (it never saw the season start); one the
- *     publisher wrote keeps its `L0`, because the reducer never overwrites it.
+ * The season object is shared by every event, so its put is conditional on the etag read. On a
+ * conflict the tick re-reads, lays its tails over, and tries once more.
  *
- * SPR ONLY, by the publisher's own rule: the algorithm whose ranking points
- * the layer prices, running SPR's own `predict` and `update`, since the wire
- * format describes `SprState`.
- *
- * WHAT IT COSTS a tick that folds matches at one event: three R2 reads and
- * three R2 writes, for SPR only, plus one read and one write when another
- * invocation wrote the season object in between. No D1 statement. A tick that
- * folds nothing costs nothing.
- *
- * THE SEASON OBJECT is shared by every event, so its put back is conditional
- * on the etag it was read with (`*`, "still absent", for one that was not
- * there). When another invocation wrote it in between, the tick re-reads it,
- * lays the tails it moved over the fresh object and tries ONCE more; a second
- * conflict is one logged line.
- *
- * KNOWN LIMITS. The next republish rewrites every as-of object from the
- * offline replay and heals all of them; until then:
- *   - The tick folds concurrent events in tick order, not sort-time order, so a
- *     league row can differ from the replay's by the other events' matches
- *     folded in between.
- *   - A season object write that is lost (it fails, or conflicts twice) leaves
- *     the tails of that tick's teams behind their INDEX. The team's next fold
- *     at the SAME event grows its segment from the INDEX (`applyAsOfFold`), so
- *     that segment is never corrupted, and a lookup holding that INDEX lets it
- *     win over the tail (`resolveAsOf`). A lookup that does not hold it and
- *     walks from the stale tail reads the state before the lost matches:
- *     older than the truth, never later.
- *   - NOT HEALED BEFORE A REPUBLISH: if that team's next fold is at ANOTHER
- *     event, the segment it opens there takes the stale tail as `p`, which
- *     points before the team's true previous match. A lookup holding the
- *     earlier event's INDEX sees that segment run past `p` and reads its LOG
- *     (`resolveAsOf`). One that does not hold it, at a cut between `p` and the
- *     true previous match, reads the new segment's `s`: the state after a
- *     match played after the cut. It needs a lost season write and the
- *     team's next match elsewhere before the next republish; the reducer
- *     cannot see it without reading that other event's INDEX.
- *   - A failed write here is not retried: those matches are already folded,
- *     so the next tick never captures them again, and a rewound stop anchored
- *     on one of them reads as unavailable. A LOG put that landed before a
- *     failed INDEX put leaves orphan rows; the next tick cuts them off
- *     (`withoutOrphanRows`) and captures normally from there.
+ * Known limits. A republish rewrites every as-of object and heals them all. Until then:
+ *   - Concurrent events fold in tick order, so a league row can differ from the replay's.
+ *   - A lost season write leaves tails behind their INDEX. A next fold at the same event repairs it
+ *     from the INDEX, and `resolveAsOf` lets an INDEX win over the tail. Without that INDEX a lookup
+ *     reads an older state, never a later one.
+ *   - Except: if the team's next fold is at another event, that segment takes the stale tail as `p`.
+ *     A lookup without the earlier event's INDEX, at a cut between `p` and the true previous match,
+ *     reads state from after the cut.
+ *   - A failed write is not retried, since those matches are already folded. A rewind anchored on
+ *     one reads as unavailable. Orphan LOG rows are cut next tick (`withoutOrphanRows`).
  */
 import { spr, type SprState } from "../../../packages/core/algorithms/spr.js";
 import type { AlgorithmModule, MatchResult } from "../../../packages/core/algorithms/types.js";
@@ -94,15 +54,12 @@ import { readArtifactObject, readArtifactObjectWithEtag, writeAsOfObject } from 
 import type { Env } from "./env.js";
 import type { SubrequestCounter } from "./subrequestCounter.js";
 
-/**
- * Whether the tick captures as-of state for this algorithm: the same predicate
- * `publishSeasonsWith` applies to choose its `asOfAlgorithm`.
- */
+/** Whether the tick captures as-of state, by the same test as `publishSeasonsWith`. */
 export function capturesAsOf(algorithm: AlgorithmModule<any>): boolean {
   return layerPricesRankingPoints(algorithm.id) && algorithm.predict === spr.predict && algorithm.update === spr.update;
 }
 
-/** The model objects the fold loop holds, at one instant. `state` is reassigned by every `update`, so this is read fresh each time. */
+/** The model objects at one instant. `update` reassigns `state`, so read this fresh each time. */
 export interface AsOfModelView {
   readonly state: SprState;
   readonly sigma: AsOfSigmaSource | undefined;
@@ -115,23 +72,19 @@ export interface AsOfBefore {
   readonly matchKey: string;
   readonly keys: readonly string[];
   readonly tuples: readonly AsOfTeamTuple[];
-  /** The league tuple before the match: an INDEX this match opens records it as `lb`. */
+  /** The league tuple before the match, recorded as `lb` by an INDEX this match opens. */
   readonly league: AsOfLeagueTuple;
 }
 
 /**
- * Phase A's capture for one algorithm: every folded match, in fold order.
- *
- * NEVER THROWS INTO THE FOLD. Phase A's catch reverts the claim and fails the
- * whole event, so a capture error is held in `error` instead, every later call
- * is a no-op, and Phase B logs it as its one `asof-write-failed` line and
- * writes nothing.
+ * Phase A's capture for one algorithm, in fold order. It never throws into the fold, whose catch
+ * would fail the whole event: an error is kept in `error`, and Phase B logs it and writes nothing.
  */
 export class AsOfTickCapture {
   readonly folds: AsOfFold[] = [];
   #error: unknown;
 
-  /** `vars` is the season rule module's threshold variable names, in order (`[]` for a season without one). */
+  /** `vars` is the season rule module's threshold variable names, in order. */
   constructor(readonly vars: readonly string[]) {}
 
   /** The first error a read raised, or `undefined`. */
@@ -139,7 +92,7 @@ export class AsOfTickCapture {
     return this.#error;
   }
 
-  /** Call before ANY of the match's fold steps (predict reads nothing it writes, so the loop's top is the instant). */
+  /** Call before any of the match's fold steps. */
   before(result: MatchResult, view: AsOfModelView): AsOfBefore | undefined {
     if (this.#error !== undefined) return undefined;
     try {
@@ -157,7 +110,7 @@ export class AsOfTickCapture {
     }
   }
 
-  /** Call after the match's LAST fold step with what `before` returned. `t` is the match's own sort_time, as the tick normalized it. */
+  /** Call after the match's last fold step. `t` is the match's `sort_time`. */
   after(result: MatchResult, t: number | undefined, before: AsOfBefore | undefined, view: AsOfModelView): void {
     if (this.#error !== undefined || before === undefined) return;
     try {
@@ -179,7 +132,7 @@ export class AsOfTickCapture {
   }
 }
 
-/** The rule module's variable names, the `vars` every as-of object carries. */
+/** The `vars` every as-of object carries. */
 export function asOfVarsOf(ruleModule: RpRuleModule | undefined): string[] {
   return ruleModule?.thresholdVariables.map((v) => v.name) ?? [];
 }
@@ -209,13 +162,9 @@ async function readParsed<T>(env: Env, counter: SubrequestCounter, key: string, 
 }
 
 /**
- * The LOG cut back to its INDEX's rows. The LOG is put first, so a tick whose
- * INDEX put then failed (or that was killed between the two) leaves LOG rows
- * no INDEX names. Those rows can never be indexed (their matches are already
- * folded and are not captured again) and the reducer refuses a LOG longer
- * than its INDEX, so without this every later tick would throw and the event
- * would stop capturing for good. Each kept row must be the row the INDEX
- * names at its position; anything else is not this failure and still throws.
+ * Cuts the LOG back to its INDEX's rows. The LOG is put first, so a failed INDEX put leaves rows no
+ * INDEX names, and the reducer refuses a LOG longer than its INDEX. Without this the event would
+ * stop capturing for good. Any other mismatch throws.
  */
 export function withoutOrphanRows(eventKey: string, index: AsOfIndex | undefined, log: AsOfLog | undefined): AsOfLog | undefined {
   const indexed = index?.m.length ?? 0;
@@ -226,7 +175,7 @@ export function withoutOrphanRows(eventKey: string, index: AsOfIndex | undefined
   return { ...log, rows: log.rows.slice(0, indexed) };
 }
 
-/** The season object as read, with the etag its put back is conditioned on; `undefined` when absent. */
+/** The season object as read, with the etag for its put back. */
 interface SeasonRead {
   readonly season: AsOfSeason;
   readonly etag: string | undefined;
@@ -237,21 +186,15 @@ async function readSeason(env: Env, counter: SubrequestCounter, key: string): Pr
   return read === undefined ? undefined : { season: AsOfSeasonSchema.parse(JSON.parse(read.text)), etag: read.etag };
 }
 
-/**
- * The put-back condition for a season object read as `read`: the same etag,
- * or, when it was absent, still absent (`*`, the HTTP If-None-Match wildcard).
- * A binding that reported no etag (a test fake) gets an unconditional put.
- */
+/** The put condition: the same etag, or still absent (`*`). Unconditional only for a test fake. */
 function seasonCondition(read: SeasonRead | undefined): R2Conditional | undefined {
   if (read === undefined) return { etagDoesNotMatch: "*" };
   return read.etag === undefined ? undefined : { etagMatches: read.etag };
 }
 
 /**
- * This tick's tails laid over a season object another invocation wrote since
- * this one read it. Only the tails this tick moved are laid; where both moved
- * the same team's tail, the later position wins. `L0` and every other tail are
- * the fresh object's.
+ * Lays this tick's moved tails over a season object another invocation wrote. Where both moved a
+ * tail, the later position wins.
  */
 export function mergeAsOfSeasonTails(fresh: AsOfSeason, moved: ReadonlyMap<string, AsOfPointer>, stamp: AsOfStamp): AsOfSeason {
   const tails = { ...fresh.tails };
@@ -263,15 +206,8 @@ export function mergeAsOfSeasonTails(fresh: AsOfSeason, moved: ReadonlyMap<strin
 }
 
 /**
- * Phase B: folds `params.folds` into the event's INDEX and LOG and the season
- * object in R2. Three reads, three writes, and one more of each when the
- * season object conflicts. Throws on anything it cannot place without
- * corrupting an object (an unparseable object, a `vars` mismatch, a reducer
- * refusal) and writes nothing then; a second season conflict throws after the
- * LOG and INDEX are written. The caller logs and moves on. A corrupt
- * object is never replaced by a fresh one, which would silently drop every
- * earlier row. Orphan LOG rows are the one repair it makes
- * (`withoutOrphanRows`).
+ * Phase B: folds into the event's INDEX and LOG and the season object. Throws rather than corrupt an
+ * object, and never replaces a corrupt one with a fresh one, which would drop earlier rows.
  */
 export async function writeAsOfFolds(env: Env, counter: SubrequestCounter, params: WriteAsOfFoldsParams): Promise<void> {
   if (params.folds.length === 0) return;
@@ -304,10 +240,7 @@ export async function writeAsOfFolds(env: Env, counter: SubrequestCounter, param
   await writeAsOfObject(env, counter, "asof", indexKey, state.index);
   if (await writeAsOfObject(env, counter, "asof-season", seasonKey, state.season, seasonCondition(seasonRead))) return;
 
-  // Another invocation wrote the season object after this one read it. Lay
-  // this tick's tails over its object and try once more; a second conflict
-  // throws (one logged line), and this tick's tails wait for the team's next
-  // fold, which the reducer places from the INDEX (`applyAsOfFold`).
+  // Another invocation wrote the season object. Retry once with this tick's tails laid over it.
   const moved = new Map<string, AsOfPointer>();
   for (const [teamKey, tail] of Object.entries(state.season.tails)) if (tailsBefore[teamKey] !== tail) moved.set(teamKey, tail);
   const freshRead = await readSeason(env, counter, seasonKey);

@@ -1,48 +1,18 @@
-/**
- * The declared metric-key set for an (algorithm, season) pair — the valid
- * key set is season-dependent as well as algorithm-dependent.
- *
- * Keys are derived from the algorithm and season only, never from
- * inspecting a fetched row: a row missing a declared component renders an
- * em-dash, the column itself never disappears.
- *
- * `componentMapForSeason` is imported via a relative deep path with an
- * explicit `.js` extension, matching this repo's established convention —
- * no `@sigmascout/*` workspace alias exists anywhere.
- * `packages/core/algorithms/breakdown/index.ts` is verified Node-free
- * (`packages/harness/browserSafeSchemas.test.ts`'s own entry point), so
- * importing it here does not drag a Node built-in into the browser bundle.
- */
 import { ADJUST_COMPONENT, componentMapForSeason, COMPONENT_GROUP_IDS, COMPONENT_GROUP_METRIC_KEYS } from "../../../../packages/core/algorithms/breakdown/index.js";
 import { TOTAL_METRIC_KEY } from "../../../../packages/core/algorithms/types.js";
 import { isRosterOnlySeason } from "./seasonGame.js";
 
-/** Re-exported, never re-declared as a literal — the one key every algorithm guarantees (`packages/core/algorithms/types.ts`'s `TOTAL_METRIC_KEY`). */
+/** The one key every algorithm publishes. */
 export const TOTAL_KEY = TOTAL_METRIC_KEY;
 
 /**
- * Keys derive from algorithm plus season, never from a fetched row. OPR
- * publishes only `TOTAL_KEY`. `componentMapForSeason` throws for an
- * unmapped season rather than returning a default — that throw propagates
- * here unguarded: an unmapped season has no defensible column set.
+ * The column set, from algorithm and season only, never from a fetched row: a
+ * row missing a component shows a dash and the column stays. This order is the
+ * Teams table column order, so Total comes first.
  *
- * A ROSTER-ONLY season (`seasonGame.ts`'s `isRosterOnlySeason`: newer than
- * every registered game season, listed for its events and rosters before its
- * game is out) has no components yet, so Total is its only declared key.
- * `componentMapForSeason` is NOT loosened: it still throws for any unmapped
- * season, 2021 included, which is a permanent exclusion and not roster-only.
- *
- * TOTAL_KEY leads, followed by the season's components in their own
- * declared order — deliberately, not incidentally. This one array is the
- * column order for the Teams table's components view, so leading with Total
- * here lands the "Total sits immediately right of the team-name column"
- * requirement from one change.
- *
- * `ADJUST_COMPONENT` is filtered out here: it is TBA's manual scorekeeper
- * correction, not a team-skill signal, so no table shows it as a column.
- * This is a PRESENTATION filter only — the component stays in the season
- * maps, the pipeline, and published artifacts (rows still carry an
- * `adjust` entry; it simply has no column to land in).
+ * A roster-only season has no game yet, so it declares only Total. Any other
+ * unmapped season throws on purpose. `adjust` is TBA's manual scorekeeper
+ * correction, not team skill, so it gets no column.
  */
 export function metricKeysFor(algorithmId: string, season: number): readonly string[] {
   if (algorithmId === "opr") {
@@ -55,31 +25,15 @@ export function metricKeysFor(algorithmId: string, season: number): readonly str
   return [TOTAL_KEY, ...components.filter((key) => key !== ADJUST_COMPONENT)];
 }
 
-/**
- * Phase-group metric keys (`phaseAuto`/`phaseTeleop`/`phaseEndgame`) in the
- * canonical Auto → Teleop → Endgame order — the grouped Teams-table view's
- * column keys.
- */
+/** Auto, Teleop, Endgame column keys for the grouped Teams view. */
 export const GROUP_METRIC_KEYS: readonly string[] = COMPONENT_GROUP_IDS.map((id) => COMPONENT_GROUP_METRIC_KEYS[id]);
 
-/**
- * Whether the grouped Teams-table view can render REAL values (published or
- * exactly derived) for this algorithm — true for every algorithm that has
- * components to group, false only for OPR, which publishes Total alone and
- * has nothing to group. `lib/metricGroups.ts`'s `withDerivedGroupMetrics`
- * can produce an honest, value-only group entry for an algorithm from its
- * published components even when the groups are not published directly.
- */
+/** False only for OPR, which publishes Total alone. */
 export function hasGroupedTeamsView(algorithmId: string): boolean {
   return algorithmId !== "opr";
 }
 
-/**
- * Every metric key a Teams-page `sort` URL param may validly name for this
- * (algorithm, season) pair, across BOTH table views — used by the
- * year-change sort resolution so a grouped-view sort like `phaseAuto`
- * survives a year switch instead of silently resetting to Total.
- */
+/** Every `sort` URL value valid across both table views, so a sort such as `phaseAuto` survives a year switch. */
 export function teamsSortKeyUniverse(algorithmId: string, season: number): readonly string[] {
   const keys = metricKeysFor(algorithmId, season);
   return hasGroupedTeamsView(algorithmId) ? [...keys, ...GROUP_METRIC_KEYS] : keys;

@@ -1,30 +1,8 @@
 /**
- * The near-tie rule, pure and framework-free — no React import, no
- * component dependency. `AccuracyTable.tsx`'s `buildRowEmphasis` is the
- * sole consumer; this module never reaches back into a component.
- *
- * `formatBrierDisplay`/`formatWinnerAccuracyDisplay` live HERE, not beside
- * the table, because the Brier tie test is defined as equality of the value
- * AS DISPLAYED (four decimal places), not a re-rounded number or a
- * hand-written epsilon. One function producing the displayed string, called
- * by both the cell renderer and the tie test, is what makes "the decision
- * and the digits can never disagree" a fact rather than a convention a
- * second formatter could quietly violate. This is display formatting only —
- * published Brier/accuracy/calibration figures are deliberately unrounded
- * in the artifact; these functions print them at a chosen precision and
- * never re-derive or re-round the underlying value.
- *
- * `naiveStandardError`/`combineStandardErrors` treat the two compared
- * algorithms as INDEPENDENT, when in fact they are scored on the same
- * matches — a known, deliberately conservative simplification, not a paired
- * test. The paired (McNemar-style) alternative is unavailable: it needs the
- * count of matches on which the two algorithms disagreed, and no field of
- * `CompareSliceSchema` carries it. `isNearTie`'s non-finite guard is what
- * keeps that simplification from ever asserting a winner it cannot support:
- * a bound that cannot be computed (a zero `scoredCount`, an out-of-unit-
- * interval `winnerAccuracy`) cannot establish one, so the honest default is
- * to withhold emphasis rather than let a `NaN` comparison silently evaluate
- * false and bold a leader on unusable data.
+ * Near tie rule for the Compare table. The two algorithms' standard errors are
+ * treated as independent though they score the same matches: a deliberately
+ * cautious shortcut, as the artifact lacks the disagreement count a paired test
+ * needs. When the bound cannot be computed, no leader is bolded.
  */
 import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
 
@@ -39,39 +17,25 @@ export interface WinnerAccuracyCandidate {
   readonly scoredCount: number;
 }
 
-/** The single home for "how a Compare Brier figure is printed" — see the module doc comment. */
+/** Used by both the cell and the tie test, so they cannot disagree. */
 export function formatBrierDisplay(value: number): string {
   return value.toFixed(4);
 }
 
-/** The single home for "how a Compare Winner Accuracy figure is printed". */
 export function formatWinnerAccuracyDisplay(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-/**
- * `SE = sqrt(p * (1 - p) / n)`. Non-finite whenever `n` is zero (an interior
- * `p` divides a positive numerator by zero -> `+Infinity`; `p` at the unit
- * boundary divides zero by zero -> `NaN`) — both shapes are caught by
- * `isNearTie`'s own non-finite guard downstream.
- */
+/** Not finite when `n` is 0; `isNearTie` handles that. */
 export function naiveStandardError(p: number, n: number): number {
   return Math.sqrt((p * (1 - p)) / n);
 }
 
-/** `sqrt(SE_a^2 + SE_b^2)` — the two algorithms' naive standard errors treated as independent. */
 export function combineStandardErrors(a: number, b: number): number {
   return Math.sqrt(a * a + b * b);
 }
 
-/**
- * `true` when the combined standard error is not a finite number, and
- * otherwise the STRICT comparison `gap < combinedStandardError`. Both halves
- * are load-bearing: the strictness fixes what happens exactly at the
- * threshold (a gap equal to the bound clears it and bolds), and the
- * non-finite guard is what stops a degenerate bound from silently evaluating
- * `false` through `NaN < x`.
- */
+/** Strictly less: a gap equal to the bound is not a tie. A non finite bound counts as a tie. */
 export function isNearTie(gap: number, combinedStandardError: number): boolean {
   if (!Number.isFinite(combinedStandardError)) return true;
   return gap < combinedStandardError;
@@ -91,21 +55,8 @@ type LeaderPairResolution<T> =
   | { readonly kind: "leader"; readonly leader: T; readonly runnerUp: T; readonly gap: number };
 
 /**
- * The shared skeleton both resolvers build on — the two metrics differ only
- * in their tie test and in the accuracy resolver's one extra guard;
- * everything else is identical arithmetic and must stay that way so the two
- * rules cannot drift apart.
- *
- * Filters to candidates whose value is a finite number; fewer than two
- * remaining is `"empty"`. Sorts by value (ascending or descending per
- * `direction`), breaking equal values by the candidate's index in
- * `PUBLISHED_ALGORITHM_IDS` so leader/runner-up selection is deterministic
- * when values coincide. If the leading pair's gap is EXACTLY zero, every
- * candidate whose value strictly equals the leader's is a joint leader
- * (`"tied"`), emitted in `PUBLISHED_ALGORITHM_IDS` order — exact equality
- * merges, merely rounding or sitting inside a threshold does not (that
- * distinction is each metric's own job, applied by the caller). Otherwise
- * returns the leading pair and their gap for the caller's own tie test.
+ * Picks the top two, ordering equal values by published order. Fewer than two
+ * finite values is "empty". Exactly equal values are all joint leaders.
  */
 function resolveLeaderPair<T extends { readonly algorithmId: PublishedAlgorithmId; readonly value: number | null }>(
   candidates: readonly T[],
@@ -133,11 +84,7 @@ function resolveLeaderPair<T extends { readonly algorithmId: PublishedAlgorithmI
   return { kind: "leader", leader, runnerUp, gap };
 }
 
-/**
- * Lower is better. The tie test is STRING EQUALITY of the two leading values
- * passed through `formatBrierDisplay` — never a re-rounded number, never a
- * hand-written epsilon.
- */
+/** Lower is better. A tie means the two print the same. */
 export function resolveBrierLeaders(candidates: readonly BrierCandidate[]): readonly PublishedAlgorithmId[] {
   const resolution = resolveLeaderPair(candidates, "ascending");
   if (resolution.kind === "empty") return [];
@@ -147,19 +94,7 @@ export function resolveBrierLeaders(candidates: readonly BrierCandidate[]): read
   return [leader.algorithmId];
 }
 
-/**
- * Higher is better. Before the tie test: if either leading cell's
- * `scoredCount` is zero, return empty — a count of zero is a fact about the
- * slice worth naming in its own branch rather than leaving to the
- * non-finite guard alone. This branch is DELIBERATELY redundant with
- * `isNearTie`'s non-finite guard (`naiveStandardError(p, 0)` is non-finite,
- * which `isNearTie` already reads as a tie) — the two paths converge on the
- * same `[]`, so editing either alone cannot change the outcome; keep them
- * in agreement rather than "simplifying" one away.
- * Otherwise combines each leading cell's OWN
- * standard error (built from that cell's own `scoredCount`, never a row- or
- * artifact-level count) and calls `isNearTie`.
- */
+/** Higher is better. The zero count check repeats `isNearTie`'s guard; keep both in agreement. */
 export function resolveWinnerAccuracyLeaders(candidates: readonly WinnerAccuracyCandidate[]): readonly PublishedAlgorithmId[] {
   const resolution = resolveLeaderPair(candidates, "descending");
   if (resolution.kind === "empty") return [];

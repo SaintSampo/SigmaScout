@@ -21,7 +21,7 @@ export function teamGroupOf(status: DistrictLedgerShownState | undefined): TeamG
 /** Where the predicted cutoff sits among the open teams, as a range of points. */
 export type CutoffZone = { readonly low: number; readonly high: number } | undefined;
 
-/** The zone a tab draws, from the same cutoff view the stat line prints. A final cutoff is a fact and draws no zone. */
+/** The zone a tab draws. A final cutoff is a fact and draws none. */
 export function cutoffZoneOf(view: LedgerCutoffView): CutoffZone {
   if (view.cutoff.kind !== "predicted") return undefined;
   if (view.likely !== undefined) return { low: Math.round(view.likely.p10), high: Math.round(view.likely.p90) };
@@ -32,7 +32,7 @@ export function cutoffZoneOf(view: LedgerCutoffView): CutoffZone {
 export interface PlacedTeam {
   readonly teamKey: string;
   readonly group: TeamGroup;
-  /** The middle of the team's likely total. It orders the open teams and places them against the zone. */
+  /** Orders open teams and places them against the zone. */
   readonly median: number;
   readonly position: number;
 }
@@ -52,13 +52,9 @@ const LOCKED_PREVIEW = 10;
 const BELOW_ZONE_PREVIEW = 5;
 
 /**
- * The order and folding both Locks views share: locked teams first, then the
- * teams still open from the highest likely total down with the cutoff zone
- * marked among them, then the teams that are out. Long groups fold behind
- * "Show more", and the open group always shows down to a few teams past the
- * zone, so the line is on screen without a click.
- *
- * Open teams are ordered by likely total so the zone is one unbroken block.
+ * The order and folding both Locks views share: locked, then open by likely
+ * total (so the cutoff zone is one block), then out. The open group shows down
+ * to just past the zone, so the line is on screen without a click.
  */
 export function layoutTeams<T extends PlacedTeam>(teams: readonly T[], zone: CutoffZone, filter: TeamFilter, extra: Readonly<Record<TeamGroup, number>>): LayoutItem<T>[] {
   const byGroup: Record<TeamGroup, T[]> = { locked: [], open: [], out: [] };
@@ -66,7 +62,7 @@ export function layoutTeams<T extends PlacedTeam>(teams: readonly T[], zone: Cut
   byGroup.open.sort((a, b) => b.median - a.median || a.position - b.position);
 
   const open = byGroup.open;
-  // The first open team at or under the top of the zone. From it down to the bottom of the zone is "in the zone".
+  // The zone runs from the first open team at or under its top down to its bottom.
   const zoneStart = zone === undefined ? -1 : open.findIndex((team) => team.median <= zone.high);
   const zoneEnd = zone === undefined || zoneStart === -1 ? -1 : open.findLastIndex((team) => team.median >= zone.low);
 
@@ -89,7 +85,7 @@ export function layoutTeams<T extends PlacedTeam>(teams: readonly T[], zone: Cut
       items.push({ kind: "team", team, inZone: group === "open" && zoneStart !== -1 && index >= zoneStart && index <= zoneEnd });
     });
     const left = rows.length - count;
-    // Every open team sits above the zone: the line falls after the last of them.
+    // Every open team sits above the zone, so the line goes after the last.
     if (group === "open" && zone !== undefined && rows.length > 0 && zoneStart === -1 && left === 0) items.push({ kind: "zone" });
     if (left > 0) items.push({ kind: "more", group, left, next: Math.min(LAYOUT_PAGE_SIZE, left) });
   }
@@ -174,11 +170,7 @@ function Stat({ testId, label, value, unit, note, tone }: { testId: string; labe
   );
 }
 
-/**
- * Three counts and the line, above the list. The line's card holds the same
- * stat line the page has always printed: a range with a warning while it is a
- * prediction, one number once it is final.
- */
+/** Three counts and the line. The line is a range with a warning while predicted, one number once final. */
 export function LocksStats({
   counts,
   lockedOnPoints,
@@ -187,9 +179,9 @@ export function LocksStats({
   cutoff,
 }: {
   counts: TeamCounts;
-  /** Teams locked into one of the district's own places. The tab above prints this same number. */
+  /** Teams locked into the district's own places. The tab above shows the same number. */
   lockedOnPoints: number;
-  /** Teams in the field by FIRST's own rule. They take none of the district's places, so they are counted beside them, not among them. */
+  /** In by FIRST's own rule. They take no district places, so they are counted beside them. */
   prequalified: number;
   capacity: number | null;
   cutoff: LedgerCutoffView;

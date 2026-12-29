@@ -1,13 +1,7 @@
 /**
  * One season's RP rules, loaded on demand. The browser must never import
- * `rules.ts`, whose `RP_RULE_MODULES` pulls in all ten seasons at once.
- *
- * Each thunk is a LITERAL dynamic import of one season file, so a bundler
- * emits one chunk per season. Node callers keep using `RP_RULE_MODULES`;
- * `rulesLoader.test.ts` pins that both resolve to the very same object and
- * that the two season lists stay equal.
- *
- * Never import `rules.ts` here, not even type-only.
+ * `rules.ts` (not even for types), which pulls in every season. Each thunk is a
+ * literal dynamic import so the bundler emits one chunk per season.
  */
 import type { RpRuleModule } from "./constants.js";
 
@@ -29,10 +23,7 @@ export const RP_LOADABLE_SEASONS = Object.keys(LOADERS)
   .map(Number)
   .sort((a, b) => a - b) as readonly number[];
 
-/**
- * The season's RP rule module, or `undefined` for a season without one (the
- * Worker's indexed-lookup convention: such a season still prices bands).
- */
+/** The season's rule module, or `undefined` for a season without one. */
 export async function loadRpRuleModule(season: number): Promise<RpRuleModule | undefined> {
   const load = Object.hasOwn(LOADERS, season) ? LOADERS[season] : undefined;
   return load === undefined ? undefined : load();

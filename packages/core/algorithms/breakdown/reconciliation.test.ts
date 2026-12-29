@@ -1,16 +1,6 @@
 /**
- * Corpus-backed proof that each registered season's component map
- * reconciles against the alliance's own `totalPoints`: for every sampled
- * match, sum(offensive components of one alliance) + foulsCommitted(the
- * OTHER alliance) === that alliance's `totalPoints` — fouls are attributed
- * to whichever alliance committed them, not the alliance that received the
- * bonus (see each season module's own `foulsCommitted` comment for the
- * derivation).
- *
- * Reads `data/corpus.sqlite` read-only (a write attempted through this
- * handle fails at the SQLite layer). Skips with an explicit message, not a
- * silent pass, if the corpus file is absent, so a fresh clone's CI run does
- * not fail for the wrong reason.
+ * For sampled corpus matches: an alliance's offensive components plus the other alliance's
+ * `foulsCommitted` equals its `totalPoints`. Skips visibly when the corpus file is absent.
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -29,8 +19,7 @@ import type { ParsedComponents } from "./constants.js";
 const CORPUS_PATH = "data/corpus.sqlite";
 const SAMPLE_SIZE = 2000;
 const RECONCILIATION_TOLERANCE = 1e-6;
-// 2021 is deliberately absent from BREAKDOWN_REGISTERED_SEASONS — no
-// standard FRC season was played that year.
+// No standard FRC season was played in 2021.
 
 interface SampledBreakdownRow {
   match_key: string;
@@ -38,44 +27,22 @@ interface SampledBreakdownRow {
 }
 
 /**
- * One season's named, capped reconciliation tolerance. A season with no
- * entry here stays at an effective rate of exactly 0.
- *
- * `rate` is the measured exception rate (mismatches / sampled sides) as a
- * decimal fraction, plus a small stated margin — never a guess. `maxAbsGap`
- * caps the absolute size of any tolerated exception; an exception larger
- * than this fails regardless of `rate`, which is what keeps a genuine
- * regression failing even under an otherwise-satisfied rate budget. These
- * tolerances cover measured artifacts in TBA's own arithmetic and must
- * never be widened to cover a component-map error.
+ * A season's allowed reconciliation exceptions; no entry means none. These cover TBA's own
+ * arithmetic only and must never be widened to hide a component map error.
  */
 interface BreakdownTolerance {
   readonly season: number;
-  /** Measured exception rate (mismatches / sampled sides), plus a small margin. */
+  /** Exception rate (mismatches / sampled sides) plus a small margin. */
   readonly rate: number;
-  /** Cap on the absolute gap any tolerated exception may show. */
+  /** Larger gaps fail regardless of `rate`. */
   readonly maxAbsGap: number;
-  /** Only set when every observed exception carries the same sign — never encoded from an assumption. */
+  /** Only set when every observed exception has this sign. */
   readonly direction?: "positive" | "negative";
 }
 
-/**
- * 2018: TBA's own roll-up-identity residual, measured over the full
- * official qual population, every exception carrying the same sign.
- * Proven to be TBA's own arithmetic, not a component-map defect, three
- * ways (see `2018.ts`'s file header). `0.008` keeps a small margin above
- * the measured rate.
- */
 const KNOWN_BREAKDOWN_TOLERANCES: readonly BreakdownTolerance[] = [
-  // 2016: TBA's own roll-up-identity residual, measured over the full
-  // official non-offseason population, all comp levels, all exceptions
-  // eliminations. Proven to be TBA's arithmetic, not a component-map
-  // defect, the same three ways 2018's entry above is. `direction` is
-  // deliberately omitted: the observed signs are mixed. `maxAbsGap: 25` is
-  // the exact observed magnitude, so any larger gap still fails.
-  //
-  // 2017 gets no entry: 0 exceptions over the same full all-comp-level
-  // population, so its absence here is a measured result.
+  // Both are TBA's own arithmetic, not map errors (see `2018.ts`). 2016 exceptions have mixed
+  // signs, so no `direction`; 25 is the exact largest gap seen. 2017 has none.
   { season: 2016, rate: 0.001, maxAbsGap: 25 },
   { season: 2018, rate: 0.008, maxAbsGap: 2, direction: "positive" },
 ];
@@ -85,14 +52,8 @@ function breakdownToleranceFor(season: number): BreakdownTolerance | undefined {
 }
 
 /**
- * Offseason events are excluded from the sample — same discipline
- * `selectMatchesChronological`'s `excludeOffseason` option already applies
- * for anything feeding ratings or scoring. Offseason breakdowns are
- * self-reported by event organizers rather than FMS-generated and are not
- * guaranteed to follow the official season schema (a live corpus check
- * found offseason matches missing fields as basic as `adjustPoints`
- * entirely). That is a genuine data-shape difference, not a component-map
- * defect, so this reconciliation proof is scoped to official matches.
+ * Official matches only: offseason breakdowns are entered by organizers and do not always follow
+ * the season schema.
  */
 function sampleBreakdowns(year: number, limit: number): SampledBreakdownRow[] {
   const db = openCorpusReadOnly(CORPUS_PATH);
@@ -287,22 +248,12 @@ describe("2026: structurally different shape must not silently parse under anoth
 
 describe("prototype-pollution regression", () => {
   /**
-   * Six sites build `ParsedComponents` with `Object.create(null)` plus a
-   * fixed allowlist loop, so a `__proto__`, `constructor`, or `prototype`
-   * key in third-party TBA JSON cannot reach `Object.prototype`.
-   *
-   * The vector is injected into the raw JSON string and driven through
-   * `parseBreakdown`, which owns the real `JSON.parse` boundary — the
-   * actual path a poisoned corpus row would take. This matters: an object
-   * literal written `{ __proto__: {...} }` sets the object's prototype and
-   * creates no own property, so a literal-based fixture silently tests
-   * nothing. `assertVectorIsLive` below fails loudly if that ever
-   * regresses into a tautology.
+   * The poison keys go into the raw JSON string. An object literal `{ __proto__: ... }` sets the
+   * prototype instead of creating an own key, so a literal fixture would test nothing.
    */
   const POISON_KEYS = ["__proto__", "constructor", "prototype"] as const;
   const POISON_JSON = POISON_KEYS.map((k) => `"${k}":{"polluted":true}`).join(",") + ",";
 
-  /** Injects the poison keys at the top level AND inside the `red`/`blue` alliance objects. */
   function poison(raw: string): string {
     let out = `{${POISON_JSON}${raw.slice(1)}`;
     for (const side of ["red", "blue"] as const) {
@@ -311,10 +262,7 @@ describe("prototype-pollution regression", () => {
     return out;
   }
 
-  /**
-   * Guards the guard: proves the poisoned string really yields an OWN
-   * `__proto__` key once parsed, so the assertions below can actually fail.
-   */
+  /** Proves the poisoned string yields an own `__proto__` key, so the assertions can fail. */
   function assertVectorIsLive(poisoned: string): void {
     const obj = JSON.parse(poisoned) as Record<string, unknown>;
     for (const key of POISON_KEYS) {
@@ -339,16 +287,12 @@ describe("prototype-pollution regression", () => {
         const parsed = parseBreakdown(year, poisoned, "red");
         expect(parsed).not.toBeNull();
 
-        // The T-02-04 control itself.
         expect(Object.getPrototypeOf(parsed!)).toBe(null);
 
-        // The allowlist loop admitted exactly the season's declared
-        // components — no poison key became a rating component. A
-        // spread-based construction would fail here.
+        // No poison key became a component; a spread based construction would fail here.
         const declared = [...componentMapForSeason(year).components].sort();
         expect(Object.keys(parsed!).sort()).toEqual(declared);
 
-        // Object.prototype is intact: nothing leaked globally.
         expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
         expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
       }
@@ -356,7 +300,7 @@ describe("prototype-pollution regression", () => {
   }
 
   it("distributeResidual (fallback.ts, the 6th construction site) returns a null-prototype record", () => {
-    // JSON.parse — not a literal — so `__proto__` is a genuine own key.
+    // JSON.parse, not a literal, so `__proto__` is a real own key.
     const predicted = JSON.parse(`{${POISON_JSON}"alpha":1,"beta":3}`) as ParsedComponents;
     expect(Object.prototype.hasOwnProperty.call(predicted, "__proto__")).toBe(true);
 
@@ -370,13 +314,7 @@ describe("prototype-pollution regression", () => {
 });
 
 describe("2026 field-rename assertion", () => {
-  /**
-   * 2026 renames foul fields to majorFoulCount/minorFoulCount. The old
-   * field names (foulCount/techFoulCount) must not appear in the
-   * implementation except as comments documenting the rename. This test
-   * reads the file, strips comments, and asserts zero occurrences of the
-   * old field names.
-   */
+  // The old foul field names may appear in 2026.ts comments but not in code.
   it("2026.ts: no foulCount or techFoulCount field reads (only comments documenting the rename)", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -386,12 +324,9 @@ describe("2026 field-rename assertion", () => {
     const filePath = path.join(currentDir, "2026.ts");
     const content = fs.readFileSync(filePath, "utf-8");
 
-    // Strip comment lines and block comments from the content.
-    // Lines starting with '//' are removed, and /* ... */ blocks are removed.
     let stripped = content
       .split("\n")
       .map((line) => {
-        // Remove inline // comments
         const commentIdx = line.indexOf("//");
         if (commentIdx !== -1) {
           return line.substring(0, commentIdx);
@@ -400,10 +335,8 @@ describe("2026 field-rename assertion", () => {
       })
       .join("\n");
 
-    // Remove /* ... */ block comments
     stripped = stripped.replace(/\/\*[\s\S]*?\*\//g, "");
 
-    // Assert zero occurrences of the old field names in non-comment code
     const foulCountMatches = stripped.match(/\bfoulCount\b/g);
     const techFoulCountMatches = stripped.match(/\btechFoulCount\b/g);
 
@@ -413,20 +346,8 @@ describe("2026 field-rename assertion", () => {
 });
 
 describe("2018 Scale/Switch split source gate", () => {
-  /**
-   * The corpus reconciliation proof above CANNOT catch a substitution of
-   * TBA's fused ownership roll-ups for the required split components,
-   * because the fused form reconciles EXACTLY too (see `2018.ts`'s file
-   * header, "The roll-up hazards"). This is the identical class of hazard
-   * `2019.ts`'s `autoPoints`/`sandStormBonusPoints` numeric-identity roll-up
-   * gets its own gate for, in the "2019 roll-up source gate" block below —
-   * a comment-stripped source scan is the only thing that can catch it,
-   * since the corpus proof alone would pass either way.
-   *
-   * The negative half (no roll-up field read) is paired with a POSITIVE
-   * assertion that both split pairs are actually present in `components` —
-   * pinning the decision as a test, not only as a comment.
-   */
+  // The fused ownership fields reconcile exactly too (see `2018.ts`), so only a source scan can
+  // catch them being used in place of the split components.
   it("2018.ts: never reads TBA's fused ownership/roll-up fields or the teleop Force fields (only comments documenting why)", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -471,15 +392,8 @@ describe("2018 Scale/Switch split source gate", () => {
 });
 
 describe("2019 roll-up source gate (BD-1)", () => {
-  /**
-   * `autoPoints` equals `sandStormBonusPoints` in every observed 2019 row, so
-   * reading it in place of the sandstorm field still reconciles EXACTLY — the
-   * corpus proof above passes either way (see `2019.ts`'s file header,
-   * "Roll-up avoidance"). `teleopPoints` is the sum of the hatch/cargo/climb
-   * parts, so reading it beside them double-counts. Same mechanics as the
-   * 2018 gate: a comment-stripped source scan, paired with a POSITIVE
-   * assertion that the independent components are the ones in `components`.
-   */
+  // `autoPoints` matches the sandstorm field in every observed row, so the corpus check would still
+  // pass if it were read. Only a source scan catches it.
   it("2019.ts: never reads TBA's autoPoints/teleopPoints/totalPoints roll-ups (only comments documenting why)", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
@@ -515,15 +429,7 @@ describe("2019 roll-up source gate (BD-1)", () => {
   });
 });
 
-/**
- * 260920-qgg: TBA omits `adjustPoints` entirely on both alliances at many
- * offseason events (measured: 12,210 alliance-sides across the corpus, all
- * offseason, never present-but-invalid). Before this fix that degraded the
- * whole breakdown to `kind: "malformed"`. These assertions are read
- * DIRECTLY against real 2026 offseason rows rather than a hand-built
- * fixture, so they keep working if the corpus is re-ingested — a
- * hand-typed payload could silently drift from TBA's real shape.
- */
+// Uses real 2026 offseason rows, so the fixture cannot drift from TBA's real shape.
 describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid still fails (260920-qgg)", () => {
   if (!CORPUS_AVAILABLE) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest) first`, () => {});
@@ -547,7 +453,6 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
     }
   }
 
-  /** True when neither side's raw JSON carries an `adjustPoints` OWN key at all. */
   function missingAdjustPointsOnBothSides(row: SampledBreakdownRow): boolean {
     const rawJson = JSON.parse(row.score_breakdown_raw) as {
       red?: Record<string, unknown>;
@@ -625,19 +530,8 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
 });
 
 /**
- * 260920-qgg anti-masking guard #1: the corpus proof above cannot catch a
- * season module that silently degrades on a future missing REQUIRED
- * SCORING key — that would just move matches from "malformed" to
- * "malformed", invisible to a plain pass/fail check. Pinning the exact
- * still-malformed COUNT per season, over the FULL offseason population (not
- * a sample), makes a regression in either direction fail loudly: a RISE
- * means something newly stopped parsing, and a FALL means this committed
- * measurement itself is stale and must be re-measured, never loosened to
- * match a surprising new number.
- *
- * Iterates `BREAKDOWN_REGISTERED_SEASONS`, never a hand-written season list
- * — see that export's own doc comment for the failure mode a literal list
- * invites (a newly registered season silently skipped).
+ * Pins the malformed count over every offseason match. A rise means something newly stopped
+ * parsing. A fall means the table is stale: measure again.
  */
 describe("260920-qgg: per-season still-malformed offseason counts (anti-masking guard)", () => {
   if (!CORPUS_AVAILABLE) {
@@ -645,26 +539,15 @@ describe("260920-qgg: per-season still-malformed offseason counts (anti-masking 
     return;
   }
 
-  /**
-   * Measured at plan time against the FULL offseason population (quick task
-   * 260920-qgg) — not a sample. 2022, 2023 and 2024 stay nonzero because
-   * their still-malformed rows are missing real SCORING fields too, which
-   * this fix must not default.
-   */
+  // Nonzero seasons are missing real scoring fields too, which must not be defaulted.
   const EXPECTED_STILL_MALFORMED: Readonly<Record<number, number>> = {
     2016: 0,
     2017: 0,
     2018: 0,
     2019: 0,
     2020: 0,
-    // cargo/foul/taxi/endgame fields absent, on top of adjustPoints.
     2022: 76,
-    // The 1,008 adjust-missing rows also lack autoChargeStationPoints,
-    // endGameChargeStationPoints and endGameParkPoints — absent SCORING
-    // fields, not something this fix may default. 2023 gains nothing from
-    // this change; that is the correct outcome, not an unfinished fix.
     2023: 1039,
-    // note/stage/park fields absent, on top of adjustPoints.
     2024: 49,
     2025: 0,
     2026: 0,
@@ -702,15 +585,8 @@ describe("260920-qgg: per-season still-malformed offseason counts (anti-masking 
   });
 });
 
-/**
- * 260920-qgg anti-masking guard #2: the corpus proof cannot catch a season
- * module that quietly supplies a zero for a SCORING field it failed to
- * read, because a zeroed component still reconciles whenever the alliance
- * genuinely scored nothing there. Only a source scan catches it. Mirrors
- * the "2018 Scale/Switch split source gate" mechanics above: a
- * comment-stripped negative scan, paired with a positive assertion that
- * every season module actually goes through the one shared symbol.
- */
+// A zeroed scoring field still reconciles when the alliance scored nothing there, so only a source
+// scan can catch a season module that defaults one.
 describe("260920-qgg: anti-masking source gate — only ADJUST_POINTS_SCHEMA may default a field", () => {
   it("no season module under packages/core/algorithms/breakdown spells `.default(` itself, and every one imports ADJUST_POINTS_SCHEMA by name from ./constants.js", async () => {
     const fs = await import("node:fs");

@@ -1,46 +1,21 @@
 /**
- * THE AS-OF PROOF ON THE REAL CORPUS (quick task 261005-5g0). Replays every
- * published season once, captures every fold through the publisher's own
- * `AsOfSeasonCapture` and `applyAsOfFold`, then rebuilds state from those
- * objects alone (`resolveAsOf`, `buildAsOfPricer`) and compares it, strictly
- * (`Object.is`), with the offline oracle `buildDistrictPricingState` built at
- * the same instant.
+ * Checks the as-of objects against the offline oracle on the real corpus. It
+ * replays every season, captures each fold with the publisher's own code, rebuilds
+ * state from those objects alone and compares it with
+ * `buildDistrictPricingState` by `Object.is`.
  *
  *   npx tsx scripts/verifyAsOfOracle.ts
  *   npx tsx scripts/verifyAsOfOracle.ts --corpus C:/path/corpus.sqlite --district 2026fim
  *
- * Checks, every one printed as a `verifyAsOfOracle:` summary line:
+ * Checks: three cuts in the district's season; a replay truncated at cut (b),
+ * which must read the same; a 2023 team with two segments at one event; and the
+ * size of every object the publisher would upload.
  *
- *   - THREE CUTS in the district's season: (a) the season start, (b) right
- *     after `{season}miche_qm40` (moved forward if its sort_time is shared),
- *     (c) right after the last row of the district's first competition week.
- *     Every district event with a qualification match after the cut: every
- *     roster team's rating, and every remaining qualification match's whole
- *     prediction.
- *   - TRUNCATION at cut (b): the season replayed again with every match after
- *     the cut removed; every team either season saw and every district roster
- *     team, played or not by the cut (Part 1b: a team with no match yet reads
- *     the season start object in the truncated world), and the league, read
- *     back at the cut from both captures, deep strict equal.
- *   - OVERLAP, 2023: a team with two segments at one event (a team that
- *     played elsewhere in between), at a cut inside that overlap; the event
- *     roster's rebuilt ratings against the oracle's.
- *   - SIZES of every object the publisher would upload, per family and per
- *     season, measured the way the publisher serializes them. These are the
- *     measurement behind `AS_OF_BUDGET_MAX_BYTES`. The season start object
- *     also gets its gzip and brotli sizes per season, since a rewound view
- *     fetches it whole.
+ * `--init-teams publish` starts the cold start season from the publisher's team
+ * list instead of the oracle's. It only matters for the first season.
  *
- * `--init-teams publish` starts the cold-start season from the publisher's
- * own team list (scheduled teams in, demo keys out) instead of the oracle's
- * (every team in the played stream). It only matters for the first season.
- *
- * Exits non-zero on any mismatch. A full run replays ten seasons once, plus
- * one oracle build per cut and one for the overlap (each a replay of its
- * own): about fifteen minutes and under 4 GB.
- *
- * CREDENTIALS: reads the corpus READ-ONLY. No network request, no environment
- * variable, no credential, no R2, no D1. `.env` is never read.
+ * Exits non-zero on any mismatch. A full run takes about fifteen minutes and under
+ * 4 GB. It reads the corpus read only and uses no network or credential.
  */
 import { parseArgs } from "node:util";
 import { brotliCompressSync, gzipSync } from "node:zlib";
@@ -84,10 +59,6 @@ function line(label: string, payload: unknown): void {
   console.log(`verifyAsOfOracle: ${label} ${JSON.stringify(payload)}`);
 }
 
-// ---------------------------------------------------------------------------
-// The replay: buildDistrictPricingState's loop, no cut, a full layer every season
-// ---------------------------------------------------------------------------
-
 function sortTimesFor(db: Corpus, season: number): Map<string, number> {
   const rows = db
     .prepare(`SELECT m.match_key AS k, m.sort_time AS t FROM matches m JOIN events e ON e.event_key = m.event_key WHERE e.year = ? AND m.winner IS NOT NULL`)
@@ -95,7 +66,7 @@ function sortTimesFor(db: Corpus, season: number): Map<string, number> {
   return new Map(rows.map((r) => [r.k, r.t]));
 }
 
-/** The publisher's own cold-start team list: played and scheduled teams of every non-cancelled event, demo keys out. */
+/** The publisher's cold start team list: played and scheduled teams of non-cancelled events, no demo keys. */
 function publishTeamsFor(db: Corpus, season: number, stream: readonly MatchResult[]): string[] {
   const cancelled = cancelledEventKeysForSeason(db, season, Date.now());
   const scheduled = selectScheduledMatches(db, { year: season, excludeOffseason: false }).filter((m) => !cancelled.has(m.eventKey));
@@ -109,11 +80,7 @@ interface Carry {
   sigmaCarry: SigmaSeasonCarry | undefined;
 }
 
-/**
- * One season, mirroring `buildDistrictPricingState` statement for statement
- * (stream, cold-start index, boundary, `carrySeason`, the talent capture, the
- * Sigma carry and the RP cold prior), with the capture's two hooks in it.
- */
+/** Mirrors `buildDistrictPricingState` statement for statement, with the capture hooked in. */
 function replaySeason(
   db: Corpus,
   algorithm: AlgorithmModule<any>,
@@ -177,12 +144,9 @@ function replaySeason(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Sizes, serialized exactly as the publisher serializes them
-// ---------------------------------------------------------------------------
+// Sizes are serialized exactly as the publisher does it.
 
 const sizes: Record<AsOfFamily, { key: string; bytes: number; season: number }[]> = { asof: [], "asof-log": [], "asof-season": [], "asof-start": [] };
-/** The season start object per season: raw, gzip (default level) and brotli (default quality) bytes, and its team count. */
 const startSizes: { season: number; teams: number; rawBytes: number; gzipBytes: number; brotliBytes: number }[] = [];
 
 function measure(capture: AsOfSeasonCaptureResult): void {
@@ -219,11 +183,7 @@ function printSizes(): void {
   line("sizes asof-start per season", startSizes);
 }
 
-// ---------------------------------------------------------------------------
-// Rebuilding from the captured objects
-// ---------------------------------------------------------------------------
-
-/** The browser's loop over in-memory objects: resolve, supply what was missing (absent means unpublished), repeat. */
+/** The browser's loop: resolve, supply what was missing (null means unpublished), repeat. */
 function resolveFrom(
   capture: AsOfSeasonCaptureResult,
   cut: AsOfCut,
@@ -293,7 +253,7 @@ function tuplesFor(roster: readonly string[], resolved: AsOfResolveResult): Map<
   return tuples;
 }
 
-/** Strict deep equality, numbers by `Object.is`. */
+/** Deep equality with numbers compared by `Object.is`. */
 function strictEqual(a: unknown, b: unknown): boolean {
   if (typeof a === "number" || typeof b === "number") return Object.is(a, b);
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => strictEqual(v, b[i]));
@@ -307,10 +267,6 @@ function sharedSortTimeCount(db: Corpus, season: number, t: number): number {
     }
   ).c;
 }
-
-// ---------------------------------------------------------------------------
-// The district cuts
-// ---------------------------------------------------------------------------
 
 interface DistrictEvent {
   readonly eventKey: string;
@@ -341,7 +297,7 @@ interface CutSpec {
 
 function districtCuts(db: Corpus, season: number, events: readonly DistrictEvent[], capture: AsOfSeasonCaptureResult): CutSpec[] {
   const first = Math.min(...[...capture.indexes.values()].map((index) => index.m[0]![1]));
-  // (b) right after {season}miche_qm40, moved forward until no other played match shares its sort_time.
+  // (b) right after miche qm40, moved on until no other match shares its sort_time.
   const micheKey = `${season}miche`;
   const miche = capture.indexes.get(micheKey);
   if (miche === undefined) throw new Error(`verifyAsOfOracle: no ${micheKey} INDEX; pass a district whose season has it, or extend the cut rules`);
@@ -349,7 +305,7 @@ function districtCuts(db: Corpus, season: number, events: readonly DistrictEvent
   while (sharedSortTimeCount(db, season, miche.m[bIndex]![1]) !== 1) bIndex += 1;
   const b = { eventKey: micheKey, t: miche.m[bIndex]![1], i: bIndex };
 
-  // (c) right after the last row of the district's first competition week.
+  // (c) right after the last row of the district's first week.
   const districtTier = events.filter((e) => e.eventType === 1 && e.week !== null && e.matches.length > 0);
   const firstWeek = Math.min(...districtTier.map((e) => e.week!));
   let c: AsOfCut | undefined;
@@ -444,9 +400,9 @@ function runCut(db: Corpus, algorithm: AlgorithmModule<any>, season: number, eve
 }
 
 function runTruncation(full: AsOfSeasonCaptureResult, truncated: AsOfSeasonCaptureResult, spec: CutSpec, events: readonly DistrictEvent[]): void {
-  // EVERY team: each district roster team (with its roster events, as the browser knows them) and every team
-  // either season saw worldwide. A team with no match by the cut has no segment and no tail in the truncated
-  // world, so it reads the season start object there and its first segment's `s` in the full one (Part 1b).
+  // Every district roster team and every team either replay saw. A team with no match
+  // by the cut must read the season start object when truncated, and the same value
+  // from its first segment in the full replay.
   const rosterEvents = new Map<string, Set<string>>();
   for (const event of events) for (const teamKey of event.roster) rosterEvents.set(teamKey, (rosterEvents.get(teamKey) ?? new Set()).add(event.eventKey));
   const allKeys = new Set([...rosterEvents.keys(), ...Object.keys(full.season.tails), ...Object.keys(truncated.season.tails)]);
@@ -464,7 +420,7 @@ function runTruncation(full: AsOfSeasonCaptureResult, truncated: AsOfSeasonCaptu
   }
   const unplayed = teams.filter(({ teamKey }) => truncated.season.tails[teamKey] === undefined);
   const leagueIdentical = strictEqual(fromFull.league, fromTrunc.league);
-  // The start object is the carried state alone, so both replays must have built the same one.
+  // The start object is carried state only, so both replays must build the same one.
   const startObjectsIdentical = JSON.stringify(full.start.teams) === JSON.stringify(truncated.start.teams);
   mismatchTotal += mismatches + unresolved + (leagueIdentical ? 0 : 1) + (startObjectsIdentical ? 0 : 1);
   line(`truncation cut ${spec.id}`, {
@@ -485,10 +441,6 @@ function runTruncation(full: AsOfSeasonCaptureResult, truncated: AsOfSeasonCaptu
   });
 }
 
-// ---------------------------------------------------------------------------
-// The overlap check
-// ---------------------------------------------------------------------------
-
 function runOverlap(db: Corpus, algorithm: AlgorithmModule<any>, capture: AsOfSeasonCaptureResult): void {
   const season = capture.season.season;
   const pairs: { teamKey: string; eventKey: string }[] = [];
@@ -499,8 +451,8 @@ function runOverlap(db: Corpus, algorithm: AlgorithmModule<any>, capture: AsOfSe
   }
   pairs.sort((a, b) => (a.eventKey + a.teamKey < b.eventKey + b.teamKey ? -1 : 1));
 
-  // A cut inside the overlap: the first row of the event, after the team's row elsewhere and before its return,
-  // else that row elsewhere itself; always at a sort_time no other played match shares.
+  // A cut inside the overlap: after the team's match elsewhere and before its return,
+  // at a sort_time no other match shares.
   let chosen: { teamKey: string; eventKey: string; cut: AsOfCut; label: string } | undefined;
   for (const pair of pairs) {
     const index = capture.indexes.get(pair.eventKey)!;
@@ -552,10 +504,6 @@ function runOverlap(db: Corpus, algorithm: AlgorithmModule<any>, capture: AsOfSe
     examples: tally.examples,
   });
 }
-
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
 
 function main(): void {
   const { values } = parseArgs({ options: { corpus: { type: "string" }, district: { type: "string" }, "init-teams": { type: "string" } } });

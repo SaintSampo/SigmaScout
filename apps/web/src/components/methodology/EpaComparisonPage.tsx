@@ -19,25 +19,9 @@ import {
 import type { EpaComparisonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * The `/methodology/epa-vs-statbotics` page body. The route owns the
- * single query; this file never fetches. Static prose (the lead, the
- * shared paragraph, the difference table) renders from first paint, including
- * while the artifact is pending, on a 404, and on a fetch error — only the
- * `results` slot waits on the artifact, filled in by the route with the
- * appropriate branch.
- *
- * Section order is results first (sketch 016, Jacob's pick): "How much it
- * matters", then "Same on both sites", then "Where they differ".
- *
- * Both tables mirror `apps/web/src/components/compare/AccuracyTable.tsx`'s
- * classes rather than inventing a new table treatment. The difference table's
- * cells are sentences, so they wrap (`whitespace-normal`) and carry a minimum
- * width; on a phone the table scrolls sideways inside its own container.
- *
- * The published artifact's `agreement` array is intentionally unused here —
- * this page dropped the per-season agreement table (OLS slope, Pearson
- * correlation, mean absolute difference) by a locked decision; the schema
- * still requires the field so the artifact and its writer are untouched.
+ * `/methodology/epa-vs-statbotics`. The route fetches; static prose renders at
+ * once and only the `results` slot waits for data. The artifact's `agreement`
+ * array is deliberately not shown.
  */
 
 const SAME_PARAGRAPH_TESTID = "epa-comparison-same-paragraph";
@@ -50,7 +34,7 @@ export function epaDifferenceRowTestId(id: EpaDifferenceRowId): string {
   return `epa-difference-row-${id}`;
 }
 
-/** Renders to four decimals, matching `AccuracyTable.tsx`'s null-formatter convention: an empty string, never a dash glyph, so no dash character can reach the DOM from a missing value. */
+/** Null renders as an empty string, so no dash can reach the page. */
 function formatFourDecimals(value: number | null): string {
   return value === null ? "" : value.toFixed(4);
 }
@@ -168,11 +152,7 @@ export function EpaHeadToHeadResults({ artifact }: EpaHeadToHeadResultsProps) {
   );
 }
 
-/**
- * The pending branch's placeholder for the results slot only — the lead, the
- * shared paragraph and the difference table are static prose supplied by
- * `EpaComparisonPage` itself and render regardless of query state.
- */
+/** Placeholder for the results slot only. */
 export function EpaHeadToHeadSkeleton() {
   return (
     <div className="flex flex-col gap-[var(--spacing-sm)]">

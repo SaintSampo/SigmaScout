@@ -1,73 +1,37 @@
 /**
- * The single home for two related rules that must never drift apart —
- * which team keys are real, and how teams are ranked and scoped into
- * World/Country/District/State pools for the per-team rank cards. This
- * module is dependency-free (no Node built-ins, no `better-sqlite3`, no
- * `zod`) so BOTH the offline pipeline (`packages/harness/publish.ts`, which
- * publishes the World/Country/District/State ranks onto each team's
- * artifact) and the browser bundle
- * (`apps/web/src/components/teams-table/rowModel.ts`, which ranks the same
- * pool client-side for the Teams table) import the exact same
- * implementation. A single shared home is what makes "the World rank on a
- * team's page" and "that team's row in the Teams table" incapable of
- * disagreeing, by construction rather than by convention.
- *
- * It imports only `isOfficialEventType`/`OFFSEASON_EVENT_TYPE`/
- * `PRESEASON_EVENT_TYPE` from `../core/algorithms/eventTypes.js`,
- * `TOTAL_METRIC_KEY` from `../core/algorithms/types.js`, and
- * `roundTo`/`ROUNDING_RULE` from `./rounding.js` — all three files are
- * themselves import-nothing/framework-agnostic leaves (see their own
- * header comments), so this module stays safe to bundle into the browser.
- * `packages/harness/browserSafeSchemas.test.ts` enforces this with a
- * static import-graph scan.
+ * Which team keys are real, and how teams are ranked into world, country,
+ * district and state pools. The publisher and the browser both import this, so
+ * a team page rank and the Teams table cannot disagree. Keep it browser safe
+ * (`browserSafeSchemas.test.ts` scans the imports).
  */
 import { isOfficialEventType, OFFSEASON_EVENT_TYPE, PRESEASON_EVENT_TYPE } from "../core/algorithms/eventTypes.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
 import { roundTo, ROUNDING_RULE } from "./rounding.js";
 
-// Re-exported so a caller that only needs the event-type constants this
-// module already depends on does not need a second import line. Not part of
-// this module's own contract otherwise.
 export { OFFSEASON_EVENT_TYPE, PRESEASON_EVENT_TYPE };
 
 const TEAM_KEY_PATTERN = /^frc(\d+)$/;
 
 /**
- * Whether a corpus team key names a REAL, competing FRC team registration.
- * Two published key shapes are not real teams and are excluded from every
- * MODEL-DERIVED ranking surface — the Teams list, the team page's own rank
- * cards, and every ranking pool below:
- *
- * 1. LETTER-SUFFIXED keys (`frc5199B`, `frc1165C`) — a team's second robot,
- *    entered at offseason events only. TBA publishes no nickname for them,
- *    and `teamNumber` is the PARENT's number, so they render as a nameless
- *    duplicate of a real team. A letter-suffixed key can rank ahead of real
- *    teams with far more official matches if left in a pool.
- * 2. `frc0` — a zero-numbered row carrying no matches and no `total` metric
- *    at all. FRC team numbers start at 1.
+ * Whether a team key is a real competing team. Excluded from every ranking:
+ * letter suffixed keys (`frc5199B`, a second robot at offseason events, which
+ * carry the parent's number) and `frc0`.
  */
 export function isRealPublishedTeamKey(teamKey: string): boolean {
   const match = TEAM_KEY_PATTERN.exec(teamKey);
-  if (match === null) return false; // letter-suffixed or otherwise non-canonical
+  if (match === null) return false;
   return Number.parseInt(match[1]!, 10) > 0;
 }
 
-/** The structural shape `compareTeamsByTotal` needs — deliberately loose so both the pipeline's own row assembly and the web app's `TeamRow` (widened by `withDerivedGroupMetrics`) satisfy it without a cast. */
+/** Loose on purpose, so both publisher rows and the web `TeamRow` fit without a cast. */
 export interface RankableTeam {
   teamNumber: number;
   metrics: Readonly<Record<string, { value: number } | undefined>>;
 }
 
 /**
- * The one World-ranking comparator: higher `metrics.total.value` sorts
- * first; a missing `total` entry sorts last regardless of team number; equal
- * totals (including two rows both missing `total`) break by ascending
- * `teamNumber`, producing a strict total order that never depends on the
- * engine's sort-stability guarantee. Reproduces
- * `apps/web/src/components/teams-table/rowModel.ts`'s pre-existing
- * `buildTeamRows` sort body exactly. Group-metric derivation
- * (`withDerivedGroupMetrics`) never touches `TOTAL_METRIC_KEY`, so that
- * widening is invisible here.
+ * The World ranking order: higher `total` first, missing `total` last, ties by
+ * team number. A strict total order, so it does not depend on sort stability.
  */
 export function compareTeamsByTotal(a: RankableTeam, b: RankableTeam): number {
   const totalA = a.metrics[TOTAL_METRIC_KEY]?.value;
@@ -79,11 +43,11 @@ export function compareTeamsByTotal(a: RankableTeam, b: RankableTeam): number {
   return a.teamNumber - b.teamNumber;
 }
 
-/** One event row this module needs to derive a team's home region — the season's event geo data, keyed by `eventKey`. */
+/** Event geo data used to derive a team's home region. */
 export interface SeasonEventGeoRow {
   eventKey: string;
   eventType: number;
-  /** ISO `YYYY-MM-DD` — sortable lexically, matching every other date string this repo carries from TBA. */
+  /** ISO `YYYY-MM-DD`. */
   startDate: string;
   country: string | null;
   stateProv: string | null;
@@ -91,25 +55,21 @@ export interface SeasonEventGeoRow {
 }
 
 export interface DeriveTeamRegionsParams {
-  /** Each team's attended event keys for the season — membership only, no order implied. */
+  /** Each team's attended event keys for the season. */
   teamEventKeys: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The season's own event rows, geo fields included. */
+  /** The season's event rows. */
   events: readonly SeasonEventGeoRow[];
 }
 
-/** A team's inferred home region. A field is present only when at least one eligible event carried a non-null value for it — absence means "not derivable", never "none", and is never coerced to an empty string. */
+/** A team's inferred home region. An absent field means not derivable. */
 export interface TeamRegion {
   country?: string;
   stateProv?: string;
   districtKey?: string;
 }
 
-// Neutral-site championship event types (TBA `event_type`): Championship
-// Division (3), Championship Finals (4), Festival of Champions (6). A team
-// playing at Worlds says nothing about where it is FROM — these are
-// deliberately excluded from the geo vote below so a Houston or Festival
-// appearance cannot relocate a team that otherwise plays a full district
-// season at home.
+// Worlds and Festival of Champions say nothing about where a team is from, so
+// TBA event types 3, 4 and 6 do not vote on region.
 const CHAMPIONSHIP_DIVISION_EVENT_TYPE = 3;
 const CHAMPIONSHIP_FINALS_EVENT_TYPE = 4;
 const FESTIVAL_OF_CHAMPIONS_EVENT_TYPE = 6;
@@ -119,12 +79,12 @@ const NEUTRAL_SITE_EVENT_TYPES: ReadonlySet<number> = new Set([
   FESTIVAL_OF_CHAMPIONS_EVENT_TYPE,
 ]);
 
-/** True for an event eligible to vote on a team's home region: official play (not offseason/preseason, `isOfficialEventType`) and not one of the neutral-site championship types above. */
+/** Official play, excluding the neutral site championship types. */
 function isRegionEligibleEvent(event: SeasonEventGeoRow): boolean {
   return isOfficialEventType(event.eventType) && !NEUTRAL_SITE_EVENT_TYPES.has(event.eventType);
 }
 
-/** Ordering used to break a frequency tie: earliest `startDate`, then ascending `eventKey` — deterministic regardless of input order. */
+/** Frequency ties go to the earliest `startDate`, then the lowest `eventKey`. */
 function isEarlier(startDateA: string, eventKeyA: string, startDateB: string, eventKeyB: string): boolean {
   if (startDateA !== startDateB) return startDateA < startDateB;
   return eventKeyA < eventKeyB;
@@ -136,12 +96,7 @@ interface ValueStats {
   earliestEventKey: string;
 }
 
-/**
- * Picks the most frequent non-null value `selector` returns across `events`,
- * breaking a frequency tie by the earliest-starting (then lowest-keyed)
- * event that carried a tied value. Returns `undefined` when no eligible
- * event carries a non-null value for this field at all.
- */
+/** The most frequent non null value, ties broken by `isEarlier`. */
 function pickMostFrequentValue(events: readonly SeasonEventGeoRow[], selector: (event: SeasonEventGeoRow) => string | null): string | undefined {
   const stats = new Map<string, ValueStats>();
   for (const event of events) {
@@ -177,16 +132,8 @@ function pickMostFrequentValue(events: readonly SeasonEventGeoRow[], selector: (
 }
 
 /**
- * Derives each team's home region purely from where it competed this season
- * — an explicit honesty note: the corpus's `teams` table carries only key,
- * number and nickname, no home address, so a team's region is INFERRED, and
- * this function is the one place that inference lives. Each of
- * `country`/`stateProv`/`districtKey` is derived independently: the most
- * frequent non-null value across the team's region-eligible events, tied
- * frequencies broken by earliest `startDate` then ascending `eventKey`, so
- * the result never depends on input ordering. A field with no non-null value
- * anywhere in a team's eligible events is omitted from that team's result
- * entirely.
+ * Infers each team's home region from where it competed, since the corpus has
+ * no team address. Each field is the most frequent value on its own.
  */
 export function deriveTeamRegions(params: DeriveTeamRegionsParams): Map<string, TeamRegion> {
   const eligibleEvents = params.events.filter(isRegionEligibleEvent);
@@ -208,22 +155,22 @@ export function deriveTeamRegions(params: DeriveTeamRegionsParams): Map<string, 
   return regions;
 }
 
-/** The literal country string TBA publishes for United States events, and the one this repo already asserts against elsewhere (`EventFilters.test.tsx`). Named here so this module and every UI test that gates on "is this a US team" spell it identically. */
+/** The country string TBA publishes for US events. */
 export const USA_COUNTRY_VALUE = "USA";
 
 export type RankScope = "world" | "country" | "district" | "state";
 
-/** One rank card's worth of data. `value` is the RAW published scope value (country string, district abbreviation, state-prov abbreviation) — omitted for `world`. Reader-facing label formatting (e.g. `districtDisplayName`) is the client's job, not this module's. */
+/** One rank card. `value` is the raw scope value, omitted for `world`; labels are the client's job. */
 export interface TeamRankScope {
   scope: RankScope;
   value?: string;
-  /** The target's 1-based position within this scope's pool. */
+  /** 1 based. */
   rank: number;
-  /** This scope's pool size. */
+  /** Pool size. */
   total: number;
 }
 
-/** One row `buildTeamRankScopes` ranks over — a rankable team plus its (optional) derived region fields. */
+/** A rankable team plus its derived region. */
 export interface RankableTeamRow extends RankableTeam {
   teamKey: string;
   country?: string;
@@ -232,71 +179,28 @@ export interface RankableTeamRow extends RankableTeam {
 }
 
 export interface BuildTeamRankScopesParams {
-  /** The season's rankable team rows for one algorithm/year — every row real and non-real alike; non-real keys are filtered out internally before any pool is built. */
+  /** Every row for one algorithm and year. Non real keys are filtered out here. */
   rows: readonly RankableTeamRow[];
   /** The team to compute scopes for. */
   teamKey: string;
 }
 
 /**
- * The rank-to-percentile rule a rank card's tier colour is derived from —
- * `((total - rank) + 0.5) / total * 100`.
- *
- * This is `percentiles.ts`'s `percentileRanks` mid-rank formula
- * (`((countStrictlyBelow + 0.5 * countEqual) / n) * 100`) specialised to a
- * strict total order: a member at 1-based rank r has exactly `total - r`
- * members strictly below it and exactly one member equal to it (itself).
- * `compareTeamsByTotal` produces a strict total order by construction (its
- * team-number tie-break guarantees it), so that specialisation is exact, not
- * approximate. The site already has exactly one percentile convention
- * (`percentileRanks`); this function joins it rather than opening a second
- * one — a rank card tinted by a different convention than the metric tile
- * beside it would be the same class of drift this project's failure log
- * names.
- *
- * Rounded to `ROUNDING_RULE.percentile`, exactly as
- * `percentileRanks` rounds, so a regional card resolves a borderline position
- * exactly as a metric tile does — rank 126 of 2,500 is 94.98 raw, 95.0
- * rounded, and Legendary on both. It now agrees EXACTLY with
- * `percentileRanks` for the r-th-best member of a strictly ordered pool.
- * `./rounding.js` has no imports of its own, so the module stays
- * browser-safe (`browserSafeSchemas.test.ts` checks it for Node built-ins).
- *
- * Serves the REGIONAL scopes only (country, district, state). The World card
- * is tiered by the team's published Total percentile instead
- * (`RankCards.tsx`), because the whole season field already has one.
- *
- * One residual, recorded honestly: rank pools strictly order equal totals by
- * team number (`compareTeamsByTotal`), so two tied teams in one region get
- * adjacent percentiles where mid-rank would give them one. That matches the
- * distinct ranks the cards print. A row without a Total cannot enter a
- * regional pool at all, because `deriveTeamRegions` votes only official
- * events and every algorithm guarantees a Total for a team with official play.
+ * Percentile behind a rank card's tier colour: `((total - rank) + 0.5) / total
+ * * 100`. This is `percentileRanks`' mid rank formula for a strict order,
+ * rounded the same way, so a rank card and a metric tile agree. Tied totals get
+ * adjacent ranks here (broken by team number). Used for country, district and
+ * state; the World card uses the published Total percentile.
  */
 export function percentileForRank(rank: number, total: number): number {
   return roundTo(((total - rank + 0.5) / total) * 100, ROUNDING_RULE.percentile);
 }
 
 /**
- * Builds the ordered (world, country, district, state) rank-scope array for
- * EVERY row in `rows` at once, keyed by team key. Pool membership: world is
- * every real team; country is every real team sharing the target's
- * `country`; district is every real team sharing the target's `districtKey`;
- * state is every real team sharing both the target's `country` AND
- * `stateProv`, emitted ONLY when the target's country is the literal
- * `USA_COUNTRY_VALUE` (no state card outside the USA). A scope whose gating
- * field is absent on the target is not emitted — the array shrinks rather
- * than carrying a placeholder. A row with no `total` metric, or a non-real
- * team key, maps to an EMPTY array: a team with no published value has no
- * honest rank, and does not get placed last and shown anyway.
- *
- * Each pool is sorted ONCE (world once, each
- * country/district/state group once) and every member's rank is read from
- * an index map, instead of copying and re-sorting the pool per team. Every
- * group keeps the real rows' iteration order before sorting and
- * `Array.prototype.sort` is stable, so a pool's sorted order — and therefore
- * every rank — is exactly what a per-team copy-and-sort produced. When a team
- * key repeats, its first occurrence is the one ranked and emitted.
+ * Rank scopes (world, country, district, state) for every row. State is only
+ * for US teams. A scope whose field is missing is omitted. A non real team or
+ * one with no `total` gets an empty array. Each pool is sorted once; a repeated
+ * key uses its first occurrence.
  */
 export function buildTeamRankScopesByTeam(rows: readonly RankableTeamRow[]): Map<string, TeamRankScope[]> {
   const realRows = rows.filter((row) => isRealPublishedTeamKey(row.teamKey));
@@ -315,7 +219,7 @@ export function buildTeamRankScopesByTeam(rows: readonly RankableTeamRow[]): Map
     if (row.country === USA_COUNTRY_VALUE && row.stateProv !== undefined) pushTo(stateGroups, row.stateProv, row);
   }
 
-  /** Sorts `pool` once and returns teamKey -> 1-based rank (first occurrence wins) plus the pool size. */
+  /** teamKey to 1 based rank (first occurrence wins), plus pool size. */
   const rankIndex = (pool: readonly RankableTeamRow[]): { ranks: Map<string, number>; total: number } => {
     const sorted = [...pool].sort(compareTeamsByTotal);
     const ranks = new Map<string, number>();
@@ -334,7 +238,7 @@ export function buildTeamRankScopesByTeam(rows: readonly RankableTeamRow[]): Map
   const result = new Map<string, TeamRankScope[]>();
   for (const row of rows) {
     if (result.has(row.teamKey)) continue;
-    // The first REAL occurrence of a key is its target; a non-real key never has one.
+    // A non real key never has a target.
     const target = isRealPublishedTeamKey(row.teamKey) ? row : undefined;
     if (target === undefined || target.metrics[TOTAL_METRIC_KEY]?.value === undefined) {
       result.set(row.teamKey, []);
@@ -360,11 +264,7 @@ export function buildTeamRankScopesByTeam(rows: readonly RankableTeamRow[]): Map
   return result;
 }
 
-/**
- * The single-team form of `buildTeamRankScopesByTeam`: the ordered rank-scope
- * array for `params.teamKey`, or an EMPTY array when that key is absent from
- * `rows`, is not a real team key, or carries no `total` metric.
- */
+/** `buildTeamRankScopesByTeam` for one team. */
 export function buildTeamRankScopes(params: BuildTeamRankScopesParams): TeamRankScope[] {
   return buildTeamRankScopesByTeam(params.rows).get(params.teamKey) ?? [];
 }

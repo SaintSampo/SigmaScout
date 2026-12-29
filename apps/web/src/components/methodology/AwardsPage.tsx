@@ -3,12 +3,7 @@ import { AWARDS_LEAD, AWARDS_SECTIONS, type AwardsTable } from "./awardsContent.
 
 const PARAGRAPH_CLASS = "max-w-[72ch] text-role-body text-[var(--color-text-primary)]";
 
-/**
- * One small results table. Same wrapper and table classes as
- * `EpaComparisonPage.tsx`'s head to head table, so the two methodology tables
- * read as one system. The first column is always a label; a later cell that
- * carries a figure gets `numeric-cell`, and a prose cell is left to wrap.
- */
+/** A small results table, matching the one in `EpaComparisonPage.tsx`. */
 function AwardsTableBlock({ table }: { table: AwardsTable }) {
   return (
     <div className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
@@ -41,11 +36,7 @@ function AwardsTableBlock({ table }: { table: AwardsTable }) {
   );
 }
 
-/**
- * The body of `/methodology/awards`. Renders the lead, every section, and
- * every subsection from `awardsContent.ts`, which is the single source of the
- * page's prose and table cells (sketch 015, variant B2).
- */
+/** `/methodology/awards`. All text comes from `awardsContent.ts`. */
 export function AwardsPage() {
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">

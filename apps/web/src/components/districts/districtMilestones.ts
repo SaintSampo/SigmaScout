@@ -1,39 +1,13 @@
 /**
- * The Locks milestone picker's pure model (sketch 024 variant Q): the thirteen
- * milestones of every event, which of them have happened, what the URL's `at`
- * selects, which stops read as done at that selection, the walk the arrows
- * follow, and which event the event menu focuses.
+ * The Locks milestone picker's model: thirteen milestones per event, which have
+ * happened, what the URL's `at` selects and the walk the arrows follow. Pure.
  *
- * THIRTEEN STOPS (quick task 261007-3g2): Schedule, three quartiles, Quals
- * done, Alliances done, FIRST's five playoff rounds (Round 1 to Round 5), Finals
- * and Awards. Sketch 024 Q's nine stop design with its Playoffs half stop is
- * superseded by the five rounds; Finals is the old Playoffs stop renamed, with
- * the same `playoffsDone` fact and the same `<eventKey>:playoffs` id, so every
- * shared link keeps working.
- *
- * One pure module, no React.
- *
- * THREE DECISIONS SHAPE IT:
- *
- * 1. HAPPENED READS THE STATE BLOCKS, NOT THE TIMELINE. Every event contributes
- *    its four stage steps to the timeline whether or not it has started, and a
- *    future event's stage steps sort BEFORE the now position. "Its position
- *    exists and sits before now" would therefore call a future event's Awards
- *    happened. The artifact's own state facts are the only honest answer. A
- *    ROUND reads the state block (a finished bracket played every round) or the
- *    loaded artifact's own decided rows (`DistrictTimeline.playoffRoundsDecided`,
- *    a live bracket), never a step's position.
- * 2. THE QUARTILE IDS ARE QUALIFICATION MATCH NUMBERS. Quals ¼ is qualification
- *    match `max(1, round(total x 0.25))`, stored as the existing match step id
- *    `<eventKey>:m:<eventKey>_qm<k>`. That id can be BUILT with no artifact
- *    loaded, which matters because at now on a finished district no event
- *    artifact is fetched, yet every stop of a finished event must be solid and
- *    clickable. The id resolves to its position once the rewind loads the
- *    artifact.
- * 3. SCHEDULE USES THE `<eventKey>:schedule` ALIAS. "Just before the event's
- *    first match" is some OTHER step's position, so storing that step's id would
- *    reopen a shared Schedule link as a different event with no stop pressed;
- *    see `resolveDistrictTimelinePosition`.
+ * - Happened reads state blocks, never timeline positions: future events' stage
+ *   steps sort before now.
+ * - Quartile ids are qualification match numbers, so they can be built with no
+ *   artifact loaded.
+ * - Schedule is stored as the `<eventKey>:schedule` alias; its position is some
+ *   other step (`resolveDistrictTimelinePosition`).
  */
 import type { DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { BRACKET_REGISTERED_SEASONS } from "../../../../../packages/core/districts/bracket.js";
@@ -53,10 +27,7 @@ import {
   type DistrictTimeline,
 } from "./districtTimeline.js";
 
-/**
- * The thirteen milestones of one event, in order (quick task 261007-3g2).
- * `playoffs` is the Finals stop: the old Playoffs stop renamed, key and id kept.
- */
+/** The thirteen milestones of one event, in order. `playoffs` is the Finals stop. */
 export const DISTRICT_MILESTONE_KEYS = [
   "schedule",
   "q1",
@@ -95,20 +66,14 @@ export interface DistrictMilestoneEventInput {
   readonly isDcmp: boolean;
   readonly state: DistrictEventStateFacts | undefined;
   /**
-   * Whether the event's season plays the eight alliance double elimination
-   * bracket the round stops name (2023 and later, `BRACKET_REGISTERED_SEASONS`).
-   * `false` means no round stop ever happens: an earlier season's bracket had
-   * no such rounds, and naming them would fabricate one. `districtMilestoneEvents`
-   * always sets it; absent reads as true.
+   * Whether the season plays the eight alliance double elimination bracket the
+   * round stops name (2023 on). `false` means no round stop happens. Absent
+   * reads as true.
    */
   readonly playoffRounds?: boolean;
 }
 
-/**
- * The district's events at the given tiers, one entry per event key, from every
- * team's `tierEvents` union. The first entry seen wins, except that a missing
- * state block is filled from a later team that carries one.
- */
+/** The district's events at these tiers, one per key. A missing state block is filled from a later team. */
 export function districtMilestoneEvents(artifact: DistrictArtifact, tiers: readonly DistrictTier[]): DistrictMilestoneEventInput[] {
   const byKey = new Map<string, DistrictMilestoneEventInput>();
   const playoffRounds = BRACKET_REGISTERED_SEASONS.includes(artifact.year);
@@ -136,7 +101,7 @@ export function districtMilestoneEvents(artifact: DistrictArtifact, tiers: reado
 
 export type DistrictMilestoneEventStatus = "done" | "live" | "up";
 
-/** Done when every category is final, live when started and not finished, up otherwise (including no state block). */
+/** Done when every category is final, live when started, otherwise up. */
 export function districtMilestoneEventStatus(state: DistrictEventStateFacts | undefined): DistrictMilestoneEventStatus {
   if (state === undefined) return "up";
   if (districtEventStateFinished(state)) return "done";
@@ -147,21 +112,10 @@ export function districtMilestoneEventStatus(state: DistrictEventStateFacts | un
 export type DistrictMilestoneOrder = readonly [number, number];
 
 /**
- * THE TIE-BREAKS ABOVE THE STOP INDEXES (0 to 12), in walk order at one
- * position: a RESOLVED Schedule stop, then a bare position selection, then
- * Live. Derived from the key count, so they always sit above every stop index:
- * the old literals 8, 9 and 10 collide with the Round 3, 4 and 5 indexes once
- * there are thirteen stops (quick task 261007-3g2).
- *
- * A resolved Schedule stop's position is the step just before its event's
- * first match, which is some OTHER event's step (or season start), and being
- * at a position means that step is done. With its own stop index (0) the
- * Schedule stop sorted BEFORE that step's stop, so on every week boundary the
- * arrows ran Playoffs, next event's Schedule, previous event's Awards, next
- * event's Quals ¼: the Next arrow stepped backwards onto the event the reader
- * had just left (seen on 2026fnc and 2026fim, 2026-10-06). An UNRESOLVED
- * Schedule stop keeps index 0, since it sorts against its own event's stops
- * at the quals-done fallback, not against another event's.
+ * Tie breaks above the stop indexes, at one position: resolved Schedule, bare
+ * position, Live. A resolved Schedule stop sits on another event's step, so it
+ * must sort after that step's stop or Next would step backwards. An unresolved
+ * one keeps index 0.
  */
 const ORDER_TIE_SCHEDULE_RESOLVED = DISTRICT_MILESTONE_KEYS.length;
 const ORDER_TIE_POSITION = DISTRICT_MILESTONE_KEYS.length + 1;
@@ -179,9 +133,8 @@ export interface DistrictMilestone {
   readonly positionIndex: number | null;
   readonly happened: boolean;
   /**
-   * `[positionIndex, index]` when resolved (a resolved Schedule takes `ORDER_TIE_SCHEDULE_RESOLVED`, after every stop at that position).
-   * Unresolved: `[the event's quals done position, index]`, so the stop sorts just before its own Quals Done; an unresolved ROUND stop
-   * takes `[the event's Finals position, index]` instead, so it sorts after Alliances done and before Finals.
+   * `[positionIndex, index]` when resolved. Unresolved: the event's quals done
+   * position, or its Finals position for a round stop.
    */
   readonly order: DistrictMilestoneOrder;
 }
@@ -229,17 +182,10 @@ function quartileMatchNumber(total: number | null, fraction: number): number {
 }
 
 /**
- * Whether one stop has happened. `roundsDecided` is the event's leading decided
- * round count from its loaded artifact (0 without one).
- *
- * A ROUND has happened when the state block exists and either the bracket is
- * finished (`playoffsDone`) on an event with its own qualification schedule, or
- * the loaded artifact decides every set of that round and every round before
- * it. The `qualMatchesTotal` guard keeps a divisioned DCMP parent out: it has
- * no qualification schedule of its own (measured), runs a 2 or 4 alliance
- * bracket rather than this one, and so never gets a round stop. Every other
- * finished event keeps decision 2 above: every stop solid at Live with no
- * artifact loaded.
+ * Whether one stop has happened. A round needs a finished bracket on an event
+ * with its own qualification schedule (a divisioned DCMP parent has none and
+ * never gets round stops), or the loaded artifact deciding that round and all
+ * before it.
  */
 function milestoneHappened(
   key: DistrictMilestoneKey,
@@ -259,10 +205,8 @@ function milestoneHappened(
     case "q2":
     case "q3":
       return state.qualMatchesTotal !== null && state.qualMatchesPlayed >= quartileMatchNumber(state.qualMatchesTotal, DISTRICT_MILESTONE_QUAL_FRACTIONS[key]);
-    // Quals done, Alliances done and Finals read the same cascading finality
-    // (quick task 261007-jvz), so a done event never shows a half state: the
-    // 2020 cancellations posted awards with no match played, and 2022gacar
-    // posted awards with one quarterfinal row never played.
+    // These read the cascading finality so a done event never shows a half state
+    // (some events posted awards with matches never played).
     case "qualsDone":
       return districtEventCategoryFinality(state).qual;
     case "alliance":
@@ -302,8 +246,7 @@ export function buildDistrictMilestones(timeline: DistrictTimeline, inputs: read
     const milestones = DISTRICT_MILESTONE_KEYS.map((key, index): DistrictMilestone => {
       const atId = milestoneAtId(key, input);
       const positionIndex = key === "schedule" ? (firstMatch === -1 ? null : firstMatch - 1) : indexOf(atId);
-      // An unresolved round stop sorts after Alliances done and before Finals:
-      // the quals done fallback the other stops use would put it before Alliances.
+      // The quals done fallback would put an unresolved round stop before Alliances.
       const unresolvedAt = isRoundKey(key) ? finalsIndex : qualsDoneIndex;
       return {
         eventKey: input.eventKey,
@@ -332,13 +275,9 @@ export function buildDistrictMilestones(timeline: DistrictTimeline, inputs: read
 }
 
 /**
- * What the URL's `at` selects, in this order: Live for no `at` or `now`; Start
- * for `season-start`; a milestone whose id matches and which HAS happened, even
- * while its step is unresolved, so the pressed stop shows the reader's choice
- * at once; a position for any other id that resolves to a step (an old
- * non-milestone link, or a hand-edited link to a milestone that has not
- * happened), with no stop pressed; and Live for anything else, which matches the
- * resolver sending unknown ids to now.
+ * What the URL's `at` selects: Live for none or `now`; Start for `season-start`;
+ * a happened milestone with that id, even while its step is unresolved; a bare
+ * position for any other id that resolves to a step; else Live.
  */
 export function districtMilestoneSelection(
   model: DistrictMilestoneModel,
@@ -385,18 +324,10 @@ export function defaultMilestoneFocus(model: DistrictMilestoneModel): string | u
 }
 
 /**
- * The event the menu shows at a selection, computed on every render (quick task
- * 261007-3ik). Three cases: a milestone or position selection shows its own
- * event when the model knows it; Season start shows the event of the first
- * milestone in the walk, the one its Next text names; Live, a position with no
- * known event, and a Season start with nothing happened yet show
- * `defaultMilestoneFocus`.
- *
- * Sketch 024 left the menu where it was on Season start and Live. On a finished
- * district that left the menu on the last event while every dot hollowed and
- * the Next text named the first one, which Jacob reported on 2026-10-07 as "the
- * event does not update". Deriving the menu from the selection is what makes
- * Season start and Live move it.
+ * The event the menu shows: a milestone or position selection's own event;
+ * Season start shows the first milestone's event; otherwise
+ * `defaultMilestoneFocus`. Derived each render so Season start and Live move
+ * the menu.
  */
 export function milestoneFocusKey(model: DistrictMilestoneModel, selection: DistrictMilestoneSelection): string | undefined {
   const own = selectionEventKey(selection);
@@ -409,12 +340,8 @@ export function milestoneFocusKey(model: DistrictMilestoneModel, selection: Dist
 }
 
 /**
- * Where choosing an event in the menu navigates, as sketch Q's `focusEvent`:
- * the same stop in the chosen event when the selection is a milestone and that
- * stop has happened there; otherwise the chosen event's latest happened stop;
- * otherwise `null`. The menu is derived from the selection (`milestoneFocusKey`),
- * so a null target means the picker does nothing and the menu stays where the
- * selection puts it.
+ * Where choosing an event navigates: the same stop if it has happened there,
+ * else its latest happened stop, else `null` (do nothing).
  */
 export function milestoneFocusTarget(model: DistrictMilestoneModel, eventKey: string, selection: DistrictMilestoneSelection): string | null {
   const event = model.byEvent.get(eventKey);
@@ -461,7 +388,7 @@ export interface DistrictMilestoneStopStates {
   readonly happened: readonly boolean[];
   readonly done: readonly boolean[];
   readonly pressed: readonly boolean[];
-  /** The last done stop, or -1 when the first stop is not done: sketch Q's `a[0].t <= t ? done / 8 : 0`, now over the thirteen stops (the picker divides by the key count less one). */
+  /** The last done stop, or -1 when the first stop is not done. */
   readonly fillStop: number;
   /** The number of happened stops when the event is live, which is where the red now line sits; `null` otherwise. */
   readonly nowBoundary: number | null;

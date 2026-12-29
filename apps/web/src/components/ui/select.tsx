@@ -45,11 +45,8 @@ function SelectTrigger({
 function SelectContent({
   className,
   children,
-  // "popper" (quick 260905-3nf): item-aligned mode reopens the list with the
-  // SELECTED item aligned over the trigger — with the ribbon at the top of
-  // the viewport, picking a bottom option (2019) then reopening clips every
-  // option above it behind a scroll button. Popper mode always drops the
-  // full list below the trigger. This is also upstream shadcn's default.
+    // "popper" always opens the list below the trigger. Item aligned mode clips
+    // options when the trigger is at the top of the screen.
   position = "popper",
   align = "center",
   ...props
@@ -89,11 +86,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        // focus:bg-accent/10 (not a solid focus:bg-accent fill): 05-UI-SPEC.md's
-        // "Accent reserved for" list reserves solid accent fills for primary
-        // CTAs/focus rings and specifies a 10% opacity tint for a keyboard-
-        // highlighted row in a dropdown list — the same interaction this
-        // Select option is, so the same rule applies (05-03-PLAN.md Task 2).
+                // Keyboard highlight is a 10% tint; solid accent is for primary actions and focus rings.
         "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent/10 focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className
       )}

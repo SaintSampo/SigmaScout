@@ -1,33 +1,9 @@
 /**
- * SigV4-signed R2 object PUT/GET over native `fetch`. No new dependency:
- * signing is implemented with `node:crypto`'s `createHash`/`createHmac`,
- * matching `.claude/CLAUDE.md`'s standing preference for native `fetch`
- * over an HTTP client library. Region is `"auto"`, service is `"s3"` — R2's
- * S3-compatible endpoint convention.
+ * SigV4 signed R2 requests over native `fetch`. The secret key is used only in the signing chain and
+ * is never logged or returned. Keys contain `+` and `@`, so paths are percent encoded once and the
+ * signed path equals the requested one.
  *
- * Credential surface: `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, and
- * `R2_SECRET_ACCESS_KEY` are read from `process.env` exactly once, inside
- * `credentialsFromEnv`, and the secret access key is touched only inside
- * `signRequest`'s HMAC chain — never logged, returned, or embedded in a
- * request body, mirroring `packages/ingest/tbaClient.ts`'s file-header rule
- * for the TBA key.
- *
- * The `+`/`@` characters `packages/harness/pageArtifacts.ts`'s `artifactKey`
- * puts in every published key are legal URI path characters but must be
- * percent-encoded per RFC 3986 for both the SigV4 canonical request and the
- * actual HTTP request path — `encodePath`/`uriEncode` below do this once, so
- * the signed path and the requested path can never drift apart.
- *
- * `listObjects` is a paginated, signed ListObjectsV2 walk — the only
- * measurement that can PROVE a bulk cleanup: a small key sample can report
- * "nothing orphaned" over a bucket that a full listing shows still holds
- * superseded objects. One canonical query string (`canonicalQueryString`)
- * is both signed and sent after `?`, so the two cannot drift apart; with no
- * params there is no `?` at all, so every object-level URL and signature is
- * byte-identical to a call with no query. `deleteObject` shares the PUT
- * path's transient-retry policy, since a transient R2 5xx has interrupted a
- * single-shot delete pass before. Deletion stays single-key: there is no
- * bulk or prefix DELETE in this file, and none may be added.
+ * Deletion is single key only. There is no bulk or prefix delete, and none may be added.
  */
 import { createHash, createHmac } from "node:crypto";
 
@@ -40,7 +16,7 @@ interface R2Credentials {
   readonly secretAccessKey: string;
 }
 
-/** Reads the three R2 credential values from the environment. Throws (never falls back to a placeholder) when any is missing. */
+/** Throws, never falls back, when a credential is missing. */
 function credentialsFromEnv(): R2Credentials {
   const accountId = process.env["CLOUDFLARE_ACCOUNT_ID"];
   const accessKeyId = process.env["R2_ACCESS_KEY_ID"];
@@ -61,12 +37,12 @@ function hmac(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data, "utf8").digest();
 }
 
-/** AWS-style URI component encoder: `encodeURIComponent` plus the four reserved characters it deliberately leaves alone (`! ' ( ) *`). */
+/** `encodeURIComponent` plus `! ' ( ) *`, which SigV4 also needs encoded. */
 function uriEncode(component: string): string {
   return encodeURIComponent(component).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 }
 
-/** Encodes every path segment individually and rejoins with literal `/` — the SigV4 canonical-URI convention. */
+/** Encodes each path segment and rejoins with `/`. */
 function encodePath(path: string): string {
   return path
     .split("/")
@@ -82,25 +58,13 @@ interface SignedRequest {
 /** One query parameter, as an ordered `[name, value]` pair (unencoded). */
 export type QueryParam = readonly [name: string, value: string];
 
-/**
- * The SigV4 canonical query string: every name and value `uriEncode`d, sorted
- * by encoded name (then encoded value) in code-unit order, and joined as
- * `name=value` with `&`. The request URL carries this exact string after `?`,
- * so the signed query and the sent query are one value. Empty input gives "".
- */
+/** The canonical query string: encoded and sorted. The URL carries this exact string. */
 export function canonicalQueryString(params: readonly QueryParam[]): string {
   const encoded = params.map(([name, value]) => [uriEncode(name), uriEncode(value)] as const);
   encoded.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
   return encoded.map(([name, value]) => `${name}=${value}`).join("&");
 }
 
-/**
- * The one place the whole credential surface (and the whole SigV4 signing
- * algorithm) lives — `putObject`/`getObject`/`getObjectIfExists`/`deleteObject`/`listObjects`
- * below are thin callers. `key === undefined` signs the bucket-level path
- * `/{bucket}` (listing). `query` is empty for every object-level call, which
- * keeps those URLs and signatures exactly as they were.
- */
 function signRequest(
   method: "PUT" | "GET" | "DELETE",
   credentials: R2Credentials,
@@ -144,10 +108,7 @@ function signRequest(
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
-  // `host` is deliberately excluded from the headers actually handed to
-  // `fetch` below — the runtime sets it from `url` itself with the same
-  // value, and some `fetch` implementations reject an explicit override. It
-  // stays part of the SIGNED header set above, per the SigV4/S3 convention.
+  // `host` is signed but not passed to `fetch`, which sets it itself and may reject an override.
   const { host: _host, ...sendHeaders } = headersToSign;
   return {
     url,
@@ -156,21 +117,8 @@ function signRequest(
 }
 
 /**
- * Retry policy for R2 writes.
- *
- * A full `publish:seasons` run makes on the order of tens of thousands of
- * sequential PUTs. A single `fetch` with no retry means a single transient
- * 5xx anywhere in that run aborts the whole publish — and R2 has produced
- * exactly that failure after being verified healthy either side of it. At
- * that request count a bare single-shot write is not a reasonable bet, and
- * the same path backs the live-event cron tick, where an aborted run means
- * stale published data during a match.
- *
- * Only *transient* classes are retried: 5xx (server-side), 429 (throttling)
- * and 408 (request timeout), plus network-level `fetch` rejections. A 4xx
- * other than those is a permanent client error — a bad key, bad credentials,
- * a malformed body — and retrying it just burns Class-A operations against
- * the free-tier quota, so it throws immediately.
+ * A full publish makes tens of thousands of PUTs, so transient failures (5xx, 429, 408, network) are
+ * retried. Other 4xx are permanent and would only burn Class A operations.
  */
 const PUT_MAX_ATTEMPTS = 5;
 const PUT_BASE_DELAY_MS = 250;
@@ -189,20 +137,15 @@ function backoffMs(attempt: number): number {
   return PUT_BASE_DELAY_MS * 2 ** (attempt - 1) + Math.floor(Math.random() * PUT_BASE_DELAY_MS);
 }
 
-/** Replaces the account id (it names the endpoint host) in a message, so an error can never leak the request host into a log. */
+/** Keeps the account id, which names the host, out of error messages. */
 function redactAccount(message: string, credentials: R2Credentials): string {
   return credentials.accountId === "" ? message : message.split(credentials.accountId).join("<account>");
 }
 
 /**
- * The shared transient-retry loop for `deleteObject` and `listObjects` — the
- * same policy `putObject` pins (`PUT_MAX_ATTEMPTS`, exponential backoff plus
- * jitter, network rejections retried, a fresh signature per attempt via
- * `send`). `isSuccess` decides which statuses end the loop successfully. The
- * thrown message is `r2Client.{op}: {label} failed ...`: it names the label the
- * caller built (a key, or a bucket and prefix) and the status, never the URL, a
- * header or a credential. `putObject` keeps its own loop, unchanged, because its
- * error strings are pinned by r2ClientRetry.test.ts.
+ * The retry loop for delete, list and optional get, with a fresh signature per attempt. Messages never
+ * include the URL, a header or a credential. `putObject` keeps its own loop because
+ * r2ClientRetry.test.ts pins its error strings.
  */
 async function sendWithRetry(
   op: string,
@@ -242,18 +185,8 @@ async function sendWithRetry(
 }
 
 /**
- * PUTs `body` to `{bucket}/{key}` on R2's S3-compatible endpoint.
- * `options.contentType`/`options.cacheControl` are sent verbatim as the
- * `Content-Type`/`Cache-Control` headers (the publisher passes
- * `application/json` and `public, max-age=60`). Throws on any non-2xx
- * response, with the status and the key in the message.
- *
- * Transient failures are retried with exponential backoff plus jitter (see
- * the retry-policy note above). Each attempt re-signs the request rather than
- * reusing the first signature: SigV4 embeds `x-amz-date`, so a signature
- * reused across a backoff window is a correctness hazard, not just a style
- * point. The thrown message names the attempt count so an exhausted retry is
- * distinguishable in a log from a first-shot failure.
+ * PUTs `body` to `{bucket}/{key}`, retrying transient failures. Each attempt re-signs, since SigV4
+ * embeds the time.
  */
 export async function putObject(
   bucket: string,
@@ -277,7 +210,7 @@ export async function putObject(
         body,
       });
     } catch (cause) {
-      // Network-level failure (DNS, socket reset, TLS). Transient by nature.
+      // Network failure (DNS, socket reset, TLS): transient.
       if (attempt === PUT_MAX_ATTEMPTS) {
         throw new Error(
           `r2Client.putObject: PUT "${key}" failed after ${attempt} attempts: ${String(cause)}`
@@ -300,12 +233,7 @@ export async function putObject(
   }
 }
 
-/**
- * GETs `{bucket}/{key}` from R2's S3-compatible endpoint (used by tests and
- * any future server-side read path — the client's own reads go through the
- * public `R2_PUBLIC_BASE_URL`, unsigned, never this function). Throws on any
- * non-2xx response, with the status and the key in the message.
- */
+/** Signed GET for server side reads; the site reads through the public URL. Throws on non 2xx. */
 export async function getObject(bucket: string, key: string): Promise<string> {
   const credentials = credentialsFromEnv();
   const signed = signRequest("GET", credentials, bucket, key, undefined, {});
@@ -322,20 +250,8 @@ export async function getObject(bucket: string, key: string): Promise<string> {
 }
 
 /**
- * GETs `{bucket}/{key}` and answers `null` when no object exists there
- * (quick task 261009-ul3). It sits beside `getObject` and does not replace it,
- * for two reasons a guard needs and a plain read does not.
- *
- * A caller that must tell "no object yet" from "the read failed" needs the 404
- * as a VALUE. `getObject` throws one plain `Error` for every status that is not
- * 2xx, so its only 404 signal is the text of a message.
- *
- * A guard that refuses on a read failure needs the transient failures retried
- * first, or one passing R2 5xx refuses a whole publish. This goes through the
- * shared retry loop (`sendWithRetry`): 5xx, 429, 408 and network rejections are
- * retried with a fresh signature per attempt, a 2xx or a 404 ends the loop, and
- * any other status throws at once with the key and the status in the message
- * and never the URL, a header or a credential.
+ * Like `getObject` but a 404 returns `null`, so a guard can tell "no object yet" from "the read
+ * failed". Transient failures are retried first.
  */
 export async function getObjectIfExists(bucket: string, key: string): Promise<string | null> {
   const credentials = credentialsFromEnv();
@@ -350,26 +266,14 @@ export async function getObjectIfExists(bucket: string, key: string): Promise<st
     (status) => (status >= 200 && status < 300) || status === 404
   );
   if (response.status === 404) {
-    // The error body of a 404 is never read: release it so the connection is free.
+    // Release the unread 404 body so the connection is free.
     await response.body?.cancel();
     return null;
   }
   return response.text();
 }
 
-/**
- * DELETEs `{bucket}/{key}` from R2's S3-compatible endpoint — deleting only,
- * never a bulk/prefix operation. S3's DELETE is idempotent (a missing key
- * is not an error): both a 204 (or 200) and a 404 are treated as success,
- * matching that contract.
- *
- * Transient failures (5xx, 429, 408, network rejections) are retried with
- * the same policy as `putObject`: a census-driven cleanup can issue
- * hundreds of thousands of single-key DELETEs, and a transient R2 5xx has
- * interrupted a one-attempt-per-key delete pass before. A permanent status
- * throws immediately; an exhausted retry throws with the key, the status
- * and `after N attempts`.
- */
+/** Deletes one key, with retries. A 404 counts as success, as S3 delete is idempotent. */
 export async function deleteObject(bucket: string, key: string): Promise<void> {
   const credentials = credentialsFromEnv();
   await sendWithRetry(
@@ -384,7 +288,7 @@ export async function deleteObject(bucket: string, key: string): Promise<void> {
   );
 }
 
-/** One listed object: its key, its size in bytes, and R2's LastModified string. */
+/** One listed object. */
 export interface ListedObject {
   readonly key: string;
   readonly size: number;
@@ -400,13 +304,7 @@ export interface ParsedListPage {
 
 const XML_NAMED_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
 
-/**
- * Decodes the five predefined XML entities plus decimal/hex character
- * references in ONE left-to-right pass, which is equivalent to decoding
- * `&amp;` last: `&amp;lt;` becomes `&lt;`, never `<`. Any other `&` sequence
- * throws — a well-formed S3 response never contains one, so an unknown entity
- * means the body is not what this parser understands.
- */
+/** Decodes XML entities in one pass, so `&amp;lt;` stays `&lt;`. Anything unknown throws. */
 function decodeXmlText(text: string): string {
   return text.replace(/&([^;&\s]*)(;?)/g, (_match, name: string, semi: string) => {
     if (semi !== ";") throw new Error("r2Client.parseListObjectsV2Xml: bare '&' in XML text");
@@ -425,7 +323,7 @@ function decodeXmlText(text: string): string {
   });
 }
 
-/** Every `<tag>…</tag>` text in `xml`, in document order (S3 listings never nest same-name tags). */
+/** Every `<tag>` text in document order. */
 function allTagTexts(xml: string, tag: string): string[] {
   const out: string[] = [];
   const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
@@ -433,7 +331,7 @@ function allTagTexts(xml: string, tag: string): string[] {
   return out;
 }
 
-/** The text of the single `<tag>` in `xml`: undefined when absent, a throw when it appears more than once. */
+/** The single `<tag>` text: undefined when absent, a throw when repeated. */
 function singleTagText(xml: string, tag: string, where: string): string | undefined {
   const texts = allTagTexts(xml, tag);
   if (texts.length > 1) {
@@ -443,26 +341,15 @@ function singleTagText(xml: string, tag: string, where: string): string | undefi
 }
 
 /**
- * Parses one ListObjectsV2 response page with regexes (no XML dependency) and
- * FAILS CLOSED on anything it does not fully understand, because a listing that
- * silently under-reads makes a census lie in the dangerous direction. Throws
- * when: there is no `ListBucketResult`; `IsTruncated` is missing or not
- * true/false; `IsTruncated` is true with no `NextContinuationToken`; an opening
- * `<Contents>` has no complete block; a `Contents` lacks `Key`, lacks a
- * parseable `LastModified`, or has a `Size` that is not a non-negative
- * integer; `KeyCount`, when present, differs from the parsed `Contents` count;
- * or an XML entity is unknown.
- *
- * `<ContinuationToken>` (the echoed request token) is a different element name
- * from `<NextContinuationToken>`, and the tag regex requires the exact name.
+ * Parses one ListObjectsV2 page with regexes and fails closed on anything unexpected, because a
+ * listing that silently under reads would mislead a cleanup.
  */
 export function parseListObjectsV2Xml(xml: string): ParsedListPage {
   if (!/<ListBucketResult[\s>]/.test(xml)) {
     throw new Error("r2Client.parseListObjectsV2Xml: response body has no ListBucketResult element");
   }
 
-  // Parse the object blocks first and strip them, so top-level elements are
-  // read only from outside the Contents blocks.
+  // Read top level elements only from outside the Contents blocks.
   const contentsBlocks = allTagTexts(xml, "Contents");
   const openingCount = (xml.match(/<Contents>/g) ?? []).length;
   if (openingCount !== contentsBlocks.length) {
@@ -521,20 +408,13 @@ export function parseListObjectsV2Xml(xml: string): ParsedListPage {
   };
 }
 
-/** Infinite-loop guard: far above the ~340 pages a full listing of this bucket takes. */
+/** Infinite loop guard, far above a full listing. */
 const LIST_MAX_PAGES = 5000;
 const LIST_MAX_KEYS = "1000";
 
 /**
- * Lists every object in `bucket` (optionally under `options.prefix`) with
- * signed ListObjectsV2 GETs, following `NextContinuationToken` until
- * `IsTruncated` is false. Each page is retried under the shared transient
- * policy and re-signed per attempt. Fails closed: throws on a non-2xx after
- * retries, on any page `parseListObjectsV2Xml` rejects, on a continuation
- * token that repeats, on a key listed twice, and on more than
- * `LIST_MAX_PAGES` pages. Error messages name the status, bucket and prefix
- * only — never the URL (it carries the account host), a header or a
- * credential. `options.onPage(pagesSoFar, objectsSoFar)` reports progress.
+ * Lists every object, following continuation tokens. Fails closed on a repeated token, a duplicate
+ * key or an unreadable page. Error messages never include the URL or a credential.
  */
 export async function listObjects(
   bucket: string,

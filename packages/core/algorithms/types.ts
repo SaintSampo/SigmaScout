@@ -1,19 +1,15 @@
 /**
- * Shared, framework-agnostic algorithm contract. This module must stay
- * importable unchanged by the Cloudflare Worker — no Node-only APIs, no
- * better-sqlite3, no Cloudflare bindings.
+ * The shared algorithm contract. The Cloudflare Worker imports it, so no Node
+ * only APIs, better-sqlite3 or Cloudflare bindings.
  *
- * `predict` and `update` are pure: neither may mutate its `state` argument.
- * `predict` never receives outcome-bearing fields (see
- * `packages/harness/replay.ts`'s `toLeakProofUpcoming`, which enforces this
- * at runtime for every call site inside the walk-forward simulator, across
- * all three Proxy surfaces an outcome field could otherwise leak through —
- * direct read, descriptor probe, and key enumeration).
+ * `predict` and `update` are pure: neither may mutate `state`. `predict` never
+ * sees outcome fields (`toLeakProofUpcoming` in `packages/harness/replay.ts`
+ * enforces it in the replay).
  */
 
 export type CompLevel = "qm" | "ef" | "qf" | "sf" | "f";
 
-/** A match with no outcome-bearing fields at all — deliberately. */
+/** A match with no outcome fields. */
 export interface UpcomingMatch {
   matchKey: string;
   eventKey: string;
@@ -24,31 +20,17 @@ export interface UpcomingMatch {
   readonly blueTeams: readonly string[];
   readonly redSurrogates: readonly string[];
   readonly blueSurrogates: readonly string[];
-  /**
-   * TBA's `event_type` enum value for this match's event (see
-   * `packages/core/rankingPoints/constants.ts`'s `EVENT_TYPE_TIERS` for the
-   * RP-relevant tier mapping). Required, not optional. Not outcome-bearing
-   * — an event's type is fixed when the event is scheduled.
-   */
+  /** TBA's `event_type` (tier mapping: `EVENT_TYPE_TIERS`). */
   eventType: number;
   /**
-   * TBA's competition week for this match's event, 0-indexed as this
-   * corpus stores it, or `null` when TBA gives the event no week at all
-   * (corpus week 0 is competition "Week 1" — see
-   * `packages/core/algorithms/epaWeekOne.ts`). Required, not optional:
-   * `null` is a real and common state, and an optional field would
-   * collapse "no week for this event" with "forgot to supply one". `0` is
-   * a real week, so it is never used as the unknown sentinel. Not
-   * outcome-bearing, for the same reason `eventType` above is not.
+   * TBA's competition week, 0 indexed (0 is "Week 1"), or `null` when TBA gives
+   * the event no week. Never use 0 to mean unknown.
    */
   week: number | null;
   /**
-   * The event's alliance selection, one entry per alliance in seed order:
-   * captain, first pick, second pick, then any backup. Set only on playoff
-   * matches, and only once the event's qualification matches are over, since
-   * that is when the picks exist. Absent when the picks are not known. Not
-   * outcome-bearing: the picks are made before any playoff match is played.
-   * SPR reads it as evidence about the picked teams (`spr.ts`'s `pickNudges`).
+   * Alliance selection, one entry per alliance in seed order: captain, first
+   * pick, second pick, then any backup. Set only on playoff matches when known.
+   * Not an outcome: picks happen before any playoff match.
    */
   alliancePicks?: readonly (readonly string[])[];
 }
@@ -61,24 +43,15 @@ export interface MatchResult extends UpcomingMatch {
   redRpEarned: number | null;
   blueRpEarned: number | null;
   /**
-   * TBA's `dq_team_keys` for each alliance, verbatim. Outcome-bearing: a
-   * disqualification is a ranking-and-record ruling resolved alongside the
-   * match result, not knowable before the match is played, so it is part
-   * of `packages/harness/replay.ts`'s `OUTCOME_KEYS`. Required, not
-   * optional: an empty array is the honest "no DQ" value. Consumed by
-   * `packages/core/algorithms/dq.ts`'s `isFullyDqZeroScoreAlliance`.
+   * TBA's `dq_team_keys` per alliance. An outcome field (listed in replay's
+   * `OUTCOME_KEYS`). Empty array means no DQ.
    */
   redDqs: readonly string[];
-  /** The blue alliance's counterpart to `redDqs` — see its doc comment for the full contract. */
   blueDqs: readonly string[];
   hasScoreBreakdown: boolean;
   /**
-   * Verbatim TBA `score_breakdown` JSON for this match, or `null` when TBA
-   * omitted it (`hasScoreBreakdown === false`). The raw input a per-season
-   * `breakdown/*.ts` component map parses into `ParsedComponents` — never
-   * parsed here. Outcome-bearing: part of `packages/harness/replay.ts`'s
-   * `OUTCOME_KEYS`, so the leak-proof Proxy guards it identically to every
-   * other outcome field.
+   * TBA's `score_breakdown` JSON as given, or `null` when TBA omitted it. An
+   * outcome field (listed in replay's `OUTCOME_KEYS`).
    */
   scoreBreakdownRaw: string | null;
 }
@@ -90,128 +63,69 @@ export interface ComponentPrediction {
 
 export interface Prediction {
   winner: "red" | "blue";
-  /** Predicted probability the red alliance wins, in the closed interval [0, 1]. */
+  /** Probability red wins, in [0, 1]. */
   pRedWin: number;
   redScore: number;
   blueScore: number;
   /**
-   * Optional variance channel — populated by `spr` only. The red+blue sum,
-   * not either alliance's own variance (see `redScoreVarianceOwn` below).
-   * Not a win-probability denominator: `pRedWin` is computed from the raw,
-   * uncalibrated figure, so reconstructing a win probability from this
-   * field would disagree with `pRedWin`. Published on match rows, but no
-   * page draws it — match bands read the Match Band instead.
+   * `spr` only. Red plus blue score variance. Calibrated for display, so it
+   * cannot be used to rebuild `pRedWin`. No page draws it.
    */
   variance?: number;
   /**
-   * Each alliance's own predicted-score variance, in points squared. Not
-   * the same quantity as `variance` above (which sums both alliances), and
-   * not the sum of its teams' `TeamMetric.spread` squares. Populated only
-   * by `spr`; `pRedWin` is computed from the raw, uncalibrated variance,
-   * never from this field. Left `undefined` by OPR and EPA.
+   * `spr` only. One alliance's own predicted score variance, in points squared,
+   * calibrated for display. Not the sum of its teams' `spread` squares.
    */
   redScoreVarianceOwn?: number;
-  /** The blue alliance's counterpart to `redScoreVarianceOwn` — see its doc comment for the full contract. */
   blueScoreVarianceOwn?: number;
-  /** Full component vectors, present only for algorithms that decompose scores (EPA). */
+  /** Component vectors, only for algorithms that split scores (EPA). */
   redComponents?: Record<string, ComponentPrediction>;
   blueComponents?: Record<string, ComponentPrediction>;
   /**
-   * The full discrete ranking-point pmf, `P(RP = i)` at index `i`, for `i`
-   * in `0..maxRp`. Sums to 1 within 1e-9. Optional — omitted entirely
-   * (never an empty array standing in for "not modelled"). The mean is
-   * derived from this array at read time (`pmfMean`), never stored
-   * alongside it. SPR's is attached by the level-2 `SigmaScoutLayer` via
-   * `analyticRpPmf`. EPA's own `predict()` emits it (since 14.0.0) from its
-   * Statbotics bonus RP slots via `bonusMarginalRpPmf`, and the layer passes
-   * it through untouched. OPR publishes none.
+   * `P(RP = i)` at index `i`, for `0..maxRp`, summing to 1. Omitted, never
+   * empty, when not modelled. SPR's comes from the level 2 layer, EPA's from its
+   * own `predict`. OPR has none.
    */
   redRpPmf?: readonly number[];
-  /** The blue alliance's counterpart to `redRpPmf` — see its doc comment for the full contract. */
   blueRpPmf?: readonly number[];
   /**
-   * Predicted per-bonus marginal probabilities. Entry `i` is the predicted
-   * probability this alliance earns the bonus at the same index of
-   * `rpRuleModuleForSeason(season).bonusNames` — a positional array, so a
-   * reader must always index against `bonusNames`. A marginal, not a
-   * distribution: entries do not sum to 1 and must never be passed through
-   * `roundPmf`. A different quantity from `redRpPmf` above (a distribution
-   * over the RP total) — never conflate the two. Same omitted-entirely
-   * convention as `redRpPmf`.
+   * Chance of earning each bonus, indexed like the season rule module's
+   * `bonusNames`. Separate chances, not a distribution: they do not sum to 1 and
+   * must never go through `roundPmf`.
    */
   redBonusRp?: readonly number[];
-  /** The blue alliance's counterpart to `redBonusRp` — see its doc comment for the full contract. */
   blueBonusRp?: readonly number[];
   /**
-   * The win/tie/loss half of the RP decomposition —
-   * `[P(red wins), P(tie), P(blue wins)]`, three entries, sums to 1.
-   * `analyticRpPmf`'s `outcome` field flattened into a fixed index order.
-   * Published so the rank simulation can draw a match's outcome once
-   * instead of drawing each alliance's total RP independently, which would
-   * let both alliances "win" the same draw. Optional, following
-   * `redRpPmf`'s omitted-entirely convention.
+   * `[P(red wins), P(tie), P(blue wins)]`. Lets the rank simulation draw one
+   * outcome per match, so both alliances cannot "win" the same draw.
    */
   matchOutcomePmf?: readonly number[];
-  /**
-   * The red alliance's ranking points under each entry of
-   * `matchOutcomePmf`, index-aligned to it — `[winRp, tieRp, 0]`, read from
-   * the season's own `RpRuleModule.winRp`/`.tieRp`, never hardcoded. A
-   * third quantity, distinct from both neighbours: `redRpPmf` is a
-   * distribution over the RP total, `redBonusRp` is a per-bonus marginal
-   * that does not sum to 1, and this is a small exact vector giving each
-   * alliance's outcome-only RP conditional on which outcome occurred.
-   */
+  /** Red's win or tie ranking points for each `matchOutcomePmf` entry: `[winRp, tieRp, 0]`. */
   redOutcomeRp?: readonly number[];
-  /** The blue alliance's counterpart to `redOutcomeRp` — `[0, tieRp, winRp]`, index-aligned to the SAME `matchOutcomePmf` order. See its doc comment for the full contract. */
+  /** Blue's counterpart, in the same order: `[0, tieRp, winRp]`. */
   blueOutcomeRp?: readonly number[];
-  /**
-   * The red alliance's bonus ranking points only — `analyticRpPmf`'s
-   * `redBonusPmf`, a distribution over the bonus-RP count (sums to 1,
-   * unlike `redBonusRp`'s per-bonus marginal above). Distinct from
-   * `redRpPmf` (the RP total distribution, win/tie RP and bonus RP already
-   * folded in) and from `redBonusRp` (a per-bonus marginal that does not
-   * sum to 1) — this is a distribution over the bonus-RP count alone,
-   * independent of the match outcome.
-   */
+  /** Distribution over the count of bonus ranking points alone (sums to 1), without win or tie points. */
   redBonusRpPmf?: readonly number[];
-  /** The blue alliance's counterpart to `redBonusRpPmf` — see its doc comment for the full contract. */
   blueBonusRpPmf?: readonly number[];
 }
 
 /**
- * One team's named metric — a value with an optional `spread`: the
- * algorithm's own confidence in `value`. For `spr`, the only algorithm that
- * sets it, it is the standard deviation of the team's rating estimate
- * alone, scaled into points by `teamMetrics`; OPR and EPA leave it unset.
- * Not what the site displays: `spread` never renders — the `±` beside an
- * SPR Total is Sigma Score, and match bands are the Match Band. No
- * identity ties it to `Prediction.redScoreVarianceOwn`.
+ * One team's metric. `spread` (set by `spr` only) is the standard deviation of
+ * the rating estimate in points. It never renders: the `±` on the site is Sigma
+ * Score, and match bands are the Match Band.
  */
 export interface TeamMetric {
   value: number;
   spread?: number;
 }
 
-/**
- * The plain-data shape every `AlgorithmModule.teamMetrics` returns. Outer
- * key is the team key, inner key is the component name (e.g.
- * `TOTAL_METRIC_KEY`, or a per-season component like `autoAmpNote`).
- */
+/** Outer key is the team key, inner key the component name. */
 export type TeamMetrics = Record<string, Record<string, TeamMetric>>;
 
-/**
- * The one component name every algorithm must include in `teamMetrics`'s
- * per-team record, so a renderer has a headline number regardless of which
- * algorithm is selected.
- */
+/** The component every algorithm must include, so there is always a headline number. */
 export const TOTAL_METRIC_KEY = "total";
 
-/**
- * Describes a season-boundary carryover call — which season a team's
- * rating is carrying *from* and *to*, and whether `toSeason` is the
- * corpus's cold-start season (in which case there is no `fromSeason` state
- * to carry, only a rookie-baseline reversion).
- */
+/** A season rollover. A cold start season has no prior state to carry. */
 export interface SeasonBoundary {
   fromSeason: number;
   toSeason: number;
@@ -219,14 +133,9 @@ export interface SeasonBoundary {
 }
 
 /**
- * The shared telemetry seam every algorithm that routes its
- * `score_breakdown` parse through `breakdown/index.ts`'s
- * `tryParseBreakdownPair` implements on its state. Cumulative over the
- * algorithm's whole lifetime, never reset by `carrySeason` — a data-quality
- * observation about the corpus, not a per-season quantity. Kept separate
- * from any per-algorithm "RP fold skipped"-style counter: the two overlap
- * on a malformed match but record different facts (this one the cause, the
- * other the effect), and their expected rates differ by two orders of magnitude.
+ * Parse failures of `score_breakdown`, cumulative and never reset by
+ * `carrySeason`. It records the cause; per algorithm skip counters record the
+ * effect.
  */
 export interface BreakdownParseTelemetry {
   readonly breakdownParseFailureCount: number;
@@ -236,53 +145,28 @@ export interface AlgorithmModule<S> {
   id: string;
   version: string;
   initState(teams: string[]): S;
-  /** Read-only with respect to outcomes: never touches match results. */
+  /** Never reads match results. */
   predict(state: S, match: UpcomingMatch): Prediction;
   /** The only place a match's outcome is read. */
   update(state: S, result: MatchResult): S;
   /**
-   * Pure, read-only accessor returning plain data only — the one contract
-   * member the site renders regardless of which algorithm is selected, so
-   * it must stay plain data. The optional `teams` filter exists because a
-   * full-state snapshot per match would be O(all teams) and is not
-   * acceptable; when omitted, every team known to `state` is returned.
+   * Plain data only: the site renders it for every algorithm. Pass `teams` to
+   * avoid a full snapshot; omitted means every known team.
    */
   teamMetrics(state: S, teams?: readonly string[]): TeamMetrics;
-  /**
-   * Carries a team's rating across a season boundary. Optional: EPA and
-   * SPR implement it, OPR does not — declared optional so the season loop
-   * that calls it could be written once, before any algorithm implemented it.
-   */
+  /** Carries ratings across a season boundary. OPR has none. */
   carrySeason?(state: S, boundary: SeasonBoundary): S;
   /**
-   * Selects which as-of instant `carrySeason` above receives at a season
-   * boundary — `carrySeason` says how a rating crosses a boundary, this
-   * says from when.
-   *
-   *   - `"season-final"` (the default): the state after the last replayed
-   *     match of the season, whatever kind of event that match belonged to.
-   *   - `"last-official-match"`: the state as it stood immediately after the
-   *     season's last official match, so exhibition play cannot seed the
-   *     next season's prior. EPA declares this; OPR does not.
-   *
-   * Only the harness season loops read this; an algorithm's own
-   * `update`/`predict` never see it, and it is not a hyperparameter — a
-   * statement about the replay's plumbing, which is why it lives on the
-   * module contract rather than in a parameter set.
+   * Which state `carrySeason` receives: after the season's last replayed match
+   * (`"season-final"`, the default) or after its last official match, so
+   * exhibition play cannot seed the next season. Only the harness season loops
+   * read it.
    */
   carryFrom?: "season-final" | "last-official-match";
   /**
-   * What `predict` itself assigns a team this state has never seen, as one
-   * `teamMetrics` row (the `TOTAL_METRIC_KEY` entry only), at this instant.
-   * Optional: only SPR implements it.
-   *
-   * It still publishes no rating of its own: `teamMetrics` never lists a team
-   * the state does not hold, and this does not change that. Its callers are
-   * the Sigma carry's rookie rule (`packages/harness/sigmaCarry.ts`, production
-   * since SPR 9.0.0) in the presim sidecars (`rookieRuleRatings` in
-   * `packages/harness/publish.ts`) and in the district bake
-   * (`scripts/districtPricingState.ts`), which rate a roster team with no Sigma
-   * yet from it. Pure and read-only, like `teamMetrics`.
+   * What `predict` assumes for a team never seen, as a `TOTAL_METRIC_KEY` row.
+   * Publishes no rating. Used to rate roster teams that have no Sigma yet
+   * (`packages/harness/sigmaCarry.ts`). Only SPR implements it.
    */
   unseenTeamMetrics?(state: S): TeamMetrics[string];
 }

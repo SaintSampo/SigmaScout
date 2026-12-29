@@ -1,46 +1,21 @@
 /**
- * THE CHAMP CUTOFF BACKTEST (quick task 260927-6bf, decision L5): the Champ
- * Locks tab's simulated line, walk-forward, at the end of every district
- * season on disk, against the published `insights.cmpCutLinePoints`.
+ * Backtest of the Champ Locks simulated line, walk forward, at the end of each
+ * district season, against the published `insights.cmpCutLinePoints`.
  *
- * Four modes:
+ *   --write-history   writes `dcmpHistory.generated.ts` from the local district artifacts
+ *   --write-tuning    writes `champCutoffTuning.generated.ts` (run after --write-history)
+ *   --check-history   regenerates both and exits 1 on drift
+ *   (none) [--json]   the backtest and its GO / NO-GO gate
  *
- *   npx tsx scripts/measureChampCutoff.ts --write-history
- *     Reads every `data/local-publish/districts/v1__district__{YYYY}{code}.json`
- *     and writes `packages/core/districts/dcmpHistory.generated.ts`: per season,
- *     the DCMP totals of every attendee in ten field rank buckets plus a win
- *     count, and per district code the DCMP judged award census.
+ * `--dir <path>` reads district artifacts from another folder. The generated
+ * Source line keeps the default folder, so `--check-history` still compares.
  *
- *   npx tsx scripts/measureChampCutoff.ts --write-tuning
- *     Runs the pre-registered walk-forward selection over the K2 and K3 grid and
- *     writes `packages/core/districts/champCutoffTuning.generated.ts`. Run it
- *     after `--write-history`.
+ * It defines no model: it calls the browser's own functions in the order
+ * `ChampLocksLedger.tsx` does.
  *
- *   npx tsx scripts/measureChampCutoff.ts --check-history
- *     Regenerates BOTH files in memory and exits 1 on any drift from either
- *     committed file.
- *
- *   npx tsx scripts/measureChampCutoff.ts [--json]
- *     The backtest and its pre-registered GO / NO-GO gate.
- *
- * Every mode takes `--dir <path>` (quick task 261014-qje): read the district
- * detail artifacts from that directory instead of `data/local-publish/districts`,
- * for example a fresh `publishDistricts.ts --dry-run --local-out` compose in a
- * scratch folder. The generated modules' Source line stays the default
- * directory's name either way, so `--check-history` compares the same text.
- *
- * THE BROWSER'S OWN CODE, IN THE COMPONENT'S OWN ORDER. This script defines no
- * model: it calls `champTierEvents`, `buildDistrictTimeline`, the district
- * pass and its chance run, `champFieldChances`, `hypotheticalDcmpEstimates`,
- * `buildChampLedgerRows`, `computeChampLedgerStatuses`, `buildChampAwardDraws`,
- * `buildChampAdvancementChanceRun`, `advancementChances`, `champRangeState` and
- * `simulatedLine`, which is the call order `ChampLocksLedger.tsx` uses.
- *
- * PREDICT BEFORE UPDATE. The one position per season is the LAST rail step
- * before the District Championship starts, with no event artifacts, so no
- * DCMP registration, DCMP result or DCMP award is known there; four leak
- * checks per district prove it rather than assert it. Every tuning knob is
- * selected on seasons strictly before the one scored.
+ * Predict before update: the one position per season is the last rail step
+ * before the DCMP starts, and leak checks prove no DCMP fact is visible there.
+ * Every tuning knob is chosen on earlier seasons only.
  */
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -103,20 +78,18 @@ import { predictedCutoff } from "../apps/web/src/components/districts/predictedC
 import { awardSlateMember } from "../apps/web/src/components/districts/districtRunAssembly.js";
 import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
 
-/** 10-06's dry run wrote every published district season here. Read-only, gitignored. */
+/** Local dry run output. Read only, gitignored. */
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";
-/** The committed phase 10 fixtures: 2026 PNW's eight event artifacts, for the earlier position observations. */
+/** 2026 PNW event artifacts, for the earlier position observations. */
 export const PHASE10_FIXTURE_DIR = "data/fixtures/phase10";
 export const HISTORY_MODULE = "packages/core/districts/dcmpHistory.generated.ts";
 export const TUNING_MODULE = "packages/core/districts/champCutoffTuning.generated.ts";
 
-/** The seasons the gate scores. 2017 and 2018 are fit only. */
 export const SCORED_SEASONS: readonly number[] = [2019, 2022, 2023, 2024, 2025, 2026];
-/** The seasons the tuning module maps; 2027 is fit on everything through 2026. */
 export const TUNING_SEASONS: readonly number[] = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027];
-/** "Small" districts in the report split: 25 Championship slots or fewer. */
+/** A "small" district has this many Championship slots or fewer. */
 const SMALL_DISTRICT_SLOTS = 25;
-/** The two award slot means the planner measured, printed beside the run's own. */
+/** Measured award slot means, printed beside the run's own. */
 const MEASURED_AWARD_SLOTS = 7.6;
 const MEASURED_OUTSIDE_SLOTS = 3.0;
 
@@ -124,11 +97,7 @@ const DISTRICT_DETAIL_FILE = /^v1__district__(\d{4})([a-z]+)\.json$/;
 const NO_EVENT_ARTIFACTS: ReadonlyMap<string, EventArtifact> = new Map<string, EventArtifact>();
 const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map<string, DistrictEventDistributions>();
 
-// ---------------------------------------------------------------------------
-// Loading
-// ---------------------------------------------------------------------------
-
-/** Reads and SCHEMA-VALIDATES every district detail artifact in `dir`, sorted by district key. */
+/** Schema validates every district artifact in `dir`, sorted by key. */
 export function loadDistrictArtifacts(dir: string = LOCAL_DISTRICT_DIR): DistrictArtifact[] {
   const out: DistrictArtifact[] = [];
   for (const file of readdirSync(dir).sort()) {
@@ -145,11 +114,8 @@ function dcmpKeysOf(artifact: DistrictArtifact): Set<string> {
 }
 
 /**
- * Whether the District Championship was PLAYED: a winning alliance (award
- * type 1) at a dcmp tier key. Dcmp tier `eventPoints` alone is not enough:
- * 2020's cancelled championships still carry a 30 point Impact row for the
- * teams TBA named, with no match ever played, and reading those as a DCMP
- * would put a season with a 20 to 46 point "cut line" into every fit set.
+ * Whether the DCMP was played: a winning alliance at a dcmp key. Points rows are
+ * not enough, because 2020's cancelled championships still carry Impact points.
  */
 function hasDcmpResults(artifact: DistrictArtifact): boolean {
   const dcmpKeys = dcmpKeysOf(artifact);
@@ -159,21 +125,14 @@ function hasDcmpResults(artifact: DistrictArtifact): boolean {
   );
 }
 
-/** A district season the backtest can score: a published capacity, a published champ cut line, and a District Championship that happened. */
+/** Has a capacity, a published cut line and a played DCMP. */
 export function isBacktestable(artifact: DistrictArtifact): boolean {
   return artifact.cmpSlots !== null && artifact.insights.cmpCutLinePoints !== null && hasDcmpResults(artifact);
 }
 
-// ---------------------------------------------------------------------------
-// --write-history
-// ---------------------------------------------------------------------------
-
 /**
- * Every season's DCMP observations and award census, from the artifacts
- * alone. Attendees are teams with at least one dcmp tier `eventPoints` entry;
- * each is ranked on its DISTRICT total (`pointTotal` minus its DCMP totals)
- * by `normalizedFieldRanks` at field chance 1 — the same function the page
- * applies.
+ * Per season DCMP totals and award census. Attendees are ranked on district
+ * total (without DCMP points) by `normalizedFieldRanks`, as the page does.
  */
 export function buildDcmpHistory(artifacts: readonly DistrictArtifact[]): DcmpHistory {
   const bySeason = new Map<number, { totals: number[][]; wins: number[]; districts: Record<string, DcmpDistrictAwardCounts> }>();
@@ -206,10 +165,7 @@ export function buildDcmpHistory(artifacts: readonly DistrictArtifact[]): DcmpHi
 
     const recipients = (awardType: number): number =>
       artifact.teams.filter((team) => team.qualifyingAwards.some((award) => award.awardType === awardType && dcmpKeys.has(award.eventKey))).length;
-    // THE JUDGED AWARD COUNT PER DCMP TIER EVENT (quick task 261009-2tr): the
-    // event's award points less its consuming awards, over one judged award's
-    // value, and the most over the district's dcmp tier events. Per event, so
-    // a divisioned championship's divisions are read one at a time.
+    // Judged awards per DCMP event, max over events: divisions are read one at a time.
     let judgedAwards = 0;
     for (const eventKey of dcmpKeys) {
       const recipientsAt = (awardType: number): number =>
@@ -257,7 +213,7 @@ function header(command: string, source: string): string[] {
     `// Command: ${command}`,
     `${GENERATED_DATE_PREFIX}${new Date().toISOString().slice(0, 10)}`,
     `// Source: ${source}`,
-    "// Quick task 260927-6bf. `--check-history` regenerates this file and fails on any drift.",
+    "// `--check-history` regenerates this file and fails on any drift.",
   ];
 }
 
@@ -306,18 +262,14 @@ export function renderTuningModule(entries: readonly ChampCutoffTuningEntry[]): 
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------------------
-// The backtest, one district at one position
-// ---------------------------------------------------------------------------
-
 export interface DistrictLeakChecks {
-  /** `statuses.awardQualified` is empty: no DCMP award is a fact at the position. */
+  /** No DCMP award is a fact at the position. */
   readonly awardQualifiedEmpty: boolean;
-  /** No team's membership is `in` or `out`: no DCMP registration is read. */
+  /** No team's membership is `in` or `out`. */
   readonly noMembershipFact: boolean;
-  /** Every non district only team's DCMP row is `estimated`: the real roster priced nothing. */
+  /** Every DCMP row is `estimated`: the real roster priced nothing. */
   readonly everyDcmpRowEstimated: boolean;
-  /** No award draw candidate holds its award at a dcmp tier event. */
+  /** No award draw candidate holds its award at a dcmp event. */
   readonly noDcmpTierCandidate: boolean;
 }
 
@@ -327,23 +279,22 @@ export interface DistrictBacktestRow {
   readonly positionId: string;
   readonly cmpSlots: number;
   readonly published: number;
-  /** The simulated line as printed: `Math.round` of the run median. */
+  /** Rounded run median, as printed. */
   readonly simulated: number;
-  /** The likely range as printed: the rounded p10 and p90. */
+  /** Rounded p10 and p90, as printed. */
   readonly p10: number;
   readonly p90: number;
   readonly covered: boolean;
-  /** The shipped `predictedCutoff` midpoint at the same position; null where it is not `predicted`/`final`. */
+  /** `predictedCutoff` midpoint at the same position, or null. */
   readonly sameNaive: number | null;
-  /** The `(pointsSlots - 3)`th pool median at the same position. */
+  /** The `(pointsSlots - 3)`th pool median there. */
   readonly sameMinus3: number | null;
-  /** The `cmpSlots`th highest FINAL `pointTotal` over all teams. */
+  /** The `cmpSlots`th highest final `pointTotal`. */
   readonly oracleNaive: number;
-  /** The `(cmpSlots - 3)`th highest final `pointTotal`. */
   readonly oracleMinus3: number;
   readonly meanAwardSlots: number;
   readonly meanOutsideSlots: number;
-  /** Runs whose drawn winners and awards left no points slot to read a line at (the line is read over the others). */
+  /** Runs with no points slot left to read a line at. */
   readonly runsWithoutLine: number;
   readonly leaks: DistrictLeakChecks;
 }
@@ -352,7 +303,7 @@ export type DistrictBacktestOutcome =
   | { readonly ok: true; readonly row: DistrictBacktestRow }
   | { readonly ok: false; readonly districtKey: string; readonly year: number; readonly reason: string };
 
-/** The component's own `now` memo: each event's stage from its own `state` block, first team seen wins, across both tiers. */
+/** Each event's stage from its `state` block, first team wins, as the component does. */
 function nowStageByEventOf(artifact: DistrictArtifact): Map<string, DistrictStageFinality> {
   const map = new Map<string, DistrictStageFinality>();
   for (const tier of ["district", "dcmp"] as const) {
@@ -366,7 +317,7 @@ function nowStageByEventOf(artifact: DistrictArtifact): Map<string, DistrictStag
   return map;
 }
 
-/** The LAST rail index before `timeline.nowIndex` at which NO District Championship has started. */
+/** The last rail index before now at which no DCMP has started. */
 export function endOfDistrictSeasonIndex(timeline: DistrictTimeline, dcmpEventKeys: readonly string[]): number {
   let index = -1;
   for (let i = 0; i < timeline.nowIndex; i++) {
@@ -379,11 +330,7 @@ interface PositionRun {
   readonly outcome: DistrictBacktestOutcome;
 }
 
-/**
- * The whole champ pipeline at one rail position of one district, in the
- * component's call order. `distributions` is empty for the end of district
- * season position, where every district event is final.
- */
+/** The champ pipeline at one rail position, in the component's call order. */
 function runAtPosition(
   artifact: DistrictArtifact,
   setting: ChampCutoffSetting,
@@ -406,16 +353,13 @@ function runAtPosition(
   const dcmpStarted = dcmpEventKeys.some((key) => eventStartedAtPosition(timeline, positionIndex, key));
   if (dcmpStarted) return fail("the DCMP has started at the position");
 
-  // The district pass, its verdicts and its chance run.
   const districtRows = buildDistrictLedgerRows({ artifact, distributions, stageByEvent, tier: "district" });
   const districtStatuses = computeDistrictLedgerStatuses({ artifact, teams: districtRows.teams });
-  // The SAME map the district rows were built from (quick task 261014-qv2).
   const districtRun = buildAdvancementChanceRun({ artifact, teams: districtRows.teams, statuses: districtStatuses, runSignature: "", positionId, distributions });
   const districtTierSettled = !districtRows.teams.some((team) => team.hasOpenCategory);
   const raw = districtRun === undefined ? undefined : advancementChances(districtRun.inputs, draws, seed).chanceByTeam;
   const fieldChanceByTeam = champFieldChances(districtStatuses, raw, districtTierSettled);
 
-  // The estimate, with `fieldChanceFor` from the membership exactly as the tab reads it.
   const sourceByKey = new Map(artifact.teams.map((team) => [team.teamKey, team] as const));
   const fieldChanceFor = (teamKey: string): number | undefined => {
     const team = sourceByKey.get(teamKey);
@@ -472,7 +416,7 @@ function runAtPosition(
   });
   if (state.kind !== "simulated") return fail(`range state ${state.kind}${state.kind === "noCall" ? ` (${state.reason})` : ""}`);
 
-  // The same position naive: the shipped midpoint rule over the same rows.
+  // The same position naive line.
   const qualifiers = { awardQualified: new Set(statuses.awardQualified), prequalified: new Set(statuses.prequalified) };
   const naive = predictedCutoff({ teams: rows.teams, capacity: cmpSlots, qualifiers, reservedSlots: statuses.reservedSlots });
   const narrowing = pointsRaceSlots(
@@ -495,8 +439,7 @@ function runAtPosition(
     awardQualifiedEmpty: statuses.awardQualified.length === 0,
     noMembershipFact: rows.teams.every((team) => team.membership === "open"),
     everyDcmpRowEstimated: rows.teams.every((team) => team.grandTotalIsDistrictOnly || team.membership === "out" || team.dcmpRow.estimated),
-    // Every candidate must hold the drawn award at a DISTRICT tier event; one
-    // holding it only at a dcmp tier event is a leak.
+    // A candidate holding the drawn award only at a dcmp event is a leak.
     noDcmpTierCandidate: awardDraws.every((draw) =>
       draw.candidates.every((candidate) => {
         const team = sourceByKey.get(candidate.teamKey);
@@ -545,11 +488,7 @@ export interface BacktestOptions {
   readonly seed?: number;
 }
 
-/**
- * One district season at the END OF ITS DISTRICT SEASON — the last rail step
- * before the District Championship starts — under ONE grid setting, which is
- * passed explicitly so the tuning selection and the scoring both call this.
- */
+/** One district at the end of its district season, under one grid setting. */
 export function backtestDistrict(artifact: DistrictArtifact, setting: ChampCutoffSetting, options: BacktestOptions = {}): DistrictBacktestOutcome {
   const draws = options.draws ?? SIMULATION_DRAWS;
   const seed = options.seed ?? DEFAULT_SIMULATION_SEED;
@@ -562,8 +501,7 @@ export function backtestDistrict(artifact: DistrictArtifact, setting: ChampCutof
   const index = endOfDistrictSeasonIndex(timeline, dcmpEventKeys);
   if (index < 0) return fail("no position before the DCMP");
 
-  // Every district tier event must be final there, or the empty
-  // distribution map would leave open cells unpriced.
+  // Every district event must be final, or the empty distribution map would leave cells unpriced.
   const stageByEvent = districtStageAtPosition(timeline, index, nowStageByEvent);
   const districtKeys = new Set<string>();
   for (const team of artifact.teams) for (const entry of tierEvents(team, "district")) districtKeys.add(entry.eventKey);
@@ -576,10 +514,6 @@ export function backtestDistrict(artifact: DistrictArtifact, setting: ChampCutof
 
   return runAtPosition(artifact, setting, timeline, index, nowStageByEvent, NO_DISTRIBUTIONS, draws, seed).outcome;
 }
-
-// ---------------------------------------------------------------------------
-// Summaries, selection and the gate
-// ---------------------------------------------------------------------------
 
 export interface LineStats {
   readonly n: number;
@@ -628,36 +562,32 @@ export function summarize(rows: readonly DistrictBacktestRow[]): BacktestSummary
   };
 }
 
-/** One grid setting scored over a fit set: exact integer tallies, so ties compare exactly. */
+/** One grid setting over a fit set. Integer tallies, so ties compare exactly. */
 export interface FitScore {
   readonly n: number;
   readonly covered: number;
-  /** The sum of `|simulated - published|` over the fit set: integers, so an exact comparison. */
+  /** Sum of `|simulated - published|`. */
   readonly absErrorSum: number;
 }
 
-/** Coverage inside 72% to 88%, in integers: `18 n <= 25 covered <= 22 n`. */
 export function coverageInBand(covered: number, n: number): boolean {
   return 25 * covered >= 18 * n && 25 * covered <= 22 * n;
 }
 
 /**
- * THE PRE-REGISTERED SELECTION RULE, over scores in GRID ORDER: the settings
- * whose coverage is inside 72% to 88%, lowest MAE first; if none is inside,
- * the coverage closest to 80%, ties to the lower MAE; remaining ties to the
- * earlier grid order; an empty fit set picks the default (index 0).
+ * Selection rule, over scores in grid order: among coverage inside 72% to 88%,
+ * lowest MAE; if none, coverage closest to 80%. Ties go to lower MAE, then grid
+ * order. An empty fit set picks index 0.
  */
 export function selectSetting(scores: readonly FitScore[]): number {
   if (scores.length === 0 || scores.every((score) => score.n === 0)) return 0;
   const inBand = scores.map((score, index) => ({ score, index })).filter(({ score }) => coverageInBand(score.covered, score.n));
-  // MAE compared as absErrorSum / n cross multiplied, exact in integers.
   const maeLess = (a: FitScore, b: FitScore): number => a.absErrorSum * b.n - b.absErrorSum * a.n;
   if (inBand.length > 0) {
     let best = inBand[0]!;
     for (const candidate of inBand.slice(1)) if (maeLess(candidate.score, best.score) < 0) best = candidate;
     return best.index;
   }
-  // Distance to 80% as |5 covered - 4 n| / (5 n), compared cross multiplied.
   const distance = (score: FitScore): [number, number] => [Math.abs(5 * score.covered - 4 * score.n), 5 * score.n];
   let best = 0;
   for (let index = 1; index < scores.length; index++) {
@@ -682,26 +612,16 @@ export interface GateVerdict {
 }
 
 /**
- * The oracle values the harness must reproduce, to one decimal.
- *
- * RE-MEASURED 2026-10-12 (quick task 261012-nff, on Jacob's decision). They
- * were registered as 20.3 / -20.2 and 9.0 / -2.6. Both lines are scored against
- * each season's PUBLISHED cut line, and that task moved the published line in
- * 19 districts: a prequalified team no longer uses a district slot
- * (`locks.ts`), so the line sits one or two teams lower there. The values
- * below are the executed ones on the corrected lines (18.83 / -18.48 and
- * 10.43 / -0.87 over the same 69 seasons), not fitted ones.
+ * Oracle values the harness must reproduce, to one decimal. They depend on the
+ * published cut lines, so a change to the line rule moves them.
  */
 export const ORACLE_EXPECTED = { naiveMae: 18.8, naiveBias: -18.5, minus3Mae: 10.4, minus3Bias: -0.9 } as const;
 
 const oneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
 /**
- * What the gate reads. The gate is registered over the 69 backtestable
- * seasons, so the season count and the two ORACLE lines are taken over all of
- * them (the oracle reads final points alone and depends on no position),
- * while the simulated and same position lines exist only where a line could
- * be drawn at the end of district position.
+ * What the gate reads. Season count and oracle lines cover every backtestable
+ * season; simulated and same position lines only where a line could be drawn.
  */
 export interface GateSummary {
   /** Every backtestable scored season, whether or not a line could be drawn at its position. */
@@ -712,7 +632,7 @@ export interface GateSummary {
   readonly oracleMinus3: LineStats;
 }
 
-/** The two oracle lines over every backtestable season: the `cmpSlots`th and `(cmpSlots - 3)`th highest final `pointTotal`. */
+/** The two oracle lines over every backtestable season. */
 export function oracleStats(artifacts: readonly DistrictArtifact[]): { readonly oracleNaive: LineStats; readonly oracleMinus3: LineStats } {
   let n = 0;
   let naiveAbs = 0;
@@ -739,9 +659,8 @@ export function oracleStats(artifacts: readonly DistrictArtifact[]): { readonly 
 }
 
 /**
- * THE GATE, registered before the run (L5). Conditions 2 to 5 on the SAME
- * tuned lines. Coverage is counted over ALL `seasons`: a season whose position
- * printed no range is not covered, which is the plan's own "50 to 60 of 69".
+ * The gate, fixed before the run. Coverage is over all `seasons`, so a season
+ * with no printed range counts as not covered.
  */
 export function gateVerdict(gate: GateSummary): GateVerdict {
   const fmt = (value: number): string => value.toFixed(2);
@@ -788,10 +707,6 @@ export function gateVerdict(gate: GateSummary): GateVerdict {
   return { conditions, go: conditions.every((condition) => condition.pass) };
 }
 
-// ---------------------------------------------------------------------------
-// The walk-forward run over the whole grid
-// ---------------------------------------------------------------------------
-
 export interface GridResults {
   /** `grid index -> districtKey -> outcome`, for every backtestable district from 2017 on. */
   readonly byIndex: readonly ReadonlyMap<string, DistrictBacktestOutcome>[];
@@ -822,7 +737,7 @@ function fitScore(results: GridResults, index: number, fitKeys: readonly string[
   return { n, covered, absErrorSum };
 }
 
-/** The walk-forward selection for every season in `TUNING_SEASONS`: fit only on district seasons strictly before it. */
+/** Walk forward selection: fit only on seasons strictly before each one. */
 export function selectTuning(results: GridResults): ChampCutoffTuningEntry[] {
   return TUNING_SEASONS.map((season) => {
     const fit = results.artifacts.filter((artifact) => artifact.year < season);
@@ -842,14 +757,7 @@ export function selectTuning(results: GridResults): ChampCutoffTuningEntry[] {
   });
 }
 
-
-/**
- * The last timeline position of each distinct week, in week order: the
- * measurement points the retired rewind slider's jump chips used to supply
- * (quick task 260929-ttp removed `DistrictTimeline.chips` with the slider).
- * The derivation is the same one, kept here because this script is its only
- * remaining reader. TBA weeks are zero indexed; the label prints one based.
- */
+/** The last timeline position of each week, in order. TBA weeks are zero based. */
 function weekEndPositions(timeline: ReturnType<typeof buildDistrictTimeline>): { index: number; label: string }[] {
   const lastIndexByWeek = new Map<number, number>();
   timeline.positions.forEach((position, index) => {
@@ -864,10 +772,6 @@ function gridIndexOf(setting: ChampCutoffSetting): number {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Earlier positions: 2026 PNW only, from the committed phase 10 fixtures
-// ---------------------------------------------------------------------------
-
 export interface EarlierPositionObservation {
   readonly positionId: string;
   readonly label: string;
@@ -879,17 +783,10 @@ export interface EarlierPositionObservation {
 }
 
 /**
- * 2026 PNW at season start and after each district week, from the eight
- * committed event artifacts: every event still open at the position is
- * simulated through `buildDistrictEventSimulationInput` and
- * `simulateDistrictEvent` from the first row after the position
- * (`startMatchKeyAtPosition`). That is the RETIRED stored odds rewind, the
- * calls the tab's data hook made when rewound before quick task 261005-5g0:
- * each row after the position carries the prediction stored when it was
- * played, made after every result before it. The tab no longer rewinds this
- * way (a rewound stop prices from the as-of state, `asOfRewind.ts`), so these
- * numbers measure the retired path, not what a rewound tab shows. n = 1
- * season, not gated.
+ * 2026 PNW at season start and after each week, from the fixture event
+ * artifacts. Open events are priced from the odds stored after the position,
+ * not the as of state the tab uses when rewound (`asOfRewind.ts`), so these
+ * numbers do not show what a rewound tab shows. One season, not gated.
  */
 export function earlierPositionsPnw2026(artifact: DistrictArtifact, setting: ChampCutoffSetting, fixtureDir: string = PHASE10_FIXTURE_DIR): EarlierPositionObservation[] {
   const eventArtifacts = new Map<string, EventArtifact>();
@@ -923,15 +820,11 @@ export function earlierPositionsPnw2026(artifact: DistrictArtifact, setting: Cha
         startMatchKey: startMatchKeyAtPosition(timeline, index, eventKey),
         conditionOnPlayedElims: false,
         tier: tierByEvent.get(eventKey) ?? "district",
-        // The award slate the browser's request carries at this position,
-        // either tier (quick task 261014-qje, Q-01): without one an open
-        // event's awards are refused and the event reads unavailable.
+        // Without the award slate an open event's awards are refused.
         ...awardSlateMember(artifact, stageByEvent, tierByEvent.get(eventKey) ?? "district", { eventKey }),
       });
       if (!built.ok) continue;
-      // PER EVENT FAILURE IS ISOLATED, as `runDistrictSimulationJob` isolates
-      // it: an event the core refuses prices nothing and its cells read
-      // unavailable.
+      // One event failing must not stop the rest.
       try {
         distributions.set(eventKey, distributionsFromResult(simulateDistrictEvent(built.input, SIMULATION_DRAWS, DEFAULT_SIMULATION_SEED)));
       } catch {
@@ -944,10 +837,6 @@ export function earlierPositionsPnw2026(artifact: DistrictArtifact, setting: Cha
     return { positionId, label, simulated: run.row.simulated, p10: run.row.p10, p90: run.row.p90, hit: run.row.covered, note: "" };
   });
 }
-
-// ---------------------------------------------------------------------------
-// Reporting
-// ---------------------------------------------------------------------------
 
 function pad(value: string | number, width: number): string {
   return String(value).padStart(width);
@@ -1002,10 +891,6 @@ function settingText(setting: ChampCutoffSetting): string {
   return `${setting.countMode}/${setting.spreadScale.toFixed(2)}`;
 }
 
-// ---------------------------------------------------------------------------
-// Entry
-// ---------------------------------------------------------------------------
-
 function stripGeneratedDate(source: string): string {
   return source
     .split(/\r?\n/)
@@ -1013,11 +898,7 @@ function stripGeneratedDate(source: string): string {
     .join("\n");
 }
 
-/**
- * The district artifact directory `argv` names with `--dir <path>`, or
- * `LOCAL_DISTRICT_DIR` without it (quick task 261014-qje). A `--dir` with no
- * path after it is refused rather than read as the default.
- */
+/** The `--dir <path>` in `argv`, or the default. A `--dir` with no path is refused. */
 export function districtDirFromArgv(argv: readonly string[]): string {
   const index = argv.indexOf("--dir");
   if (index === -1) return LOCAL_DISTRICT_DIR;
@@ -1177,4 +1058,3 @@ if (isEntryPoint) {
     process.exit(1);
   });
 }
-

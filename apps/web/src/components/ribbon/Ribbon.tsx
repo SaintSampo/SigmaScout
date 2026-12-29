@@ -5,11 +5,7 @@ import { YearSelect } from "./YearSelect.js";
 import { AlgorithmSelect } from "./AlgorithmSelect.js";
 import { SearchBox } from "../search/SearchBox.js";
 
-/**
- * The top ribbon. On desktop: wordmark, the four sections, both global
- * dropdowns and search. On a phone it drops the sections, which `BottomNav`
- * carries instead. It is static chrome and is never gated on a fetch.
- */
+/** The top ribbon. On a phone `BottomNav` carries the sections. Never gated on a fetch. */
 const NAV_LINKS = [
   { to: "/teams", label: "Teams" },
   { to: "/events", label: "Events" },
@@ -17,21 +13,14 @@ const NAV_LINKS = [
   { to: "/methodology", label: "How it works" },
 ] as const;
 
-/**
- * The active-link indicator: on the dark green bar the active link is WHITE
- * with a light green (`--ribbon-accent`) underline; inactive links are
- * translucent white. The page-level `--color-accent` never appears in this
- * component — the ribbon has its own token vocabulary (theme.css
- * `--ribbon-*` block).
- */
+// The ribbon uses its own `--ribbon-*` tokens, never `--color-accent`.
 const ACTIVE_LINK_CLASS =
   "text-role-ribbon-nav whitespace-nowrap border-b-2 border-[var(--ribbon-accent)] pb-[6px] text-[var(--ribbon-ink)] transition-colors";
 const INACTIVE_LINK_CLASS =
   "text-role-ribbon-nav whitespace-nowrap border-b-2 border-transparent pb-[6px] text-[var(--ribbon-ink-muted)] transition-colors hover:text-[var(--ribbon-ink)]";
 
 function NavLinks() {
-  // Four explicit links, not a map: each `to` needs its own literal route
-  // path for the router's typed `search` prop to check.
+  // Explicit links, not a map: each `to` needs its literal path for typed `search`.
   return (
     <nav aria-label="Primary" className="flex items-center gap-[var(--spacing-md)]">
       <Link to="/teams" search={preserveSearch} className={INACTIVE_LINK_CLASS} activeProps={{ className: ACTIVE_LINK_CLASS }}>
@@ -50,7 +39,7 @@ function NavLinks() {
   );
 }
 
-/** The GitHub mark, desktop only. Chrome, not navigation, so it never carries the active underline. */
+/** Not navigation, so never underlined. */
 function GitHubLink() {
   return (
     <a
@@ -80,29 +69,20 @@ export function Ribbon() {
   const isCompact = useIsCompactChrome();
   const isMobile = useIsMobile();
 
-  // The wordmark is the way home. The Σ wears the ribbon's light-green
-  // accent — the one place the site's raw green seed color gets used
-  // near-raw, because it passes contrast on the dark bar (it never does on
-  // white). The grey "Beta" tag sits right after the wordmark, as a sibling
-  // `span` OUTSIDE the `Link` on purpose — the home link's accessible text
-  // must stay exactly the wordmark, so the tag cannot live inside it. A
-  // phone has no room for the tag and leaves it off.
+  // The "Beta" tag sits outside the `Link` so the home link's name is just the wordmark.
   const wordmark = (
     <div className="flex shrink-0 items-baseline gap-[var(--spacing-sm)]">
       <Link to="/" search={preserveSearch} className="text-role-display shrink-0 truncate text-[var(--ribbon-ink)]">
         <span className="text-[var(--ribbon-accent)]">Σ</span>igmaScout
       </Link>
-      {/* The tag and the GitHub mark need a wide bar; from 1024 to 1279 the room goes to the links and search. */}
+      {/* From 1024 to 1279 the room goes to the links and search. */}
       <span className="text-role-label hidden text-[var(--ribbon-ink-muted)] xl:inline">Beta</span>
     </div>
   );
 
   if (isCompact) {
     return (
-      // One row on a phone or an upright tablet: the four sections live on
-      // the bottom bar, so the ribbon holds only the way home, the two global
-      // choices and search (an icon on a phone, the box on a tablet). `overflow-x-clip`, not `-hidden`: `hidden` would
-      // make the header a scroll container and clip the search results.
+      // `overflow-x-clip`, not `-hidden`: `hidden` makes a scroll container and clips the search results.
       <header className="shadow-sm w-full max-w-full overflow-x-clip bg-[var(--ribbon-bg)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
         <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
           <Link to="/" search={preserveSearch} className="shrink-0 text-[20px] leading-none font-semibold tracking-tight text-[var(--ribbon-ink)]">
@@ -110,7 +90,7 @@ export function Ribbon() {
           </Link>
           <span className="flex-1" />
           <GlobalSelects />
-          {/* The phone icon's 44px tap target overhangs the gutter so its glyph lines up with the page edge. */}
+          {/* The 44px tap target overhangs the gutter so the glyph meets the page edge. */}
           <div className={isMobile ? "-mr-[14px] flex shrink-0" : "min-w-0 shrink"}>
             <SearchBox tone="ribbon" />
           </div>
@@ -125,8 +105,7 @@ export function Ribbon() {
         {wordmark}
         <NavLinks />
         <GlobalSelects />
-        {/* Grouped so `justify-between` can't spread the GitHub icon toward
-            the ribbon's center — it must hug the search box. */}
+        {/* Grouped so the GitHub icon hugs the search box. */}
         <div className="flex min-w-0 shrink items-center gap-[var(--spacing-md)]">
           <div className="hidden xl:flex">
             <GitHubLink />

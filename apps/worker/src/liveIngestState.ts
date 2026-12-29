@@ -1,22 +1,8 @@
 /**
- * The per event state the live tick remembers between invocations (quick task
- * 261004-uyc): one JSON blob kept in `event_cursor` under the reserved key
- * `liveIngestCursorKey(eventKey)` (`packages/harness/stateBaseline.ts`), in the
- * row's `last_folded_match_key` column. A tick that answered 304 for every poll
- * holds no match list, so without this blob it could not know the event's phase.
- *
- * THIS PLAN WRITES `phase` ONLY. The two ETags, the two seen flags and the two
- * changed-at times are the shape the endpoint polling rule (`eventPhase.ts`'s
- * `endpointsToPoll`) already reads, and plan 02 (official rankings and
- * alliances) is what fills them. They are not dead fields: the rule consumes
- * them today against their defaults, and the defaults say "never seen".
- *
- * Parsing NEVER throws. A missing row, a malformed blob and a blob of the wrong
- * type all become the default state, and a single wrong typed field falls back to
- * that field's default, because a state blob a later version wrote must not take
- * down the tick that reads it. Serialising uses a FIXED key order, so an
- * unchanged state is byte identical and a "did it change" comparison on the text
- * is exact.
+ * Per event state the tick remembers, stored as JSON in the `last_folded_match_key` column of
+ * `liveIngestCursorKey(eventKey)`. Parsing never throws: bad values fall back to defaults, so a blob
+ * from a later version cannot take down the tick. Keys serialise in a fixed order so a text
+ * comparison detects change.
  */
 import { EVENT_PHASES, type EventPhase } from "./eventPhase.js";
 

@@ -1,16 +1,8 @@
 /**
- * THE VERDICT DRAWER'S MODEL (sketch 025 variant A, quick task 261006-lxp).
- *
- * A blue cell on either Locks tab opens one pane that reads top down as an
- * answer: an eyebrow naming the cell and the team, one headline sentence, two or
- * three figure tiles, the note line, one chart and, on a total, one source line.
- * This module decides every word and number in that pane; `LedgerVerdictDrawer.tsx`
- * only renders what it returns.
- *
- * Pure: no React import. It reads the cutoff through `ledgerCutoffDisplay` and a
- * category chip through `openCellLines`, so the drawer's cutoff figure is the stat
- * line's own and a chip prints exactly what the table cell prints. That import is
- * one way: `LedgerParts.tsx` never imports this module.
+ * Decides every word and number in the verdict drawer, which opens on a blue
+ * cell of either Locks tab. `LedgerVerdictDrawer.tsx` only renders the result.
+ * Pure. It imports from `LedgerParts.tsx` so the drawer prints exactly what the
+ * table prints; that import is one way.
  */
 import { payoutPercentiles, pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
@@ -62,15 +54,15 @@ import type { DistrictEventContribution, DistrictLedgerCell } from "./districtLe
 import type { ChampContribution, ChampFieldMembership, ChampLedgerCell } from "./champLedgerRows.js";
 import type { LedgerCutoffView, SimulatedCutoffRange } from "./predictedCutoff.js";
 
-/** An open cell, the only kind a drawer opens on. */
+/** The only cell kind a drawer opens on. */
 export type VerdictOpenCell = Extract<DistrictLedgerCell, { kind: "open" }>;
 
-/** One named outcome row. Rows arrive points descending, so an earlier row always pays at least as much. */
+/** One named outcome row. Rows arrive points descending. */
 export interface VerdictOutcomeRow {
   readonly key: string;
   readonly label: string;
   readonly points: number;
-  /** The high end of a row whose points are a range: the alliance selection routes. */
+  /** The high end of a points range (alliance selection rows). */
   readonly pointsHigh?: number;
   readonly chance: number;
 }
@@ -116,7 +108,7 @@ export interface VerdictModel {
   readonly sourceChips: readonly VerdictSourceChip[];
 }
 
-/** Which total an event total cell is: a District tab event, or one of the Champ tab's two subtotals. */
+/** Which total an event total cell is. */
 export type VerdictTotalContext =
   | { readonly kind: "event"; readonly eventName: string }
   | { readonly kind: "district" }
@@ -139,21 +131,13 @@ export class MissingTotalContextError extends Error {
 }
 
 /**
- * The named outcome rows a cell prices instead of drawing a histogram, or
- * `undefined` where it draws one (an empty row list included). Every row comes
- * back, the implicit zero point row too, because the headline and the tiles
- * read it; `buildVerdictModel` drops that row from the rendered Playoffs and
- * Awards lists (261007-3ik).
+ * The named outcome rows a cell shows instead of a histogram, or `undefined`
+ * where it draws one. The zero point rows are included because the headline and
+ * tiles read them.
  *
- * A PLAYOFFS CELL THAT CARRIES THE RUN'S ROUTE VIEW (quick task 261014-jfx) gets
- * the zero point mass split into two rows, picked but out and not picked, from
- * the same `cell.selection` the cell's own best guess reads.
- *
- * THE ALLIANCE SELECTION LIST is chosen by DATA, not by category: a run that
- * reported its routes can name them, and a baked event's pmf cannot. Playoffs
- * and Awards list their outcomes by category, priced at the tier's own weight.
- * `namedOutcomes` is false on the Champ tab's District points row, whose cells
- * are sums over several events that no placement or award names.
+ * The alliance selection list is chosen by data: only a run that reported its
+ * routes can name them. `namedOutcomes` is false where cells sum several events,
+ * which no placement or award names.
  */
 export function verdictOutcomeRows(
   cell: VerdictOpenCell,
@@ -254,36 +238,23 @@ export function buildVerdictModel(input: BuildVerdictModelInput): VerdictModel {
     // The likeliest row; on an exact tie the EARLIER row, which pays more.
     let top = outcomes.rows[0]!;
     for (const row of outcomes.rows) if (row.chance > top.chance) top = row;
-    // A PLAYOFFS DRAWER NAMES THE CELL'S BEST GUESS FINISH (third and fourth
-    // grouped, ties to the better finish), so the cell and its drawer read one
-    // finish, while the list below keeps every row separate. Where no single
-    // finish describes the cell the per row pick above stands. The finish can be
-    // not picked (quick task 261014-jfx), named only past half of the runs.
+    // A Playoffs drawer names the cell's best guess finish, so the cell and its
+    // drawer agree. That finish can be "not picked".
     const guess =
       cell.cell === "elim" ? districtPlayoffBestGuess(cell, { season: input.season, tier: input.tier, isRookie: input.isRookie }) : undefined;
     const headlineLabel = guess === undefined ? top.label : DISTRICT_LEDGER_PLAYOFF_FINISH_LABELS[guess.id];
     const headlineChance = guess === undefined ? top.chance : guess.chance;
     const chanceOfPoints = outcomes.rows.reduce((sum, row) => ((row.pointsHigh ?? row.points) > 0 ? sum + row.chance : sum), 0);
-    // The "Out before the top four" and "No award" rows are implicit, and Jacob
-    // asked for them gone from the drawer list (quick task 261007-3ik,
-    // 2026-10-07). A Playoffs list with the route view has a second implicit
-    // zero point row, "Not picked" (quick task 261014-jfx), dropped the same way,
-    // so the shown list stays the paying rows. The headline and both tiles still
-    // read them, which is why this filter runs after `top` and `chanceOfPoints`.
-    // It tests the cell kind, so the Alliance selection list keeps its Not
-    // selected row by construction.
-    // A list holding only the implicit row would render zero rows, and
-    // `DistrictOutcomeList` draws nothing for that. No cell reaches here in that
-    // state today: an alliance placed fifth to eighth is a settled grey cell
-    // (quick task 261008-26o), not an open one with a drawer.
+    // The implicit zero point rows are left out of the shown Playoffs and Awards
+    // lists. Filter here, after `top` and `chanceOfPoints`, which need them. The
+    // alliance selection list keeps its Not selected row.
     const shownRows =
       cell.cell === "elim" || cell.cell === "award" ? outcomes.rows.filter((row) => row.key !== "none" && row.key !== "notPicked") : outcomes.rows;
     return {
       eyebrow,
       headline: districtLedgerVerdictOutcomeHeadline(headlineLabel, headlineChance),
-      // The Playoffs tile reads `best guess`: a picked finish can be the cell's
-      // best guess while not picked is the single largest outcome, so `most
-      // likely` would sometimes be false there (Jacob, 2026-10-14).
+      // The Playoffs tile says "best guess": that finish is not always the
+      // single most likely outcome.
       tiles: [
         tile("mostLikely", headlineLabel, cell.cell === "elim" ? DISTRICT_LEDGER_VERDICT_PLAYOFF_TILE_LABEL : undefined),
         tile("chanceOfPoints", districtLedgerVerdictChanceOfPoints(chanceOfPoints)),
@@ -375,9 +346,8 @@ export function buildVerdictModel(input: BuildVerdictModelInput): VerdictModel {
 }
 
 /**
- * The District grand total's source line: every settled event summed into ONE
- * earned chip naming them in row order, a predicted chip per open event, and the
- * rookie bonus where there is one.
+ * The District grand total's source line: one earned chip for all settled
+ * events, a predicted chip per open event, and the rookie bonus.
  */
 export function districtGrandSourceChips(contributions: readonly DistrictEventContribution[], rookieBonus: number): VerdictSourceChip[] {
   const chips: VerdictSourceChip[] = [];
@@ -399,10 +369,8 @@ export function districtGrandSourceChips(contributions: readonly DistrictEventCo
 }
 
 /**
- * The Champ grand total's source line: the district row, then the DCMP row, then
- * the rookie bonus. The DCMP row reads "district points only" wherever it adds
- * nothing to the figure: a team out of the field, a district only grand total,
- * or a championship not yet priced.
+ * The Champ grand total's source line. The DCMP chip reads "district points
+ * only" wherever the DCMP adds nothing to the figure.
  */
 export function champGrandSourceChips(
   contributions: readonly ChampContribution[],
@@ -441,12 +409,8 @@ export function champGrandSourceChips(
 const CATEGORY_CHIP_CELLS = ["qual", "alliance", "elim", "award"] as const;
 
 /**
- * A total's source line: one chip per category, settled ones as their earned
- * figure and open ones as exactly what the table cell prints. Any other cell
- * kind (unavailable, not in the field, not yet priced) is skipped.
- *
- * `pricing` is the SAME value the table cell receives, so a chip prints the
- * same pays line the cell does (quick task 261008-3il).
+ * A total's source line, one chip per category. Pass the same `pricing` the table
+ * cell gets, so a chip prints the same pays line.
  */
 export function verdictCategoryChips(cells: readonly ChampLedgerCell[], pricing?: DistrictCellPricing): VerdictSourceChip[] {
   const chips: VerdictSourceChip[] = [];
@@ -455,7 +419,7 @@ export function verdictCategoryChips(cells: readonly ChampLedgerCell[], pricing?
     if (category === undefined) continue;
     const label = DISTRICT_LEDGER_VERDICT_CHIP_LABELS[category];
     if (cell.kind === "final") {
-      // A settled Playoffs value that is not TBA's own number yet reads "up to N" here as in the table (quick task 261010-66y, D6).
+      // A settled Playoffs value TBA has not posted yet reads "up to N", as in the table.
       chips.push({ kind: "category", label, figure: districtLedgerFinalFigure(cell.earned, cell.upTo === true), small: undefined, open: false });
     } else if (cell.kind === "open") {
       const lines = openCellLines(cell, pricing);

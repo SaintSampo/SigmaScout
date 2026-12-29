@@ -1,25 +1,14 @@
 /**
- * 2022 (Rapid React) RP rule module. Source: 2022 FRC Game Manual §6.4.1, Table 6-1.
- * Verified by corpus reconciliation (`reconciliation.test.ts`) against TBA's
- * recorded `cargoBonusRankingPoint`/`hangarBonusRankingPoint` flags, for every
- * played, non-offseason `qm` match with a breakdown.
+ * 2022 (Rapid React) ranking point rules (Game Manual 6.4.1, Table 6-1).
  *
- * Deliberately never read: `autoPoints`/`teleopPoints` (roll-ups),
- * `autoCargoLower*`/`autoCargoUpper*`/`teleopCargo*` (per-goal detail), and the
- * per-robot `endgameRobot1/2/3`/`taxiRobot1/2/3` fields.
- *
- * Thresholds compare with `>=` (the manual states every bonus as "at least N").
- *
- * Known data artifact: a small Cargo Bonus mismatch rate at Regional/District
- * events, running in both directions (so not a threshold error) and concentrated
- * in a few anomalous events (2022azfl, 2022txwac and others). Tolerated in
- * `reconciliation.test.ts`, never chased by changing this rule.
+ * A few events show a small Cargo Bonus mismatch in both directions. It is
+ * tolerated in `reconciliation.test.ts`; do not change the rule to chase it.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
 import { assertFiniteThresholdVariables, evaluateBonusPredicates, eventTierFor } from "./constants.js";
 
-/** Only the fields this module reads; zod's default strip mode drops the rest without erroring (deliberately not `.passthrough()`/`.loose()`). */
+/** Only the fields read; zod strips the rest. */
 const SideSchema = z.object({
   matchCargoTotal: z.number().finite(),
   autoCargoTotal: z.number().finite(),
@@ -34,39 +23,39 @@ const Rp2022Schema = z.object({
   blue: SideSchema,
 });
 
-/** Quintet condition: `autoCargoTotal >= 5` reduces the Cargo Bonus threshold. Not tiered (manual Table 6-1 states one flat number). */
+/** Auto cargo that makes a quintet, which lowers the Cargo Bonus threshold. */
 const QUINTET_AUTO_CARGO_THRESHOLD: RpTieredThreshold = { base: 5, districtChampionship: 5, championship: 5 };
 
-/** Cargo Bonus threshold when quintet NOT achieved: `matchCargoTotal >= 20`. Not tiered. */
+/** Cargo Bonus, no quintet. */
 const CARGO_BONUS_THRESHOLD_NON_QUINTET: RpTieredThreshold = { base: 20, districtChampionship: 20, championship: 20 };
 
-/** Cargo Bonus threshold when quintet achieved: `matchCargoTotal >= 18`. Not tiered. */
+/** Cargo Bonus with quintet. */
 const CARGO_BONUS_THRESHOLD_QUINTET: RpTieredThreshold = { base: 18, districtChampionship: 18, championship: 18 };
 
-/** Hangar Bonus threshold: `endgamePoints >= 16`. Not tiered. */
+/** Hangar Bonus, on `endgamePoints`. */
 const HANGAR_BONUS_THRESHOLD: RpTieredThreshold = { base: 16, districtChampionship: 16, championship: 16 };
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "matchCargoTotal",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: no cargo cap.
+    // No cargo cap.
     lattice: { step: 1, min: 0 },
   },
   {
     name: "autoCargoTotal",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: no AUTO cargo cap (human players may score too).
+    // No AUTO cargo cap (human players may score too).
     lattice: { step: 1, min: 0 },
   },
   {
     name: "endgamePoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: LOW 4 / MID 6 / HIGH 10 / TRAVERSAL 15 per robot, gcd 1.
+    // LOW 4 / MID 6 / HIGH 10 / TRAVERSAL 15 per robot.
     lattice: { step: 1, min: 0, max: 45 },
   },
 ];
@@ -135,7 +124,7 @@ export const rp2022: RpRuleModule = {
     };
   },
 
-  /** Fully computable from tracked threshold variables; no untracked alliance-level gate. */
+  /** Fully computable from tracked variables. */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

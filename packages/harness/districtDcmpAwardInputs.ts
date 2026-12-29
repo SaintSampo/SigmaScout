@@ -1,23 +1,6 @@
 /**
- * A district artifact's teams, as the DCMP award eligibility rule reads them
- * (quick task 261014-i8i).
- *
- * ONE CONVERSION FOR BOTH CALLERS. The browser (`dcmpAwardInputs.ts`) and the
- * publisher's bake (`publishDistricts.ts`) both turn a `DistrictArtifact` into
- * `dcmpAwardEligibility`'s input here, so the champ draws, the per event DCMP
- * run and a baked sidecar read the same teams, the same held awards and the
- * same district events.
- *
- * `districtEventKeys` is the union, by key, of the team's played and remaining
- * entries whose tier is `district`: the same set the web's
- * `tierEvents(team, "district")` yields. A DCMP tier entry is never one of
- * them, so a DCMP tier award never makes a team eligible.
- *
- * `districtEventWeeksFromArtifact` (quick task 261014-qje, Q-05) is the week
- * lookup the district event eligibility reads: a team that won Impact,
- * Engineering Inspiration or Rookie All Star at an EARLIER week's district
- * event cannot win it again. One conversion for the browser and the publisher,
- * as above.
+ * Turns a district artifact into the DCMP award eligibility inputs. Shared by the browser and
+ * the publisher so both read the same teams and held awards.
  */
 import type { DcmpEligibilityTeam } from "../core/districts/dcmpAwardEligibility.js";
 import type { DistrictAwardProfile } from "../core/districts/ledgerSimulation.js";
@@ -43,11 +26,7 @@ export function dcmpEligibilityTeamsFromArtifact(
   });
 }
 
-/**
- * Each event's TBA competition week, from the artifact's played and remaining
- * rows (both tiers), the first row met in team order. A `null` week stays
- * `null`: the district eligibility reads a null week as never earlier.
- */
+/** Each event's competition week from the artifact's rows. A `null` week reads as never earlier. */
 export function districtEventWeeksFromArtifact(artifact: DistrictArtifact): Map<string, number | null> {
   const weeks = new Map<string, number | null>();
   for (const team of artifact.teams) {

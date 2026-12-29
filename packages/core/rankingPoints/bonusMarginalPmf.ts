@@ -1,31 +1,9 @@
 /**
- * The ranking-point pmf built from PER-BONUS MARGINAL probabilities and a win
- * probability, with no threshold-variable moments at all.
- *
- * `analyticPmf.ts` builds SPR's RP odds from a fitted distribution over each
- * threshold variable (moments, a marginal family, a tier threshold). EPA's RP
- * odds come from Statbotics' method instead (quick task 260929-mat): every team
- * carries one rating per bonus, the alliance sums them and `unit_sigmoid` turns
- * the sum into a probability. What reaches this module is therefore one number
- * per bonus per alliance, and this module only has to compose those numbers into
- * the same published shapes `analyticRpPmf` returns, so the rank simulation and
- * the web read EPA's odds exactly as they read SPR's.
- *
- * Composition rules:
- *   - A bonus is an independent Bernoulli `[1 - p, p]` (Statbotics treats each
- *     `rp_x` independently).
- *   - EXCEPT a `nestedSameVariable` group (2026 energized and supercharged), whose
- *     joint is an interval probability: sorted by the resolved tier threshold,
- *     clamped monotone non-increasing (`q_hard = min(q_hard, q_easy)`) and
- *     enumerated as the telescoping count pmf `[1 - q0, q0 - q1, ..., q_last]`,
- *     so "the harder bonus without the easier one" never carries mass. The
- *     published per-bonus marginals are the CLAMPED values.
- *   - The outcome is binary, `[pRedWin, 0, 1 - pRedWin]`: EPA models no tie,
- *     matching Statbotics' binary `win_prob`. Bonus RP is independent of the
- *     outcome.
- *
- * Pure and Worker-importable: no Node-only API, no binding. SPR never calls it,
- * and `analyticPmf.ts` is not edited by it; only its shared shapes are reused.
+ * RP pmfs built from per bonus probabilities and a win probability, with no
+ * threshold moments. EPA's RP odds use this (Statbotics' method); the output
+ * shape matches `analyticRpPmf`. Bonuses are independent, except nested ones on
+ * one variable. There is no tie, and bonus RP is independent of the outcome.
+ * Worker importable.
  */
 import type { CompLevel } from "../algorithms/types.js";
 import { convolvePmf, type AnalyticRpPmfResult, type RpOutcomeDistribution } from "./analyticPmf.js";
@@ -41,7 +19,7 @@ import {
 export interface BonusMarginalRpPmfInput {
   readonly redBonusProbabilities: readonly number[];
   readonly blueBonusProbabilities: readonly number[];
-  /** The algorithm's own published win probability; the tie share is 0. */
+  /** The tie share is 0. */
   readonly pRedWin: number;
   readonly ruleModule: RpRuleModule;
   readonly eventType: number;
@@ -68,7 +46,7 @@ interface AllianceBonus {
   readonly bonusProbabilities: number[];
 }
 
-/** One alliance's bonus-only pmf from its per-bonus marginals, with nested groups enumerated by interval. */
+/** One alliance's bonus only pmf. */
 function allianceBonus(probabilities: readonly number[], ruleModule: RpRuleModule, eventType: number, label: string): AllianceBonus {
   const season = ruleModule.season;
   const names = ruleModule.bonusNames;
@@ -90,7 +68,7 @@ function allianceBonus(probabilities: readonly number[], ruleModule: RpRuleModul
   const published = new Map<string, number>();
   let pmf: number[] = [1];
 
-  // Nested predicates grouped by threshold variable; every other bonus is independent.
+  // Nested predicates group by variable; every other bonus is independent.
   const nestedByVariable = new Map<string, NestedPredicate[]>();
   for (const predicate of ruleModule.bonusPredicates) {
     if (predicate.kind === "nestedSameVariable") {
@@ -135,7 +113,7 @@ function allianceBonus(probabilities: readonly number[], ruleModule: RpRuleModul
     const qs: number[] = [];
     for (const { member } of sorted) {
       const raw = byName.get(member.name)!;
-      // Clamped monotone non-increasing: a harder threshold can never be likelier.
+      // A harder threshold can never be likelier.
       qs.push(qs.length === 0 ? raw : Math.min(raw, qs[qs.length - 1]!));
     }
     const n = qs.length;
@@ -156,7 +134,7 @@ function allianceBonus(probabilities: readonly number[], ruleModule: RpRuleModul
   return { pmf, bonusProbabilities: names.map((name) => published.get(name)!) };
 }
 
-/** Outcome-RP pmf of length `winRp + 1`: loss at index 0, tie at `tieRp`, win at `winRp`, accumulated with `+=`. */
+/** Outcome pmf of length `winRp + 1`. Uses `+=` because indexes could coincide. */
 function outcomePmf(winProb: number, tieProb: number, loseProb: number, winRp: number, tieRp: number): number[] {
   const pmf = new Array<number>(winRp + 1).fill(0);
   pmf[winRp]! += winProb;
@@ -166,10 +144,8 @@ function outcomePmf(winProb: number, tieProb: number, loseProb: number, winRp: n
 }
 
 /**
- * One match's RP pmfs for both alliances from per-bonus marginals and a win
- * probability. A non-qualification `compLevel` short-circuits to `P(RP=0)=1`,
- * mirroring `analyticRpPmf`. The result carries no `marginals` or
- * `marginalResolution` fields: no distribution is fitted here.
+ * One match's RP pmfs from per bonus probabilities. A non qualification match is
+ * `P(RP=0)=1`. No marginals are fitted, so none are returned.
  */
 export function bonusMarginalRpPmf(input: BonusMarginalRpPmfInput): AnalyticRpPmfResult {
   const { ruleModule, eventType, compLevel, pRedWin } = input;

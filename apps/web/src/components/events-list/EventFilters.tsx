@@ -9,14 +9,9 @@ import { useFilterSheetStore } from "@/stores/filterSheet";
 import { filterOptions, MAX_SEASON_WEEK, WEEK_SPECIAL_VALUES, type EventFilterOptionLists, type EventFilters as EventFiltersModel, type EventRow, type WeekFilterValue } from "./filterModel";
 
 /**
- * The desktop inline control row and the phone filter sheet, both writing to
- * the URL. Filter and sort state never lives HERE — this component reports
- * changes up via callbacks; the caller (`events.tsx`) owns reading/writing
- * the URL through `EventsSearchSchema`. The one piece of state this file
- * DOES own locally is the mobile sheet's in-progress draft — deliberately
- * not the URL and not the Zustand store: the "Apply filters" button means
- * selections inside the sheet are staged, not applied immediately, unlike
- * the desktop row.
+ * The desktop filter row and the phone filter sheet. Filter state lives in the
+ * URL, owned by the caller. The only local state is the sheet's draft, staged
+ * until "Apply filters".
  */
 
 const ALL_VALUE = "__all__";
@@ -33,18 +28,9 @@ export interface EventFiltersProps {
 }
 
 /**
- * Reader-facing label for one week-filter value: stored week indexes are
- * 0-based, readers count from Week 1; the specials carry their own names.
- *
- * The `+ 1` is guarded rather than merely unreached. `filterOptions` no
- * longer OFFERS an out-of-band week as a numeric option, but this function is
- * also reached by the active-filter chip, which renders whatever
- * `EventsSearchSchema` let through the URL — and that schema accepts any
- * integer by design (a value matching no real option is not an error, it just
- * matches nothing). So a hand-edited `?week=16` would still have produced a
- * chip reading "Week 17". The bound lives HERE too, which makes it impossible
- * for this function to name a week of the season that does not exist,
- * independent of who calls it. See `filterModel.ts`'s `MAX_SEASON_WEEK`.
+ * Label for a week value; stored weeks are 0 based. The bound is checked here
+ * too because the URL accepts any integer, and the chip must never name a week
+ * that does not exist.
  */
 export function weekFilterLabel(week: WeekFilterValue): string {
   if (week === "week0") return "Week 0";
@@ -54,7 +40,7 @@ export function weekFilterLabel(week: WeekFilterValue): string {
   return week > MAX_SEASON_WEEK ? "Other" : `Week ${week + 1}`;
 }
 
-/** Reads a `SelectItem`'s string value back to a `WeekFilterValue`, testing the special tokens against `WEEK_SPECIAL_VALUES` itself rather than a second hand-written list that a new bucket could drift from (`"other"` did have to be added in two places before this). */
+/** Reads a `SelectItem` value back to a `WeekFilterValue`. */
 function parseWeekValue(raw: string): WeekFilterValue {
   const special = WEEK_SPECIAL_VALUES.find((value) => value === raw);
   return special ?? Number(raw);
@@ -117,7 +103,6 @@ function DimensionControls({
   );
 }
 
-/** Long country/district names truncate at a fixed max-width, the full text on the native title affordance. */
 function ActiveFilterChips({ filters }: { filters: EventFiltersModel }) {
   const chips: Array<{ key: string; label: string }> = [];
   if (filters.week !== undefined) chips.push({ key: "week", label: weekFilterLabel(filters.week) });
@@ -169,9 +154,7 @@ function MobileFilterSheet({ options, filters, onFiltersChange, onClearFilters }
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
-      // Reset the draft to the currently COMMITTED filters every time the
-      // sheet opens, so a prior unapplied edit never leaks into a later
-      // session.
+      // Start from the committed filters, so an unapplied edit does not leak back.
       setDraft(filters);
       open();
     } else {
@@ -210,11 +193,8 @@ function MobileFilterSheet({ options, filters, onFiltersChange, onClearFilters }
       <SheetContent
         side="bottom"
         /*
-         * `dvh`, not `vh`: on a phone `vh` is measured against the viewport
-         * with the URL bar collapsed, so an 80vh sheet can extend past the
-         * visible area while the bar is showing, which puts "Clear filters"
-         * below the fold. `pb-[env(safe-area-inset-bottom)]` keeps the
-         * footer clear of the home indicator on a notched device.
+         * `dvh`, not `vh`: `vh` ignores the phone URL bar and can push "Clear
+         * filters" below the fold. The bottom padding clears the home indicator.
          */
         className="flex max-h-[85dvh] w-full max-w-full flex-col overflow-x-hidden pb-[env(safe-area-inset-bottom)]"
       >

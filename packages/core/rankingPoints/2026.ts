@@ -1,16 +1,8 @@
 /**
- * 2026 (REBUILT) RP rule module. Source: 2026 FRC Game Manual §6.5.3, Tables 6-4/6-5.
- * Verified by corpus reconciliation (`reconciliation.test.ts`) against TBA's
- * recorded `energizedAchieved`/`superchargedAchieved`/`traversalAchieved` flags.
+ * 2026 (REBUILT) ranking point rules (Game Manual 6.5.3, Tables 6-4 and 6-5).
  *
- * Deliberately never read: `hubScore.totalPoints` (numerically equal to
- * `hubScore.totalCount` in sampled data, but a point total, not the raw count the
- * Energized/Supercharged thresholds gate on), every other `hubScore.*Count`/`uncounted`
- * field, `totalAutoPoints`/`totalTeleopPoints` (roll-ups), `penalties` (string), and
- * the per-robot `autoTowerRobot1/2/3`/`endGameTowerRobot1/2/3` fields.
- *
- * Thresholds compare with `>=`. The Energized and Supercharged tier values are
- * manual-confirmed and match exact corpus boundaries at every tier.
+ * The thresholds gate on the raw fuel count `hubScore.totalCount`, never
+ * `.totalPoints`.
  */
 import { z } from "zod";
 import type { BonusPredicate, RpParsedResult, RpRuleModule, RpThresholdPrediction, RpThresholdVariable, RpTieredThreshold } from "./constants.js";
@@ -34,38 +26,36 @@ const Rp2026Schema = z.object({
   blue: SideSchema,
 });
 
-/** Energized threshold on `hubScore.totalCount` (raw fuel count, never `.totalPoints`). */
+/** Energized, on the raw fuel count. */
 const ENERGIZED_THRESHOLD: RpTieredThreshold = { base: 100, districtChampionship: 240, championship: 360 };
 
-/** Supercharged threshold on `hubScore.totalCount`. District Championship does not bump, unlike Energized. */
+/** Supercharged. District Championship does not bump. */
 const SUPERCHARGED_THRESHOLD: RpTieredThreshold = { base: 360, districtChampionship: 360, championship: 500 };
 
-/** Traversal threshold on `totalTowerPoints` (`autoTowerPoints + endGameTowerPoints`). Not tiered: 0 mismatches at every event type. */
+/** Traversal, on auto plus endgame tower points. */
 const TRAVERSAL_THRESHOLD: RpTieredThreshold = { base: 50, districtChampionship: 50, championship: 50 };
 
-// Every variable declares "lattice"; the shipping evidence is data/baselines/rp-bonus-arms-2026-09.json.
+// Lattice evidence: data/baselines/rp-bonus-arms-2026-09.json.
 const THRESHOLD_VARIABLES: readonly RpThresholdVariable[] = [
   {
     name: "hubTotalCount",
     unit: "count",
     marginalFamily: "lattice",
-    // Rule: manual sets no FUEL cap.
+    // No fuel cap.
     lattice: { step: 1, min: 0 },
   },
   {
     name: "totalTowerPoints",
     unit: "points",
     marginalFamily: "lattice",
-    // Rule: Table 6-4: AUTO LEVEL 1 15 (2 ROBOTS max); TELEOP LEVEL 1/2/3 10/20/30 per robot: 2 x 15 + 3 x 30.
+    // AUTO LEVEL 1 15 (2 robots max); TELEOP levels 10/20/30 per robot.
     lattice: { step: 5, min: 0, max: 120 },
   },
 ];
 
 /**
- * `energized` and `supercharged` threshold the same variable and
- * `SUPERCHARGED_THRESHOLD[tier] >= ENERGIZED_THRESHOLD[tier]` at every tier, so
- * supercharged implies energized: the joint is an interval probability
- * (`P(both) = P(supercharged)`), never a product of independents.
+ * Supercharged implies Energized at every tier (same variable, higher bar), so
+ * P(both) = P(supercharged), never a product of independents.
  */
 const BONUS_PREDICATES: readonly BonusPredicate[] = [
   {
@@ -142,7 +132,7 @@ export const rp2026: RpRuleModule = {
     };
   },
 
-  /** Fully computable from tracked threshold variables; no untracked alliance-level gate. */
+  /** Fully computable from tracked variables. */
   predictThresholds(values: Readonly<Record<string, number>>, eventType: number): RpThresholdPrediction {
     return evaluateBonusPredicates(BONUS_PREDICATES, values, eventType);
   },

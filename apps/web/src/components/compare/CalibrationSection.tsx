@@ -1,17 +1,8 @@
 /**
- * The Compare page's Calibration section: per-algorithm PLAIN-LANGUAGE
- * CARDS. Each published algorithm gets one card carrying a headline
- * sentence anchored at the ~70% confidence bin, a bin-by-bin list of
- * readable rows ("predicted 74% → actual 71%", sample counts, sparse tags,
- * empties named rather than hidden), and a small deviation-bars chart as
- * supporting evidence — plain inline SVG, no Recharts, no lazy chunk.
- *
- * A LOCAL year `Select` defaults to the most recent season; the shared
- * `compLevelView` state is consumed as a prop, never re-declared here;
- * every rendered number derives from the fetched artifacts at run time via
- * `calibrationCards.ts`; series colour only ever goes through
- * `var(--compare-algo-*)` tokens (`comparePalette.test.ts` enforces the
- * no-raw-hex rule file-wide).
+ * The Compare page's Calibration section: one plain language card per
+ * algorithm, each with a headline sentence, a row per confidence bin and a
+ * small inline SVG chart. Numbers come from the artifacts via
+ * `calibrationCards.ts`.
  */
 import { useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,28 +18,22 @@ export const CALIBRATION_YEAR_SELECT_TESTID = "compare-calibration-year-select";
 export const calibrationCardTestId = (algorithmId: string) => `compare-calibration-card-${algorithmId}`;
 export const calibrationCardSentenceTestId = (algorithmId: string) => `compare-calibration-sentence-${algorithmId}`;
 
-/** Defaults to the most recent year, per the Copywriting Contract's year-selector row. */
+/** The most recent season. */
 export const DEFAULT_CALIBRATION_YEAR = 2026;
 
-/** The sketch's empty-bin sentence, verbatim. */
 export const CALIBRATION_EMPTY_RANGE_TEXT = "No matches landed in this confidence range.";
-/** The sketch's sparse tag, verbatim. */
 export const CALIBRATION_SPARSE_TAG = "small sample";
 
 /**
- * The concept explainer. The diagonal orientation: OPR's worked case —
- * predicted 85.3%, observed 52.8% — plots BELOW the diagonal (observed <
- * predicted), so BELOW is the more-confident clause and ABOVE is the
- * too-cautious one. (The variant-C cards state each bin in words, so the
- * "line" imagery here maps to each card's deviation bars: below zero = more
- * confident than reality, above zero = too cautious.)
+ * A bar below zero means more confident than reality (observed under
+ * predicted); above means too cautious.
  */
 export const CALIBRATION_EXPLAINER =
   "When an algorithm gives red a 70% chance, red should win about 70% of the time. These cards check that for each confidence range. A bar below the line means too confident. A bar above means too cautious.";
 
 export interface CalibrationSectionProps {
   readonly artifactsByYear: ReadonlyMap<number, CompareArtifact>;
-  /** The shared compLevelView state, read here as a prop — declared nowhere in this file as its own state. */
+  /** Shared with the accuracy table; not state here. */
   readonly compLevelView: CompareCompLevelView;
 }
 
@@ -56,16 +41,13 @@ const MINI_W = 260;
 const MINI_H = 88;
 const MINI_MARGIN = { left: 8, right: 8, top: 8, bottom: 6 };
 
-/** The sketch's mini deviation chart: one bar per valid bin at its nominal midpoint, from the zero line, sharing scale `d` across all three cards. */
+/** One bar per valid bin. `d` is the scale shared by all three cards. */
 function MiniDeviationChart({ card, algorithmId, d }: { card: CalibrationCardModel; algorithmId: PublishedAlgorithmId; d: number }) {
   const x0 = MINI_MARGIN.left;
   const x1 = MINI_W - MINI_MARGIN.right;
   const yZero = MINI_H / 2;
   const yScale = (MINI_H / 2 - MINI_MARGIN.top) / d;
-  // The divisor is derived from the row count actually being rendered
-  // (guarded against zero so the division can never produce a non-finite
-  // width), rather than hardcoded, since a mismatch with the PUBLISHED bin
-  // count would overflow the SVG on one side.
+  // Use the row count actually rendered, or the SVG can overflow. Guard against zero.
   const slotW = (x1 - x0) / Math.max(card.rows.length, 1);
   const barW = slotW * 0.62;
 
@@ -102,9 +84,8 @@ function MiniDeviationChart({ card, algorithmId, d }: { card: CalibrationCardMod
 }
 
 function SparseTag() {
-  // Deliberately NEUTRAL — never a tier token: `comparePalette.test.ts`
-  // enforces that the tier vocabulary and the compare-algo trio are kept off
-  // one rendered surface (the EPA violet / epic purple collision).
+  // Neutral on purpose: tier colours never share a surface with the algorithm
+  // colours (EPA violet would read as epic purple). `comparePalette.test.ts` checks it.
   return (
     <span className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[6px] text-role-label text-[var(--color-text-muted)]">
       {CALIBRATION_SPARSE_TAG}
@@ -122,9 +103,7 @@ function CalibrationCard({ algorithmId, card, d }: { algorithmId: PublishedAlgor
       </div>
       <p data-testid={calibrationCardSentenceTestId(algorithmId)} className="text-role-body text-[var(--color-text-primary)]">
         {card.headline === null ? (
-          // Renders the shared constant `NO_USABLE_BINS_SENTENCE` rather
-          // than a second inlined string, so this card and
-          // `calibrationSeries.ts` can never drift apart.
+          // The shared constant, so the two places cannot drift.
           NO_USABLE_BINS_SENTENCE
         ) : (
           <>
@@ -174,8 +153,7 @@ export function CalibrationSection({ artifactsByYear, compLevelView }: Calibrati
     const slice = artifact?.slices.find((s) => s.algorithmId === algorithmId && s.season === year && s.compLevelView === compLevelView);
     return { algorithmId, card: buildCalibrationCard(slice ?? { calibrationBins: [] }) };
   });
-  // The sketch's shared scale: one `d` across all three cards so a bar's
-  // height means the same thing card to card.
+  // One scale for all cards, so bar height means the same on each.
   const d = niceCeil(
     cards.reduce((m, c) => Math.max(m, c.card.maxAbsDeviation), 0),
     0.05,

@@ -1,26 +1,14 @@
 /**
- * Bounded-concurrency, backpressured, first-error-wins task queue for the
- * publisher's uploads (quick task 260913-nvn).
- *
- * `publishSeasons` builds artifacts synchronously; before this queue existed
- * every body in a (season, algorithm) block was held until the block's final
- * `Promise.all`, so building and uploading never overlapped. Here, `enqueue`
- * resolves as soon as a task is ACCEPTED — immediately while fewer than
- * `maxPending` tasks are queued or running, otherwise once one settles — and
- * that await is the build loop's yield point: uploads drain while the next
- * artifact builds, and at most `maxPending` bodies are held in memory.
- *
- * The queue knows nothing about R2. The caller's task does the put, so
- * `r2Client.ts`'s own retry/backoff policy is untouched; a task that still
- * rejects after those retries is the queue's first error. From then on every
- * `enqueue` rejects with it, tasks still waiting for a slot are dropped
- * without starting, and `drain` rejects with it. Every task promise is caught
- * internally, so a failure never surfaces as an unhandled rejection.
+ * Bounded upload queue with backpressure; the first error wins. `enqueue`
+ * resolves when a task is accepted, so uploads run while the next artifact
+ * builds and at most `maxPending` bodies are held. Retries belong to the task.
+ * After the first error every `enqueue` and `drain` rejects with it and waiting
+ * tasks are dropped. No unhandled rejections.
  */
 export interface UploadQueueOptions {
   /** Tasks running at once. At least 1. */
   readonly concurrency: number;
-  /** Tasks queued-plus-running before `enqueue` blocks. Defaults to `concurrency * 2`; must be at least `concurrency`. */
+  /** Defaults to `concurrency * 2`; at least `concurrency`. */
   readonly maxPending?: number;
 }
 
@@ -33,9 +21,9 @@ export class UploadQueue {
   #running = 0;
   #error: { readonly value: unknown } | undefined;
   #closed = false;
-  /** `enqueue` callers blocked on backpressure; each is woken to re-check capacity. */
+  /** `enqueue` callers blocked on backpressure. */
   #acceptWaiters: (() => void)[] = [];
-  /** `drain`/`abandon` callers, woken whenever the queue may have gone idle. */
+  /** `drain` and `abandon` callers. */
   #idleWaiters: (() => void)[] = [];
 
   constructor(options: UploadQueueOptions) {
@@ -51,7 +39,7 @@ export class UploadQueue {
     this.#maxPending = maxPending;
   }
 
-  /** Resolves once `task` is accepted (not once it completes); rejects with the queue's first error. */
+  /** Resolves on acceptance, not completion. */
   async enqueue(task: Task): Promise<void> {
     for (;;) {
       if (this.#error !== undefined) throw this.#error.value;
@@ -63,17 +51,13 @@ export class UploadQueue {
     this.#pump();
   }
 
-  /** Waits for every accepted task to settle; rejects with the first error. */
+  /** Waits for all accepted tasks; rejects with the first error. */
   async drain(): Promise<void> {
     await this.#waitForIdle();
     if (this.#error !== undefined) throw this.#error.value;
   }
 
-  /**
-   * Drops tasks still waiting for a slot, refuses further enqueues, and waits
-   * for in-flight tasks to settle, ignoring their outcomes. For the caller's
-   * own failure path: the caller rethrows its original error afterwards.
-   */
+  /** Drops waiting tasks, refuses new ones and waits for running ones, ignoring outcomes. */
   async abandon(): Promise<void> {
     this.#closed = true;
     this.#waiting.length = 0;

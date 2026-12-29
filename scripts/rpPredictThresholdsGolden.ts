@@ -1,24 +1,10 @@
 /**
- * The deterministic golden-oracle grid generator. Pure, exported,
- * entry-point guarded — importing this module never runs a generation
- * pass, via the same `async function main()` + `isEntryPoint` guard shape
- * this file's own `main()` below uses.
+ * Writes the golden oracle for `predictThresholds`
+ * (`packages/core/rankingPoints/predictThresholdsGolden.json`) from a value grid
+ * over every season's threshold variables.
  *
- * `buildGridRows(season, eventType)` synthesizes a value grid over every
- * threshold variable a season declares and evaluates it through that
- * season's LIVE `predictThresholds` — so running this script against the
- * pre-rewrite tree captures pre-rewrite behavior, and calling the same
- * function again post-rewrite reproduces it if and only if nothing changed.
- * `digestRows(rows)` hashes a set of already-evaluated rows into one sha256
- * digest. `main()` (this file's own entry point) writes the committed
- * oracle, `packages/core/rankingPoints/predictThresholdsGolden.json`.
- *
- * **Regeneration is gated on the GRID itself changing — never on a failing
- * assertion.** Regenerating to make a red `predictThresholdsGolden.test.ts`
- * green launders a behavior regression into the oracle that exists to catch
- * exactly that. If the test goes red and the cause is not an obvious,
- * nameable transcription slip, stop and report — do not touch this file's
- * committed output.
+ * Regenerate only when the grid itself changes, never to turn a red test green.
+ * That would write the regression into the oracle meant to catch it.
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -28,30 +14,20 @@ import { pathToFileURL } from "node:url";
 import { mulberry32 } from "../packages/core/algorithms/simulation/rankSimulation.js";
 import { RP_REGISTERED_SEASONS, rpRuleModuleForSeason } from "../packages/core/rankingPoints/rules.js";
 
-/** Bumped only when the grid's own shape changes (ladder, row families, row counts) — never in response to a red test. */
+/** Bump only when the grid's shape changes. */
 export const GRID_VERSION = 1;
 
 const GOLDEN_JSON_PATH = join("packages", "core", "rankingPoints", "predictThresholdsGolden.json");
 
-/**
- * The three real TBA `event_type` values exercising `eventTierFor`'s
- * base / districtChampionship / championship mapping — never an `EventTier`
- * named directly, so the mapping itself stays on the path this grid
- * exercises.
- */
+/** TBA `event_type` values for the base, district championship and championship tiers. */
 export const GRID_EVENT_TYPES = [0, 2, 3] as const;
 
-/** How many independently-drawn rows the random family contributes per (season, eventType) grid. */
 export const RANDOM_ROWS_PER_SEASON_TIER = 3000;
 
-/** The "far from every threshold" value every OTHER variable takes in the boundary family's "others-high" context. */
+/** The value of every other variable in the "others-high" rows. */
 const HIGH_CONTEXT_VALUE = 1000;
 
-/**
- * Every tiered-threshold and plain-definitional-constant value reachable
- * from any season module's `predictThresholds`, sourced by season/bonus so
- * a future threshold correction is visible as a diff here too.
- */
+/** Every threshold any season's `predictThresholds` uses. */
 const THRESHOLD_VALUES: readonly number[] = [
   // 2016: breach (4), capture tower (0), capture robot (3), the damaged-defense indicator (2)
   4, 0, 3, 2,
@@ -81,12 +57,7 @@ function multiplesUpTo(step: number, max: number): number[] {
   return out;
 }
 
-/**
- * Every raw point value the three divisor-based derivations can legitimately
- * take: 2016's tower halves (divisors 5 and 15, up to 45), 2017's rotor
- * halves (divisors 60 and 40, up to 240/160), 2023's links (divisor 5, up to
- * 30).
- */
+/** Raw points for the divisor based values: 2016 towers, 2017 rotors, 2023 links. */
 const DIVISOR_RAW_POINTS: readonly number[] = [
   ...multiplesUpTo(5, 45),
   ...multiplesUpTo(15, 45),
@@ -95,21 +66,12 @@ const DIVISOR_RAW_POINTS: readonly number[] = [
   ...multiplesUpTo(5, 30),
 ];
 
-/**
- * The frozen, ascending, deduplicated integer ladder every threshold
- * variable's boundary and random rows draw from: every `THRESHOLD_VALUES`
- * entry AND that value minus one, unioned with `DIVISOR_RAW_POINTS`.
- */
+/** The sorted values the grid draws from: each threshold, one below it, and the raw points. */
 export const VALUE_LADDER: readonly number[] = Object.freeze(
   Array.from(new Set([...THRESHOLD_VALUES.flatMap((v) => [v, v - 1]), ...DIVISOR_RAW_POINTS])).sort((a, b) => a - b)
 );
 
-/**
- * Asserts `VALUE_LADDER` is sorted, deduplicated and non-empty, throwing
- * otherwise — so a later careless edit to `THRESHOLD_VALUES`/
- * `DIVISOR_RAW_POINTS` cannot silently narrow grid coverage without the
- * generator itself noticing.
- */
+/** So a careless edit cannot silently narrow grid coverage. */
 function assertLadderValid(): void {
   if (VALUE_LADDER.length === 0) {
     throw new Error("rpPredictThresholdsGolden: VALUE_LADDER is empty");
@@ -132,18 +94,9 @@ export interface GridRow {
 }
 
 /**
- * Synthesizes and evaluates a full value grid for one (season, eventType)
- * pair through that season's LIVE `predictThresholds` — two row families,
- * concatenated in a fixed order:
- *
- * - **Boundary family:** for each threshold variable and each context
- *   (`"others-zero"` | `"others-high"`), one row per `VALUE_LADDER` entry
- *   with that variable at the ladder value and every OTHER variable at `0`
- *   or `HIGH_CONTEXT_VALUE` respectively.
- * - **Random family:** `RANDOM_ROWS_PER_SEASON_TIER` rows, each variable
- *   drawn independently from `VALUE_LADDER` by `mulberry32`, seeded
- *   deterministically as `season * 1000 + eventType` so a row stream is
- *   reproducible from its coordinates alone.
+ * The grid for one season and event type: every variable stepped through the
+ * ladder with the others all low or all high, then random rows seeded from the
+ * season and event type so they reproduce.
  */
 export function buildGridRows(season: number, eventType: number): GridRow[] {
   assertLadderValid();
@@ -182,14 +135,7 @@ export function buildGridRows(season: number, eventType: number): GridRow[] {
   return rows;
 }
 
-/**
- * Hashes `rows` into one sha256 hex digest over a canonical newline-joined
- * stream — one line per row: season, event type, each variable value in
- * `thresholdVariables` declaration order, each bonus flag as `0`/`1` in
- * `bonusNames` order, and `totalRp`. Serializing bonus flags in
- * `bonusNames` order means a silently reordered bonus array changes the
- * digest — the point.
- */
+/** sha256 over the rows. Bonus flags go in `bonusNames` order, so reordering that array changes it. */
 export function digestRows(rows: readonly GridRow[]): string {
   const lines = rows.map((row) => {
     const module = rpRuleModuleForSeason(row.season);
@@ -248,9 +194,7 @@ async function main(): Promise<void> {
   );
 }
 
-// Guard: only auto-run `main()` when this file is the process entry point —
-// importing this module (as `predictThresholdsGolden.test.ts` does) must
-// never have the side effect of writing the golden file.
+// Entry point guard: importing this must never write the golden file.
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
   main().catch((err) => {

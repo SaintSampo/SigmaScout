@@ -8,29 +8,15 @@ import {
   ACKNOWLEDGMENTS_PACKAGES,
 } from "./acknowledgmentsContent.js";
 
-/**
- * Cross-route search carry — the same documented escape hatch `Ribbon.tsx`'s
- * `preserveSearch` uses (see that function's doc comment).
- */
+/** Cross route search carry, as in `Ribbon.tsx`. */
 function preserveSearch(prev: Record<string, unknown>): never {
   return prev as never;
 }
 
 /**
- * The Acknowledgments page body. Maps `ACKNOWLEDGMENTS_ENTRIES` to
- * `<section>` elements — content-as-data.
- *
- * The outbound anchor for each credit lives inside its `<h2>` rather than
- * beside it: that keeps one accessible name shared by both the heading role
- * and the link role, which is what the route test's "a level-2 heading with
- * that entry's name exists, and a link with that accessible name exists"
- * assertion relies on.
- *
- * The internal link to the accuracy-comparison route is keyed by
- * `ACKNOWLEDGMENTS_ACCURACY_LINK_ENTRY_ID` rather than folded into the
- * paragraph strings, because it's DOM (a typed `Link`), not prose — a raw
- * `<a>` string would not belong in `readonly string[]` content
- * data.
+ * The Acknowledgments page body. Each link sits inside its `h2`, so the heading
+ * and the link share one accessible name. The accuracy link is a typed `Link`,
+ * so it is here and not in the content strings.
  */
 export function AcknowledgmentsPage() {
   return (

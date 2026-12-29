@@ -1,20 +1,7 @@
 /**
- * The team header's last-OFFICIAL-match snapshot: the top-of-page
- * Auto/Teleop/Endgame/Total tiles should show the team's stats as
- * calculated after their last OFFICIAL match — not the season-final
- * values, which keep learning through offseason (eventType 99) and
- * preseason "Week 0" (eventType 100) play.
- *
- * `metricHistory` rows carry each metric AFTER each match in chronological
- * order, so the snapshot is simply the LAST row whose event is official —
- * the same walk-forward-state reading `EventSection.tsx`'s
- * `endOfEventMetrics` established, scoped to official events. The team
- * artifact carries no per-event officialness flag; the events/{year}
- * artifact does, so the caller passes its rows.
- *
- * Returns `undefined` when the team has no official rows at all (an
- * offseason-only team) — the caller falls back to season-final values
- * rather than rendering an empty header.
+ * The team header shows stats as of the last official match, because season
+ * final values keep moving through offseason and Week 0 play. The team file
+ * does not say which events are official, so the caller passes the events rows.
  */
 import type { EventsArtifact, TeamSeasonArtifact } from "../../../../packages/harness/pageArtifacts.js";
 import { isOfficialEventType } from "../../../../packages/core/algorithms/eventTypes.js";
@@ -22,25 +9,15 @@ import { isOfficialEventType } from "../../../../packages/core/algorithms/eventT
 type MetricHistoryRows = TeamSeasonArtifact["metricHistory"];
 type EventRows = EventsArtifact["events"];
 
-/**
- * True for an event that is part of the official season. Delegates to the
- * shared `isOfficialEventType` predicate for the `eventType` check, but
- * KEEPS the pre-existing `!row.isOffseason` conjunct
- * alongside it — a published events artifact whose two fields ever disagree
- * (e.g. `isOffseason: true` with an `eventType` outside 99/100) still
- * resolves the conservative way, so this file's current behaviour is
- * preserved bit-for-bit. Championship divisions/Einstein are official.
- */
+/** Also checks `isOffseason`, so a file whose two fields disagree counts as unofficial. */
 function isOfficialEvent(row: EventRows[number]): boolean {
   return !row.isOffseason && isOfficialEventType(row.eventType);
 }
 
 /**
- * The snapshot ROW, not just its metrics — the last-official-match row,
- * exposed whole because the row's `matchKey` is what bounds the
- * browser-computed per-robot consistency figure's observation window to
- * the same span the snapshot's own values describe. Without it the header
- * would print an as-of-then value beside a whole-season `±`.
+ * The last official history row, or undefined for an offseason-only team (the
+ * caller then shows season final values). The whole row is returned because its
+ * `matchKey` also bounds the window of the consistency figure shown beside it.
  */
 export function officialSnapshotRow(
   metricHistory: MetricHistoryRows,

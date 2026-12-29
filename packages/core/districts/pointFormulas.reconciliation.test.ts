@@ -1,32 +1,10 @@
 /**
- * Corpus-wide reconciliation of phase 10's district point FORMULAS against
- * TBA's own reported values — the test that licenses `qualPoints.ts`,
- * `selectionPoints.ts` and `bracket.ts` to produce numbers a visitor reads
- * as fact.
+ * Checks that the district point formulas reproduce TBA's reported values.
  *
- * Mirrors `reconciliation.test.ts`'s shape exactly (`existsSync` corpus
- * guard, an explicit `it.skip` message rather than a silent pass,
- * `openCorpusReadOnly` inside `try`/`finally`, `describe.each` over the
- * registered seasons, a terminal non-vacuous checked-count assertion) but
- * proves a different and stronger invariant: not that our declared ceilings
- * bound TBA's values, but that our formulas REPRODUCE them, value for
- * value.
- *
- * THIS TEST SKIPS WHERE `data/corpus.sqlite` IS ABSENT, WHICH IS CI. A
- * green skip is not a pass. Each formula module therefore carries its own
- * pure unit-test file (`qualPoints.test.ts`, `selectionPoints.test.ts`,
- * `bracket.test.ts`) which runs everywhere, and those are load-bearing
- * rather than a formality.
- *
- * Every block counts its population and its exclusions and ASSERTS both,
- * not merely the mismatch total. Pinning only "zero mismatches" lets a
- * future ingest regression that empties a table pass while proving
- * nothing; pinning the population turns that into a red test.
- *
- * An `event_points_raw` entry's tier is read from that entry's own
- * `district_cmp` boolean, never inferred by joining to `events` — see
- * `pointModel.ts`'s header for the measurement trap that misclassification
- * produces.
+ * Skips where `data/corpus.sqlite` is absent, which includes CI, so the pure
+ * unit tests of each formula module still matter. Each block asserts its
+ * population as well as zero mismatches, so an emptied table cannot pass. A
+ * row's tier comes from its own `district_cmp` flag (see `pointModel.ts`).
  */
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
@@ -88,20 +66,7 @@ interface PlayoffMatchRow {
   blue_teams: string;
 }
 
-/**
- * Fact 4, measured read-only against `data/corpus.sqlite` on 2026-09-25
- * while planning 10-01: the per-season count of district-tier `qual_points`
- * entries the formula was proven exact on. Every one of these ten figures
- * is reproduced exactly by this test; their sum is 29,796, zero mismatches.
- * (10-01-PLAN.md's Fact 4 states the total as 29,896 while listing these
- * same per-season values, which sum to 29,796 — the total was an arithmetic
- * slip in the plan, not a population this test fails to reach. The
- * per-season figures are the authoritative ones.)
- *
- * Asserted as a FLOOR — a later legitimate ingest can only add rows, so a
- * shrinking scan is a regression and turns this red rather than quietly
- * proving less.
- */
+/** District tier `qual_points` entries per season. A floor: a shrinking scan is a regression. */
 const EXPECTED_QUAL_CHECKED: Readonly<Record<number, number>> = {
   2016: 2314,
   2017: 2845,
@@ -115,12 +80,7 @@ const EXPECTED_QUAL_CHECKED: Readonly<Record<number, number>> = {
   2026: 4085,
 };
 
-/**
- * The only district-tier `qual_points` entries the corpus cannot resolve:
- * 75 rows in 2020, the truncated season, which carry no `event_rankings`
- * row at all. Asserted as a CEILING per season — every other season must
- * resolve every entry, and 2020's unresolvable set must not grow.
- */
+/** Entries with no `event_rankings` row (only 2020 has any). A ceiling per season. */
 const MAX_QUAL_UNRESOLVABLE: Readonly<Record<number, number>> = {
   2016: 0,
   2017: 0,
@@ -134,12 +94,7 @@ const MAX_QUAL_UNRESOLVABLE: Readonly<Record<number, number>> = {
   2026: 0,
 };
 
-/**
- * Cross-season running totals, printed once at the end of the file's run.
- * The plan's verification step reads these off the test's own output — a
- * reconciliation whose population is invisible is one nobody can sanity
- * check, so the numbers are printed as well as asserted.
- */
+/** Running totals, printed once so the population can be eyeballed. */
 const TOTALS: Record<string, number> = {};
 function tally(label: string, amount: number): void {
   TOTALS[label] = (TOTALS[label] ?? 0) + amount;
@@ -153,13 +108,7 @@ afterAll(() => {
   console.log(`[pointFormulas.reconciliation] cross-season totals\n${lines}`);
 });
 
-/**
- * Fact 5, measured read-only against `data/corpus.sqlite` on 2026-09-25
- * while planning 10-01: the per-season count of real pick slots at
- * EIGHT-ALLIANCE district events the selection formula was proven exact
- * on. 20,209 in total, zero mismatches. A floor, for the same reason as
- * `EXPECTED_QUAL_CHECKED`.
- */
+/** Pick slots checked at eight alliance district events. A floor. */
 const EXPECTED_SELECTION_CHECKED: Readonly<Record<number, number>> = {
   2016: 1477,
   2017: 1838,
@@ -174,47 +123,14 @@ const EXPECTED_SELECTION_CHECKED: Readonly<Record<number, number>> = {
 };
 
 /**
- * Fact 5's two exclusion ceilings, summed across all ten seasons: 4,014
- * pick slots with no base-tier `event_points_raw` entry for the event, and
- * 174 alliances excluded by the eight-alliance restriction (102 of them in
- * 2022, exactly as measured).
- *
- * This block splits Fact 5's single 4,014 figure into its two real causes,
- * measured during execution: 645 slots whose team has no entry for the
- * event at ANY tier (a non-district team playing a district event) plus
- * 3,369 slots whose only entry is dcmp-tier (a district championship's own
- * alliances, outside this base-tier block's scope). 645 + 3,369 = 4,014, so
- * the split reconciles exactly with the planning measurement — Fact 5
- * simply did not separate the two. The ceiling below is kept on the
- * combined figure so it remains comparable to Fact 5.
- *
- * Ceilings rather than equalities so a later ingest that resolves more
- * teams is an improvement, not a failure — but neither exclusion can grow
- * silently.
+ * Ceilings on the two selection exclusions: slots with no base tier entry (a
+ * non-district team, or a district championship's own alliances) and alliances
+ * at events without eight alliances.
  */
 const MAX_SELECTION_ABSENT_TEAM_TOTAL = 4014;
 const MAX_SELECTION_EXCLUDED_NON_EIGHT_TOTAL = 174;
 
-/**
- * The playoff block's populations over 2023 through 2026, re-measured on
- * 2026-10-09 (quick task 261009-tx8, B4). Fact 1 gave the event-level shape
- * (418 district-tier eight-alliance events, 408 showing the exact
- * {30, 20, 13, 7, 0, 0, 0, 0} multiset); these are the row-level figures
- * that go with it: 491 complete brackets routed from real match rows
- * (111 / 115 / 121 / 144 by season), NONE left unresolved, 10,547 team-level
- * `elim_points` values checked, zero mismatches, 343 four robot alliances
- * and 1 prorated three pick alliance set aside, 205 absent pick slots.
- *
- * The 10-01 measurement (2026-09-25) read 478 brackets (105 / 112 / 118 / 143),
- * 13 unresolved, 10,278 values, 330, 1 and 201. All 13 unresolved brackets
- * held a tied match (12 finals and the `2023ncash` semifinal sf12). They route
- * now because the decider reads its results through
- * `bracketDecisionsFromPlayedMatches`, the map the browser reads, which
- * numbers a set's decided rows in order so a tie's replay decides the set.
- *
- * Checked is a floor; every exclusion is a ceiling, and the unresolved count's
- * ceiling is zero.
- */
+/** Playoff populations over 2023 to 2026. Checked is a floor; each exclusion is a ceiling. */
 const EXPECTED_PLAYOFF_CHECKED = 10_547;
 const MAX_PLAYOFF_UNRECONCILABLE_EVENTS = 0;
 const MAX_PLAYOFF_EXCLUDED_FOUR_ROBOT = 343;
@@ -273,8 +189,7 @@ function reconcileQualPoints(year: number): QualBlockResult {
   for (const row of districtRankings) {
     const entries = JSON.parse(row.event_points_raw) as EventPointsEntry[];
     for (const entry of entries) {
-      // Tier from the entry's OWN district_cmp boolean. This block proves
-      // the base-tier formula, so a dcmp entry is out of its scope.
+      // This block proves the base tier formula only.
       if (entry.district_cmp) continue;
 
       const ranking = rankingIndex.get(`${entry.event_key}|${row.team_key}`);
@@ -296,10 +211,6 @@ function reconcileQualPoints(year: number): QualBlockResult {
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// Alliance selection block
-// ---------------------------------------------------------------------------
-
 function loadDistrictEventAlliances(db: ReturnType<typeof openCorpusReadOnly>, year: number): EventAllianceRow[] {
   return db
     .prepare(
@@ -312,7 +223,7 @@ function loadDistrictEventAlliances(db: ReturnType<typeof openCorpusReadOnly>, y
     .all(year) as EventAllianceRow[];
 }
 
-/** `team_key` -> (`event_key` -> that team's base-tier `event_points_raw` entry for the event). */
+/** Team to event to that team's base tier entry. */
 function indexBaseTierEntriesByTeam(rows: readonly DistrictRankingRow[]): Map<string, Map<string, EventPointsEntry>> {
   const byTeam = new Map<string, Map<string, EventPointsEntry>>();
   for (const row of rows) {
@@ -323,9 +234,7 @@ function indexBaseTierEntriesByTeam(rows: readonly DistrictRankingRow[]): Map<st
       byTeam.set(row.team_key, forTeam);
     }
     for (const entry of entries) {
-      // Base tier only — this block proves the unweighted formula. A
-      // dcmp-tier entry for the same event key cannot overwrite a base-tier
-      // one, and its absence is counted separately below.
+      // Base tier only.
       if (entry.district_cmp) continue;
       forTeam.set(entry.event_key, entry);
     }
@@ -336,35 +245,18 @@ function indexBaseTierEntriesByTeam(rows: readonly DistrictRankingRow[]): Map<st
 interface SelectionBlockResult {
   checked: number;
   mismatches: string[];
-  /** Pick slots whose team has no base-tier entry for the event: a non-district team playing a district event. */
+  /** Pick slots whose team has no base tier entry: a non-district team. */
   absentTeam: number;
   /** Alliances dropped by the eight-alliance restriction. */
   excludedNonEight: number;
-  /** Pick slots whose only entry for the event is dcmp-tier — a district championship's own alliances, out of this block's base-tier scope. */
+  /** Pick slots with only a dcmp tier entry. */
   dcmpTier: number;
 }
 
 /**
- * Reconciles `selectionPoints(pickIndex, allianceNumber)` against TBA's own
- * reported `alliance_points` for every real pick slot at every
- * eight-alliance district event in `year`.
- *
- * THE EIGHT-ALLIANCE RESTRICTION IS LOAD-BEARING, NOT TIDINESS. Without it
- * 2022 produces 209 mismatches — and they are not a formula error. They
- * localize entirely to 26 COVID-era split district events (`event_type` 1,
- * names ending "Day 1"/"Day 2", e.g. `2022dc305`, `2022on034`,
- * `2022va319`) that ran with FOUR alliances, and a four-alliance event's
- * alliance point model is a different model (its observed values read as if
- * shifted by one seed). A reader who does not know this will "simplify" the
- * filter away and get 209 red assertions with no explanation. It filters by
- * MEASURED alliance count rather than by season or event key, so the same
- * rule also catches the divisioned district-championship parents and
- * anything similar a future ingest adds.
- *
- * `restrictToEightAlliances` exists so that removal is a one-line local
- * experiment (it is how the 209 figure above was re-confirmed during
- * execution) rather than an edit to the filter logic. It must stay `true`
- * for every committed assertion.
+ * Checks `selectionPoints` against every pick slot at eight alliance district
+ * events. The restriction matters: four alliance events (such as 2022's split
+ * day events) use a different point model. It must stay on in committed tests.
  */
 function reconcileSelectionPoints(year: number, restrictToEightAlliances = true): SelectionBlockResult {
   const db = openCorpusReadOnly(CORPUS_PATH);
@@ -385,9 +277,7 @@ function reconcileSelectionPoints(year: number, restrictToEightAlliances = true)
   const entriesByTeam = indexBaseTierEntriesByTeam(districtRankings);
   const result: SelectionBlockResult = { checked: 0, mismatches: [], absentTeam: 0, excludedNonEight: 0, dcmpTier: 0 };
 
-  // Teams whose only entry for an event is dcmp-tier, resolved by rescanning
-  // the raw rows once — needed only to separate "non-district team" from
-  // "district championship alliance" in the exclusion counts.
+  // Separates a non-district team from a district championship alliance in the exclusion counts.
   const dcmpEventKeysByTeam = new Map<string, Set<string>>();
   for (const row of districtRankings) {
     const entries = JSON.parse(row.event_points_raw) as EventPointsEntry[];
@@ -431,10 +321,6 @@ function reconcileSelectionPoints(year: number, restrictToEightAlliances = true)
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// Playoff bracket block
-// ---------------------------------------------------------------------------
-
 function loadDistrictPlayoffMatches(db: ReturnType<typeof openCorpusReadOnly>, year: number): PlayoffMatchRow[] {
   return db
     .prepare(
@@ -446,76 +332,45 @@ function loadDistrictPlayoffMatches(db: ReturnType<typeof openCorpusReadOnly>, y
     .all(year) as PlayoffMatchRow[];
 }
 
-/** Raised inside a decider when a real match cannot resolve a winner; caught per event, which is then counted as unreconcilable rather than failed. */
+/** A real match cannot resolve a winner. The event is counted, not failed. */
 class UnreconcilableEventError extends Error {}
 
 interface PlayoffBlockResult {
   checked: number;
   mismatches: string[];
-  /** Events with a complete eight-alliance bracket that reconciled end to end. */
+  /** Events whose complete eight alliance bracket reconciled. */
   reconciledEvents: number;
-  /** Events with a complete bracket whose real matches could not resolve a routing (an unplayed set, an unmappable alliance). A tie alone no longer strands one: its replay row decides the set. */
+  /** Events with a complete bracket that real matches could not route. */
   unreconcilableEvents: number;
-  /** The event keys behind `unreconcilableEvents`, so a failure can name them. */
   unreconcilableEventKeys: string[];
-  /** Alliances excluded because their `picks` array is not exactly three teams — Fact 3's backup-robot proration. */
+  /** Alliances without exactly three picks (backup robot proration). */
   excludedFourRobot: number;
-  /**
-   * Three-pick alliances whose teams do NOT all report the same
-   * `elim_points`: a backup robot substituted in without TBA adding a
-   * fourth `picks` entry, so the slot's points are split. The routed
-   * placement is still proven for these, via the max-anchor assertion in
-   * `reconcilePlayoffPoints` — only the prorated slot is set aside.
-   */
+  /** Three pick alliances with unequal `elim_points`: a backup played without being added to `picks`. */
   proratedThreePick: number;
-  /** Pick slots whose team has no `event_points_raw` entry for the event: a non-district team on a district alliance. */
+  /** Pick slots whose team has no points entry (a non-district team). */
   absentTeam: number;
 }
 
-/** One routed bracket, as `reconcilePlayoffPoints` hands it to a visitor: the event's own rows and the routing this block proved. */
+/** One routed bracket, as handed to a visitor. */
 interface RoutedBracketVisit {
   year: number;
   eventKey: string;
   eventAlliances: readonly EventAllianceRow[];
-  /** Every decisive sf and f row as an alliance numbered result, in corpus order; a tie carries no row. */
+  /** Every decisive sf and f row as an alliance result; a tie has no row. */
   playedRows: readonly PlayedBracketMatch[];
   routed: BracketResult;
-  /** The team's `event_points_raw` entry for this event, or `undefined` for a team with none (a non-district team). */
+  /** This team's entry for the event, if any. */
   entryFor: (teamKey: string) => EventPointsEntry | undefined;
 }
 
 /**
- * Routes every complete 2023-plus eight-alliance district bracket in the
- * corpus from its REAL match results and checks the resulting placement
- * points against TBA's own reported `elim_points`.
+ * Routes every complete eight alliance district bracket from its real matches,
+ * with the same `routeBracket` and decision map the browser uses, and checks
+ * placement points against TBA's `elim_points`.
  *
- * The decider handed to `routeBracket` here reads real `matches` rows; in
- * 10-04 the decider will draw from a win-probability function. Same
- * `BRACKET_SETS`, same `routeBracket` — which is the point: this block
- * proves the exact routing code the browser will run.
- *
- * WHERE THE DECIDER READS A RESULT (quick task 261009-tx8, B4). Every sf and
- * f row with a decisive winner becomes a `PlayedBracketMatch` and the rows go
- * through `bracketDecisionsFromPlayedMatches`, the same decision map the
- * browser's `routePlayedBracket` and the simulation's draw loop read. So this
- * block also proves the map's row numbering, and a tied match, which is
- * replayed under the next match number, no longer strands a bracket.
- *
- * TWO THINGS STAY THIS FILE'S OWN, on purpose. The colour to alliance mapping
- * is the majority vote of `allianceOfColour`, because it tolerates a backup
- * robot TBA never listed in `picks` (`2024onwat`); the browser's stricter
- * mapping in `playedBracketMatchesFor` refuses that row and has its own
- * tests. And the routing is `routeBracket`, because proving that routing
- * against TBA's points is what this file is for.
- *
- * Two exclusions are counted rather than silently dropped. Fact 3: an
- * alliance that used a backup robot splits one slot's points across two
- * teams (`2023vabla` alliance 1 reads 30, 30, 5, 25 against a placement of
- * 30; `2023midet` alliance 3 reads 13, 13, 9, 5, which does not even sum to
- * 3x13), so only alliances whose `picks` array has exactly three entries
- * are reconciled. Fact 1: seven of the 418 eight-alliance events have an
- * alliance whose every pick is a non-district team absent from
- * `district_rankings`.
+ * The colour to alliance mapping is a local majority vote, since it tolerates a
+ * backup robot missing from `picks` (2024onwat). A backup splits one slot's
+ * points, so only three pick alliances are reconciled value by value.
  */
 function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVisit) => void): PlayoffBlockResult {
   const db = openCorpusReadOnly(CORPUS_PATH);
@@ -530,7 +385,7 @@ function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVi
     db.close();
   }
 
-  // team_key -> event_key -> entry, at whichever tier the entry declares.
+  // Team to event to entry, at whichever tier.
   const entriesByTeam = new Map<string, Map<string, EventPointsEntry>>();
   for (const row of districtRankings) {
     let forTeam = entriesByTeam.get(row.team_key);
@@ -577,13 +432,13 @@ function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVi
     const finalMatches = eventMatches.filter((m) => m.comp_level === "f");
     if (sfSets.size !== 13 || finalMatches.length < 2) continue;
 
-    // team_key -> alliance_number, for mapping a match's colour back to an alliance.
+    // For mapping a match's colour back to an alliance.
     const allianceByTeam = new Map<string, number>();
     for (const row of eventAlliances) {
       for (const teamKey of JSON.parse(row.picks) as string[]) allianceByTeam.set(teamKey, row.alliance_number);
     }
 
-    /** The alliance number the majority of a colour's teams belong to, or null when none of them do. */
+    /** The alliance most of a colour's teams belong to, or null. */
     function allianceOfColour(teamsJson: string): number | null {
       const votes = new Map<number, number>();
       for (const teamKey of JSON.parse(teamsJson) as string[]) {
@@ -605,8 +460,7 @@ function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVi
     let routed;
     const playedRows: PlayedBracketMatch[] = [];
     try {
-      // Every DECISIVE sf and f row as an alliance numbered result. A tie
-      // carries no row, exactly as the browser hands its rows over.
+      // A tie carries no row, as in the browser.
       for (const row of eventMatches) {
         if (row.winner !== "red" && row.winner !== "blue") continue;
         const winningAllianceNumber = allianceOfColour(row.winner === "red" ? row.red_teams : row.blue_teams);
@@ -675,14 +529,8 @@ function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVi
 
       const observedValues = new Set(resolved.map((r) => r.observed));
       if (observedValues.size > 1) {
-        // A backup robot substituted in WITHOUT TBA adding a fourth `picks`
-        // entry (measured at `2024onwat` alliance 2, where the winning
-        // alliance reads 30, 30, 25 and a team absent from `picks`
-        // — frc9663 — appears in the first final). Fact 3 scopes its
-        // exclusion to four-entry `picks` arrays, which does not catch this
-        // shape. The alliance's PLACEMENT is still proven: the unprorated
-        // teams carry the full value, so the maximum observed value must
-        // equal the routed expectation. Only the split slot is set aside.
+        // A backup played without being listed in `picks` (2024onwat). The full
+        // value players still prove the placement, so check the highest only.
         result.proratedThreePick++;
         const expected = playoffPoints(year, resolved[0]!.tier, placement);
         const highest = Math.max(...resolved.map((r) => r.observed));
@@ -712,10 +560,8 @@ function reconcilePlayoffPoints(year: number, onRouted?: (visit: RoutedBracketVi
 }
 
 /**
- * Re-measures `DIVISIONED_DCMP_PLAYOFF_OBSERVATIONS` from the corpus, so
- * the committed table is proven equal to the measurement in the same run
- * rather than trusted. Alliance count -> alliance number -> point value ->
- * observation count.
+ * Re-measures `DIVISIONED_DCMP_PLAYOFF_OBSERVATIONS` from the corpus:
+ * alliance count, alliance number, point value, count.
  */
 function measureDivisionedDcmpObservations(): {
   table: Map<number, Map<number, Map<number, number>>>;
@@ -815,20 +661,19 @@ describe.each(DISTRICT_REGISTERED_SEASONS)("season %i district point formula rec
       `${mismatches.length} qualification mismatch(es) in ${year}:\n${mismatches.slice(0, 20).join("\n")}`
     ).toEqual([]);
 
-    // Population floor (Fact 4): a shrinking scan is a regression, not a
-    // quieter pass.
+    // Population floor.
     expect(
       checked,
       `season ${year} checked only ${checked} district-tier qual_points entries, below the ${EXPECTED_QUAL_CHECKED[year]} measured on 2026-09-25 — an ingest regression shrank the scan`
     ).toBeGreaterThanOrEqual(EXPECTED_QUAL_CHECKED[year]!);
 
-    // Unresolvable ceiling (Fact 4): only 2020 has any, and only 75.
+    // Unresolvable ceiling.
     expect(
       unresolvable.length,
       `season ${year} has ${unresolvable.length} district-tier entries with no event_rankings row (ceiling ${MAX_QUAL_UNRESOLVABLE[year]}):\n${unresolvable.slice(0, 20).join("\n")}`
     ).toBeLessThanOrEqual(MAX_QUAL_UNRESOLVABLE[year]!);
 
-    // Non-vacuity: an accidentally-empty scan must not pass.
+    // Guard against an empty scan.
     expect(checked).toBeGreaterThan(0);
   });
 
@@ -848,13 +693,13 @@ describe.each(DISTRICT_REGISTERED_SEASONS)("season %i district point formula rec
       `${mismatches.length} selection mismatch(es) in ${year}:\n${mismatches.slice(0, 20).join("\n")}`
     ).toEqual([]);
 
-    // Population floor (Fact 5).
+    // Population floor.
     expect(
       checked,
       `season ${year} checked only ${checked} pick slots, below the ${EXPECTED_SELECTION_CHECKED[year]} measured on 2026-09-25 — an ingest regression shrank the scan`
     ).toBeGreaterThanOrEqual(EXPECTED_SELECTION_CHECKED[year]!);
 
-    // Non-vacuity.
+    // Guard against an empty scan.
     expect(checked).toBeGreaterThan(0);
   });
 });
@@ -939,17 +784,11 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
   });
 
   it("pays a losing finalist the base second place value, never more, and every row at base 25 sits on the winning alliance (quick task 261009-tx8)", () => {
-    // WHAT THIS HOLDS. The 2026 manual, section 11.1.3, pays 5 points for each
-    // Finals match won in which the team played, and its wording would allow a
-    // losing finalist that won one Finals match 25 (75 at a District
-    // Championship). TBA does not pay that: measured 2026-10-09 over the 491
-    // routed brackets, every first three pick of a losing finalist sits at or
-    // below the base second place value, and the 13 rows at base 25 are
-    // members of the WINNING alliance that played in one of its two Finals
-    // wins. `PLAYOFF_PLACEMENT_MAX_POINTS` keeps 25 for second place as a
-    // ceiling for the lock math, where too high is the safe side; this case is
-    // what says the simulation, the settled cell and the Finalist outcome are
-    // right to print the base value.
+    // The 2026 manual (11.1.3) pays 5 per Finals match won, which would let a
+    // losing finalist that won one reach 25 (75 at DCMP). TBA does not pay that.
+    // `PLAYOFF_PLACEMENT_MAX_POINTS` keeps 25 as a lock ceiling (the safe
+    // side); this case shows the base value is right to print. Rows at base 25
+    // are on the winning alliance.
     const tierOf = (entry: EventPointsEntry): "district" | "dcmp" => (entry.district_cmp ? "dcmp" : "district");
     let brackets = 0;
     let twoToOneFinals = 0;
@@ -966,7 +805,7 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
         brackets++;
         const winner = routed.winnerBySet.get("f")!;
         const loser = routed.loserBySet.get("f")!;
-        // The decided Finals rows, one per original match number.
+        // Decided Finals rows, one per match number.
         const finalWinnerByMatch = new Map<number, number>();
         for (const row of playedRows) {
           if (row.compLevel === "f" && row.setNumber === 1) finalWinnerByMatch.set(row.matchNumber, row.winningAllianceNumber);
@@ -981,14 +820,14 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
             if (entry === undefined) return;
             const tier = tierOf(entry);
             const baseSecond = playoffPoints(year, tier, 2);
-            // Second place is 20 before the tier weight, so this is the weight.
+            // Second place is 20 before the tier weight.
             const weight = baseSecond / 20;
             if (entry.elim_points / weight === 25) {
               if (alliance.alliance_number === winner) atBase25.winner++;
               else if (alliance.alliance_number === loser) atBase25.loser++;
               else atBase25.other++;
             }
-            // The losing finalist's first three picks only: a fourth robot is prorated.
+            // First three picks only: a fourth robot is prorated.
             if (alliance.alliance_number !== loser || slot >= 3) return;
             if (entry.elim_points > baseSecond) above.push(`${eventKey} ${teamKey} paid ${entry.elim_points}, base ${baseSecond}, Finals wins ${loserWins}`);
             if (loserWins === 1) {
@@ -1016,7 +855,7 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
     ).toBeGreaterThanOrEqual(329);
     expect(atBase25.loser, "a row at base 25 sits on a losing finalist, which the measurement of 2026-10-09 did not find").toBe(0);
     expect(atBase25.winner, `only ${atBase25.winner} rows at base 25 on a winning alliance, below the 13 measured on 2026-10-09`).toBeGreaterThanOrEqual(13);
-    // Non-vacuity: the population is the 491 routed brackets, and some finals went 2 to 1.
+    // Guard against an empty scan.
     expect(brackets).toBeGreaterThanOrEqual(400);
     expect(twoToOneFinals).toBeGreaterThan(0);
   });
@@ -1031,8 +870,7 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
     expect(proratedAlliances, "a prorated alliance appeared at a divisioned-dcmp parent, which Fact 2 did not observe").toBe(0);
     expect(unresolvedAlliances).toBe(7);
 
-    // Every alliance count the measurement found must be one the committed
-    // table carries, and vice versa.
+    // The measured and committed tables must carry the same alliance counts.
     expect([...table.keys()].sort((a, b) => a - b)).toEqual([2, 4]);
 
     for (const allianceCount of [2, 4] as const) {

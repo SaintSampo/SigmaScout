@@ -1,8 +1,7 @@
 import { cn } from "@/lib/utils";
 import { SkeletonRows } from "../Skeletons.js";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
-// The five leaf plot/chip/score-line/badge components below are shared
-// with the team-page originals, reused here rather than duplicated.
+// Shared with the team page's match table.
 import {
   AllianceChip,
   AllianceRow,
@@ -26,37 +25,26 @@ import type { PublishedAlgorithmId } from "../../../../../packages/harness/publi
 import { rowPrediction, type EventMatchRow } from "./eventMatchAxis.js";
 
 /**
- * The generalized event-scoped match-plot table — the team page's
- * `MatchTable` anatomy with the this-team bold-highlight rule dropped by
- * being made UNREPRESENTABLE rather than merely unapplied:
- * `EventMatchTableProps` carries no team-key prop at all, so this component
- * structurally cannot privilege one team over another.
- *
- * Every vertical position comes from `matchAxis.ts`'s `allianceMarkPositions`
- * and `MATCH_GEOMETRY`, and every horizontal position from that same
- * module's `scaleToPlot`/`PLOT_W` — imported, never restated. No `top` or
- * `left` literal is ever written in this file.
+ * The event's match table. It takes no team key on purpose, so it cannot favour
+ * any team. All plot positions come from `matchAxis.ts`; write no `top` or
+ * `left` literals here.
  */
 export interface EventMatchTableProps {
   rows: readonly EventMatchRow[];
   domain: AxisDomain;
   season: number;
-  /** Carried onto each roster-number link so the destination keeps the reader's algorithm. */
+  /** Carried on roster links so the destination keeps the algorithm. */
   algorithm: PublishedAlgorithmId;
 }
 
-/** Match, Actual, Prediction, Confidence, Match Band plot, Call — the same six columns `MatchTable` uses, so a reader moving between the team page and an event page sees one table. Shared by the header and the skeleton so the two can never disagree about the column count. (A seventh Video column was unwired; `MatchVideoCell` and its parser remain in the tree, unrendered.) */
+/** Shared by header and skeleton so their column counts agree. */
 export const EVENT_MATCH_TABLE_COLUMN_COUNT = 6;
 
 const EVENT_MATCH_TABLE_HEADERS = ["Match", "Actual", "Prediction", "Confidence", "", "Call"] as const;
 
 function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: EventMatchRow; domain: AxisDomain; tinted: boolean; season: number; algorithm: PublishedAlgorithmId }) {
-  // Undefined only for a row carrying no prediction: that row renders "No
-  // prediction", an empty Prediction cell and an empty plot cell. Nothing
-  // PRODUCES such a row any more (quick task 260923-3w7 deleted the live
-  // Worker's schedule-only upcoming shape), so this is a presentational guard
-  // against a field a future schema change makes optional or an artifact that
-  // predates one — see `EventMatchRow`'s own doc comment.
+  // No prediction only if a schema change makes the fields optional, or an
+  // artifact predates one.
   const prediction = rowPrediction(row);
   const confidence = prediction === undefined ? undefined : prediction.predictedWinner === "red" ? prediction.pRedWin : 1 - prediction.pRedWin;
   const winnerCorrect = row.played && prediction !== undefined && prediction.predictedWinner === row.actualWinner;
@@ -67,14 +55,7 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
     <tr data-testid={`match-row-${row.matchKey}`} className={cn(tinted ? "match-row-tint" : "match-row-untinted")}>
       <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className={cn("match-row-grid", "min-w-0")}>
-          {/* The Match-column label is a link to that match's own page,
-              carrying the reader's current algorithm and season — the SAME
-              `text-role-label text-[var(--color-text-primary)]` treatment
-              plus `hover:underline` the roster-number links below already
-              use, so both lines of the cell read as the same affordance.
-              Never joins the `.match-alliance-num*` class family (that is
-              the roster-number links' own class, asserted distinct by this
-              file's own test). */}
+          {/* Must not use the `.match-alliance-num*` classes: those mark roster links. */}
           <Link
             to="/match/$matchKey"
             params={{ matchKey: row.matchKey }}
@@ -84,15 +65,9 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
             {matchLabel(row)}
           </Link>
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__red")}>
-            {/* `.match-alliance-nums--even` (theme.css) fixes the line's
-                width and distributes the leftover space, so red and blue
-                occupy the same box no matter how many digits each roster
-                carries. */}
+            {/* `.match-alliance-nums--even` fixes the width so red and blue line up. */}
             <span className="match-alliance-nums match-alliance-nums--even">
               {row.redTeams.map((rosterKey) => (
-                /* Every roster number links to that team's page. Plain ink
-                   (the alliance rows already carry colour); underline on
-                   hover marks it interactive. */
                 <Link
                   key={rosterKey}
                   to="/team/$teamNumber"
@@ -106,15 +81,9 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
             </span>
           </span>
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__blue")}>
-            {/* `.match-alliance-nums--even` (theme.css) fixes the line's
-                width and distributes the leftover space, so red and blue
-                occupy the same box no matter how many digits each roster
-                carries. */}
+            {/* Same fixed width as the red line. */}
             <span className="match-alliance-nums match-alliance-nums--even">
               {row.blueTeams.map((rosterKey) => (
-                /* Every roster number links to that team's page. Plain ink
-                   (the alliance rows already carry colour); underline on
-                   hover marks it interactive. */
                 <Link
                   key={rosterKey}
                   to="/team/$teamNumber"
@@ -174,7 +143,7 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
         </div>
       </td>
       <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] pl-[var(--spacing-lg)] align-top">
-        {/* The sized container is kept for an unpriced row so the row keeps its height under the shared axis header; it holds no mark. */}
+        {/* Kept for an unpriced row so it keeps its height. */}
         <div className="relative" style={{ width: PLOT_W, height: MATCH_GEOMETRY.PLOT_H }}>
           {prediction !== undefined && (
             <>
@@ -215,13 +184,13 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
   );
 }
 
-/** One event's match table: the shared axis header drawn exactly once, then one row per merged row, in the order the caller supplies (this component never re-sorts). */
+/** The shared axis header once, then one row per match in the caller's order. */
 export function EventMatchTable({ rows, domain, season, algorithm }: EventMatchTableProps) {
   return (
     <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, ...MATCH_ROW_GRID_STYLE }}>
       <thead>
         <tr>
-          {/* No column in this table is frozen during horizontal scroll; Match scrolls with the rest of the row. */}
+          {/* No column is frozen. */}
           <th className="p-[var(--spacing-sm)] text-left">
             <span className="text-role-label text-[var(--color-text-muted)]">Match</span>
           </th>
@@ -244,9 +213,8 @@ export function EventMatchTable({ rows, domain, season, algorithm }: EventMatchT
 }
 
 /**
- * One tab's matches. A phone gets a card per match, so nothing scrolls
- * sideways; anything wider gets the table. Only one of the two is rendered:
- * an event can hold over a hundred matches.
+ * A card per match on a phone, the table otherwise. Only one is rendered, since
+ * an event can have over a hundred matches.
  */
 export function EventMatchList({ scrollTestId, ...table }: EventMatchTableProps & { scrollTestId: string }) {
   const isMobile = useIsMobile();
@@ -265,19 +233,14 @@ export function EventMatchList({ scrollTestId, ...table }: EventMatchTableProps 
     );
   }
   return (
-    // `touch-pan-xy`, not `touch-pan-x`: the plain one blocks every vertical swipe that starts on the table.
+    // `touch-pan-xy`: `touch-pan-x` would block vertical swipes that start on the table.
     <div data-testid={scrollTestId} className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
       <EventMatchTable {...table} />
     </div>
   );
 }
 
-/**
- * The pending state's placeholder — the real header labels above
- * `SkeletonRows` sized by `EVENT_MATCH_TABLE_COLUMN_COUNT`, so the pending
- * state has the shape of the table that is loading rather than a spinner.
- * Reuses `SkeletonRows` verbatim rather than a second skeleton primitive.
- */
+/** Pending state shaped like the table. */
 export function EventMatchTableSkeleton({ rowCount }: { rowCount: number }) {
   return (
     <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
