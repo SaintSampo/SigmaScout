@@ -119,35 +119,51 @@ describe("tbaFetch", () => {
     expect(counter.total).toBe(3);
   });
 
+  // Both spacing tests run on a fake clock. A real timer can fire a millisecond
+  // or two early against `Date.now()`, which made the measured gap miss the
+  // interval by chance on a slow machine.
+  async function startTimesOf(run: () => Promise<unknown>): Promise<number[]> {
+    vi.useFakeTimers();
+    try {
+      const startedAt: number[] = [];
+      fetchMock.mockImplementation(() => {
+        startedAt.push(Date.now());
+        return Promise.resolve(jsonResponse({ ok: true }));
+      });
+      // Step the clock until the run settles: a throttle sleep left pending
+      // when the real clock returns would never fire and would block every
+      // later request in this file.
+      let settled = false;
+      const done = run().finally(() => {
+        settled = true;
+      });
+      while (!settled) await vi.advanceTimersByTimeAsync(THROTTLE_INTERVAL_MS);
+      await done;
+      return startedAt.sort((a, b) => a - b);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
   it("separates consecutive requests by at least the throttle interval", async () => {
-    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ ok: true })));
+    const startedAt = await startTimesOf(async () => {
+      await tbaFetch("/a", "key", undefined);
+      await tbaFetch("/b", "key", undefined);
+    });
 
-    const start = Date.now();
-    await tbaFetch("/a", "key", undefined);
-    await tbaFetch("/b", "key", undefined);
-    const elapsed = Date.now() - start;
-
-    expect(elapsed).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS);
+    expect(startedAt).toHaveLength(2);
+    expect(startedAt[1]! - startedAt[0]!).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS);
   });
 
   it("spaces CONCURRENT requests the throttle interval apart, so callers started together never fire together", async () => {
-    // The Worker tick runs several events at once (quick task 261018-3ju). Each
-    // caller reserves its slot before sleeping, so three calls started in the
-    // same turn start one interval apart rather than all at once.
-    const startedAt: number[] = [];
-    fetchMock.mockImplementation(() => {
-      startedAt.push(Date.now());
-      return Promise.resolve(jsonResponse({ ok: true }));
-    });
-
-    await Promise.all([tbaFetch("/a", "key", undefined), tbaFetch("/b", "key", undefined), tbaFetch("/c", "key", undefined)]);
+    // The Worker tick runs several events at once. Each caller reserves its
+    // slot before sleeping, so three calls started in the same turn start one
+    // interval apart rather than all at once.
+    const startedAt = await startTimesOf(() => Promise.all([tbaFetch("/a", "key", undefined), tbaFetch("/b", "key", undefined), tbaFetch("/c", "key", undefined)]));
 
     expect(startedAt).toHaveLength(3);
-    const sorted = [...startedAt].sort((a, b) => a - b);
-    // One millisecond of slack for `Date.now()` rounding against the timer's
-    // own clock; the bug this guards against put all three within ~0 ms.
-    expect(sorted[1]! - sorted[0]!).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS - 1);
-    expect(sorted[2]! - sorted[1]!).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS - 1);
+    expect(startedAt[1]! - startedAt[0]!).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS);
+    expect(startedAt[2]! - startedAt[1]!).toBeGreaterThanOrEqual(THROTTLE_INTERVAL_MS);
   });
 });
 
