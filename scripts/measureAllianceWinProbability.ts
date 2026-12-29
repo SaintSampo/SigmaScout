@@ -139,42 +139,42 @@ export const MEASURED_WARMUP_FROM = 2026;
 export const MEASURED_COMMAND = "npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026 --warmup-from 2026";
 /** The date that command was run. */
 export const MEASURED_DATE = "2026-12-28";
-// Re-recorded 2026-10-05: the 2026-10-05 ingest (generation 8ee290cd) added 335 played 2026 rows, which moved
-// the p90 gap by 1.4e-4 and tripped the 1e-4 guard. Same command, same window; every figure below is from that run.
+// An ingest that adds played 2026 matches moves these past the 1e-4 guard. Re-run the command and restate
+// every figure below, and the methodology copy that quotes them, in the same commit.
 
 /** Rows scored by every arm over `MEASURED_WINDOW`. */
-export const MEASURED_SCORED_ROWS = 20371;
+export const MEASURED_SCORED_ROWS = 23153;
 /** Mean |browser-formula − published| over the scored rows. */
-export const MEASURED_MEAN_ABSOLUTE_GAP = 0.05124143729500991;
+export const MEASURED_MEAN_ABSOLUTE_GAP = 0.05160514257240531;
 /** Median |browser-formula − published|. */
-export const MEASURED_MEDIAN_ABSOLUTE_GAP = 0.03971342506213826;
+export const MEASURED_MEDIAN_ABSOLUTE_GAP = 0.03993327376105116;
 /** 90th-percentile |browser-formula − published|. */
-export const MEASURED_P90_ABSOLUTE_GAP = 0.11378138255689352;
+export const MEASURED_P90_ABSOLUTE_GAP = 0.11517354845380945;
 /** Share of scored rows where the two arms fall on OPPOSITE sides of 0.5. */
-export const MEASURED_WINNER_DISAGREEMENT_RATE = 0.040547837612291984;
+export const MEASURED_WINNER_DISAGREEMENT_RATE = 0.04215436444521228;
 /** Brier of the new browser formula. */
-export const MEASURED_BROWSER_FORMULA_BRIER = 0.14316310795460208;
+export const MEASURED_BROWSER_FORMULA_BRIER = 0.1436327786593688;
 /** Brier of the site's own published `pRedWin`, over the identical rows. */
-export const MEASURED_PUBLISHED_BRIER = 0.14130547712021907;
+export const MEASURED_PUBLISHED_BRIER = 0.14169365503419812;
 /** Winner accuracy of the new browser formula. */
-export const MEASURED_BROWSER_FORMULA_ACCURACY = 0.7917;
+export const MEASURED_BROWSER_FORMULA_ACCURACY = 0.7915;
 /** Winner accuracy of the site's own published `pRedWin`, over the identical rows. */
-export const MEASURED_PUBLISHED_ACCURACY = 0.7967;
+export const MEASURED_PUBLISHED_ACCURACY = 0.7958;
 
 /** Rows the replay emitted for `MEASURED_WINDOW`, before any gate. */
-export const MEASURED_TOTAL_ROWS = 21505;
+export const MEASURED_TOTAL_ROWS = 24385;
 /** Rows excluded because the whole match was a demo alliance. */
-export const MEASURED_FULLY_DEMO_MATCH = 137;
+export const MEASURED_FULLY_DEMO_MATCH = 176;
 /** Rows excluded because one side was a fully-DQ'd zero-score alliance. */
-export const MEASURED_FULLY_DQ_ZERO_SCORE_SIDE = 43;
+export const MEASURED_FULLY_DQ_ZERO_SCORE_SIDE = 50;
 /** Rows excluded because `pRedWin` was forced to exactly 0.5 on a cold-start match. */
 export const MEASURED_COLD_START = 0;
 /** Rows the BROWSER could not price either: some team had no before-match `total`/`sigma`. */
-export const MEASURED_UNPRICEABLE = 954;
+export const MEASURED_UNPRICEABLE = 1006;
 /** Brier of the coin floor, over the identical rows. */
-export const MEASURED_COIN_BRIER = 0.24941092729861078;
+export const MEASURED_COIN_BRIER = 0.24938452900272104;
 /** Brier of the sign-only arm, over the identical rows. */
-export const MEASURED_SIGN_ONLY_BRIER = 0.20742680958320633;
+export const MEASURED_SIGN_ONLY_BRIER = 0.20778043290382062;
 
 // ───────────────────────────── pure helpers ─────────────────────────────
 // Everything in this section is pure and unit-tested in

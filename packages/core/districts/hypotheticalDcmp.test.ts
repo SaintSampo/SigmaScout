@@ -145,6 +145,13 @@ describe("dcmpAwardCounts — anchored on the district's previous season", () =>
     expect(anchor.counts).toEqual({ 0: 1, 9: 2, 10: 2 });
   });
 
+  it("reads Texas under its 2026 key from its own 2025 season, and leaves its 2019 key alone", () => {
+    expect(dcmpAwardCounts(2026, "2026tx", 28)).toEqual(dcmpAwardCounts(2026, "2026fit", 28));
+    expect(dcmpAwardCounts(2026, "2026tx", 28).fromSeason).toBe(2025);
+    expect(dcmpAwardCountCeilings(2026, "2026tx", 28)).toEqual(dcmpAwardCountCeilings(2026, "2026fit", 28));
+    expect(dcmpAwardCounts(2020, "2020tx", 38).fromSeason).toBe(2019);
+  });
+
   it("never reads the season shown", () => {
     const history: DcmpHistory = { 2024: flatSeason(1, 30, 1, { abc: counts(10, 1, 1, 1) }), 2025: flatSeason(1, 30, 1, { abc: counts(10, 9, 9, 9) }) };
     expect(dcmpAwardCounts(2025, "2025abc", 10, history).counts).toEqual({ 0: 1, 9: 1, 10: 1 });

@@ -91,6 +91,7 @@ import {
   selectTeamKeysForYear,
   selectTeamMediaForYear,
   upsertDistrict,
+  deleteDistrictsNotListed,
   upsertDistrictRanking,
   upsertEvent,
   upsertEventAlliance,
@@ -752,6 +753,11 @@ async function ingestSeasonDistrictsOnly(db: Corpus, ctx: TbaClientContext, year
     }
     if (districtsResult.etag) writeEtag(db, districtsUrl, districtsResult.etag);
     districtKeys = (rawDistricts ?? []).map((d) => d.key);
+    // An empty list is "TBA has nothing to report", never a reason to drop what is stored.
+    if (districtKeys.length > 0) {
+      const removed = deleteDistrictsNotListed(db, year, districtKeys);
+      if (removed.length > 0) console.log(`  removed ${removed.length} district(s) TBA no longer lists: ${removed.join(", ")}`);
+    }
   }
 
   const knownEventKeys = new Set(

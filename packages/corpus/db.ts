@@ -1274,6 +1274,24 @@ export function upsertDistrict(db: Corpus, district: CorpusDistrict): void {
   });
 }
 
+/**
+ * Removes a season's districts, and their rankings, that TBA's list no longer
+ * names. TBA can re-key a district after the season (Texas 2026 moved from
+ * `2026fit` to `2026tx`), and the old row would otherwise publish as a second
+ * district with no events. Returns the keys removed.
+ */
+export function deleteDistrictsNotListed(db: Corpus, year: number, listedKeys: readonly string[]): string[] {
+  const listed = new Set(listedKeys);
+  const stale = selectDistrictsForYear(db, year)
+    .map((d) => d.districtKey)
+    .filter((key) => !listed.has(key));
+  for (const key of stale) {
+    db.prepare(`DELETE FROM district_rankings WHERE district_key = ?`).run(key);
+    db.prepare(`DELETE FROM districts WHERE district_key = ?`).run(key);
+  }
+  return stale;
+}
+
 interface DistrictRow {
   district_key: string;
   year: number;

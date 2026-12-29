@@ -48,6 +48,17 @@ const DISTRICT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   pnw: "Pacific Northwest",
 };
 
+/**
+ * The key in `rows` of the district `districtKey` names. A district TBA
+ * re-keyed is the same district under both spellings, so a link or a year
+ * change carrying the other spelling still lands on it.
+ */
+export function sameDistrictKey(districtKey: string, rows: readonly { districtKey: string; abbreviation: string }[]): string | undefined {
+  const abbreviation = districtKey.slice(4);
+  const match = rows.find((row) => row.abbreviation === abbreviation) ?? rows.find((row) => districtDisplayName(row.abbreviation) === districtDisplayName(abbreviation));
+  return match?.districtKey;
+}
+
 /** Reader-facing name for a TBA district key; uppercased key for an unknown one. */
 export function districtDisplayName(districtKey: string): string {
   return DISTRICT_DISPLAY_NAMES[districtKey.toLowerCase()] ?? districtKey.toUpperCase();

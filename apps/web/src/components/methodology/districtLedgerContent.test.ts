@@ -119,15 +119,15 @@ const REQUIRED_FIGURES = [
   // `npx tsx scripts/measureAllianceWinProbability.ts --seasons 2026
   //  --warmup-from 2026`, run 2026-12-28 under SPR 12.0.0. Cross checked against the exported
   // MEASURED_* constants beside that script.
-  "20,371", // MEASURED_SCORED_ROWS
-  "0.0512", // MEASURED_MEAN_ABSOLUTE_GAP
-  "0.0397", // MEASURED_MEDIAN_ABSOLUTE_GAP
-  "0.1138", // MEASURED_P90_ABSOLUTE_GAP
-  "4.05%", // MEASURED_WINNER_DISAGREEMENT_RATE
-  "0.1432", // MEASURED_BROWSER_FORMULA_BRIER
-  "0.1413", // MEASURED_PUBLISHED_BRIER
+  "23,153", // MEASURED_SCORED_ROWS
+  "0.0516", // MEASURED_MEAN_ABSOLUTE_GAP
+  "0.0399", // MEASURED_MEDIAN_ABSOLUTE_GAP
+  "0.1152", // MEASURED_P90_ABSOLUTE_GAP
+  "4.22%", // MEASURED_WINNER_DISAGREEMENT_RATE
+  "0.1436", // MEASURED_BROWSER_FORMULA_BRIER
+  "0.1417", // MEASURED_PUBLISHED_BRIER
   "0.2494", // MEASURED_COIN_BRIER
-  "0.2074", // MEASURED_SIGN_ONLY_BRIER
+  "0.2078", // MEASURED_SIGN_ONLY_BRIER
 
   // --- the recorded limits ------------------------------------------------
   // 10-06's districtBake.test.ts prints the seed to seed spread at the

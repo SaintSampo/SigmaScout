@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  deleteDistrictsNotListed,
   openCorpus,
   selectDistrictRankings,
   selectDistrictsForYear,
@@ -134,6 +135,19 @@ describe("districts / district_rankings / event_teams corpus accessors", () => {
       const rows = selectDistrictsForYear(db, 2026);
       expect(rows).toHaveLength(1);
       expect(rows[0]?.displayName).toBe("Updated Name");
+    });
+
+    it("deleteDistrictsNotListed drops a re-keyed district and its rankings, and leaves other years alone", () => {
+      upsertDistrict(db, district({ districtKey: "2026fit", abbreviation: "fit", year: 2026 }));
+      upsertDistrict(db, district({ districtKey: "2026tx", abbreviation: "tx", year: 2026 }));
+      upsertDistrict(db, district({ districtKey: "2025fit", abbreviation: "fit", year: 2025 }));
+      upsertDistrictRanking(db, districtRanking({ districtKey: "2026fit" }));
+      upsertDistrictRanking(db, districtRanking({ districtKey: "2026tx" }));
+      expect(deleteDistrictsNotListed(db, 2026, ["2026tx"])).toEqual(["2026fit"]);
+      expect(selectDistrictsForYear(db, 2026).map((d) => d.districtKey)).toEqual(["2026tx"]);
+      expect(selectDistrictsForYear(db, 2025)).toHaveLength(1);
+      expect(selectDistrictRankings(db, "2026fit")).toHaveLength(0);
+      expect(selectDistrictRankings(db, "2026tx")).toHaveLength(1);
     });
 
     it("selectDistrictsForYear scopes strictly to the requested year", () => {

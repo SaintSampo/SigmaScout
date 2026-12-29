@@ -247,9 +247,15 @@ export interface DcmpAwardCountAnchor {
   readonly fromSeason?: number;
 }
 
-/** A district key without its four digit year: `2026fnc` -> `fnc`. */
+/**
+ * The code a district's history is filed under: its key without the four digit
+ * year, `2026fnc` -> `fnc`. TBA keys Texas `tx` from 2026 where it keyed it
+ * `fit` for 2022 to 2025. It is one district, so both read `fit` and its
+ * earlier seasons stay its own.
+ */
 export function districtCode(districtKey: string): string {
-  return districtKey.replace(/^\d{4}/, "");
+  const code = districtKey.replace(/^\d{4}/, "");
+  return code === "tx" && Number(districtKey.slice(0, 4)) >= 2026 ? "fit" : code;
 }
 
 const SIZE_BAND_NEIGHBOURS = 5;

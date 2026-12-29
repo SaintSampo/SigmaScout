@@ -11,6 +11,7 @@ import { ArtifactFetchError } from "../lib/api/errors.js";
 import { EmptyState, ErrorState, GameNotOutState } from "../components/StateViews.js";
 import { GAME_NOT_OUT_LOCKS_BODY, isRosterOnlySeason } from "../lib/seasonGame.js";
 import { DistrictSelect } from "../components/districts/DistrictSelect.js";
+import { sameDistrictKey } from "../lib/districtNames.js";
 import { ChampLocksLedger } from "../components/districts/ChampLocksLedger.js";
 import { DistrictLedger } from "../components/districts/DistrictLedger.js";
 import { CHAMP_LEDGER_TAB_LABEL, DISTRICT_LEDGER_TAB_LABEL } from "../components/districts/districtLedgerCopy.js";
@@ -52,12 +53,12 @@ function DistrictsPage() {
 
   // District keys start with their year ("2026fnc"), so a year change leaves
   // `?district=` on the old season. Once this year's list loads, move to the
-  // same district in the new year, or clear it when that year has none.
-  const districtIsStale = district !== undefined && !district.startsWith(String(year));
+  // same district in the new year, or clear it when that year has none. A key
+  // this year's list does not carry moves the same way when the list has the
+  // district under another key, so a link from before a re-key still opens.
   const indexForYear = indexQuery.isPlaceholderData ? undefined : indexQuery.data;
-  const staleAbbreviation = districtIsStale ? district.slice(4) : undefined;
-  const carriedDistrict =
-    staleAbbreviation === undefined ? undefined : indexForYear?.districts.find((row) => row.abbreviation === staleAbbreviation)?.districtKey;
+  const carriedDistrict = district === undefined || indexForYear === undefined ? undefined : sameDistrictKey(district, indexForYear.districts);
+  const districtIsStale = district !== undefined && (!district.startsWith(String(year)) || (carriedDistrict !== undefined && carriedDistrict !== district));
   const effectiveDistrict = districtIsStale ? carriedDistrict : district;
 
   useEffect(() => {

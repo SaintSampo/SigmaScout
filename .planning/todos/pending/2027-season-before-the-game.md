@@ -34,6 +34,13 @@ mechanism.
 **(b) Districts.** `pnpm publish:districts` gains 2027 only after the 2027 district point model,
 bracket, pay rule and award slate are registered. Until then it stays `--years 2016-2020,2022-2026`.
 
+- TBA re-keyed Texas from `fit` to `tx` for 2026 and 2027. The next `pnpm publish:districts` writes
+  Texas as `v1/district/2026tx.json`. The Locks page already moves a `2026fit` link to the key the
+  year's list carries. Afterwards delete the left over `v1/district/2026fit.json` from R2 and from
+  `data/local-publish/districts`, rerun `npx tsx scripts/measureChampCutoff.ts --check-history`, and
+  rename `2026fit` to `2026tx` in `scripts/champFieldStagedWalk.test.ts` and
+  `scripts/champJointMonotone.test.ts`, which read the local publish.
+
 **(c) Web.**
 
 - Move `DEFAULT_SEASON` (`apps/web/src/lib/seasons.ts`) to 2027 when 2027 has results to open on.

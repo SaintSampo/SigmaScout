@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { districtDisplayName } from "./districtNames.js";
+import { districtDisplayName, sameDistrictKey } from "./districtNames.js";
 
 // The 2019/2020 district keys observed in the corpus, queried directly
 // (quick task 260904-nt4, 2026-09-04):
@@ -38,6 +38,24 @@ const OBSERVED_2018_DISTRICT_KEYS = ["chs", "fim", "in", "isr", "mar", "nc", "ne
 // a season simply absent from the list is never exercised.)
 const OBSERVED_2017_DISTRICT_KEYS = ["chs", "fim", "in", "isr", "mar", "nc", "ne", "ont", "pch", "pnw"] as const;
 const OBSERVED_2016_DISTRICT_KEYS = ["chs", "fim", "in", "mar", "nc", "ne", "pch", "pnw"] as const;
+
+describe("sameDistrictKey", () => {
+  const rows = [
+    { districtKey: "2026tx", abbreviation: "tx" },
+    { districtKey: "2026fnc", abbreviation: "fnc" },
+  ];
+  it("finds a district by its own abbreviation, from this year or another", () => {
+    expect(sameDistrictKey("2026fnc", rows)).toBe("2026fnc");
+    expect(sameDistrictKey("2025fnc", rows)).toBe("2026fnc");
+  });
+  it("finds a re-keyed district under its other spelling", () => {
+    expect(sameDistrictKey("2026fit", rows)).toBe("2026tx");
+    expect(sameDistrictKey("2025fit", rows)).toBe("2026tx");
+  });
+  it("names nothing for a district the list does not carry", () => {
+    expect(sameDistrictKey("2026pnw", rows)).toBeUndefined();
+  });
+});
 
 describe("districtDisplayName", () => {
   it("TBA re-keyed Indiana/Texas between 2020 and 2022, and Mid-Atlantic/North Carolina between 2018 and 2019 — every rename pair resolves to the same reader-facing name", () => {

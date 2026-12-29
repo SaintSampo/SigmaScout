@@ -151,6 +151,18 @@ describe("/districts route", () => {
     await waitFor(() => expect((screen.getByRole("combobox", { name: "District" }) as HTMLSelectElement).value).toBe("2026fnc"));
   });
 
+  it("a link carrying a district's old key moves to the key this year's list carries", async () => {
+    global.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/districts/")) return Promise.resolve(districtsIndexResponse());
+      if (url.includes("/v1/district/")) return Promise.resolve(districtDetailResponse("2026fnc"));
+      return new Promise<Response>(() => {});
+    });
+    // TBA keyed North Carolina "nc" before it keyed it "fnc".
+    const router = renderDistrictsRoute("/districts?algorithm=spr&district=2026nc");
+    await waitFor(() => expect((router.state.location.search as Record<string, unknown>).district).toBe("2026fnc"));
+  });
+
   it("?tab= carrying the PRE-RENAME first-tab id still lands on the District Locks panel — the rename costs no shared link", async () => {
     global.fetch = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
