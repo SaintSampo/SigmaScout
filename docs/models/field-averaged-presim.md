@@ -1,6 +1,6 @@
 # Field-averaged pre-schedule prediction — rung 1 measured against the 4,000-schedule baked path
 
-> **Note:** the script that wrote this record, `scripts/measureFieldAveragedRanks.ts`, is no longer in the repo. The figures stand as measured and cannot be re-run.
+> **Note:** the script that wrote this record, `scripts/measureFieldAveragedRanks.ts`, and the field-averaged predictor it measured are no longer in the repo. The figures stand as measured and cannot be re-run.
 
 **Measured at 4,000 schedules × 50 draws = 200,000 total draws per arm.** Every figure in this document is a figure AT THAT COUNT and at no other. A rank tolerance is only meaningful relative to the measurement's own resolution, so the binding noise floor at the same count is quoted beside every candidate rate below rather than left to be looked up.
 

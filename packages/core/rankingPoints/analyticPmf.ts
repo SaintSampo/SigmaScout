@@ -572,8 +572,7 @@ export interface RpOutcomeInput {
   readonly tieRp: number;
   /**
    * The algorithm's published `Prediction.pRedWin`, used in place of the
-   * score-draw `P(D > 0)`. Absent from `fieldAveraged.ts`, which prices a
-   * hypothetical match with no `Prediction`.
+   * score-draw `P(D > 0)`.
    */
   readonly pRedWin?: number;
 }

@@ -375,9 +375,8 @@ was considered, not as a live recommendation.
   reopening recorded above, and failed on schedule generation time, not on pricing.
 - **Option C, ship per-team RP parameters and price alliances cheaply in the browser.** The
   smallest possible payload, a few KB per event, but needs a new, less exact approximation judged
-  honest enough to publish under. `FieldAveragedPreScheduleArtifactSchema` in
-  `packages/harness/pageArtifacts.ts` explores this shape, `perTeamPmf`, no `baked` block, no
-  `schedules`, but it is not wired into `pnpm publish:seasons`. Only its own test exercises it. Not adopted.
+  honest enough to publish under. Measured in `docs/models/field-averaged-presim.md`, where it
+  failed, and its code is gone. Not adopted.
 
 Both settle-first items this section once listed as open are resolved. The sidecars were re-keyed
 under the correct algorithm ids in the 2026-09-12 publish, section 4. The cold-start wide-fallback
