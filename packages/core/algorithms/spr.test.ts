@@ -639,3 +639,50 @@ describe("spr own points", () => {
     expect(next.scale).toBe(200);
   });
 });
+
+describe("spr drops a whole alliance disqualified to 0 when its sheet still shows points", () => {
+  const RED = ["frc1", "frc2", "frc3"];
+  const BLUE = ["frc4", "frc5", "frc6"];
+  const fold = (red: Record<string, number>, dqs: readonly string[] = RED): { before: SprState; after: SprState } => {
+    const before = season2024(SIX);
+    const after = spr.update(
+      before,
+      result({
+        matchKey: "2024test_qm1",
+        eventKey: "2024test",
+        winner: "blue",
+        redScore: 0,
+        blueScore: 40,
+        redDqs: dqs,
+        hasScoreBreakdown: true,
+        scoreBreakdownRaw: breakdown2024Json(red, { teleopSpeakerNotePoints: 40 }),
+      }),
+    );
+    return { before, after };
+  };
+  const moved = (run: { before: SprState; after: SprState }, teams: readonly string[]): boolean[] =>
+    teams.map((team) => run.before.teams.get(team) !== run.after.teams.get(team));
+
+  it("leaves the ruled alliance and the link temperature alone, and still folds the other side", () => {
+    const run = fold({ teleopSpeakerNotePoints: 60 });
+    expect(moved(run, RED)).toEqual([false, false, false]);
+    expect(moved(run, BLUE)).toEqual([true, true, true]);
+    expect(run.after.logTau).toBe(run.before.logTau);
+    for (const [phase, teams] of Object.entries(run.after.phaseTeams)) {
+      const prior = run.before.phaseTeams[phase as keyof SprState["phaseTeams"]];
+      for (const team of RED) expect(teams.get(team)).toBe(prior.get(team));
+    }
+  });
+
+  it("still folds the alliance when a negative adjust accounts for the 0", () => {
+    expect(moved(fold({ teleopSpeakerNotePoints: 60, adjustPoints: -60 }), RED)).toEqual([true, true, true]);
+  });
+
+  it("still folds the alliance when the sheet shows no points", () => {
+    expect(moved(fold({}), RED)).toEqual([true, true, true]);
+  });
+
+  it("still folds the alliance when only part of it is disqualified", () => {
+    expect(moved(fold({ teleopSpeakerNotePoints: 60 }, ["frc1"]), RED)).toEqual([true, true, true]);
+  });
+});

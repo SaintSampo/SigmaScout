@@ -119,7 +119,9 @@ describe("softCredit", () => {
     // softCredit is untouched by it.
     // 12.0.0: own points, alliance picks and the season scale. softCredit
     // still decides how the shared part of a score is split.
-    expect(SPR_VERSION).toBe("12.0.0+baseline");
+    // 13.0.0: a whole alliance disqualified to 0 with points still on its sheet
+    // is not folded. softCredit is untouched by it.
+    expect(SPR_VERSION).toBe("13.0.0+baseline");
   });
 
   it("shipped research params enable it too, so the two modules match", async () => {

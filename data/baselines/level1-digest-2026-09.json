@@ -20,7 +20,7 @@
     },
     {
       "algorithmId": "bpr",
-      "algorithmVersion": "12.0.0+baseline",
+      "algorithmVersion": "13.0.0+baseline",
       "predictionStreamSha256": "9316a15fd0bf2451b60f6385de853e1a2e7be7d82addcb4ff897df4e742cc576"
     }
   ]

@@ -19,13 +19,16 @@
 import { TOTAL_METRIC_KEY, type AlgorithmModule, type MatchResult, type Prediction, type SeasonBoundary, type TeamMetric, type TeamMetrics, type UpcomingMatch } from "./types.js";
 import { foldsIntoRatings } from "./eventTypes.js";
 import {
+  ADJUST_COMPONENT,
   COMPONENT_GROUP_IDS,
+  FOULS_COMMITTED_COMPONENT,
   COMPONENT_GROUP_METRIC_KEYS,
   componentsInGroup,
   tryParseBreakdownPair,
   type ComponentGroupId,
 } from "./breakdown/index.js";
 import { isFullyDemoAlliance, remapDemoTeams } from "./demoTeams.js";
+import { isFullyDqZeroScoreAlliance } from "./dq.js";
 import { soloPoints } from "./soloPoints.js";
 
 export interface SprParams {
@@ -126,7 +129,7 @@ export const SPR_PARAMS: SprParams = {
  * bump the major number whenever any published number changes: one key must
  * never stand for two different outputs.
  */
-export const SPR_VERSION = "12.0.0+baseline";
+export const SPR_VERSION = "13.0.0+baseline";
 
 /**
  * The two part state. With the frozen parameters `muL` is nearly fixed within a
@@ -555,6 +558,7 @@ function foldPhases(
   state: SprState,
   result: MatchResult,
   p: SprParams,
+  ruled: { readonly red: boolean; readonly blue: boolean },
 ): Pick<SprState, "phaseTeams" | "phaseScale" | "phaseScaleCount"> {
   const unchanged = {
     phaseTeams: state.phaseTeams,
@@ -575,14 +579,15 @@ function foldPhases(
     const redOut = phaseOutput(parsed.red, season, phase);
     const blueOut = phaseOutput(parsed.blue, season, phase);
 
-    const stepped = stepScale(scales[phase], counts[phase], (redOut + blueOut) / 2, p.scaleMinLr);
+    const seenOut = ruled.red ? blueOut : ruled.blue ? redOut : (redOut + blueOut) / 2;
+    const stepped = stepScale(scales[phase], counts[phase], seenOut, p.scaleMinLr);
     scales[phase] = stepped.scale;
     counts[phase] = stepped.count;
 
     const current = teams[phase];
     // Rank within the phase: the best auto robot may not be the best overall.
-    const red = viewOfMap(current, result.redTeams, p, freshPhaseTeam);
-    const blue = viewOfMap(current, result.blueTeams, p, freshPhaseTeam);
+    const red = viewOfMap(current, ruled.red ? [] : result.redTeams, p, freshPhaseTeam);
+    const blue = viewOfMap(current, ruled.blue ? [] : result.blueTeams, p, freshPhaseTeam);
     teams[phase] = foldRatings(current, red, blue, redOut, blueOut, Math.max(stepped.scale, 1e-6), p);
   }
 
@@ -607,8 +612,28 @@ function update(state: SprState, rawResult: MatchResult): SprState {
   const redOut = result.redScore - redFoul - redAdjust;
   const blueOut = result.blueScore - blueFoul - blueAdjust;
 
+  // A whole alliance disqualified to 0 is a ruling, not robots scoring zero (`dq.ts`). With a
+  // negative adjust the robots' own points are still known and fold as usual. Without one they
+  // are not, so that alliance teaches nothing here. The other alliance folds as usual.
+  const sheet = tryParseBreakdownPair(Number(result.eventKey.slice(0, 4)), result.scoreBreakdownRaw);
+  const robotPoints = (side: "red" | "blue"): number => {
+    if (sheet.kind !== "parsed") return 0;
+    let total = 0;
+    for (const [name, value] of Object.entries(sheet[side])) {
+      if (name !== FOULS_COMMITTED_COMPONENT && name !== ADJUST_COMPONENT) total += value;
+    }
+    return total;
+  };
+  const ruled = {
+    red: redAdjust >= 0 && robotPoints("red") > 0 && isFullyDqZeroScoreAlliance(result.redTeams, result.redDqs, result.redScore),
+    blue: blueAdjust >= 0 && robotPoints("blue") > 0 && isFullyDqZeroScoreAlliance(result.blueTeams, result.blueDqs, result.blueScore),
+  };
+  if (ruled.red && ruled.blue) return state;
+  const anyRuled = ruled.red || ruled.blue;
+
   // Point scale: this season's running mean alliance output.
-  const { scale, count: scaleCount } = stepScale(state.scale, state.scaleCount, (redOut + blueOut) / 2, 0);
+  const seenOut = ruled.red ? blueOut : ruled.blue ? redOut : (redOut + blueOut) / 2;
+  const { scale, count: scaleCount } = stepScale(state.scale, state.scaleCount, seenOut, 0);
   const sc = Math.max(scale, 1e-6);
 
   // Picks this event has not folded yet are read first, exactly as `predict` read them.
@@ -625,13 +650,24 @@ function update(state: SprState, rawResult: MatchResult): SprState {
   const pRed = Math.min(1 - 1e-6, Math.max(1e-6, normCdf(z)));
   const outcome = result.winner === "red" ? 1 : result.winner === "blue" ? 0 : 0.5;
   const grad = ((pRed - outcome) * normPdf(z) * z) / Math.max(pRed * (1 - pRed), 1e-6);
-  const logTau = Math.min(
-    Math.log(5),
-    Math.max(Math.log(0.2), state.logTau + p.tauLr * grad),
-  );
+  // A win handed out by a ruling says nothing about how sure the model should be.
+  const logTau = anyRuled
+    ? state.logTau
+    : Math.min(Math.log(5), Math.max(Math.log(0.2), state.logTau + p.tauLr * grad));
 
   const own = soloReadings(result);
-  const folded = foldTotal(red, blue, redOut, blueOut, sc, state.solo, own.red, own.blue, p);
+  // An empty view folds nothing for the ruled alliance.
+  const folded = foldTotal(
+    ruled.red ? viewOfMap(lookup, [], p, freshTeam) : red,
+    ruled.blue ? viewOfMap(lookup, [], p, freshTeam) : blue,
+    redOut,
+    blueOut,
+    sc,
+    state.solo,
+    ruled.red ? null : own.red,
+    ruled.blue ? null : own.blue,
+    p,
+  );
   const next = new Map(state.teams);
   // A team that just played now holds its pick move in its own row.
   const pendingPicks = new Map(state.pendingPicks);
@@ -651,7 +687,7 @@ function update(state: SprState, rawResult: MatchResult): SprState {
     pickedEvents: moves === null ? state.pickedEvents : new Set([...state.pickedEvents, result.eventKey]),
     pendingPicks,
     // Display only. Nothing above reads a phase.
-    ...foldPhases(state, result, p),
+    ...foldPhases(state, result, p, ruled),
   };
 }
 
