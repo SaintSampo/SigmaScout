@@ -5,12 +5,13 @@ import { TIER_BANDS } from "@/lib/tiers";
  * What the colours on a rating mean, best first: Top 5%, Top 25%, Top 50%.
  * The plain outline is everything else and gets no entry. The boxes wear the same
  * `.metric-tier--{tier}` classes the numbers do, so the key cannot drift
- * from the table.
+ * from the table. `ratingsSeason` is set where the numbers are an earlier
+ * season's, so the key names that year.
  */
-export function TierKeyRow() {
+export function TierKeyRow({ ratingsSeason }: { ratingsSeason?: number } = {}) {
   return (
     <div data-testid="tier-key-row" className="flex flex-wrap items-center gap-[var(--spacing-sm)] text-role-label text-[var(--color-text-muted)]">
-      <span>Colour shows where a number ranks this season:</span>
+      <span>{ratingsSeason === undefined ? "Colour shows where a number ranks this season:" : `Colour shows where a number ranked in ${ratingsSeason}:`}</span>
       <span className="flex flex-wrap items-center gap-[var(--spacing-xs)]">
         {[...TIER_BANDS]
           .reverse()

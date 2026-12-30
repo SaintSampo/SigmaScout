@@ -214,7 +214,7 @@ function TeamsPage() {
             {data && <TeamsFilters rows={data.teams} filters={filters} onFiltersChange={handleFiltersChange} onClearFilters={handleClearFilters} />}
             {data && !isChart && (
               <div className="flex flex-wrap items-center justify-between gap-[var(--spacing-sm)]">
-                <TierKeyRow />
+                <TierKeyRow ratingsSeason={rosterOnly ? data.ratingsSeason : undefined} />
                 {/* Table only, so phones do not get it. */}
                 {canToggleView && !isMobile && (
                   <button type="button" data-testid="teams-view-toggle" onClick={handleViewToggle} className="font-semibold text-[var(--color-accent)] hover:underline">

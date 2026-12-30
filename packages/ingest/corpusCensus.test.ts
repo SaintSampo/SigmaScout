@@ -5,10 +5,8 @@
  *
  * This file opens the corpus read-only via `openCorpusReadOnly`, acquires no
  * write lock, writes no row, and issues no network request of any kind. It
- * is gated on corpus availability alone (`CORPUS_AVAILABLE`) and must never
- * acquire a live-API gate the way `rankingsLive.test.ts` does for its
- * network-bound block — every case here reads only what a prior ingest run
- * already wrote.
+ * is gated on corpus availability alone (`CORPUS_AVAILABLE`): every case here
+ * reads only what a prior ingest run already wrote.
  *
  * It stands afterwards as a regression guard for a write path
  * `packages/ingest/cli.ts` makes untestable by import, because that module
@@ -16,11 +14,9 @@
  * `ingestSeasonRankingsOnly`/`ingestSeasonAlliancesOnly` actually wrote what
  * they claim is a fresh read-only query against the corpus they wrote to.
  *
- * Conventions copied verbatim from `rankingsLive.test.ts` rather than
- * invented fresh: `CORPUS_PATH`/`CORPUS_AVAILABLE`/`existsSync` gate, a
- * `describe`-level early-return with a single named `it.skip` whose message
- * names `CORPUS_PATH` literally, and `openCorpusReadOnly` opened once and
- * closed in `afterAll`.
+ * The gate is `CORPUS_PATH`/`CORPUS_AVAILABLE`/`existsSync`, with one named
+ * `it.skip` when the corpus is absent. The corpus is opened once and closed
+ * in `afterAll`.
  */
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

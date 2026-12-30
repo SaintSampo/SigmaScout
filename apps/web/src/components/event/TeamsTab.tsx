@@ -371,10 +371,11 @@ export const TEAMS_SKELETON_ROW_COUNT = 8;
  * known yet.
  */
 export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string; season: number }) {
-  // A roster only season shows only the two identity headers.
+  // A roster only season loads as identity plus one rating column. The year the
+  // rating is from is in the file, so the header names only the algorithm.
   const rosterOnly = isRosterOnlySeason(season);
   const headers = rosterOnly
-    ? ["Team #", "Team Name"]
+    ? ["Team #", "Team Name", algorithmDisplayLabel(algorithmId as PublishedAlgorithmId)]
     : ["Rank", "Team #", "Team Name", "Record", "RP", totalColumnHeader(algorithmId), ...METRIC_GROUPS.map((group) => group.label)];
 
   return (
@@ -452,7 +453,7 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">
-      {(!rosterOnly || ratingsSeason !== undefined) && <TierKeyRow />}
+      {(!rosterOnly || ratingsSeason !== undefined) && <TierKeyRow ratingsSeason={ratingsSeason} />}
       {rosterOnly && <RosterRatingsNote season={season} ratingsSeason={ratingsSeason} />}
       {!rosterOnly && notice === "no-official" && (
         <div

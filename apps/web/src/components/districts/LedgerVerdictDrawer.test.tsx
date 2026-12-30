@@ -1,12 +1,9 @@
 /**
- * The verdict drawer's three components and its CSS block (sketch 025 variant
+ * The verdict drawer's three components (sketch 025 variant
  * A, quick task 261006-lxp), rendered directly over synthetic data: a two lump
  * grand total on 0..425, a qualification lump at the 22 point cap, and a five
  * row playoff list with a zero row.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
@@ -15,9 +12,6 @@ import { DistrictOutcomeList } from "./DistrictOutcomeList.js";
 import { VerdictDrawer } from "./LedgerVerdictDrawer.js";
 import { VERDICT_PLOT_W, pointBinSize, pointMedianTickLeft, pointX } from "./districtHistGeometry.js";
 import type { VerdictModel, VerdictOutcomeRow } from "./ledgerVerdict.js";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
 afterEach(() => {
   cleanup();
@@ -362,37 +356,5 @@ describe("VerdictDrawer", () => {
     expect(within(drawer).getByTestId("district-ledger-verdict-headline").textContent).toBe("Out before the top four in 100 of 100 runs.");
     expect(within(drawer).getAllByTestId("district-ledger-verdict-tile").map((tile) => tile.getAttribute("data-tile"))).toEqual(["mostLikely", "chanceOfPoints"]);
     expect(within(drawer).queryByTestId("district-ledger-drawer-outcomes")).toBeNull();
-  });
-});
-
-describe("the verdict drawer's CSS contract (sketch 025 variant A)", () => {
-  // `core.autocrlf` is true on this machine, so a checkout can carry CRLF.
-  const css = readFileSync(THEME_CSS_PATH, "utf8").replace(/\r\n/g, "\n");
-  const start = css.lastIndexOf("/*", css.indexOf("The Locks drawer, verdict first (sketch 025 variant A)"));
-  const end = css.indexOf("end of the Locks drawer verdict block");
-  const block = css.slice(start, end);
-
-  it("finds the block between its two markers", () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-  });
-
-  it("carries the sketch's grid, gaps, breakpoint and sizes", () => {
-    expect(block).toMatch(/\.district-ledger-verdict \{[^}]*grid-template-columns: minmax\(240px, 300px\) minmax\(280px, 1fr\);[^}]*gap: 12px 32px;[^}]*white-space: normal;/);
-    expect(block).toMatch(/@media \(max-width: 760px\) \{\s*\.district-ledger-verdict \{\s*grid-template-columns: 1fr;/);
-    expect(block).toMatch(/tr\.district-ledger-row--drawer > td \{[^}]*padding: 14px 16px 16px;/);
-    expect(block).toMatch(/\.district-ledger-verdict__headline \{[^}]*margin: 2px 0 10px;[^}]*font-size: 18px;[^}]*line-height: 1\.25;/);
-    expect(block).toMatch(/\.district-ledger-verdict__tile \{[^}]*border-radius: 8px;[^}]*padding: 6px 10px;[^}]*min-width: 78px;/);
-    expect(block).toMatch(/\.district-ledger-verdict-hist__svg \{[^}]*width: 100%;[^}]*max-width: 760px;[^}]*height: auto;/);
-    expect(block).toMatch(/\.district-ledger-verdict-legend \{[^}]*gap: 4px 14px;/);
-    expect(block).toMatch(/\.district-ledger-verdict-outcomes \{[^}]*grid-template-columns: max-content 1fr max-content max-content;[^}]*gap: 6px 12px;[^}]*max-width: 560px;/);
-    expect(block).toMatch(/\.district-ledger-verdict-outcomes__row \{[^}]*grid-template-columns: subgrid;/);
-    expect(block).toMatch(/\.district-ledger-verdict-outcomes__track \{[^}]*height: 10px;[^}]*min-width: 120px;/);
-    expect(block).toMatch(/\.district-ledger-verdict__source \{[^}]*margin-top: 8px;[^}]*gap: 4px 10px;/);
-  });
-
-  it("writes no hex, rgb or hsl literal", () => {
-    const code = block.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(code).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
   });
 });

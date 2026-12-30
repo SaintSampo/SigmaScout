@@ -279,6 +279,7 @@ describe("roster-only season pages (revealed state)", () => {
     const rows = screen.getAllByTestId("teams-row");
     expect(rows.map((row) => row.getAttribute("data-team-number"))).toEqual(["1114", "118", "11000"]);
     expect(screen.getByTestId("teams-header-total").textContent).toContain(`${RATINGS_SEASON} SPR`);
+    expect(screen.getByTestId("tier-key-row").textContent).toContain(`Colour shows where a number ranked in ${RATINGS_SEASON}:`);
     expect(within(rows[0]!).getByTestId("teams-cell-total").textContent).toBe("241±30");
     expect(within(rows[0]!).getByTestId("teams-cell-eventCount").textContent).toBe("3");
     expect(within(rows[2]!).queryByTestId("total-sigma-pill")).toBeNull();

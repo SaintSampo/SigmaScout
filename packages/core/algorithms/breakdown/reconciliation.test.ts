@@ -14,6 +14,7 @@ import {
   tryParseBreakdownPair,
 } from "./index.js";
 import { distributeResidual } from "./fallback.js";
+import { isFullyDqZeroScoreAlliance } from "../dq.js";
 import type { ParsedComponents } from "./constants.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
@@ -436,18 +437,25 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
     return;
   }
 
-  function all2026OffseasonBreakdownRows(): SampledBreakdownRow[] {
+  interface OffseasonBreakdownRow extends SampledBreakdownRow {
+    red_teams: string;
+    blue_teams: string;
+    red_dqs: string;
+    blue_dqs: string;
+  }
+
+  function all2026OffseasonBreakdownRows(): OffseasonBreakdownRow[] {
     const db = openCorpusReadOnly(CORPUS_PATH);
     try {
       return db
         .prepare(
-          `SELECT m.match_key, m.score_breakdown_raw
+          `SELECT m.match_key, m.score_breakdown_raw, m.red_teams, m.blue_teams, m.red_dqs, m.blue_dqs
            FROM matches m
            JOIN events e ON e.event_key = m.event_key
            WHERE e.year = 2026 AND e.is_offseason = 1 AND m.has_score_breakdown = 1 AND m.winner IS NOT NULL
            ORDER BY m.match_key ASC`
         )
-        .all() as SampledBreakdownRow[];
+        .all() as OffseasonBreakdownRow[];
     } finally {
       db.close();
     }
@@ -501,6 +509,7 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
     const rows = all2026OffseasonBreakdownRows();
     const map = componentMapForSeason(2026);
     let flippedCount = 0;
+    let redCardedSides = 0;
 
     for (const row of rows) {
       const outcome = tryParseBreakdownPair(2026, row.score_breakdown_raw);
@@ -518,12 +527,27 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
           .reduce((sum, [, value]) => sum + value, 0);
         const reconciledTotal = offensiveSum + opponentComponents[FOULS_COMMITTED_COMPONENT]!;
         const expectedTotal = allianceTotalPoints(rawJson, side);
+
+        // A red carded alliance's total is zeroed by a ruling. The field system records that as a
+        // negative adjustPoints, so a breakdown with no adjustPoints key has nowhere to put it: the
+        // scoring fields keep what the robots scored and cannot add up to the 0. The ratings drop
+        // this observation on the same predicate (`dq.ts`).
+        const teams = JSON.parse(side === "red" ? row.red_teams : row.blue_teams) as string[];
+        const dqs = JSON.parse(side === "red" ? row.red_dqs : row.blue_dqs) as string[];
+        if (isFullyDqZeroScoreAlliance(teams, dqs, expectedTotal)) {
+          redCardedSides += 1;
+          continue;
+        }
+
         expect(
           Math.abs(reconciledTotal - expectedTotal),
           `match ${row.match_key} (${side}): reconciled ${reconciledTotal} vs totalPoints ${expectedTotal}`
         ).toBeLessThan(RECONCILIATION_TOLERANCE);
       }
     }
+
+    // Red cards are rare. A rise here means the exemption is hiding something else.
+    expect(redCardedSides, "red carded sides exempted from reconciliation").toBeLessThanOrEqual(1);
 
     expect(flippedCount, "no 2026 offseason match flipped to parsed — this proof is vacuous without at least one").toBeGreaterThan(0);
   });

@@ -8,12 +8,12 @@ import { teamQueryOptions } from "@/lib/api/team";
 import { toTeamKey } from "@/lib/teamKey";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
 import { eventsQueryOptions } from "@/lib/api/events";
-import { eventKeyForSeason } from "@/lib/eventKey";
+import { eventKeyForSeason, isValidEventKey, seasonFromEventKey } from "@/lib/eventKey";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 
 /**
  * A narrow cast: no search updater type covers "any route". `to`/`params` are
- * set only on an event page, where a year change can rewrite the path.
+ * set only on an event or match page, where a year change rewrites the path.
  */
 type CrossRouteNavigate = (opts: {
   to?: "/event/$eventKey" | "/events";
@@ -24,12 +24,25 @@ type CrossRouteNavigate = (opts: {
 /** `/team/{number}`, the plain number, never `frc{number}`. */
 const TEAM_ROUTE_PATTERN = /^\/team\/(\d+)(?:\/|$)/;
 
-const EVENT_DETAIL_ROUTE_PATTERN = /^\/event\/([^/]+)(?:\/|$)/;
+/**
+ * An event page or a match page; the capture is the event key. A match key is
+ * `{eventKey}_{match}`, so the capture stops at the underscore.
+ */
+const EVENT_DETAIL_ROUTE_PATTERN = /^\/(?:event|match)\/([^/_]+)(?:[/_]|$)/;
+
+/**
+ * The season an event or match page is about. It is in the key, and `?year=`
+ * can disagree with it (a link with no year opens on the default).
+ */
+export function seasonFromPathname(pathname: string): number | undefined {
+  const eventKey = EVENT_DETAIL_ROUTE_PATTERN.exec(pathname)?.[1];
+  return eventKey !== undefined && isValidEventKey(eventKey) ? seasonFromEventKey(eventKey) : undefined;
+}
 
 type YearChangeTarget = { to: "/event/$eventKey"; params: { eventKey: string } } | { to: "/events" };
 
 /**
- * The same event in the target season, but only if that season's published
+ * The same event in the target season (from a match page too), but only if that season's published
  * events list contains it. Every other case, errors included, goes to the
  * events list: better than a 404. Fetches happen on click, under the same query
  * keys the routes use.
@@ -100,11 +113,13 @@ export function YearSelect() {
   const navigate = useNavigate() as unknown as CrossRouteNavigate;
   const queryClient = useQueryClient();
   const years = useConstrainedYears();
+  // The page's own season wins, so the menu never names a year the page is not showing.
+  const shownYear = seasonFromPathname(location.pathname) ?? search.year;
 
   function handleChange(value: string) {
     const newYear = Number(value);
     // Reselecting adds no history entry.
-    if (newYear === search.year) return;
+    if (newYear === shownYear) return;
 
     // Every other route must stay synchronous and fetch nothing.
     if (!EVENT_DETAIL_ROUTE_PATTERN.test(location.pathname)) {
@@ -126,14 +141,14 @@ export function YearSelect() {
   }
 
   return (
-    <Select value={String(search.year)} onValueChange={handleChange}>
+    <Select value={String(shownYear)} onValueChange={handleChange}>
       <SelectTrigger
         aria-label="Year"
         className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
         {/* Explicit children: a routed year outside `years` has no `SelectItem`,
               so Radix would render the closed trigger blank. */}
-        <SelectValue>{search.year}</SelectValue>
+        <SelectValue>{shownYear}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {years.map((season) => (

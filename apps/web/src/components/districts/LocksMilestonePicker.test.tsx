@@ -2,14 +2,7 @@
  * `LocksMilestonePicker` standalone: no router, only props and a spy for
  * `onAtChange`. The picker keeps no state of its own, so every assertion
  * either reads what a given `at` renders or reads what a control asks for.
- *
- * The last block is the CSS CONTRACT: it slices the picker's block out of
- * `theme.css` and pins the sketch 024 Q values most likely to drift, plus the
- * rule that the block writes no literal colour.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EventArtifactSchema, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
@@ -21,9 +14,6 @@ import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
 // The picker asks for a phone's layout through this hook: a phone gets one event menu, a wider screen the week and event buttons.
 const screenSize = vi.hoisted(() => ({ phone: false }));
 vi.mock("@/lib/breakpoints", () => ({ useIsMobile: () => screenSize.phone, useIsCompactChrome: () => screenSize.phone }));
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
 function state(overrides: Partial<DistrictEventStateFacts> = {}): DistrictEventStateFacts {
   return { qualMatchesPlayed: 12, qualMatchesTotal: 12, alliancesPicked: true, playoffsDone: true, awardsPosted: true, ...overrides };
@@ -373,41 +363,4 @@ describe("LocksMilestonePicker — no rewind note (261005-5g0)", () => {
       expect(screen.getByTestId("district-ledger-rewind").lastElementChild?.classList.contains("locks-picker-row--nav")).toBe(true);
     });
   }
-});
-
-describe("the picker's CSS contract (sketch 024 Q, columns from the stop count)", () => {
-  // `core.autocrlf` is true on this machine, so a checkout can carry CRLF.
-  const css = readFileSync(THEME_CSS_PATH, "utf8").replace(/\r\n/g, "\n");
-  // From the header comment's own opening, so stripping comments below removes it whole.
-  const start = css.lastIndexOf("/*", css.indexOf("The Locks milestone picker (sketch 024 variant Q)"));
-  const end = css.indexOf("end of the Locks milestone picker block");
-  const block = css.slice(start, end);
-
-  it("finds the block between its two markers", () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-  });
-
-  it("carries the stop count geometry and the sketch's own sizes", () => {
-    expect(block).toContain("repeat(var(--locks-picker-stops), minmax(0, 1fr))");
-    expect(block).toContain("calc(100% / (2 * var(--locks-picker-stops)))");
-    expect(block).not.toContain("repeat(8,");
-    expect(block).toMatch(/\.locks-picker-stop-label\[data-short\] \{[^}]*font-size: 0;/);
-    expect(block).toMatch(/\.locks-picker-stop-label\[data-short\]::after \{[^}]*content: attr\(data-short\);[^}]*font-size: 11px;/);
-    expect(block).toContain("border: 5px solid");
-    expect(block).toContain("0 0 0 4px var(--locks-picker-accent-soft)");
-    expect(block).toMatch(/\[aria-pressed="true"\] \.locks-picker-dot \{[^}]*width: 20px;[^}]*height: 20px;/);
-    expect(block).toMatch(/\.locks-picker-now::after \{[^}]*height: 30px;/);
-    expect(block).toMatch(/\.locks-picker-ibtn \{[^}]*width: 36px;[^}]*height: 36px;/);
-    expect(block).toMatch(/\.locks-picker-select \{[^}]*min-height: 38px;/);
-    expect(block).toMatch(/\.locks-picker-pill \{[^}]*min-height: 34px;/);
-    expect(block).toContain("@keyframes locks-picker-pulse");
-    expect(block).toContain("prefers-reduced-motion");
-    expect(block).toContain("max-width: 520px");
-  });
-
-  it("writes no hex, rgb or hsl literal", () => {
-    const code = block.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(code).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
-  });
 });

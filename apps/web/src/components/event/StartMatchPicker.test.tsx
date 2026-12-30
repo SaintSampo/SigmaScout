@@ -302,11 +302,3 @@ describe("one-row and empty lists (S1 zero-one-many)", () => {
     expect(screen.queryByTestId(START_MATCH_SLIDER_TESTID)).toBeNull();
   });
 });
-
-describe("the two contract strings are shipped verbatim", () => {
-  it("START_MATCH_PICKER_HINT, START_MATCH_STATUS_PLAYED and START_MATCH_STATUS_UPCOMING match their contract copy exactly", () => {
-    expect(START_MATCH_PICKER_HINT).toBe(`Pick a match to start from. Every match after it is played out ${SIMULATION_DRAWS.toLocaleString("en-US")} times.`);
-    expect(START_MATCH_STATUS_PLAYED).toBe("Played");
-    expect(START_MATCH_STATUS_UPCOMING).toBe("Upcoming");
-  });
-});

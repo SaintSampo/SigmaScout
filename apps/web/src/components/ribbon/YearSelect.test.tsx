@@ -334,6 +334,61 @@ describe("YearSelect — event-detail year-change extension point", () => {
     expect(call.to).toBe("/events");
   });
 
+  it("an event page shows the event's own season, and choosing the year in the address still moves to that year", async () => {
+    mockPathname = "/event/2027casf";
+    mockSearch = { year: 2026, algorithm: "spr" };
+    global.fetch = fetchMockFor({ events: () => Promise.resolve(new Response(eventsArtifactBody(["2026casf"]), { status: 200 })) });
+    const client = makeQueryClient();
+
+    render(<YearSelect />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+
+    const trigger = screen.getByRole("combobox", { name: "Year" });
+    expect(trigger.textContent).toBe("2027");
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "2026" }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
+    const call = mockNavigate.mock.calls[0]?.[0] as { to?: string; params?: { eventKey: string }; search: (prev: unknown) => { year: number } };
+    expect(call.to).toBe("/event/$eventKey");
+    expect(call.params).toEqual({ eventKey: "2026casf" });
+    expect(call.search(mockSearch).year).toBe(2026);
+  });
+
+  it("a match page shows the match's season; another year opens the same event that year, or the events list", async () => {
+    mockPathname = "/match/2025casf_qm12";
+    mockSearch = { year: 2026, algorithm: "spr" };
+    global.fetch = fetchMockFor({ events: () => Promise.resolve(new Response(eventsArtifactBody(["2024casf"]), { status: 200 })) });
+    const client = makeQueryClient();
+
+    render(<YearSelect />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+
+    const trigger = screen.getByRole("combobox", { name: "Year" });
+    expect(trigger.textContent).toBe("2025");
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "2025" }));
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "2024" }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
+    const call = mockNavigate.mock.calls[0]?.[0] as { to?: string; params?: { eventKey: string } };
+    expect(call.to).toBe("/event/$eventKey");
+    expect(call.params).toEqual({ eventKey: "2024casf" });
+  });
+
+  it("a bad event key falls back to the year in the address", () => {
+    mockPathname = "/event/nope";
+    mockSearch = { year: 2024, algorithm: "spr" };
+    render(<YearSelect />, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={makeQueryClient()}>{children}</QueryClientProvider> });
+    expect(screen.getByRole("combobox", { name: "Year" }).textContent).toBe("2024");
+  });
+
   it("Test 11: nothing fires at render — rendering on an event detail route issues zero events-artifact fetches before any interaction", async () => {
     mockPathname = "/event/2024casf";
     mockSearch = { year: 2024, algorithm: "spr" };

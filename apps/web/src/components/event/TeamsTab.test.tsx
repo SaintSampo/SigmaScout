@@ -1138,6 +1138,7 @@ describe("TeamsTab — tier key row, accessibility and scroll region", () => {
     renderTeams(artifact);
 
     await waitFor(() => expect(screen.getAllByTestId("tier-key-row")).toHaveLength(1));
+    expect(screen.getByTestId("tier-key-row").textContent).toContain("Colour shows where a number ranks this season:");
   });
 
   it("exactly one element carries data-testid=teams-table-scroll", async () => {
@@ -1167,6 +1168,13 @@ describe("TeamsTabSkeleton", () => {
     expect(headers).toEqual(["Rank", "Team #", "Team Name", "Record", "RP", "Total ± Sigma", "Auto", "Teleop", "Endgame"]);
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+  });
+
+  it("a roster only season shows the identity headers and one rating column, like the loaded table", () => {
+    render(<TeamsTabSkeleton algorithmId="spr" season={2027} />);
+
+    expect(screen.getAllByRole("columnheader").map((el) => el.textContent)).toEqual(["Team #", "Team Name", "SPR"]);
+    expect(screen.queryByTestId("tier-key-row")).toBeNull();
   });
 });
 
@@ -1385,6 +1393,7 @@ describe("TeamsTab on a phone, roster-only season", () => {
       const list = await screen.findByTestId("teams-phone-list");
 
       expect(list.textContent).toContain("2026 rating");
+      expect(screen.getByTestId("tier-key-row").textContent).toContain("Colour shows where a number ranked in 2026:");
       expect(list.textContent).not.toContain("record");
       const rows = within(list).getAllByRole("link");
       expect(rows.map((row) => row.textContent)).toEqual(["254 The Cheesy Poofs261 ± 33", "118 Robonauts180 ± 20", "11000 New Team"]);
