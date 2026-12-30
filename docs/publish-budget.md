@@ -585,24 +585,24 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
 
 ```json budget
 {
-  "measuredAt": "2026-12-28T13:44:55.680Z",
-  "run": "tsx packages/harness/publish.ts --seasons 2016-2020,2022-2027 --include-offseason --presim-from-season 2016 --write-budget -- generation 38205de1-a1cd-4aa2-a962-04f653ec74bc, 109594 objects, 4263425010 bytes total, 3336 presim sidecars (median 7767 B, p95 19153 B, max 42563 B), 4898 as-of objects, 2026-12-28T11:06:26.919Z to 2026-12-28T13:44:55.680Z (2h38m29s)",
+  "measuredAt": "2026-12-30T23:25:21.810Z",
+  "run": "tsx packages/harness/publish.ts --seasons 2016-2020,2022-2027 --include-offseason --presim-from-season 2016 --write-budget -- generation da6b0ae9-0f6d-4abd-b727-3af198233e12, 121306 objects, 4275515485 bytes total, 3336 presim sidecars (median 7767 B, p95 19148 B, max 42563 B), 4898 as-of objects, 2026-12-30T20:33:45.177Z to 2026-12-30T23:25:21.810Z (2h51m37s)",
   "pages": {
     "teams": {
       "count": 33,
-      "medianBytes": 841597,
-      "p95Bytes": 1372020,
+      "medianBytes": 853902,
+      "p95Bytes": 1372026,
       "maxBytes": 1515191,
       "budgetMaxBytes": 3500000,
       "largestKey": "v1/teams/2026/epa@15.0.0+baseline.json"
     },
     "team": {
-      "count": 101553,
-      "medianBytes": 31041,
-      "p95Bytes": 90119,
-      "maxBytes": 292100,
+      "count": 113226,
+      "medianBytes": 27167,
+      "p95Bytes": 87573,
+      "maxBytes": 292105,
       "budgetMaxBytes": 500000,
-      "largestKey": "v1/team/frc3538/2025/spr@12.0.0+baseline.json"
+      "largestKey": "v1/team/frc3538/2025/spr@13.0.0+baseline.json"
     },
     "events": {
       "count": 33,
@@ -610,12 +610,12 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
       "p95Bytes": 82347,
       "maxBytes": 82347,
       "budgetMaxBytes": 108000,
-      "largestKey": "v1/events/2026/spr@12.0.0+baseline.json"
+      "largestKey": "v1/events/2026/spr@13.0.0+baseline.json"
     },
     "event": {
-      "count": 7965,
-      "medianBytes": 57519,
-      "p95Bytes": 115444,
+      "count": 8004,
+      "medianBytes": 57170,
+      "p95Bytes": 115404,
       "maxBytes": 257500,
       "budgetMaxBytes": 350000,
       "largestKey": "v1/event/2016micmp/epa@15.0.0+baseline.json"
@@ -636,7 +636,7 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
       "p95Bytes": 69188,
       "maxBytes": 179760,
       "budgetMaxBytes": 300000,
-      "largestKey": "v1/asof/2016micmp/spr@12.0.0+baseline.json"
+      "largestKey": "v1/asof/2016micmp/spr@13.0.0+baseline.json"
     },
     "asof-log": {
       "count": 2439,
@@ -644,7 +644,7 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
       "p95Bytes": 477556,
       "maxBytes": 1307806,
       "budgetMaxBytes": 1900000,
-      "largestKey": "v1/asof-log/2016micmp/spr@12.0.0+baseline.json"
+      "largestKey": "v1/asof-log/2016micmp/spr@13.0.0+baseline.json"
     },
     "asof-season": {
       "count": 10,
@@ -652,7 +652,7 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
       "p95Bytes": 156825,
       "maxBytes": 156825,
       "budgetMaxBytes": 300000,
-      "largestKey": "v1/asof-season/2019/spr@12.0.0+baseline.json"
+      "largestKey": "v1/asof-season/2019/spr@13.0.0+baseline.json"
     },
     "asof-start": {
       "count": 10,
@@ -660,7 +660,7 @@ block. `pnpm publish:seasons` rewrites it (`--write-budget`); its `budgetMaxByte
       "p95Bytes": 745786,
       "maxBytes": 745786,
       "budgetMaxBytes": 1100000,
-      "largestKey": "v1/asof-start/2026/spr@12.0.0+baseline.json"
+      "largestKey": "v1/asof-start/2026/spr@13.0.0+baseline.json"
     }
   }
 }
