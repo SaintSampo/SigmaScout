@@ -26,11 +26,11 @@ import {
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { buildLiveReport } from "../../../scripts/liveReport.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { EVENT_LEASE_TTL_MS } from "../src/eventLease.js";
 import { FakeD1Database, type FakeEventCursorRow, type SharedLogEntry } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
+import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -44,31 +44,12 @@ import { FakeR2Bucket } from "./support/fakeR2.js";
 // so `LIVE_ALGORITHM_IDS: "opr"` keeps assertions exercising a non-empty
 // live tier -- an empty tier throws EmptyLiveAlgorithmTierError.
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return { DB: d1 as unknown as D1Database, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "opr" } as Env;
+  return tickEnv(manifests, d1, r2, "opr");
 }
 
 // ---------------------------------------------------------------------------
 // Manifest / TBA fixtures
 // ---------------------------------------------------------------------------
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-  /** PROBE-ONLY when true (260920-lny) — a reader must prove matches exist before folding. Defaults to `false` (a measured, foldable window) so every pre-existing call site is untouched. */
-  inferred?: boolean;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({ ...w, inferred: w.inferred ?? false })),
-  });
-}
 
 function algorithmsManifest(ids: readonly string[] = ["opr"]): string {
   const algorithms = ids.map((id) => {
@@ -79,103 +60,9 @@ function algorithmsManifest(ids: readonly string[] = ["opr"]): string {
   return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
 }
 
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  matchNumber: number;
-  redTeams: readonly string[];
-  blueTeams: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  /** Emitted only when defined (`post_result_time` is not in the shared ingest schema, so the tick reads it off the raw object). */
-  postResultTimeSec?: number;
-  predictedTimeSec?: number;
-  /** Emitted only when defined, so every existing fixture's payload stays byte-identical. */
-  videos?: readonly { type: string; key: string }[];
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    ...(f.postResultTimeSec !== undefined ? { post_result_time: f.postResultTimeSec } : {}),
-    winning_alliance: played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    ...(f.videos !== undefined ? { videos: f.videos } : {}),
-    score_breakdown: null,
-  };
-}
-
-interface TbaEventRecord {
-  matches: unknown[];
-  etag: string;
-  /** Sent as the `Last-Modified` header on a 200 when defined. */
-  lastModified?: string;
-  eventType: number;
-  season: number;
-}
-
-function makeTbaFetchStub(events: Map<string, TbaEventRecord>): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const ifNoneMatch = init?.headers?.["If-None-Match"];
-
-    const matchesMatch = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesMatch) {
-      const eventKey = matchesMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : name === "last-modified" ? (record.lastModified ?? null) : null) }, json: async () => record.matches };
-    }
-
-    const detailMatch = /\/event\/([^/]+)$/.exec(u);
-    if (detailMatch) {
-      const eventKey = detailMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      // `tbaEventSchema` requires `name`; its absence would silently throw
-      // inside `processEvent`'s swallowed try/catch, degrading `eventType` to
-      // the `-1` sentinel regardless of `record.eventType`.
-      return {
-        status: 200,
-        ok: true,
-        headers: { get: () => null },
-        json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }),
-      };
-    }
-
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-    // default so every expectation in this file holds unchanged. BEFORE the
-    // fallthrough throw, which would otherwise turn one extra request per open
-    // window into a per-window `roster-failed` warning.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-  });
-}
-
 const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
 const SEASON = 2026;
 
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
 
 /** One played match plus one unplayed "upcoming" match at a DIFFERENT pair of teams — keeps `eventComplete` false (disables the event-boundary global-rebuild trigger) without perturbing `touchedTeams` (derived only from newly-folded matches). */

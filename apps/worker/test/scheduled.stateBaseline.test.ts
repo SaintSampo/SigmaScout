@@ -20,10 +20,9 @@ import { spr } from "../../../packages/core/algorithms/spr.js";
 import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js";
 import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
+import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -34,8 +33,7 @@ import { FakeR2Bucket } from "./support/fakeR2.js";
 // fake instead of into a second store that production never wrote to.
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, liveAlgorithmIds = "spr"): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return { DB: d1 as unknown as D1Database, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: liveAlgorithmIds } as Env;
+  return tickEnv(manifests, d1, r2, liveAlgorithmIds);
 }
 
 // ---------------------------------------------------------------------------
@@ -46,23 +44,6 @@ function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2B
 const MANIFEST_GENERATION = "gen-1";
 /** A generation that is deliberately NOT `MANIFEST_GENERATION` — a stale marker. */
 const STALE_GENERATION = "gen-0";
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-  inferred?: boolean;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: MANIFEST_GENERATION,
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({ ...w, inferred: w.inferred ?? false })),
-  });
-}
 
 function algorithmsManifest(): string {
   return JSON.stringify({
@@ -85,93 +66,10 @@ function seedHealthyMarker(d1: FakeD1Database): void {
   seedStateBaselineMarkers(d1.eventCursors, ["spr"], MANIFEST_GENERATION);
 }
 
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  matchNumber: number;
-  redTeams: readonly string[];
-  blueTeams: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  predictedTimeSec?: number;
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    winning_alliance: played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    score_breakdown: null,
-  };
-}
-
-interface TbaEventRecord {
-  matches: unknown[];
-  etag: string;
-  eventType: number;
-  season: number;
-}
-
-function makeTbaFetchStub(events: Map<string, TbaEventRecord>): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const ifNoneMatch = init?.headers?.["If-None-Match"];
-
-    const matchesMatch = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesMatch) {
-      const eventKey = matchesMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : null) }, json: async () => record.matches };
-    }
-
-    const detailMatch = /\/event\/([^/]+)$/.exec(u);
-    if (detailMatch) {
-      const eventKey = detailMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      return {
-        status: 200,
-        ok: true,
-        headers: { get: () => null },
-        json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }),
-      };
-    }
-
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-    // default so every expectation in this file holds unchanged. BEFORE the
-    // fallthrough throw, which would otherwise turn one extra request per open
-    // window into a per-window `roster-failed` warning.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-  });
-}
-
 const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
 const NOW_SEC = Math.floor(NOW_MS / 1000);
 const SEASON = 2026;
 const EVENT_KEY = "2026casj";
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 const WINDOW: WindowFixture = { eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
 const PROBE_WINDOW: WindowFixture = { eventKey: "2026probe", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: true };
 

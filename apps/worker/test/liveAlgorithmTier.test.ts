@@ -27,10 +27,10 @@ import { DEMO_PSEUDO_TEAM_KEY } from "../../../packages/core/algorithms/demoTeam
 import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/harness/stateSnapshot.js";
 import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
+import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -63,33 +63,6 @@ function trackedLiveAlgorithmIds(): string[] {
 
 // Fakes are copied from `scheduled.test.ts`, not shared, so a real divergence can show.
 
-function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, liveAlgorithmIds?: string): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return {
-    DB: d1 as unknown as D1Database,
-    ARTIFACTS: r2 as unknown,
-    TBA_API_KEY: "test-key",
-    TBA_BASE_URL: "https://tba.example.invalid/api/v3",
-    LIVE_ALGORITHM_IDS: liveAlgorithmIds,
-  } as Env;
-}
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({ ...w, inferred: false })),
-  });
-}
-
 // Versions come from the modules, never literals: artifact keys use `algorithm.version`.
 const PREMIER_TEST_VERSION = spr.version;
 
@@ -118,84 +91,9 @@ function makeManifests(windows: readonly WindowFixture[], algorithmIds: readonly
   );
 }
 
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  matchNumber: number;
-  redTeams: readonly string[];
-  blueTeams: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  predictedTimeSec?: number;
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    winning_alliance: played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    score_breakdown: null,
-  };
-}
-
-interface TbaEventRecord {
-  matches: unknown[];
-  etag: string;
-  eventType: number;
-  season: number;
-}
-
-function makeTbaFetchStub(events: Map<string, TbaEventRecord>): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const ifNoneMatch = init?.headers?.["If-None-Match"];
-
-    const matchesMatch = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesMatch) {
-      const eventKey = matchesMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : null) }, json: async () => record.matches };
-    }
-
-    const detailMatch = /\/event\/([^/]+)$/.exec(u);
-    if (detailMatch) {
-      const eventKey = detailMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }) };
-    }
-
-    // The roster poll, answered 304. Must come before the fallthrough throw.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-  });
-}
-
 const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
 const SEASON = 2026;
 
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
 
 /** One played match plus one unplayed "upcoming" match at a DIFFERENT pair of teams (mirrors `scheduled.test.ts`'s identically-named helper). */
@@ -241,7 +139,7 @@ describe("liveAlgorithmTier — an idle-but-considered tick's subrequest count",
       throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const env = makeEnv(manifests, d1, r2, "spr");
+    const env = tickEnv(manifests, d1, r2, "spr");
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -276,7 +174,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")]])));
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return { ids, d1, r2 };
@@ -309,7 +207,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, record]])));
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
 
     expect(result.eventsFailed).toBe(0);
     expect(result.eventsAdvanced).toBe(1);
@@ -381,7 +279,7 @@ describe("liveAlgorithmTier — a NARROWED tier folds only its own members", () 
     const r2 = new FakeR2Bucket();
     const tbaEvents = new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]);
     vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
-    const env = makeEnv(manifests, d1, r2, "spr");
+    const env = tickEnv(manifests, d1, r2, "spr");
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -461,7 +359,7 @@ describe("liveAlgorithmTier — a demo match resumes the state the offline publi
       ],
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026demo", record]])));
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, new FakeR2Bucket(), "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, new FakeR2Bucket(), "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return d1;
@@ -527,7 +425,7 @@ describe("liveAlgorithmTier — a preseason Week 0 match is priced and never fol
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026week0", record]])));
     const r2 = new FakeR2Bucket();
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return { seeded, after: new Map([...d1.algorithmState].map(([key, row]) => [key, row.state_json])), r2 };
@@ -609,7 +507,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", twoMatchEventRecord("2026promo", "etag-1")]])));
 
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
 
     // Upcoming matches are priced directly, with no publish behind the event.
@@ -646,7 +544,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", twoMatchEventRecord("2026promo", "etag-1")]])));
 
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
 
@@ -676,7 +574,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
 
     const first = twoMatchEventRecord("2026promo", "etag-1");
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", first]])));
-    await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     // One statement: the fold's read also carries the scheduled teams.
     expect(stateReadCalls()).toHaveLength(1);
     // qm1's six plus qm2's six, frc12 included though D1 has no row for it.
@@ -692,7 +590,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
       matches: [...first.matches, tbaMatch({ key: "2026promo_qm3", eventKey: "2026promo", matchNumber: 3, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 99, blueScore: 101, actualTimeSec: Math.floor(NOW_MS / 1000) - 30 })],
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", second]])));
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS + 60_000 });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS + 60_000 });
     expect(result.eventsAdvanced).toBe(1);
     expect(stateReadCalls()).toHaveLength(2);
     expect(publishedEvent(r2, "2026promo")).not.toHaveProperty("state");
@@ -704,7 +602,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const window: WindowFixture = { eventKey: "2026promo", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const d1 = seededD1();
     const r2 = new FakeR2Bucket();
-    const env = () => makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr");
+    const env = () => tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr");
 
     const first = twoMatchEventRecord("2026promo", "etag-1");
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", first]])));

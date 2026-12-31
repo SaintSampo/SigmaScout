@@ -24,49 +24,22 @@ import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgo
 import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database, type FakeEventCursorRow } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
+import { tickEnv, liveWindowsManifest, tbaMatch, type WindowFixture } from "./support/tickFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fakes (duplicated from scheduled.test.ts — see this file's header)
 // ---------------------------------------------------------------------------
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return { DB: d1 as unknown as D1Database, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "opr" } as Env;
+  return tickEnv(manifests, d1, r2, "opr");
 }
 
 // ---------------------------------------------------------------------------
 // Manifest / TBA fixtures
 // ---------------------------------------------------------------------------
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-  inferred?: boolean;
-  /** Omitted entirely when `undefined` — that is the PRE-PHASE-10 manifest shape, which must make the whole pass a no-op. */
-  districtKey?: string | null;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({
-      eventKey: w.eventKey,
-      season: w.season,
-      startMs: w.startMs,
-      endMs: w.endMs,
-      inferred: w.inferred ?? false,
-      ...(w.districtKey === undefined ? {} : { districtKey: w.districtKey }),
-    })),
-  });
-}
 
 function algorithmsManifest(): string {
   return JSON.stringify({
@@ -82,43 +55,6 @@ function makeManifests(windows: readonly WindowFixture[]): Map<string, string> {
     [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
     [ALGORITHMS_MANIFEST_KEY, algorithmsManifest()],
   ]);
-}
-
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  compLevel?: "qm" | "sf" | "f";
-  setNumber?: number;
-  matchNumber: number;
-  redTeams?: readonly string[];
-  blueTeams?: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  predictedTimeSec?: number;
-  winningAlliance?: "red" | "blue" | "";
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  const red = f.redTeams ?? RED_TEAMS;
-  const blue = f.blueTeams ?? BLUE_TEAMS;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: f.compLevel ?? "qm",
-    set_number: f.setNumber ?? 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    winning_alliance: f.winningAlliance ?? (played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : ""),
-    alliances: {
-      red: { team_keys: red, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: blue, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    score_breakdown: null,
-  };
 }
 
 interface TbaEventRecord {
@@ -214,8 +150,6 @@ function makeTbaFetchStub(events: Map<string, TbaEventRecord>, districts: Map<st
  */
 const NOW_MS = Date.parse("2026-08-22T12:01:00.000Z");
 const SEASON = 2026;
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 
 /** 2026 district-tier event maximum: 22 + 16 + 30 + 15. */
 const DISTRICT_EVENT_MAX = 83;
