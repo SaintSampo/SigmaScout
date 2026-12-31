@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    // Mirrors vite.config.ts's "@" -> "./src" alias (05-03-PLAN.md Task 1) —
+    // Mirrors vite.config.ts's "@" -> "./src" alias —
     // vitest.config.ts is a separate config from vite.config.ts and does not
     // inherit its `resolve.alias`, so every generated src/components/ui/*
     // import of "@/..." needs this restated here too.

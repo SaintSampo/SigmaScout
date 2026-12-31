@@ -828,7 +828,7 @@ function runFull(db: Corpus, options: RunOptions): number {
 
   // ── comparability ──
   console.log(`══ COMPARABILITY: where real picks sat in the SPR ordered available list ══`);
-  console.log(`   This run warms SPR from ${String(replayWindow[0])}; the published 10-02 figures (42.91% first, 22.34% second, 32.62% pooled exact, 60.51% top 3) started cold in 2026, so 2026 rows here differ slightly.`);
+  console.log(`   This run warms SPR from ${String(replayWindow[0])}; the earlier published figures (42.91% first, 22.34% second, 32.62% pooled exact, 60.51% top 3) started cold in 2026, so 2026 rows here differ slightly.`);
   console.log(`   season  round    turns    exact    top 3    mean   median   p90`);
   const turnSeasons = [...new Set(pick.turns.map((t) => t.season))].sort((a, b) => a - b);
   const comparability: unknown[] = [];
@@ -936,7 +936,7 @@ function runFull(db: Corpus, options: RunOptions): number {
     console.log(`   ${String(season)}: ${String(scoredEventsBySeason.get(season) ?? 0)} events scored, ${String(teams)} teams`);
   }
   console.log(`   pooled: ${String([...scoredEventsBySeason.values()].reduce((a, b) => a + b, 0))} events, ${String(records.length)} teams`);
-  console.log(`   district events with no alliance rows (not in the population, as in 10-02): ${String(noAllianceEvents.length)}${noAllianceEvents.length > 0 ? ` (${noAllianceEvents.join(", ")})` : ""}`);
+  console.log(`   district events with no alliance rows (not in the population): ${String(noAllianceEvents.length)}${noAllianceEvents.length > 0 ? ` (${noAllianceEvents.join(", ")})` : ""}`);
   const categories = [...new Set(exclusions.map((e) => e.category))];
   for (const category of categories) {
     const inCategory = exclusions.filter((e) => e.category === category);
@@ -1091,7 +1091,7 @@ function runFull(db: Corpus, options: RunOptions): number {
         : `   The two table sets DISAGREE. Not picking one: Jacob decides.`
     );
   }
-  console.log(`   Brier and log loss alone (the plan's two part line, before accuracy): ${verdicts.map((v) => `${v.label.split(" ")[0]} ${v.verdict.brierLower && v.verdict.logLossLower ? "both lower" : "not both lower"}`).join("; ")}.`);
+  console.log(`   Brier and log loss alone (the two part line, before accuracy): ${verdicts.map((v) => `${v.label.split(" ")[0]} ${v.verdict.brierLower && v.verdict.logLossLower ? "both lower" : "not both lower"}`).join("; ")}.`);
   console.log(``);
 
   if (options.jsonPath !== undefined) {

@@ -1,7 +1,7 @@
 /**
- * The PROMOTION's own proof (10-04 Task 1), beyond the shipped
- * `apps/web/src/lib/simQuantile.test.ts` which keeps running unchanged
- * through the re-export and is the move's regression oracle.
+ * Proof for the shared estimator, beyond the shipped
+ * `apps/web/src/lib/simQuantile.test.ts`, which runs through the re-export
+ * and is the regression oracle.
  *
  * Three things this file pins that the shipped test cannot:
  *   1. There is exactly ONE function object, not two that happen to agree.

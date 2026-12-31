@@ -72,7 +72,7 @@ function frozenFoldPlayedElims(matches: DistrictLedgerEventInput["playedElimMatc
 }
 
 /**
- * Q-01: every request carries an award slate, so the
+ * Every request carries an award slate, so the
  * frozen copy folds it exactly as the shipped signature does, a copy of
  * `foldAwardSlate`. Nothing else in the frozen copy moved.
  */
@@ -100,7 +100,7 @@ function frozenRunSignature(events: readonly DistrictSimulationEventRequest[]): 
         frozenFoldKnownPoints(input.knownAwardPoints),
         frozenFoldPlayedElims(input.playedElimMatches),
         ...(input.awardOnlyTeams === undefined ? [] : [`awardOnly=${input.awardOnlyTeams.join(",")}`]),
-        // Q-01: the request's award slate, wherever it carries one.
+        // The request's award slate, wherever it carries one.
         ...(input.awardSlate === undefined ? [] : [frozenFoldAwardSlate(input.awardSlate)]),
       ].join("|");
     })
@@ -141,7 +141,7 @@ function frozenLiveAssembly(
       startMatchKey,
       conditionOnPlayedElims: startMatchKeyByEvent === undefined,
       tier: tierByEvent?.get(eventKey) ?? "district",
-      // Q-01: every request carries its award slate at the position.
+      // Every request carries its award slate at the position.
       ...awardSlateMember(artifact, stageByEvent, tierByEvent?.get(eventKey) ?? "district", { eventKey }),
     });
     if (!built.ok) continue;
@@ -255,7 +255,7 @@ describe("a rewound stop's requests", () => {
     expect(assembled.asOfUnavailable).toEqual([{ eventKey: "2026wabbb", name: AS_OF_UNAVAILABLE_NAME }]);
   });
 
-  it("a REAL event the input builder refuses, or whose artifact is gone, reads unavailable instead of vanishing (C6)", async () => {
+  it("a REAL event the input builder refuses, or whose artifact is gone, reads unavailable instead of vanishing", async () => {
     const { result, stageByEvent } = await rewoundAt("2026wabbb:m:2026wabbb_qm2");
     if (result.status !== "ready") throw new Error("expected a ready plan");
     const bbb = result.events.get("2026wabbb")!;

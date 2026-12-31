@@ -435,10 +435,10 @@ describe("/compare route — page states", () => {
     renderCompareRoute();
 
     await waitFor(() => expect(screen.getByText("No published comparison data yet")).toBeDefined());
-    // 08-06 (Task 2): the compLevel switcher renders "ABOVE every state
-    // branch, alongside the title and gated on nothing" — its three
+    // The compLevel switcher renders above every state branch, alongside
+    // the title and gated on nothing — its three
     // segments are `Button`s and are legitimately present even in the empty
-    // state, so "no Retry control" is now asserted by name rather than by
+    // state, so "no Retry control" is asserted by name rather than by
     // absence of any button at all.
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });

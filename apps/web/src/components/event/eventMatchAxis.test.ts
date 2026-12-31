@@ -15,10 +15,9 @@ import {
 } from "./eventMatchAxis.js";
 
 /**
- * 07-VALIDATION.md's Wave 0 EVNT-04 test file (07-12-PLAN.md Task 1) — the
- * ordering, adjacency and empty probe evidence for the shared event-scoped
- * match machinery `QualsTab` (this plan), `ElimsTab` (07-13) and
- * `AlliancesTab` (07-14) all consume. Fixtures are hand-written object
+ * The ordering, adjacency and empty probe evidence for the shared event-scoped
+ * match machinery `QualsTab`, `ElimsTab` and
+ * `AlliancesTab` all consume. Fixtures are hand-written object
  * literals shaped like `EventMatchSchema`/`EventUpcomingMatchSchema` rows,
  * mirroring `matchAxis.test.ts`'s own `makeMatch(overrides)` factory pattern
  * — never a network response.

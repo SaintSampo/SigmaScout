@@ -889,7 +889,7 @@ describe("buildChampAwardDraws over the core eligibility helper", () => {
     setting?: ChampCutoffSetting;
     fieldProven?: boolean;
   }) {
-    // Q-11: the weighting knob is gone, so the copy
+    // The weighting knob is gone, so the copy
     // keeps its UNIFORM branch only, the branch every currently uniform season
     // ran; the decoration branch read the deleted base rate tables.
     function awardWeight(entry: DistrictTeam, awardType: DcmpDrawnAwardType, _season: number, _setting: ChampCutoffSetting): number {
@@ -941,8 +941,8 @@ describe("buildChampAwardDraws over the core eligibility helper", () => {
   /**
    * `heldEntrant` keeps frc1, who holds Impact and Engineering Inspiration at
    * a final district event, entered at the open 2026wasno, and frc2, who
-   * holds Rookie All Star there, entered at the open 2026waaaa: the case Q-11
-   * weighs 0. `season` 2019 has no slate tables at either tier, so the
+   * holds Rookie All Star there, entered at the open 2026waaaa: the case the one
+   * award model weighs 0. `season` 2019 has no slate tables at either tier, so the
    * weights are the audience: the old uniform branch.
    */
   function eligibilityArtifact(dcmpAwardsPosted: boolean, options: { readonly heldEntrant?: boolean; readonly season?: number } = {}): DistrictArtifact {
@@ -996,7 +996,7 @@ describe("buildChampAwardDraws over the core eligibility helper", () => {
   ];
 
   it("returns deep equal output to the pre refactor uniform body for a season with no slate tables and no held entrant, on every fixture, setting and stage", () => {
-    // Q-11: the one award model's weights equal the
+    // The one award model's weights equal the
     // old uniform weights exactly where the season has no slate tables and no
     // entrant already holds the award; elsewhere they are the class lifts.
     const artifacts = [eligibilityArtifact(false, { season: 2019, heldEntrant: false }), eligibilityArtifact(true, { season: 2019, heldEntrant: false })];

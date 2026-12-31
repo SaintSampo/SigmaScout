@@ -48,7 +48,7 @@ const PAYLOADS: readonly { name: string; raw: string | null; expectZero: boolean
 
 const ZERO = { redFoul: 0, blueFoul: 0, redAdjust: 0, blueAdjust: 0 };
 
-describe("correctionsOf: research model and shipped port agree (requirement c)", () => {
+describe("correctionsOf: research model and shipped port agree", () => {
   for (const { name, raw } of PAYLOADS) {
     it(`agrees on: ${name}`, () => {
       expect(correctionsOfData(raw)).toEqual(correctionsOfPort(raw));
@@ -56,7 +56,7 @@ describe("correctionsOf: research model and shipped port agree (requirement c)",
   }
 });
 
-describe("correctionsOf: malformed or missing breakdown yields zero, never throws (requirement b)", () => {
+describe("correctionsOf: malformed or missing breakdown yields zero, never throws", () => {
   for (const { name, raw, expectZero } of PAYLOADS.filter((p) => p.expectZero)) {
     it(`${name}: research model returns four zeros`, () => {
       expect(correctionsOfData(raw)).toEqual(ZERO);

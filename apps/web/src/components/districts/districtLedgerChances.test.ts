@@ -198,7 +198,7 @@ describe("buildAdvancementChanceRun", () => {
     expect(runFor(build(artifact, distributionsFor("b", ["frc2"])))).toBeUndefined();
   });
 
-  it("refuses a district with nothing left to play, which is what keeps SC-5's promise", () => {
+  it("refuses a district with nothing left to play, which is what keeps a finished district from constructing a Worker", () => {
     const artifact = artifactOf([team("frc1", { pointTotal: 60, eventPoints: [played("a", 60)] })]);
     expect(runFor(build(artifact, new Map()))).toBeUndefined();
   });

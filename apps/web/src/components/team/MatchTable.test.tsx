@@ -552,7 +552,7 @@ describe("MatchTable", () => {
   });
 
   /**
-   * G-9 (07-UAT.md): the untinted row must carry its OWN explicit
+   * The untinted row must carry its OWN explicit
    * `match-row-untinted` class rather than being left transparent — this
    * table happens to render correctly today only because `EventSection.tsx`
    * wraps it in `.event-card`, which quietly supplied the untinted colour by
@@ -740,7 +740,7 @@ describe("MatchTable", () => {
       expect(actualBlue.every((state) => state === "unknown")).toBe(true);
     });
 
-    it("renders every dot unknown when a match carries none of the four bonus fields (pre-phase behaviour preserved)", () => {
+    it("renders every dot unknown when a match carries none of the four bonus fields", () => {
       renderWithRouter(
         <MatchTable
           matches={[

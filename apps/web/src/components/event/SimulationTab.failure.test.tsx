@@ -11,32 +11,31 @@ import { runSimulationJob } from "../../workers/simulationProtocol.js";
 import { RootSearchSchema, TeamSearchSchema } from "../../lib/searchParams.js";
 
 /**
- * S2's forced-failure evidence (08-15-PLAN.md Task 3, UI-SPEC's `🧪 backstop`
- * error row on the run control). **What this file adds beyond 08-13's own
- * suite, and what it deliberately does not repeat:** `SimulationTab.test.tsx`'s
+ * S2's forced-failure evidence for the error state on the run control.
+ * **What this file adds beyond `SimulationTab.test.tsx`,
+ * and what it deliberately does not repeat:** `SimulationTab.test.tsx`'s
  * I2 already proves a construction failure renders the inline error plus
  * Retry with no progress bar; its I3 already proves a mid-run throw ends in
  * the same rendered error state with the rank-table position holding its
  * pre-run placeholder. This file does not re-author either claim in the same
- * shape — cases A and B below each combine ALL FOUR assertions UI-SPEC's row
- * names (inline error copy AND Retry AND no progress-bar element AND the
+ * shape — cases A and B below each combine ALL FOUR assertions
+ * (inline error copy AND Retry AND no progress-bar element AND the
  * rank table staying in its pre-run placeholder rather than becoming a
  * partial table) as ONE claim per failure mode, which neither I2 nor I3
  * makes alone. Case C is this file's real contribution: RECOVERY, the half a
- * failure-only test cannot claim. Case D observes 08-07's Worker-lifecycle
+ * failure-only test cannot claim. Case D observes the Worker-lifecycle
  * rule at the consumer.
  *
- * Reuses 08-09's own event-artifact fixture builders (`baseArtifact`,
- * `upcomingQualRow`, `BOTH_PMFS`) — moved verbatim from `SimulationTab.test.tsx`
- * into `./simulationTestFixtures.js` (a plain source module, never a
+ * Reuses the event-artifact fixture builders (`baseArtifact`,
+ * `upcomingQualRow`, `BOTH_PMFS`) from
+ * `./simulationTestFixtures.js` (a plain source module, never a
  * `.test.ts` file: importing a `.test.tsx` file here would re-execute its
  * module-scope `describe(...)` registrations and its `vi.stubGlobal("Worker",
  * ...)` call as part of THIS file's own run) so both suites import the SAME
- * builders. Creating a second, independently-drifting simulation fixture
- * here is exactly what this plan's action text forbids.
+ * builders. A second simulation fixture here would drift from the first.
  *
  * `installMockWorker`/`restore()` are called per-test via `try`/`finally`
- * (08-13's own established pattern, not a shared `beforeEach`) because each
+ * (not a shared `beforeEach`) because each
  * case below needs a DIFFERENT failure mode installed — the isolation
  * contract (no test's mock survives into the next) is identical either way.
  */
@@ -68,7 +67,7 @@ function failureFixtureArtifact() {
   return baseArtifact({ upcoming: [upcomingQualRow(BOTH_PMFS)] });
 }
 
-/** Asserts the four-part claim UI-SPEC's S2 backstop row actually names, together — any one alone passes on a broken build. */
+/** Asserts the four-part error-state claim together — any one alone passes on a broken build. */
 async function expectErrorStateWithNoPartialTable(): Promise<void> {
   await waitFor(() => expect(screen.getByText(RUN_ERROR_BODY)).toBeDefined());
   const retry = screen.getByRole("button", { name: RUN_RETRY_LABEL });

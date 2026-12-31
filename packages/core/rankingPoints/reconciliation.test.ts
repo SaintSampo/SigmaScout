@@ -246,7 +246,7 @@ describe.each(RP_REGISTERED_SEASONS)("season %i RP reconciliation", (year) => {
  * skipped (a single boundary is not well-defined). A tier with no boundary matches is
  * logged explicitly rather than silently passing.
  */
-describe("exact-boundary behaviour (>= semantics, must_haves backstop)", () => {
+describe("exact-boundary behaviour (>= semantics)", () => {
   if (!CORPUS_AVAILABLE) {
     it.skip(`skipped: ${CORPUS_PATH} not found`, () => {});
     return;

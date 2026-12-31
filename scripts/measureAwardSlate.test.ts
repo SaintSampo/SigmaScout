@@ -76,7 +76,7 @@ const LISTS: Record<number, readonly number[]> = {
   2023: [0, 9, 10, 15, 20, 82],
 };
 
-describe("priorDecorationCount (Q-09)", () => {
+describe("priorDecorationCount", () => {
   const instances: AwardInstance[] = [
     // Individual awards and non point types: never a decoration.
     { year: 2024, eventKey: "2024a", awardType: 4, teamKey: "frc1" },
@@ -108,7 +108,7 @@ describe("priorDecorationCount (Q-09)", () => {
   });
 });
 
-describe("the training seasons (Q-07)", () => {
+describe("the training seasons", () => {
   const awardSeasons = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026];
   it("need three award seasons before them, and step over 2021", () => {
     expect(trainingSeasonsFor(2023, [2016, 2017, 2018, 2019, 2020, 2022], awardSeasons)).toEqual([2019, 2020, 2022]);
@@ -117,7 +117,7 @@ describe("the training seasons (Q-07)", () => {
   });
 });
 
-describe("measureTypeCounts (Q-04, Q-10)", () => {
+describe("measureTypeCounts", () => {
   it("counts distinct eligible audience winners per event in the most recent earlier season declaring the type", () => {
     const events = [seasonEvent(2021), seasonEvent(2022), seasonEvent(2022, "2022bbb")];
     const counts = measureTypeCounts(2023, "district", events, LISTS).district!;
@@ -160,7 +160,7 @@ describe("measureTypeCounts (Q-04, Q-10)", () => {
   });
 });
 
-describe("measureSlotLifts (Q-06)", () => {
+describe("measureSlotLifts", () => {
   it("pools each slot's eligible audience minus earlier slot winners, and states won over expected", () => {
     const lifts = measureSlotLifts("district", [2022], [seasonEvent(2022), seasonEvent(2021)], []);
     // Impact pool: all 20; team 1 won. Its class: three or more prior Impact wins, three or more decorations.
@@ -207,7 +207,7 @@ describe("measureSlotLifts (Q-06)", () => {
   });
 });
 
-describe("the district eligibility the loader reads (Q-05 leak test)", () => {
+describe("the district eligibility the loader reads (leak test)", () => {
   it("a later week award never makes an earlier event's team ineligible", () => {
     const weeks = new Map([
       ["2026w1", 1],

@@ -359,7 +359,7 @@ function reportMultiplierDiagnostic(rows: readonly ScoredRow[]): void {
     );
   }
   console.log(`   Multiplier 3 is the roster size sigmaMatchBandVariance multiplies in for the DISPLAY band.`);
-  console.log(`   THE SHIPPED FUNCTION USES MULTIPLIER 1. THIS PLAN PROMOTES NO MULTIPLIER.`);
+  console.log(`   THE SHIPPED FUNCTION USES MULTIPLIER 1. THIS MEASUREMENT PROMOTES NO MULTIPLIER.`);
   console.log("");
 }
 

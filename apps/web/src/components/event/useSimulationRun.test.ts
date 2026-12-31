@@ -10,7 +10,7 @@ import type { SimMatchInput, SimTeamBaseline } from "../../../../../packages/cor
 
 /**
  * The same fixture SHAPE `simulationProtocol.test.ts`'s `buildFixture` uses
- * (Task 1's read_first instruction) — 6 team keys across 3 matches, pmfs
+ * — 6 team keys across 3 matches, pmfs
  * spread across all 5 outcomes, one baseline per team.
  */
 function buildFixture(): { matches: SimMatchInput[]; baselines: SimTeamBaseline[] } {
@@ -50,7 +50,7 @@ function buildRequest(signature: string): SimulationRunRequest {
   return { matches, baselines, signature };
 }
 
-/** The real `runSimulationJob` round trip, exactly as 08-07's own tests exercise it — the default script every test uses unless it needs a specific failure shape. */
+/** The real `runSimulationJob` round trip, exactly as its own tests exercise it — the default script every test uses unless it needs a specific failure shape. */
 const realRunScript: MockWorkerScript = (message, ctx) => runSimulationJob(message, ctx.post);
 
 let activeHandle: MockWorkerHandle | undefined;
@@ -192,7 +192,7 @@ describe("useSimulationRun", () => {
 
   it("H6a: a mid-run throw INSIDE the job (runSimulationJob's own translated error message) becomes the error state", async () => {
     // An unknown team key referenced by a match, absent from baselines,
-    // makes 08-03's simulateRanks throw UnknownTeamKeyError — caught by
+    // makes simulateRanks throw UnknownTeamKeyError — caught by
     // runSimulationJob's own try/catch and translated into a real `error`
     // message via the actual exported function, never fabricated. A
     // synthetic progress message precedes it so the "at least one progress

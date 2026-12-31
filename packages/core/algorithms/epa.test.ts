@@ -153,9 +153,9 @@ describe("epa.update — two-stage EWMA reproduces a hand-computed value", () =>
 
     const next = epa.update(state, result);
     expect(next.teamComponents.get("frc1")!["auto"]).toBeCloseTo(20, 10);
-    // D-05: this is a qualification match (the default `compLevel: "qm"`),
+    // This is a qualification match (the default `compLevel: "qm"`),
     // so the counter increments — an elimination match with the identical
-    // observation would leave it at 0 instead (see the D-05 describe below).
+    // observation would leave it at 0 instead.
     expect(next.teamMatchCounts.get("frc1")).toBe(1);
   });
 });
@@ -220,7 +220,7 @@ describe("epa.update — error-split attribution (Statbotics post_process_attrib
     expect(next.teamComponents.get("frc2")!["auto"]).toBeCloseTo(10, 10);
     expect(next.teamComponents.get("frc3")!["auto"]).toBeCloseTo(10, 10);
 
-    // This is a qualification match (D-05), so the counters still increment
+    // This is a qualification match, so the counters still increment
     // — the match WAS played and observed; it simply carried no information
     // about how to re-rank these three.
     expect(next.teamMatchCounts.get("frc1")).toBe(1);
@@ -399,7 +399,7 @@ describe("epa.predict / opr.predict — exactly-tied predicted margin", () => {
   });
 });
 
-describe("epa.predict — win-probability scale derivation (Pitfall EPA-1)", () => {
+describe("epa.predict — win-probability scale derivation", () => {
   it("derives its scale from standardDeviation(allianceScoreStats, fallback) / (-EPA_K * Math.LN10) — a known margin maps to a known probability", () => {
     let stats = emptyExpandingStats();
     // Textbook Welford fixture: population sd = 2.
@@ -927,7 +927,7 @@ describe("epa.update — a malformed self-reported breakdown degrades to the bre
   });
 });
 
-describe("breakdown2024.parse — Assumption A1 per-robot field guard", () => {
+describe("breakdown2024.parse — per-robot field guard", () => {
   it("never emits a component key ending in Robot1, Robot2, or Robot3", () => {
     const raw = JSON.parse(breakdown2024Json({ autoLeavePoints: 12 }, { autoLeavePoints: 6 }));
     const redComponents = breakdown2024.parse(raw, "red");
@@ -957,8 +957,8 @@ describe("epa — off-season demo team exclusion (frc9970-frc9999, demoTeams.ts)
 
   it("case 2: a real teammate of a mixed alliance is computed IDENTICALLY whether the third slot is a demo team or an ordinary real team — not inflated by absorbing the demo slot's share", () => {
     // `initState` is seeded from `teamsThisSeason` in the real pipeline,
-    // which `publish.ts` filters to exclude every raw demo key (Published-
-    // surface exclusion, scope item 2) — so a demo key is never itself a
+    // which `publish.ts` filters to exclude every raw demo key
+    // — so a demo key is never itself a
     // seed team, exactly as reproduced here (only the real teams are seeded;
     // the demo key only ever appears inside a match's `redTeams`/`blueTeams`).
     const withDemo = epa.update(
@@ -1267,7 +1267,7 @@ describe("epa — adjust pinned at 0 per team", () => {
       endGameHarmonyPoints: endgameShare,
       endGameNoteInTrapPoints: endgameShare,
       endGameSpotLightBonusPoints: endgameShare,
-      adjustPoints: coldStart, // irrelevant — pinned at 0 regardless (D-5)
+      adjustPoints: coldStart, // irrelevant — pinned at 0 regardless
       foulPoints: coldStart,
     };
 
@@ -1705,7 +1705,7 @@ describe("epa — the optional component-map seam is inert at its default and li
   /**
    * 36 synthetic 2024 matches across two events, including two elimination
    * matches (the `EPA_ELIM_WEIGHT` path) and one match with NO breakdown at all
-   * (the D-05 fallback, which reads `seasonMap.components` through
+   * (the breakdown-less fallback, which reads `seasonMap.components` through
    * `nonFoulsComponents` and would miss a threading bug otherwise).
    */
   function seamStream(): MatchResult[] {

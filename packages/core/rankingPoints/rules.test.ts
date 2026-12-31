@@ -467,7 +467,7 @@ describe("lattice declarations — the exact pinned rule-derived supports", () =
     }
   });
 
-  it("exactly one variable, 2016 attackedTowerEndStrength, omits min (CD-01: no rule floor)", () => {
+  it("exactly one variable, 2016 attackedTowerEndStrength, omits min (no rule floor)", () => {
     const withoutMin = [...declared].filter(([, lattice]) => lattice.min === undefined).map(([key]) => key);
     expect(withoutMin).toEqual(["2016:attackedTowerEndStrength"]);
   });

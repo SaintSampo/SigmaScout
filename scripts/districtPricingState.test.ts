@@ -4,7 +4,7 @@
  * against `data/corpus.sqlite` behind the `existsSync` plus explicit `it.skip`
  * guard `packages/core/districts/reconciliation.test.ts` established.
  *
- * The corpus-guarded half is where SC-5's walk-forward boundary stops being an
+ * The corpus-guarded half is where the walk-forward boundary stops being an
  * argument and becomes a VALUE: zero matches of a still-ahead district event
  * enter the replayed stream, and none of an IN-PROGRESS event's matches played
  * at or after the instant do either.
@@ -389,7 +389,7 @@ describe("buildDistrictPricingState over the real corpus", () => {
 
 /**
  * THE SIGMA CARRY (`packages/harness/sigmaCarry.ts`, production since SPR 9.0.0), over the real corpus at
- * 2026-03-01: the instant the debug session's trigger reported, when no 2026 match had folded (the first
+ * 2026-03-01: an instant when no 2026 match had folded (the first
  * folding 2026 match is 2026-03-04; Week 0 folds nothing). Warmup [2025] keeps it cheap: the carry into
  * 2026 is then 2025's, and 2025 is this run's cold-start season. `on` is built with NO options, so it is
  * the production default; `off` is the verification opt-out, `sigmaCarry: false`.

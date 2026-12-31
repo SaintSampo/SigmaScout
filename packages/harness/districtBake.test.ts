@@ -77,7 +77,7 @@ function params(overrides: Partial<DistrictBakeParams> = {}): DistrictBakeParams
     predict: stubPredict,
     ...overrides,
   };
-  // Q-01: a district tier bake carries a district
+  // A district tier bake carries a district
   // slate (the season's measured counts, every roster team allowed every
   // award) unless the caller set one, or set `awardSlate: undefined`.
   if (built.tier !== "district" || "awardSlate" in overrides) return built;
@@ -116,9 +116,9 @@ describe("bakeDistrictEvent — the tracer: one unstarted event to five schema-v
     }
 
     // THE CEILING INVARIANT, stated as the form a SAMPLED histogram can
-    // actually satisfy. The plan's wording asked for equality between the
+    // actually satisfy. Equality between the
     // total's support upper bound and the sum of `maxEventPoints`' four
-    // components; that is the ALLOCATED length, not the published one, because
+    // components holds for the ALLOCATED length, not the published one, because
     // this module trims trailing zeros and a 50-draw sample never reaches the
     // perfect-event maximum. The testable invariant is that no published value
     // can EXCEED its declared ceiling, asserted per category and for the total.
@@ -372,10 +372,10 @@ describe("bakeDistrictEvent — a simulation error is corruption, not a skip", (
 
 describe("districtBake.ts reaches no grand-total encoder", () => {
   it("imports no grand-total convolution and exports no grand-total function", () => {
-    // 10-04 Fact 5: a season `point_total` reaches 445 in the corpus while
+    // A season `point_total` reaches 445 in the corpus while
     // `DistrictPointPmfSchema` caps `p` at 256 entries, and the grand total is
-    // a browser-side quantity with NO published field. 10-04 deliberately
-    // exports no grand-total encoder; this module must not reach for one.
+    // a browser-side quantity with NO published field. The ledger simulation
+    // deliberately exports no grand-total encoder; this module must not reach for one.
     const source = readFileSync(new URL("./districtBake.ts", import.meta.url), "utf8");
     const code = source
       .split("\n")
@@ -434,7 +434,7 @@ describe("bakeDistrictEvent — a DCMP tier bake prices its awards from its slat
   /** frc101 alone may win Impact, frc102 alone Engineering Inspiration, frc105 (a rookie) alone Rookie All Star. */
   const SLATE: DcmpAwardSlateInput = {
     role: "single",
-    // Q-08: five slot counts; no rookie only 5 point award here.
+    // Five slot counts; no rookie only 5 point award here.
     expected: { impact: 1.5, engineeringInspiration: 1.5, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [

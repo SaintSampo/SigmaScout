@@ -145,8 +145,8 @@ describe("MetricValue", () => {
  * all. Resolved relative to THIS module (not the process cwd) via
  * `fileURLToPath` + `import.meta.url`, following `favicon.test.ts`'s
  * established pattern — a bare `vitest run` at the repo root picks up a
- * different file set than one invoked from `apps/web` (STATE.md: "Test
- * scope trap"), so a cwd-relative path is exactly how this test would pass
+ * different file set than one invoked from `apps/web`,
+ * so a cwd-relative path is exactly how this test would pass
  * in one invocation and fail in the other.
  */
 describe("theme.css Common-tier drift guard", () => {

@@ -181,7 +181,7 @@ describe("published payload budget", () => {
     ).toBeLessThan(TEAM_PAGE_ABSOLUTE_MAX_BYTES);
   });
 
-  it("event page (the republish target) stays at or under EVENT_PAGE_ABSOLUTE_MAX_BYTES, reachable in isolation regardless of ledger #11's state", () => {
+  it("event page (the republish target) stays at or under EVENT_PAGE_ABSOLUTE_MAX_BYTES, reachable in isolation", () => {
     const entry = budget.pages.event!;
     expect(
       entry.maxBytes,

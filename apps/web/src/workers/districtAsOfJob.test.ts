@@ -81,7 +81,7 @@ function input(): DistrictLedgerEventInput {
     baselines: ROSTER.map((teamKey) => ({ teamKey, earnedRpSum: 0, matchesPlayed: 0 })),
     ratings: new Map(),
     awardProfiles: new Map(ROSTER.map((teamKey) => [teamKey, { bucket: "none", rookieState: "veteran" }] as const)),
-    // Q-01: every request carries an award slate.
+    // Every request carries an award slate.
     awardSlate: buildDistrictAwardSlate({ season: SEASON, awardField: ROSTER.map((teamKey) => ({ teamKey })), eligibility: [] }),
   };
 }

@@ -15,7 +15,7 @@ function artifact(season: number, perAlgo: Record<string, { acc: number | null; 
   } as unknown as CompareArtifact;
 }
 
-/** Pairs an artifact with the season the caller claims it was fetched for — WR-03's assert reads THIS pairing, not any field on the artifact itself. */
+/** Pairs an artifact with the season the caller claims it was fetched for — the season assert reads THIS pairing, not any field on the artifact itself. */
 function seasoned(season: number, art: CompareArtifact): SeasonedCompareArtifact {
   return { season, artifact: art };
 }
@@ -50,13 +50,12 @@ describe("pooledAccuracyPodium", () => {
   });
 
   /**
-   * WR-03 (260902-post-phase08-ungoverned-ui/REVIEW.md): this is the whole
-   * point of the finding. An artifact that carries slices for OTHER seasons
+   * An artifact that carries slices for OTHER seasons
    * only — never the season the caller claims it was fetched for — must
    * throw rather than silently pool a different season's numbers under the
-   * caller's claimed year (which, before this fix, is exactly what a
-   * mis-keyed or multi-season artifact would have done: the old lookup
-   * matched on algorithmId + compLevelView alone).
+   * caller's claimed year (which is exactly what a lookup matching on
+   * algorithmId + compLevelView alone would do with a mis-keyed or
+   * multi-season artifact).
    */
   it("throws, naming the season, when an artifact carries only OTHER seasons' slices", () => {
     const wrongSeason = artifact(2023, { spr: { acc: 0.8, n: 100 }, epa: { acc: 0.7, n: 100 }, opr: { acc: 0.7, n: 100 } });

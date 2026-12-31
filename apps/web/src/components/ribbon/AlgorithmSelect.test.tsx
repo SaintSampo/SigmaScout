@@ -99,7 +99,7 @@ describe("useAlgorithmOptions", () => {
     expect(result.current.map((o) => o.id)).toEqual([...PUBLISHED_ALGORITHM_IDS]);
   });
 
-  // Test 7 (plan 07-18 Task 1): algorithmDisplayLabel is the single source —
+  // Test 7: algorithmDisplayLabel is the single source —
   // it returns "SPR" for the published id, and the manifest-merge cases
   // above append the version suffix to that SAME base label, never a
   // re-typed literal.

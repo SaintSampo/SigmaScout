@@ -30,7 +30,7 @@ function manifestResponse() {
 }
 
 /**
- * The teams-table artifact. Four rows, per the plan's own fixture spec:
+ * The teams-table artifact. Four rows:
  * frc1 and frc2 both carry a Total and a published `sigma` metric entry, in
  * different countries; frc3 carries a Total and a published tier but NO
  * `sigma`; frc4 carries a

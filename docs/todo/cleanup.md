@@ -19,9 +19,10 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       not worth it.
 - [x] Strip task ids (the `261010-66y` form) from comments, test titles and log tags.
       1,267 removed. One lookalike is left, a data label in `publish.test.ts`.
-- [ ] Strip the other planning references from comments: plan file names
-      (`07-11-PLAN.md`), decision ids (`D-17`, `Q-01`), phase and wave numbers. About 200
-      left. Done when: a grep for those forms finds none.
+- [x] Strip the other planning references from comments: plan file names
+      (`07-11-PLAN.md`), decision ids (`D-17`, `Q-01`), phase and wave numbers. About 600
+      removed in 188 files. In-file case labels in test titles (`S1`, `C3`, `Test 7`) and
+      `sketch 005` style mentions are left.
 - [ ] Delete tests that guard removed things, read source files as text, or pin copy strings.
       Keep the 99% cap and no lock taken back tests. Done when: no test reads a `.ts` or `.md`.
 - [ ] Remove the last four superseded calibration baselines (`-09g`, `-09h`, and the tests

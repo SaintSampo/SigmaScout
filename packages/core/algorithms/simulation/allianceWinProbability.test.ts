@@ -1,7 +1,7 @@
 /**
  * Pure, synthetic, corpus-free pins for the browser's alliance pricer. Every
- * expected value below is hand-computed from the closed form in the plan's
- * `<baseline>` block, never lifted from this module's own output.
+ * expected value below is hand-computed from the closed form, never lifted
+ * from this module's own output.
  *
  * The load-bearing one is the UNCORRECTED-VARIANCE pin: it is the test that
  * fails if a future editor reaches for `sigmaMatchBandVariance`'s display band.

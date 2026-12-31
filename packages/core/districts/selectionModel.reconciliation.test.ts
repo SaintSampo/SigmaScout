@@ -1,8 +1,7 @@
 /**
  * Corpus reconciliation of the DRAFT RULE `ledgerSimulation.ts` runs in the
  * browser — the test that licenses the progressive captain walk, and the one
- * that makes this plan's single largest model claim a measurement rather than
- * an assertion.
+ * that makes the draft rule a measurement rather than an assertion.
  *
  * Mirrors `reconciliation.test.ts`'s harness exactly: the `existsSync` corpus
  * guard pair, `openCorpusReadOnly` inside `try`/`finally`, an explicit
@@ -23,7 +22,7 @@
  * model's own choices. Teacher forcing is what makes the number measure the
  * RULE rather than measure cascade: a single early miss would otherwise
  * invalidate every later turn at that event and the figure would describe
- * error propagation instead of the rule's accuracy. 10-02's pick-order
+ * error propagation instead of the rule's accuracy. The pick-order
  * measurement applies the same discipline, which is what makes the two numbers
  * comparable.
  *
@@ -31,7 +30,7 @@
  * THE NAIVE RULE IS SCORED BESIDE IT, ON PURPOSE
  * ---------------------------------------------------------------------------
  *
- * 10-04's own brief said "captains = top eight by that ranking". Measured, that
+ * The naive rule is "captains = top eight by that ranking". Measured, that
  * rule is right at 3 of 491 events. Scoring it HERE, in the same run, next to
  * the rule it lost to, is what stops a future editor from "simplifying" the
  * progressive walk back into a top-eight slice: the measurement of the wrong
@@ -55,9 +54,9 @@ const FIRST_SEASON = 2023;
 const EIGHT = 8;
 
 /**
- * Fact 1, measured read-only against `data/corpus.sqlite` on 2026-09-25 while
- * planning 10-04 and reproduced exactly by this file on execution. Floors for
- * populations, ceilings for exclusions and misses.
+ * Measured read-only against `data/corpus.sqlite` on 2026-09-25 and
+ * reproduced exactly by this file. Floors for populations, ceilings for
+ * exclusions and misses.
  */
 const MIN_CAPTAIN_SLOTS = 3_880;
 const MIN_CORRECT_CAPTAIN_SLOTS = 3_879;

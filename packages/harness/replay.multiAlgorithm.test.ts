@@ -1,5 +1,5 @@
 /**
- * D-22 regression: `WalkForwardSimulator.runAll` drives every supplied
+ * Regression: `WalkForwardSimulator.runAll` drives every supplied
  * algorithm over one shared chronological stream, visiting each match
  * exactly once and handing every algorithm the byte-identical
  * `toLeakProofUpcoming` object for that match. Uses `replay.test.ts`'s

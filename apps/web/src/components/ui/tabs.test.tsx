@@ -1,5 +1,5 @@
 /**
- * Task 4: the `line`-variant tab strip jumps ~3px on the first
+ * The defect this guards against: the `line`-variant tab strip jumps ~3px on the first
  * hover — measured live on the event page: the strip's `y` sits at 235 on
  * load, settles to 232 the moment a hover forces a style recalc, and stays
  * there. Root cause, measured (not guessed): `TabsTrigger`'s base class sets
@@ -12,7 +12,7 @@
  *
  * jsdom performs no layout, so this file cannot assert real pixel heights —
  * that verification is done by live measurement against the running dev
- * server (see the quick task's SUMMARY.md). What this file CAN and does pin,
+ * server. What this file CAN and does pin,
  * at the source level, is that the `line` variant carries an auto-height
  * override on both the trigger and the list, ending the percentage-height
  * dependency the bug traces to.

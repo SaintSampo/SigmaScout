@@ -3,7 +3,7 @@
  *
  * Pure and synthetic, with every fixture parsed through the REAL
  * `DistrictArtifactSchema`, plus one test over a finished-district fixture
- * shaped exactly like the real artifact — that one is SC-3's acceptance.
+ * shaped exactly like the real artifact.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -459,7 +459,7 @@ describe("one points slot held back per Impact award still to come", () => {
   });
 });
 
-describe("SC-3 — a finished district with no championship points reproduces the artifact's own two counts EXACTLY", () => {
+describe("a finished district with no championship points reproduces the artifact's own two counts EXACTLY", () => {
   /**
    * A finished district shaped like the real `2026pnw` artifact: every team's
    * district-tier events final, a handful of Impact winners, and a published
@@ -1037,7 +1037,7 @@ describe("the secured playoff minimum in the District Locks floors", () => {
     const REWOUND = new Map([["a", OPEN_PLAYOFFS]]);
 
     it("reads a secured minimum of an open category as that much more floor and that much less open ceiling", () => {
-      // Before this task, and with no secured minimum: the whole Playoffs ceiling open, nothing of it in the floor.
+      // With no secured minimum: the whole Playoffs ceiling open, nothing of it in the floor.
       const without = boundsFor(finished(20), [entryOf("a", {})], REWOUND);
       expect(without).toEqual({ floor: 30, openCeiling: CEILINGS.elim + CEILINGS.award });
       // 13 secured (the sf7 winner's robot, on the field for both wins).

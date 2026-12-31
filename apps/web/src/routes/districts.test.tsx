@@ -296,10 +296,10 @@ describe("/districts route", () => {
     expect(screen.getByTestId("road-to-district-champs-panel").hasAttribute("hidden")).toBe(false);
   });
 
-  // Phase 10 review, WR-10: `?district=` used to be an unchecked `z.string()`
-  // that flowed into `districtDetailKey` and then into a fetch URL PATH
-  // SEGMENT, unencoded, while the Worker validated the very same value with
-  // `DISTRICT_KEY_PATTERN` before it could become an R2 key.
+  // `?district=` flows into `districtDetailKey` and then into a fetch URL PATH
+  // SEGMENT, unencoded, so it is checked against the same
+  // `DISTRICT_KEY_PATTERN` the Worker validates it with before it can become
+  // an R2 key.
   it("a malformed ?district= resolves to no selection, and fires no detail fetch at all", async () => {
     const fetchSpy = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);

@@ -1,6 +1,6 @@
 /**
- * LD-3 polling, end to end through TanStack Query with fake timers
- *: the event query refetches every 60 s only while the event is
+ * Live polling, end to end through TanStack Query with fake timers:
+ * the event query refetches every 60 s only while the event is
  * live, never for a finished event, and not while the tab is hidden.
  *
  * `fetch` is mocked with a plain object (no Response stream), so every step

@@ -1,5 +1,5 @@
 /**
- * 05-07-PLAN.md Task 3's own listed test coverage: a control change writes
+ * Test coverage: a control change writes
  * the expected filter patch; clearing invokes the clear callback; the
  * trigger badge/accessible-name reflect the active count; a dimension with
  * no distinct values renders disabled; the two layouts render their own

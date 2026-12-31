@@ -940,7 +940,7 @@ describe("the staged live walk: a synthetic championship in four divisions, one 
     );
   });
 
-  it("D11: the core proof never goes from proven to not proven while rows are only added, and the reservation never rises once the first division has started", () => {
+  it("the core proof never goes from proven to not proven while rows are only added, and the reservation never rises once the first division has started", () => {
     const walk = walkChampionshipField(S4);
     expect(provenTakenBack(walk.steps)).toEqual([]);
     expect(walk.steps.some((step) => step.proven)).toBe(true);
@@ -2174,7 +2174,7 @@ describe("the live walks with the field's bracket facts: 2026 FIM, NE, ONT and T
   };
 
   it(
-    "THE CREDIT SWITCHED OFF: the same walks, the option handed and held off, read the series this group pinned before that task, take no Locked back and drop no floor, and every team Locked without the credit is Locked with it at the same tick",
+    "THE CREDIT SWITCHED OFF: the same walks, the option handed and held off, read the series this group pinned without the credit, take no Locked back and drop no floor, and every team Locked without the credit is Locked with it at the same tick",
     () => {
       const shown: Record<string, number[]> = {};
       const heldOff: Record<string, number[]> = {};

@@ -444,7 +444,7 @@ describe("buildEventArtifact", () => {
 
 /** Each alliance's own predicted-score variance and each row's `sortTime` on both event match row builders. */
 describe("buildEventArtifact — own predicted-score variance and sortTime", () => {
-  it("Test 1 (regression floor): a call supplying none of this plan's new parameters still produces a parsing artifact with both fields undefined", () => {
+  it("Test 1 (regression floor): a call supplying neither optional parameter still produces a parsing artifact with both fields undefined", () => {
     const artifact = buildEventArtifact(eventArtifactParams());
     expect(artifact.matches[0]?.redScoreVarianceOwn).toBeUndefined();
     expect(artifact.matches[0]?.sortTime).toBeUndefined();
@@ -643,7 +643,7 @@ describe("buildEventArtifact — actualRedRp/actualBlueRp on played matches", ()
     expect(artifact.matches[0]?.actualBlueRp).toBe(0);
   });
 
-  it("Test 8 (ledger #14 regression): a non-integer corpus value degrades to null rather than aborting the build", () => {
+  it("Test 8 (regression): a non-integer corpus value degrades to null rather than aborting the build", () => {
     const artifact = buildEventArtifact({
       ...eventArtifactParams(),
       predictions: [{ match: fixtureMatch({ redRpEarned: 32.5, blueRpEarned: 7.5 }), prediction: fixturePrediction() }],
@@ -3483,7 +3483,7 @@ describe("publishSeasons — seasonStats.metrics official-with-fallback", () => 
     ).toBe(true);
   });
 
-  it("an offseason-only team publishes NON-EMPTY seasonStats.metrics, tagged season-final — the trap this task closes", async () => {
+  it("an offseason-only team publishes NON-EMPTY seasonStats.metrics, tagged season-final", async () => {
     // An unrelated official event, so the season qualifies for aggregation.
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0 }));
     upsertMatch(
@@ -4132,7 +4132,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(presimRecordings.length, "fixture-vacuity guard: at least one presim call must have been recorded").toBeGreaterThan(0);
     expect(
       presimRecordings.every((r) => r.matchCount === preEventMatchCount),
-      "C-06: every synthetic presim match must be priced at the pre-event state, never the post-event state"
+      "every synthetic presim match must be priced at the pre-event state, never the post-event state"
     ).toBe(true);
     expect(presimRecordings.some((r) => r.matchCount === postEventMatchCount)).toBe(false);
 
@@ -4148,7 +4148,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(presimIndex, "sidecar must be uploaded before the event artifact for the same event").toBeLessThan(eventIndex);
   });
 
-  it("C-15/C-17: an event with event_teams rows and zero matches publishes a full event artifact — registered roster, non-empty (season-final fallback) metrics, empty matches/upcoming", async () => {
+  it("an event with event_teams rows and zero matches publishes a full event artifact — registered roster, non-empty (season-final fallback) metrics, empty matches/upcoming", async () => {
     seedTwoEventSeason(db); // gives frc1..frc6 real season play, so season-final metrics exist
     upsertEvent(db, seasonEvent({ eventKey: "2026reg", name: "Registered Only" }));
     // Inserted in reverse order deliberately: the published roster must be
@@ -4166,7 +4166,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(artifact.teams[0]?.metrics.total?.value).toBeDefined();
   });
 
-  it("C-17 negative half: an event with neither matches nor registered teams is still skipped entirely", async () => {
+  it("the negative half: an event with neither matches nor registered teams is still skipped entirely", async () => {
     seedTwoEventSeason(db);
     upsertEvent(db, seasonEvent({ eventKey: "2026emp", name: "Empty Event" }));
 
@@ -4254,7 +4254,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(logs.some((line) => line.includes("presim skip 2026off") && line.includes("offseason"))).toBe(true);
   });
 
-  it("C-05: preScheduleFromSeason is a real parameter — a cutoff above the season suppresses every sidecar", async () => {
+  it("preScheduleFromSeason is a real parameter — a cutoff above the season suppresses every sidecar", async () => {
     seedTwoEventSeason(db);
 
     await publishSeasons(db, {

@@ -245,7 +245,7 @@ describe("districts / district_rankings / event_teams corpus accessors", () => {
     });
   });
 
-  describe("upsertEventAward / selectEventAwardsForEvents (revision R2a)", () => {
+  describe("upsertEventAward / selectEventAwardsForEvents", () => {
     it("round-trips an award recipient row", () => {
       upsertEventAward(db, eventAward());
       const result = selectEventAwardsForEvents(db, ["2026ncwak"]);

@@ -35,7 +35,7 @@ describe("/methodology/acknowledgments", () => {
   });
 
   // Iterates the exported constant — never a hand-typed second copy of the
-  // names/hrefs, per this task's own instruction.
+  // names/hrefs.
   for (const entry of ACKNOWLEDGMENTS_ENTRIES) {
     it(`renders a heading and outbound link for "${entry.name}" pointing at ${entry.href}`, async () => {
       await renderMethodologyAcknowledgments();

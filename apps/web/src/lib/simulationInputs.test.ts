@@ -12,10 +12,10 @@ import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.j
 import type { EventMatchRow } from "../components/event/eventMatchAxis.js";
 
 /**
- * `simulationInputs.ts`'s own coverage (08-11-PLAN.md Task 1) — every D-12
- * precedence branch (named by rule number in the test name), D-13's
- * at-or-after selection with its pmf-absence exclusion, the null contract
- * (PD-04), the A2 unknown-team fallback, and the no-mutation guard.
+ * `simulationInputs.ts`'s own coverage — every
+ * precedence branch (named by rule number in the test name), the
+ * at-or-after selection with its pmf-absence exclusion, the null contract,
+ * the unknown-team fallback, and the no-mutation guard.
  *
  * Every fixture is a HAND-WRITTEN `EventArtifact`-shaped object literal —
  * this module needs adversarial shapes (a null actual RP, a one-sided pmf, a

@@ -1,5 +1,5 @@
 /**
- * TBA client tests (DATA-01 Task 2): conditional-request headers, cache-hit
+ * TBA client tests: conditional-request headers, cache-hit
  * vs. fresh handling, error surfacing, request counting, and throttling —
  * all against a mocked global fetch.
  */

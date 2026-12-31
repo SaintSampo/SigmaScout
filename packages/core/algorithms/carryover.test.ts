@@ -1,5 +1,5 @@
 /**
- * Synthetic-fixture tests for cross-season carry (D-16/D-18/D-19), following
+ * Synthetic-fixture tests for cross-season carry, following
  * `opr.test.ts`/`epa.test.ts`'s convention: hand-computed values against a
  * small deterministic fixture.
  */
@@ -268,8 +268,8 @@ describe("epa.carrySeason — end-to-end state carry", () => {
     const next = epa.carrySeason!(state, boundary({ fromSeason: 2022, toSeason: 2023, isColdStart: false }));
 
     // The SD the next season STARTS from is exactly the one it ended with —
-    // that is the "seed from the prior season's final value" Pitfall EPA-1
-    // asks for, and it is preserved to the last bit.
+    // the scale is seeded from the prior season's final value, and it is
+    // preserved to the last bit.
     expect(standardDeviation(next.allianceScoreStats, NaN)).toBeCloseTo(standardDeviation(state.allianceScoreStats, NaN), 12);
     expect(next.allianceScoreStats.mean).toBe(90);
 

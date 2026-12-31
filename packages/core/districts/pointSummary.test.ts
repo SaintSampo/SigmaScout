@@ -75,7 +75,7 @@ describe("pointQuantile — delegates to the promoted estimator and shifts by ex
     expect(pointQuantile(SPLIT_3_4, 0.5, 1_000)).not.toBe(4);
   });
 
-  it("a locked histogram is not zero-width: all mass at one value gives exactly value-0.4, value and value+0.4, the sketch-005 defect reproduced as FIXED", () => {
+  it("a locked histogram is not zero-width: all mass at one value gives exactly value-0.4, value and value+0.4", () => {
     const histogram = pointMassAt(7, 11, 1_000);
     const { p10, p50, p90 } = pointPercentiles(histogram, 1_000);
     expect(p10).toBeCloseTo(6.6, 10);
@@ -185,7 +185,7 @@ describe("pointSummary — numbers and a form, never a rendered string", () => {
     for (const value of returns) expect(typeof value).not.toBe("string");
   });
 
-  it("the module carries no percent sign and none of the sketch's cell copy — the words belong to 10-07", () => {
+  it("the module carries no percent sign and none of the cell copy — the words belong to the page", () => {
     const source = readFileSync(resolve(HERE, "pointSummary.ts"), "utf8");
     expect(source).not.toContain("%");
     for (const word of ["picked", "likely"]) {
@@ -245,7 +245,7 @@ describe("the threshold-conditioned pair", () => {
     const histogram = playoffs();
     // Above the finalist's 20 points the tail is 3 draws at 20 and 1 at 30, so
     // the median sits INSIDE the 20 bin and never between the two values. The
-    // estimator spreads a bin over a 0.8-wide window by design (sketch 005), so
+    // estimator spreads a bin over a 0.8-wide window by design, so
     // the claim is the bin and not an exact value.
     const givenFinalist = conditionalMedianGivenAtLeast(histogram, 20, 20)!;
     expect(givenFinalist).toBeGreaterThan(19.5);

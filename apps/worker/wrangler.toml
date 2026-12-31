@@ -1,7 +1,7 @@
-# SigmaScout Worker — the live-update Cron Worker (D-17/D-19). Applied with
+# SigmaScout Worker — the live-update Cron Worker. Applied with
 # `wrangler deploy` / `wrangler dev`. Every binding below is a NAME/ID, never
 # a secret — the TBA key is set once with `wrangler secret put TBA_API_KEY`
-# (plan 04-07) and is NEVER assigned a value in this file, because this file
+# and is NEVER assigned a value in this file, because this file
 # is tracked in git.
 #
 # The Worker also has a fetch() entry: it answers
@@ -9,9 +9,9 @@
 # set with `wrangler secret put TBA_WEBHOOK_SECRET`, never assigned here.
 name = "sigmascout-worker"
 
-# The real scheduled() orchestration entrypoint (plan 04-06) — reads what is
+# The scheduled() orchestration entrypoint — reads what is
 # live, polls TBA, folds the shared prediction state, and rewrites only the
-# artifacts that moved (D-16).
+# artifacts that moved.
 main = "src/scheduled.ts"
 
 compatibility_date = "2026-08-22"
@@ -30,9 +30,9 @@ compatibility_flags = ["nodejs_compat"]
 # a table header to that table, so below it this would become a plain var.
 workers_dev = true
 
-# D-20 (plan 04-07): the real TBA base URL by default, tracked here so the
+# The real TBA base URL by default, tracked here so the
 # override point is visible in the tracked config rather than an undocumented
-# back door (T-04-47). The replay rig substitutes a fixture-serving Worker's
+# back door. The replay rig substitutes a fixture-serving Worker's
 # URL for the duration of one measurement run via a DEPLOY-TIME flag —
 # `wrangler deploy --var TBA_BASE_URL:<fixture-worker-url>` — never by
 # editing this file. See docs/worker-operations.md's "Replay rig" section.
@@ -54,7 +54,7 @@ TBA_BASE_URL = "https://www.thebluealliance.com/api/v3"
 # should know it was retired rather than mistyped.
 LIVE_ALGORITHM_IDS = "opr,epa,spr"
 
-# D-17: fires every minute, YEAR-ROUND — never a season-scoped cron
+# Fires every minute, YEAR-ROUND — never a season-scoped cron
 # expression. An offseason event runs in the fall and championship dates
 # move, so a hardcoded season calendar is one more thing that silently goes
 # stale. A tick with nothing live early-exits after a single manifest read
@@ -63,7 +63,7 @@ LIVE_ALGORITHM_IDS = "opr,epa,spr"
 [triggers]
 crons = ["* * * * *"]
 
-# D-27: the tick emits one structured JSON line per invocation
+# The tick emits one structured JSON line per invocation
 # (src/scheduled.ts's default export). Without this block those lines are
 # visible to a live `wrangler tail` but are NOT retained, so an operator
 # asking "was the cron firing an hour ago, while I was asleep?" — the
@@ -75,7 +75,7 @@ crons = ["* * * * *"]
 enabled = true
 head_sampling_rate = 1.0
 
-# D-12/D-13/D-09: the Worker's live algorithm state + per-event cron
+# The Worker's live algorithm state + per-event cron
 # bookkeeping (algorithm_state, event_cursor — apps/worker/migrations/
 # 0001_algorithm_state.sql). Batched reads/writes only (stateStore.ts) —
 # never one query per team.
@@ -84,20 +84,16 @@ binding = "DB"
 database_name = "sigmascout-state"
 database_id = "8c1cee63-0567-4faa-ad74-a7721728a956"
 
-# D-01/D-02/D-16: published page artifacts (event/team/teams-list/
+# Published page artifacts (event/team/teams-list/
 # events-list/compare JSON), written by the offline `pnpm publish:artifacts`
-# CLI (plan 04-01) and read back by the client's serving layer. Same bucket
-# ("sigmascout-artifacts") plan 04-01's tracer already published a real
-# artifact to.
+# CLI and read back by the client's serving layer.
 [[r2_buckets]]
 binding = "ARTIFACTS"
 bucket_name = "sigmascout-artifacts"
 
-# NO [[kv_namespaces]]. D-18 bound a `MANIFEST` KV
-# namespace here as the "small, hot live-windows manifest pointer" — read at the
-# top of every tick, written rarely by the offline publish step. Nothing in this
-# repository ever wrote a value to it, so every tick paid a guaranteed KV miss
-# and then the R2 read `liveWindows.ts` treated as a fallback. The namespace
-# itself (id f051554d9d60407097959b92aca51109) still exists in the account and is
-# simply no longer bound; deleting it there is a dashboard action, not a config
-# one. The Worker now touches exactly two stores: D1 above and R2 above.
+# NO [[kv_namespaces]]. The live-windows manifest is read from R2
+# (`liveWindows.ts`); nothing in this repository writes it to KV, so a KV
+# binding would cost every tick a guaranteed miss. An unbound `MANIFEST`
+# namespace (id f051554d9d60407097959b92aca51109) still exists in the account;
+# deleting it there is a dashboard action, not a config one. The Worker
+# touches exactly two stores: D1 above and R2 above.

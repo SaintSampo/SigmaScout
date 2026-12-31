@@ -9,7 +9,7 @@ import { teamQueryOptions } from "@/lib/api/team";
 import { makeQueryClient } from "@/test/helpers";
 import { PAGE_ARTIFACT_SCHEMA_VERSION, EventsArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
-// D-18 (06-07-PLAN.md Task 3). `YearSelect` mounts once at the root layout,
+// `YearSelect` mounts once at the root layout,
 // so it can't use a strict route hook — mock `useLocation`/`useSearch` the
 // same way `AlgorithmSelect.test.tsx` already mocks `useSearch`/`useNavigate`.
 const mockNavigate = vi.fn();
@@ -200,7 +200,7 @@ describe("YearSelect — constrained year dropdown", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 07-15-PLAN.md Task 3 — Phase 5 D-12's year-change extension point on an
+// The year change on an
 // event detail route: changing the year maps to the same event code in the
 // target season when that season published it, and falls back to that
 // season's Events list otherwise.

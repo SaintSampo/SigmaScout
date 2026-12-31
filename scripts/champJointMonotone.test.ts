@@ -1904,7 +1904,7 @@ function expectMicroWalk(result: MicroResult, fieldFixingKeyCount: number): void
   if (result.variant === "finalsOnNoRow") {
     expect(
       { label, turnedOn: result.absentFinalsSwitch?.turnedOn, jointBefore: result.absentFinalsSwitch?.jointBefore, lost: result.absentFinalsSwitch?.lost },
-      `${label}: D2's absent finals reading over the late key's state tick`
+      `${label}: the absent finals reading over the late key's state tick`
     ).toEqual({ label, turnedOn: true, jointBefore: "fieldNotProven", lost: 0 });
     // Not vacuous.
     expect(result.walkReadingsWithFinalsReadAbsent, `${label}: readings of the walk with the finals read absent`).toBeGreaterThan(0);
@@ -2026,7 +2026,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
   );
 
   it(
-    "the further edges of CONTEXT D7, rules on: the Winner before the playoff points, a division's award points before its playoff points through the merge's own flag rule, and the last key's rows arriving mid playoffs lose nothing and drop nothing, counts pinned as the run shows",
+    "the further edges, rules on: the Winner before the playoff points, a division's award points before its playoff points through the merge's own flag rule, and the last key's rows arriving mid playoffs lose nothing and drop nothing, counts pinned as the run shows",
     () => {
       const all = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
       console.log(

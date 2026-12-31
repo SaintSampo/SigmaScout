@@ -12,7 +12,7 @@
  * message through `structuredClone`, so a request carrying a function would
  * fail HERE rather than only in a visitor's browser.
  *
- * SC-5 is asserted on the mock handle's `instances` array rather than on
+ * The no-Worker promise is asserted on the mock handle's `instances` array rather than on
  * `posted`: an EMPTY `instances` array proves the construction never happened,
  * which is strictly stronger than proving a constructed Worker was not used.
  * The empty-request guard lives in `useDistrictSimulationRun` rather than in
@@ -133,7 +133,7 @@ function RouteBody() {
 function TestHarness({ children, initialEntry = "/districts?algorithm=spr" }: { children: ReactNode; initialEntry?: string }) {
   const [router] = useState(() => {
     const rootRoute = createRootRoute({ validateSearch: RootSearchSchema });
-    // The REAL `DistrictsSearchSchema`, so the three phase-10 params this tab
+    // The REAL `DistrictsSearchSchema`, so the three params this tab
     // reads are validated here exactly as the shipped route validates them.
     const districtsRoute = createRoute({ path: "/districts", getParentRoute: () => rootRoute, validateSearch: DistrictsSearchSchema, component: RouteBody });
     const teamRoute = createRoute({ path: "/team/$teamNumber", getParentRoute: () => rootRoute, validateSearch: TeamSearchSchema, component: () => null });
@@ -620,7 +620,7 @@ describe("DistrictLedger — the tracer slice", () => {
     for (const cell of document.querySelectorAll('[data-cell="final"]')) expect(cell.textContent ?? "").toMatch(/^\d+$/);
   });
 
-  it("constructs NO Worker at all when every district event is finished (SC-5)", async () => {
+  it("constructs NO Worker at all when every district event is finished", async () => {
     installFetch();
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf(ROSTER.map((teamKey) => districtTeam(teamKey))));
@@ -628,7 +628,7 @@ describe("DistrictLedger — the tracer slice", () => {
     expect(handle.instances).toHaveLength(0);
   });
 
-  it("posts NO per-event run for an unstarted event and still paints its blue cells from the baked pmfs (SC-5)", async () => {
+  it("posts NO per-event run for an unstarted event and still paints its blue cells from the baked pmfs", async () => {
     installFetch({ preSim: preSimBody() });
     handle = installMockWorker({ script: realRunScript });
     renderLedger(
@@ -638,7 +638,7 @@ describe("DistrictLedger — the tracer slice", () => {
       const qual = document.querySelector('[data-cell-id="2026wasoon:qual"]');
       expect(qual?.getAttribute("data-cell")).toBe("open");
     });
-    // SC-5 is about the SIMULATION: an event nobody has played is priced by the
+    // The no-run promise is about the SIMULATION: an event nobody has played is priced by the
     // pipeline, so the browser re-runs nothing for it. The advancement chance
     // is a different job on the same baked numbers — a district with something
     // still to play has a real race to rank — so it is exempt by construction
@@ -1036,7 +1036,7 @@ describe("DistrictLedger — the championship field on the Live view", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The milestone picker (SC-4)
+// The milestone picker
 // ---------------------------------------------------------------------------
 
 /** The finished event's own artifact: the same 12-match schedule, every row played. */
@@ -1146,7 +1146,7 @@ describe("DistrictLedger — the milestone picker", () => {
     expect(document.querySelector('input[type="range"]')).toBeNull();
   });
 
-  it("SC-4: a position before an event's last qualification match turns its selection, playoff and award cells BLUE", async () => {
+  it("a position before an event's last qualification match turns its selection, playoff and award cells BLUE", async () => {
     installFetch({ eventArtifact: doneEventArtifact() });
     handle = installMockWorker({ script: realRunScript });
 
@@ -1781,10 +1781,10 @@ describe("DistrictLedger — the old District Locks table is gone from this tier
 });
 
 // ---------------------------------------------------------------------------
-// WR-09: a refusal inside a render-path `useMemo` costs this tab, not the page
+// A refusal inside a render-path `useMemo` costs this tab, not the page
 // ---------------------------------------------------------------------------
 
-describe("the tab's error boundary (WR-09)", () => {
+describe("the tab's error boundary", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1958,7 +1958,7 @@ describe("DistrictLedger — the advancement chance", () => {
     expect(everyLine).not.toContain("100%");
   });
 
-  it("prints no chance and constructs NO Worker at all on a finished district (SC-5)", async () => {
+  it("prints no chance and constructs NO Worker at all on a finished district", async () => {
     installFetch();
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf(ROSTER.map((teamKey) => districtTeam(teamKey))));
@@ -2258,7 +2258,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
     const statuses = statusesOnScreen();
     expect(statuses).not.toContain("inRange");
     expect(statuses).not.toContain("outOfRange");
-    // D-04: the verdict chips are already there.
+    // The verdict chips are already there.
     expect(statuses).toContain("locked");
     expect(statuses).toContain("lockedOut");
     const statLine = screen.getByTestId("district-ledger-stat-line");
@@ -2315,7 +2315,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
     expect(statLine.textContent).not.toMatch(/~\d/);
     expect(screen.queryAllByTestId("district-ledger-chance")).toHaveLength(0);
 
-    // D-04: the guarantees keep their chips and their counts.
+    // The guarantees keep their chips and their counts.
     expect(statuses).toContain("locked");
     expect(statuses).toContain("lockedOut");
     expect(Number(screen.getByTestId("locks-count-locked").textContent)).toBeGreaterThan(0);

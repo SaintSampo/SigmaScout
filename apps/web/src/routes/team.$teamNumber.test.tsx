@@ -1,5 +1,5 @@
 /**
- * Route-level coverage for `/team/$teamNumber` (06-01-PLAN.md Tasks 2/3).
+ * Route-level coverage for `/team/$teamNumber`.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/__root.test.tsx` does — `Route.update({...})` mirrors exactly what

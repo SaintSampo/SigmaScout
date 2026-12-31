@@ -18,9 +18,9 @@ import type { Page } from "@playwright/test";
  * `Input.dispatchTouchEvent` sequence dispatched into a desktop Chromium
  * engine wearing a phone viewport is NOT iOS Safari arbitrating a
  * directional `touch-action: pan-x` inside a different-axis outer scroller —
- * a case 06-RESEARCH.md Pitfall 6 documents as having real historical WebKit
- * gaps. No spec importing `touchDrag` may be described, in a SUMMARY or
- * anywhere else, as proof of real-hardware touch behavior. It is necessary
+ * a case with real historical WebKit
+ * gaps. No spec importing `touchDrag` may be described
+ * as proof of real-hardware touch behavior. It is necessary
  * evidence and is not proof.
  */
 export async function touchDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 12): Promise<void> {

@@ -16,7 +16,7 @@
  * prefix before.
  *
  * THE SEASONS COME FROM `BRACKET_REGISTERED_SEASONS`, and no last year is
- * written into this file (orchestrator addendum D7). A season registered
+ * written into this file. A season registered
  * later is read without an edit here: its events join the gates, the fit
  * table files them under the season's DECLARED rule, and the pinned counts
  * below then fail until they are read again, which is the point. Test 7
@@ -26,20 +26,20 @@
  *
  * WHAT EACH TEST HOLDS:
  *
- *   1. THE FIT TABLE (D1). `playoffPointsPaid` over each event's whole rows
+ *   1. THE FIT TABLE. `playoffPointsPaid` over each event's whole rows
  *      against TBA's own `elim_points`, per rule and per kind of event, with
  *      every count pinned. The rows are mapped to alliances HERE by TBA's own
  *      reading (the first of the side's three robots that a pick list names),
  *      so this test shares no mapping with the tab.
- *   2. THE GATE ON THE RULE (D2). `securedPlayoffPoints` at every prefix, in
+ *   2. THE GATE ON THE RULE. `securedPlayoffPoints` at every prefix, in
  *      schedule order and in clock order, every bracket size.
- *   3. THE GATE ON THE TAB'S OWN READER (D2). `securedElimByTeamFor`, the
+ *   3. THE GATE ON THE TAB'S OWN READER. `securedElimByTeamFor`, the
  *      rows module's reader and the one function a Locks tab's credit comes
  *      from, at every prefix of every eight alliance event, with the tab's
  *      own mapping of a side to its alliance.
  *   4. THE FACTS THE READING RESTS ON, counted: tied rows, Finals overtime,
  *      disqualified sides, sets with two decisive rows, robots no list names.
- *   5. WHAT THE RULE IS NOT: the reading this task started from (the
+ *   5. WHAT THE RULE IS NOT: a share by matches played (the
  *      placement value times the matches a robot played over the matches its
  *      alliance played) against the same paid values.
  *   6. THE CELL NEVER PROMISES MORE THAN ITS OWN RUN DRAWS. An open Playoffs
@@ -331,7 +331,7 @@ describe("the playoff pay rule and the secured minimum against the corpus", () =
   }
   const loaded = load();
 
-  // WHICH SEASONS EACH GATE COMPARED (orchestrator addendum D7): per season, the events at which a gate held at least
+  // WHICH SEASONS EACH GATE COMPARED: per season, the events at which a gate held at least
   // one value against a payment of TBA's. The three gates below fill these as they run, and the last test of this
   // group reads them. `ran` says which gates ran in this process, so a filtered run cannot pass the season test empty.
   const comparedEvents = { fit: new Map<number, number>(), rule: new Map<number, number>(), reader: new Map<number, number>() };
@@ -340,7 +340,7 @@ describe("the playoff pay rule and the secured minimum against the corpus", () =
     bySeason.set(season, (bySeason.get(season) ?? 0) + 1);
   };
 
-  it("D1, the fit table: the rule equals what TBA paid at every team of every event, with nothing above and nothing below", () => {
+  it("the fit table: the rule equals what TBA paid at every team of every event, with nothing above and nothing below", () => {
     const table = new Map<string, FitCounts>();
     const off: string[] = [];
     for (const event of loaded.events) {
@@ -393,7 +393,7 @@ describe("the playoff pay rule and the secured minimum against the corpus", () =
     });
   });
 
-  it("D2, the gate on the rule: at every prefix of every event's decisive rows, in schedule order and in clock order, no secured minimum is above the final payment and none is lower than before", () => {
+  it("the gate on the rule: at every prefix of every event's decisive rows, in schedule order and in clock order, no secured minimum is above the final payment and none is lower than before", () => {
     let positions = 0;
     let teamPositions = 0;
     let credited = 0;
@@ -447,7 +447,7 @@ describe("the playoff pay rule and the secured minimum against the corpus", () =
     expect({ events: loaded.events.length, positions, teamPositions, credited, alreadyFinal }).toEqual({ events: 507, positions: 16094, teamPositions: 222863, credited: 90965, alreadyFinal: 116871 });
   });
 
-  it("D2, the gate on the tab's own reader: securedElimByTeamFor at every prefix of every eight alliance event, in clock order, credits listed picks only and never above the final payment", () => {
+  it("the gate on the tab's own reader: securedElimByTeamFor at every prefix of every eight alliance event, in clock order, credits listed picks only and never above the final payment", () => {
     let events = 0;
     let positions = 0;
     let credits = 0;

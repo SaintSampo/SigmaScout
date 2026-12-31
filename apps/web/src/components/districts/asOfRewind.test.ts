@@ -407,7 +407,7 @@ describe("loadAsOfRewind: the fetch loop", () => {
     expect(after.events.get("2026wazzz")?.status).toBe("unavailable");
   });
 
-  it("refetches FRESH, once, a LOG copy older than its INDEX, then resolves; a copy still out of step after that reads unavailable (C4, R1)", async () => {
+  it("refetches FRESH, once, a LOG copy older than its INDEX, then resolves; a copy still out of step after that reads unavailable", async () => {
     const shortLog = (() => {
       const log = JSON.parse(OBJECTS.bodies.get(`v1/asof-log/2026wabbb/spr@${VERSION}.json`)!) as AsOfLog;
       return JSON.stringify({ ...log, rows: log.rows.slice(0, 1) });

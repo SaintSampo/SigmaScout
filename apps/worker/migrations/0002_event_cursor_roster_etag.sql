@@ -1,6 +1,6 @@
 -- One column: `event_cursor.roster_etag`, the ETag of the last
--- `GET /event/{key}/teams/simple` response the roster pass saw for that event
--- (quick task 260925-uy5). It is what makes the pass's one extra request per
+-- `GET /event/{key}/teams/simple` response the roster pass saw for that event.
+-- It is what makes the pass's one extra request per
 -- open live window per tick CHEAP: an event whose registered roster has not
 -- changed answers 304, which costs one subrequest and no body, no parse and no
 -- R2 put.
@@ -13,11 +13,11 @@
 --
 -- WHY D1 AND NOT KV. Same answer `0001`'s `event_cursor` header gives for every
 -- other column on this table: this value is written per event per tick during a
--- live event, which is the exact write shape 04-RESEARCH.md's anti-pattern list
--- rules out for KV, and it must be read in the SAME statement as the rest of
+-- live event, which is a write shape KV's daily write cap rules out, and it
+-- must be read in the SAME statement as the rest of
 -- the cursor (`readEventCursors`' one `WHERE event_key IN (...)`) rather than
--- costing a second round trip. KV holds the small hot manifest pointer; this
--- table holds what a tick remembers about ONE event between invocations.
+-- costing a second round trip. This table holds what a tick remembers about
+-- ONE event between invocations.
 --
 -- ONCE-ONLY, BY NECESSITY. SQLite has no `ADD COLUMN IF NOT EXISTS`, so unlike
 -- `0001`'s `CREATE TABLE IF NOT EXISTS` this file is NOT idempotent — applying

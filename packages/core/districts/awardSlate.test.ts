@@ -41,13 +41,13 @@ import { ZERO_AWARD_PROFILE, type DistrictAwardProfile } from "./ledgerSimulatio
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-describe("the slots (Q-02)", () => {
+describe("the slots", () => {
   it("are five, in pricing order, with their points", () => {
     expect([...AWARD_SLOTS]).toEqual(["impact", "engineeringInspiration", "rookieAllStar", "judgedRookie", "judged"]);
     expect(SLOT_POINTS).toEqual({ impact: 10, engineeringInspiration: 8, rookieAllStar: 8, judgedRookie: 5, judged: 5 });
   });
 
-  it("TYPE_SLOT is the Q-02 map, its keys equal DISTRICT_POINT_AWARD_VALUES' keys and each type pays its slot's points", () => {
+  it("TYPE_SLOT is the declared map, its keys equal DISTRICT_POINT_AWARD_VALUES' keys and each type pays its slot's points", () => {
     expect([...TYPE_SLOT].sort((a, b) => a[0] - b[0])).toEqual([
       [0, "impact"],
       [9, "engineeringInspiration"],
@@ -90,7 +90,7 @@ describe("the slots (Q-02)", () => {
   });
 });
 
-describe("the declared season award lists (Q-03)", () => {
+describe("the declared season award lists", () => {
   it("cover exactly the award seasons", () => {
     expect(Object.keys(SEASON_AWARD_TYPES).map(Number)).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026]);
   });
@@ -143,7 +143,7 @@ describe("the committed tables", () => {
 });
 
 // ---------------------------------------------------------------------------
-// District eligibility (Q-05)
+// District eligibility
 // ---------------------------------------------------------------------------
 
 function team(teamKey: string, overrides: Partial<DcmpEligibilityTeam> = {}): DcmpEligibilityTeam {
@@ -160,7 +160,7 @@ describe("districtAwardEligibility", () => {
   ]);
   const weekOf = (key: string): number | null => WEEKS.get(key) ?? null;
   // 2019 has no slate tables at either tier, so every weight is the audience
-  // weight (Q-11): 1 for a veteran's Impact, which is what these exact
+  // weight: 1 for a veteran's Impact, which is what these exact
   // pending chances read.
   const AUDIENCE_SEASON = 2019;
 
@@ -218,7 +218,7 @@ describe("districtAwardEligibility", () => {
     expect(two.find((entry) => entry.teamKey === "frc1")!.impact).toBeCloseTo(0.375, 15);
   });
 
-  it("weighs an open earlier event's entrants by their district tier class lift in a season with slate tables (Q-11)", () => {
+  it("weighs an open earlier event's entrants by their district tier class lift in a season with slate tables", () => {
     const decorated = profile(false, 5, 1);
     const plain = profile(false, 0, 0);
     const teams = [
@@ -235,7 +235,7 @@ describe("districtAwardEligibility", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The assignments (Q-08)
+// The assignments
 // ---------------------------------------------------------------------------
 
 function profile(rookie: boolean, priorJudgedAwards: number, priorImpactWins: number): DistrictAwardProfile {
@@ -356,7 +356,7 @@ describe("the DCMP slate against HEAD's dcmpSlateAssignments", () => {
   const rookies = new Set(FIELD.filter((m) => PROFILES.get(m.teamKey)!.rookieState === "rookie").map((m) => m.teamKey));
 
   it("reproduces the old output within 1e-12 with judgedRookie 0 and no room effect", () => {
-    // Impact candidates frc1 to frc3 hold no 8 point chance, so the Q-08 room rule changes nothing.
+    // Impact candidates frc1 to frc3 hold no 8 point chance, so the room rule changes nothing.
     const slate: AwardSlateInput = {
       role: "single",
       expected: { impact: 1.5, engineeringInspiration: 1.2, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
@@ -381,7 +381,7 @@ describe("the DCMP slate against HEAD's dcmpSlateAssignments", () => {
     });
   });
 
-  it("differs only where the Q-08 room rule applies: an Impact candidate's 8 point fill uses the room left after Impact", () => {
+  it("differs only where the room rule applies: an Impact candidate's 8 point fill uses the room left after Impact", () => {
     const slate: AwardSlateInput = {
       role: "single",
       expected: { impact: 1, engineeringInspiration: 1, rookieAllStar: 0, judgedRookie: 0, judged: 0 },
@@ -424,7 +424,7 @@ describe("buildDistrictAwardSlate", () => {
     }
   });
 
-  it("names the Q-10 new award prior for a first season type: 82 in 2023, 83 in 2025", () => {
+  it("names the new award prior for a first season type: 82 in 2023, 83 in 2025", () => {
     expect(buildDistrictAwardSlate({ season: 2023, awardField: FIELD, eligibility: ALL_ELIGIBLE }).sources).toEqual({ counts: "role", judged: "new-award", newAwardTypes: [82] });
     expect(buildDistrictAwardSlate({ season: 2024, awardField: FIELD, eligibility: ALL_ELIGIBLE }).sources).toEqual({ counts: "role", judged: "role" });
     expect(buildDistrictAwardSlate({ season: 2025, awardField: FIELD, eligibility: ALL_ELIGIBLE }).sources.newAwardTypes).toEqual([83]);
@@ -439,7 +439,7 @@ describe("buildDistrictAwardSlate", () => {
   });
 });
 
-describe("slateEntrantWeight and the class keys (Q-06)", () => {
+describe("slateEntrantWeight and the class keys", () => {
   it("is 0 outside the award's audience and the slot's class lift inside it", () => {
     const veteran = profile(false, 4, 2);
     const rookie = profile(true, 0, 0);

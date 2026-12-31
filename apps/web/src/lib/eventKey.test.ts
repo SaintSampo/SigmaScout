@@ -38,7 +38,7 @@ describe("eventKey", () => {
   });
 
   // ---------------------------------------------------------------------
-  // 07-15-PLAN.md Task 3 — eventKeyForSeason, Phase 5 D-12's season swap
+  // eventKeyForSeason, the season swap
   // ---------------------------------------------------------------------
 
   it("Test 4: eventKeyForSeason swaps only the leading four season digits", () => {

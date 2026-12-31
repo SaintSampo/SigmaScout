@@ -240,14 +240,14 @@ export function districtPointAwardCensus(db: Corpus, seasons: readonly number[] 
 
 export function districtPointAwardCensusLines(census: DistrictPointAwardCensus): string[] {
   const lines: string[] = [];
-  lines.push(`── DISTRICT POINT AWARD CENSUS ── the M-01 values summed over each district tier team event's distinct award types, against the recorded award_points`);
+  lines.push(`── DISTRICT POINT AWARD CENSUS ── the listed award values summed over each district tier team event's distinct award types, against the recorded award_points`);
   lines.push(`   team events checked: ${census.teamEvents}; at events with no award rows (excluded): ${census.teamEventsWithoutAwardRows}`);
   lines.push(`   MISMATCHES: ${census.mismatches.length}`);
   for (const m of census.mismatches.slice(0, 20)) {
     lines.push(`     ${m.season} ${m.eventKey} ${m.teamKey}: types [${m.awardTypes.join(", ")}] sum ${m.summed}, recorded ${m.recorded}`);
   }
   if (census.mismatches.length > 20) lines.push(`     ... and ${census.mismatches.length - 20} more`);
-  lines.push(`   sole award values (a team's only award at the event): type, M-01 value, recorded values, seasons`);
+  lines.push(`   sole award values (a team's only award at the event): type, listed value, recorded values, seasons`);
   for (const [type, tally] of [...census.soleAward].sort((a, b) => a[0] - b[0])) {
     const listed = DISTRICT_POINT_AWARD_VALUES.get(type);
     const values = [...tally.values]
@@ -1044,7 +1044,7 @@ function reportCensus(load: AwardSlateCorpusLoad, input: SlateMeasurementInput, 
     );
   }
   console.log(``);
-  console.log(`── NULL WEEK CENSUS ── measured district tier team events touching a null week (never earlier, Q-05)`);
+  console.log(`── NULL WEEK CENSUS ── measured district tier team events touching a null week (never earlier)`);
   console.log(`   ${load.seasons.map((census) => `${String(census.season)} ${String(census.nullWeekTeamEvents)}`).join(", ")}`);
   console.log(``);
   console.log(`── EVENT CENSUS ──`);

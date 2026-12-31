@@ -299,7 +299,7 @@ describe("foulRateFrom", () => {
   it("REFUSES a zero no-foul mean rather than substituting a denominator of 1", () => {
     // Upstream guards with `(self.no_foul_mean or 1)`, silently turning a
     // degenerate divide into a rate of `foul_mean` itself. This project
-    // refuses instead (D-5), the `sealWeekOneIfPast` precedent.
+    // refuses instead, the `sealWeekOneIfPast` precedent.
     expect(foulRateFrom(0, 10)).toBeNull();
   });
 
@@ -424,7 +424,7 @@ describe("sealWeekOneIfPast — the foul record", () => {
   });
 
   it("noFoulMean + foulMean equals the raw score mean over the same population, by construction", () => {
-    // D-2: the foul side is taken from the SCORE, so the complement identity
+    // The foul side is taken from the SCORE, so the complement identity
     // `(1 + rate) * noFoulMean === scoreMean` holds exactly rather than
     // approximately. This is what makes the rate precisely the inflation from
     // a no-foul total to a real score.

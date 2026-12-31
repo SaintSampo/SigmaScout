@@ -1,8 +1,8 @@
 /**
  * The copy CONTRACT.
  *
- * Every string below is lifted character for character from `10-UI-SPEC.md`'s
- * `## Copy` section, which is a contract rather than a suggestion. The
+ * Every string below is pinned character for character: the copy is a
+ * contract rather than a suggestion. The
  * literals are restated here deliberately: a test that imported the same
  * constant it asserts would pin nothing at all.
  */
@@ -106,7 +106,7 @@ import {
   type LedgerGrandVerdict,
 } from "./districtLedgerCopy.js";
 
-describe("the UI-SPEC copy contract", () => {
+describe("the copy contract", () => {
   it("pins the rookie bonus line character for character", () => {
     expect(districtLedgerRookieBonusLine(10)).toBe("+10 rookie bonus");
     expect(districtLedgerRookieBonusLine(5)).toBe("+5 rookie bonus");

@@ -176,7 +176,7 @@ function mergeEventRaw(options: EventTickOptions): Record<string, unknown> {
     touchedTeams: TOUCHED,
     touchedMetrics: FRESH_METRICS,
     newBands: new Map(),
-    // Task 3: the merges take this tick's per-match facts; these preservation
+    // The merges take this tick's per-match facts; these preservation
     // fixtures fold no facts, which is a valid (empty) value.
     playedRowFacts: new Map(),
     stamp: LIVE_STAMP,

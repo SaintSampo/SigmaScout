@@ -268,7 +268,7 @@ describe("champJointLock: constants and the bracket state", () => {
   });
 });
 
-describe("champJointLock: exhaustive soundness (D5)", () => {
+describe("champJointLock: exhaustive soundness", () => {
   it("E1: after Round 2, C=1, K=1, no future's real takers exceed the bound for any team", () => {
     const { pool, alliances, unpicked } = exhaustiveField();
     const input: JointLockInput = {
@@ -327,7 +327,7 @@ describe("champJointLock: exhaustive soundness (D5)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The sampled test (D5): realistic budgets and 2026 values
+// The sampled test: realistic budgets and 2026 values
 // ---------------------------------------------------------------------------
 
 interface SampledCase {
@@ -354,7 +354,7 @@ const SAMPLED_CASES: readonly SampledCase[] = [
   },
 ];
 
-describe("champJointLock: sampled soundness (D5)", () => {
+describe("champJointLock: sampled soundness", () => {
   for (const sampled of SAMPLED_CASES) {
     it(`S1 ${sampled.label}: 20,000 random futures, C=5, K=13, never above the bound`, () => {
       const random = mulberry32(2610092 + sampled.decisions.length);
@@ -462,10 +462,10 @@ describe("champJointLock: sampled soundness (D5)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The literal greedy order of CONTEXT D2, as a reference the bound must dominate
+// The literal greedy order, as a reference the bound must dominate
 // ---------------------------------------------------------------------------
 
-/** D2's steps 1 to 6 in their literal order: ties broken by input order. A feasible allocation, so never above the bound. */
+/** The greedy steps 1 to 6 in their literal order: ties broken by input order. A feasible allocation, so never above the bound. */
 function greedyReference(input: JointLockInput, teamKey: string): number {
   const self = input.pool.find((rival) => rival.teamKey === teamKey);
   if (self === undefined || input.candidateWinners.length === 0) return Infinity;
@@ -551,7 +551,7 @@ function minimalInput(overrides: Partial<JointLockInput> & Pick<JointLockInput, 
 /** Alliance 1 wins with three members who are not in the pool, so one backup seat (a fill in) is open. */
 const OUTSIDE_WINNER: JointLockAlliance = { allianceNumber: 1, members: ["x1", "x2", "x3"] };
 
-describe("champJointLock: where D2's literal greedy order undercounts", () => {
+describe("champJointLock: where the literal greedy order undercounts", () => {
   it("R1: a consuming award against a fill in, two rivals at the same need, bound 2 where greedy gives 1", () => {
     const input = minimalInput({
       pool: [
@@ -1136,7 +1136,7 @@ describe("champJointLock: frames, the observer and the guards", () => {
     expect(jointLockBound(input, "T")).toBe(1);
   });
 
-  it("D10: a listed fourth pick at 0 points leaves its seat open, so a coverable rival X is counted", () => {
+  it("a listed fourth pick at 0 points leaves its seat open, so a coverable rival X is counted", () => {
     const base = minimalInput({
       pool: [
         { teamKey: "T", floor: 200, extra: 0 },
@@ -1185,7 +1185,7 @@ describe("champJointLock: frames, the observer and the guards", () => {
     expect(jointLockBound(input([["u"], []]), "T")).toBe(0);
   });
 
-  it("reading P4: a rival on no alliance that NO group names is offered every division's seats, the champion's fill in and the awards; a confirmed pick no group names is offered none", () => {
+  it("a rival on no alliance that NO group names is offered every division's seats, the champion's fill in and the awards; a confirmed pick no group names is offered none", () => {
     const wild = (o: { floor: number; rival?: string; seatOn?: number; fillIns?: number; judged?: number; consuming?: number }): JointLockInput =>
       minimalInput({
         pool: [
@@ -1222,7 +1222,7 @@ describe("champJointLock: frames, the observer and the guards", () => {
     expect(jointLockBound(wild({ floor: 100, rival: "x", seatOn: 31 }), "T")).toBe(0);
   });
 
-  it("reading P3: a listed pick that is not confirmed may take another alliance's seat in its own division", () => {
+  it("a listed pick that is not confirmed may take another alliance's seat in its own division", () => {
     const input = (eligible: readonly string[]): JointLockInput =>
       minimalInput({
         pool: [
@@ -1248,7 +1248,7 @@ describe("champJointLock: frames, the observer and the guards", () => {
     expect(jointLockBound(input([]), "T")).toBe(1);
   });
 
-  it("reading P3: a listed pick that is not confirmed on an alive alliance may still be the champion's one backup (the case guard G3 covered)", () => {
+  it("a listed pick that is not confirmed on an alive alliance may still be the champion's one backup", () => {
     const input = (eligible: readonly string[]): JointLockInput =>
       minimalInput({
         pool: [
@@ -1388,7 +1388,7 @@ describe("divisionedJointFrames (the backup robot rule)", () => {
     expect(Object.keys(frame).sort()).toEqual(["enumerated", "fillIns", "fixed", "winner"]);
   });
 
-  it("R8 G1: W's fill ins come from spareByAlliance, the alliance's one seat pool, never from its listed members", () => {
+  it("W's fill ins come from spareByAlliance, the alliance's one seat pool, never from its listed members", () => {
     const base = frameStructure();
     const membersByAlliance = new Map(base.membersByAlliance);
     membersByAlliance.set(11, ["p1", "p2", "p3", "p4"]);
@@ -1653,8 +1653,8 @@ type DivisionedField = ReturnType<typeof divisionedField>;
 
 /**
  * The proof input's alliances. An alliance its division has not placed holds
- * its listed fourth among its members (reading R8); a placed one holds its
- * three confirmed picks (guard G2). One spare seat each (CONTEXT D10).
+ * its listed fourth among its members; a placed one holds its
+ * three confirmed picks. One spare seat each.
  */
 function fieldAlliances(field: DivisionedField, placed: (id: number) => boolean): JointLockAlliance[] {
   return [...field.confirmed].map(([id, members]) => {
@@ -2510,7 +2510,7 @@ describe("divisionedJointFrames: specific real futures the frames must cover (mu
     expect(jointLockBound(input, "T")).toBeGreaterThanOrEqual(real);
   });
 
-  it("T4 (reading P3): L, the listed fourth of alive alliance 12, was never on it and is champion 11's one backup", () => {
+  it("T4: L, the listed fourth of alive alliance 12, was never on it and is champion 11's one backup", () => {
     const input = inputFor({
       listed: [12, "L"],
       spare: (id) => (id === 11 || id === 12 ? 1 : 0),
@@ -2536,7 +2536,7 @@ describe("divisionedJointFrames: specific real futures the frames must cover (mu
     expect(jointLockBound(input, "T")).toBeGreaterThanOrEqual(real);
   });
 
-  it("T6 (reading P3 for T itself): T is the listed fourth of alive alliance 12 and was never on it; 12 wins everything without T", () => {
+  it("T6: T is the listed fourth of alive alliance 12 and was never on it; 12 wins everything without T", () => {
     const input = inputFor({ listed: [12, "T"], spare: (id) => (id === 12 ? 1 : 0), pool: [T, ...three(12, 10)], groups: [["T"], []] });
     const paid = new Map<string, number>(three(12, 0).map((rival) => [rival.teamKey, 150] as const));
     const real = divisionedTakers(input, "T", 200, { championRoster: rosterOf(12), paid, ...noAward });
@@ -2821,7 +2821,7 @@ describe("champJointLock: a rival that holds a posted award takes no further jud
     expect(jointLockBound(inputFor(190, true), "T")).toBe(1);
   });
 
-  it("premise P1: an awarded rival still short of T is counted through a consuming award, and can still be the winner's backup", () => {
+  it("an awarded rival still short of T is counted through a consuming award, and can still be the winner's backup", () => {
     // Six teams of 2017 and 2018 FIM held a division judged award and then won Impact or Rookie All Star at the finals,
     // so the rule must NOT deny an awarded rival a consuming award's place. No other rival, the winner posted.
     const posted = (consumingAwards: number): JointLockInput =>
@@ -3033,11 +3033,11 @@ describe("champJointLock: brute force soundness on small instances with awarded 
    * within one award of T. At most C consuming awards, to anyone not already
    * a taker, AN AWARDED RIVAL INCLUDED: a consuming award takes a slot
    * whatever its winner's points, and six teams of 2017 and 2018 FIM won one
-   * at the finals while holding a division judged award (premise P1 of the
-   * quick task). On top of each seating the awards are added in closed form:
+   * at the finals while holding a division judged award. On top of each
+   * seating the awards are added in closed form:
    * `min(non takers, C + min(K, liftable non takers that are not awarded))`.
    *
-   * LISTED ONLY PICKS (finding F-D of the quick task). A listed pick that is
+   * LISTED ONLY PICKS. A listed pick that is
    * not confirmed, of a PLACED alliance that would pay it its settled value
    * (21, 39 or 75), has one more choice than a rival on no alliance: it WAS
    * on that alliance, is paid the settled value and takes no seat and no
@@ -3321,9 +3321,9 @@ describe("champJointLock: a listed pick that is not confirmed is read at its pla
     //
     // THE WINNER'S READING IS NEVER ABOVE THE READING OF BEFORE THIS RULE EITHER: every role
     // the rival can take without its settled value it could take with it. `raisedByTheWinnerReading` counts the team
-    // bounds where it is above, and must be 0. Until that task it read 10 on these instances: a rival that dropped
-    // from "its points reach T" to "short of T, on no alliance" joined the winner's fill in pool and was counted
-    // there beside a seat that lifted the same rival.
+    // bounds where it is above, and must be 0. The failure it guards reads 10 on these instances: a rival that drops
+    // from "its points reach T" to "short of T, on no alliance" joins the winner's fill in pool and is counted
+    // there beside a seat that lifts the same rival.
     const random = mulberry32(26101003);
     const integer = (lo: number, hi: number): number => lo + Math.floor(random() * (hi - lo + 1));
     let lower = 0;
@@ -3508,7 +3508,7 @@ function onceSingleInput(random: () => number, prefix: string): { input: JointLo
     postable.push(teamKey);
     if (random() < 0.25) awarded.push(teamKey);
   }
-  // Listed only picks (F-D): of a placed alliance, and of the decided winner.
+  // Listed only picks: of a placed alliance, and of the decided winner.
   const placed = [...placedValue.keys()];
   if (placed.length > 0 && random() < 0.35) {
     const settled = placedValue.get(placed[pick(placed.length)]!)!;
@@ -3534,7 +3534,7 @@ function onceSingleInput(random: () => number, prefix: string): { input: JointLo
   return { input, postable };
 }
 
-/** A divisioned championship: one frame per candidate winner, one seat group per division, listed picks (P3) and rivals no group names (P4). */
+/** A divisioned championship: one frame per candidate winner, one seat group per division, listed picks and rivals no group names. */
 function onceDivisionedInput(random: () => number): { input: JointLockInput; postable: string[] } {
   const pick = (count: number): number => Math.floor(random() * count);
   const groupCount = random() < 0.75 ? 2 : random() < 0.5 ? 3 : 4;
@@ -3876,7 +3876,7 @@ describe("champJointLock: every rival is counted once", () => {
   });
 
   it("a cap on the distinct rivals is not enough, the matching is: one free rival a seat can lift, two picked rivals one judged award short, one award to give", () => {
-    // The planner's smallest instance against the cap of CONTEXT D1: with T at 200 the three rivals R1, p1 and p2 are
+    // The smallest instance against a cap on distinct rivals: with T at 200 the three rivals R1, p1 and p2 are
     // three DISTINCT rivals the scenario can reach, so a cap on distinct rivals lets the old count of 4 stand (w, R1
     // on the seat, one of p1 and p2 with the award, and R1 AGAIN as w's backup). No allocation covers more than 3.
     const at = (floor: number): JointLockInput =>
@@ -3901,7 +3901,7 @@ describe("champJointLock: every rival is counted once", () => {
     expect(modelMostTakers(at(200), "T", 8)).toBe(3);
   });
 
-  it("reading P4: a rival no seat group names is ONE rival, lifted by one division's seat or the other's, or called up by the champion, never more than once", () => {
+  it("a rival no seat group names is ONE rival, lifted by one division's seat or the other's, or called up by the champion, never more than once", () => {
     // Two divisions. Alliance 11 may win everything (two spare seats); alliance 21 is fixed at 90 with one spare seat.
     // u is on no alliance and no group names it. Ahead of T at first; two points short once T gains fourteen.
     const at = (floor: number): JointLockInput =>
@@ -3930,7 +3930,7 @@ describe("champJointLock: every rival is counted once", () => {
     expect(jointLockBound(at(204), "T")).toBe(2);
   });
 
-  it("reading P3: a listed pick that is not confirmed, on an alliance still in its bracket, is read as a member at that alliance's value OR on another seat of its division, never both", () => {
+  it("a listed pick that is not confirmed, on an alliance still in its bracket, is read as a member at that alliance's value OR on another seat of its division, never both", () => {
     // Division 2: alliance 21 (fixed at 120) lists L beside its confirmed pick c; alliance 22 (fixed at 120) has one
     // spare seat and nobody else to give it to. L is 116 short of T alone. As a member of 21 it reaches T. The old
     // count read it there AND on 22's seat.
@@ -4022,7 +4022,7 @@ describe("champJointLock: every rival is counted once", () => {
   }, 300_000);
 
   /**
-   * THE TWO PROPERTIES (CONTEXT D2 of the quick task), each an exact zero.
+   * THE TWO PROPERTIES, each an exact zero.
    *
    * (a) ANOTHER TEAM'S POSTING NEVER RAISES A BOUND. A legal posting: a team
    *     that holds no posted award yet, in a championship that still has a
@@ -4040,8 +4040,8 @@ describe("champJointLock: every rival is counted once", () => {
    * posted award handed back to that team out of a budget one larger, is an
    * allocation of before it that covers the same rivals.
    *
-   * WHAT THEY READ BEFORE THE MATCHING (the planner of the quick task, on
-   * these seeds): (a) none. (b) rises on every shape, by up to 5.
+   * WHAT THEY READ WITHOUT THE MATCHING (on these seeds): (a) none.
+   * (b) rises on every shape, by up to 5.
    */
   it("over seeded transitions of every shape: another team's judged award posting never raises a bound, and a team's own floor rising never raises its own", () => {
     type Kind = "ownDelta" | "ownAward" | "otherPost";
@@ -4155,8 +4155,8 @@ describe("champJointLock: a pick TBA has paid for an alliance's playoffs is on t
   });
 
   /**
-   * SIX TEAMS, FIVE POINTS SLOTS, the smallest input the planner of that task
-   * found that takes a Locked back. The decided winner (alliance 1: w1, w2 and
+   * SIX TEAMS, FIVE POINTS SLOTS, the smallest known input that takes a
+   * Locked back. The decided winner (alliance 1: w1, w2 and
    * w3 confirmed) lists L, which holds no alliance selection points. T is at
    * 110 and x far behind at 40. No award is left to give.
    */
@@ -4253,11 +4253,11 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
    * teams, T aside:
    *
    *   - CONFIRMED PICKS, on an alliance and named by no group;
-   *   - LISTED PICKS THAT ARE NOT CONFIRMED (reading P3), on an alliance AND
+   *   - LISTED PICKS THAT ARE NOT CONFIRMED, on an alliance AND
    *     named by its group (sometimes by both groups);
    *   - RIVALS ON NO ALLIANCE, named by one group, by both, or by none
-   *     (reading P4: eligible in every group);
-   *   - LISTED ONLY PICKS (finding F-D): of a placed alliance (settled 21, 39
+   *     (eligible in every group);
+   *   - LISTED ONLY PICKS: of a placed alliance (settled 21, 39
    *     or 75) and, in a one frame instance, of the decided winner (settled
    *     90), handed over exactly as the status code hands them;
    *   - SLOT ONLY RIVALS, on no alliance (named by a group or by none) or a
@@ -4265,7 +4265,7 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
    *   - AWARDED RIVALS among all of the pool teams.
    *
    * T is on no alliance (named by a group or by none), a confirmed pick of an
-   * alliance, or only LISTED by one (reading P3 for T itself).
+   * alliance, or only LISTED by one.
    *
    * THE RULE LEGAL FUTURES, per frame. The frame's winner W wins. The
    * enumerated alliances finish in every order. Then every team takes ONE
@@ -4318,7 +4318,7 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
    * a confirmed pick of the winner the frame holds no future against T. T is
    * read at its floor throughout, as the bound reads it.
    *
-   * IT BITES (run A of the quick task, measured on this test with the module
+   * IT BITES (measured on this test with the module
    * broken in one place at a time): a rival eligible in its first group only,
    * the winner's fill in closed, one seat a seat type, a slot only rival left
    * out, the judged award alone closed, a seat read one award too far and the

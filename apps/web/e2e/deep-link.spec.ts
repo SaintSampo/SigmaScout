@@ -1,10 +1,10 @@
 /**
- * NAV-05's deep-link promise, proven end to end (05-08-PLAN.md Task 3) — a
+ * The deep-link promise, proven end to end: a
  * full URL carrying year, algorithm, sort key/direction and an events filter
  * restores the same screen when pasted into a FRESH browser context, and the
  * reverse direction (change a control, read the URL, open it fresh, get the
  * same screen) also holds. `RootSearchSchema`/`TeamsSearchSchema`/
- * `EventsSearchSchema` already prove this at the unit level (T-05-02); this
+ * `EventsSearchSchema` already prove this at the unit level; this
  * spec closes the gap between "the schema round-trips" and "a real browser,
  * loading the real production build, restores the real screen."
  *
@@ -14,16 +14,15 @@
  * explain away a restoration that the URL alone did not actually produce.
  *
  * Runs against the DEPLOYED origin (`playwright.config.ts`'s `baseURL`, the
- * canonical apex per D-17a), never a local dev server — proving the
- * PRODUCTION build's router and SPA fallback, not a dev server's, per this
- * task's own instruction.
+ * canonical apex), never a local dev server. This proves the
+ * PRODUCTION build's router and SPA fallback, not a dev server's.
  */
 import { test, expect, type Browser } from "@playwright/test";
 
-/** A worst-case-artifact-free, cheap Teams URL: `opr` publishes only `total` (D-27), so `sort=total` is valid for every algorithm/year pair without needing to know a season's component-key set. */
+/** A worst-case-artifact-free, cheap Teams URL: `opr` publishes only `total`, so `sort=total` is valid for every algorithm/year pair without needing to know a season's component-key set. */
 const TEAMS_URL = "/teams?year=2022&algorithm=opr&sort=total&sortDir=asc";
 
-/** 05-07-SUMMARY.md's own confirmed live fixture: `week=3&district=ne` matches real, non-empty 2025 events (`2025mawor`, `2025nhdur`) — a stable, already-verified filter combination rather than a newly-guessed one. `week` is TBA's RAW zero-indexed week, so the site labels it "Week 4" (a922cd29; `weekFilterLabel` in `EventFilters.tsx`, the Type chip in `EventsList.tsx`); `district=ne` displays as "New England" (`districtDisplayName`, 275de709). */
+/** A confirmed live fixture: `week=3&district=ne` matches real, non-empty 2025 events (`2025mawor`, `2025nhdur`) — a stable, already-verified filter combination rather than a newly-guessed one. `week` is TBA's RAW zero-indexed week, so the site labels it "Week 4" (`weekFilterLabel` in `EventFilters.tsx`, the Type chip in `EventsList.tsx`); `district=ne` displays as "New England" (`districtDisplayName`). */
 const EVENTS_URL = "/events?year=2025&algorithm=spr&week=3&district=ne";
 
 async function freshPage(browser: Browser, url: string) {
@@ -45,7 +44,7 @@ test.describe("Teams deep link (year, algorithm, sort, sortDir)", () => {
 
       // The table is actually sorted ascending, not just labelled as such:
       // read the first two rendered rows' total-metric text and confirm a
-      // non-decreasing order (D-14: URL is the single source of sort truth).
+      // non-decreasing order (the URL is the single source of sort truth).
       const rows = page.locator('[data-testid="teams-row"]');
       await rows.first().waitFor({ state: "visible", timeout: 15_000 });
       const firstValueText = await rows.nth(0).locator('[data-testid="teams-cell-total"]').innerText();

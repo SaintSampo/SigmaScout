@@ -33,10 +33,10 @@ import { baseArtifact, BOTH_PMFS, playedQualRow, preScheduleArtifact, upcomingQu
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * 08-14-PLAN.md Task 3: I1/I7 below are the only two pre-existing cases that
- * drive a real run to completion, so they are the only two that now mount
+ * I1/I7 below are the only two cases that
+ * drive a real run to completion, so they are the only two that mount
  * `RankDistributionTable` (Team #/Nickname router `Link`s) — every other
- * case in this file stays exactly as 08-09/08-11/08-13 left it and needs no
+ * case in this file needs no
  * router context, since it never reaches a completed result. This harness
  * uses a self-contained router tree,
  * scoped to only the two call sites that need it.
@@ -63,7 +63,7 @@ function RouterTestHarness({ children }: { children: ReactNode }) {
 }
 
 /**
- * 08-11-PLAN.md Task 3 installs a global `Worker` constructor spy BEFORE any
+ * A global `Worker` constructor spy is installed BEFORE any
  * test in this file runs (never inside an individual test), so "no Web
  * Worker is ever constructed" is checked across the WHOLE file's run, not
  * just the cases that mention it explicitly.
@@ -77,15 +77,15 @@ class SpyWorker {
 vi.stubGlobal("Worker", SpyWorker);
 
 /**
- * SimulationTab's own coverage (08-09-PLAN.md Task 2) — the three-state panel
+ * SimulationTab's own coverage — the three-state panel
  * shell, the pmf-presence predicate `hasSimulatableRankInputs` tested
- * directly against every artifact shape the `<behavior>` block names, and the
+ * directly against every artifact shape, and the
  * two prohibition guards (no algorithm-naming copy, no Worker construction).
  *
  * `baseArtifact`/`playedQualRow`/`upcomingQualRow`/`BOTH_PMFS` — every
  * fixture this file uses is a HAND-WRITTEN `EventArtifact`-shaped object
- * literal, imported from `./simulationTestFixtures.js` (08-15-PLAN.md Task 3
- * moved them there verbatim so `SimulationTab.failure.test.tsx` can import
+ * literal, imported from `./simulationTestFixtures.js` (they live there
+ * so `SimulationTab.failure.test.tsx` can import
  * the SAME builders rather than authoring a second, independently-drifting
  * fixture). `packages/harness/pageArtifacts.ts` is read-only here — this
  * file never imports its schema, only its inferred `EventArtifact` type.
@@ -497,7 +497,7 @@ describe("the run control", () => {
     expect(screen.getByTestId(START_MATCH_PICKER_TESTID)).toBeDefined();
     expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined();
     expect(screen.queryByRole("progressbar")).toBeNull();
-    // RESEARCH Pitfall 1's lazy-construction rule, enforced: rendering alone
+    // The lazy-construction rule, enforced: rendering alone
     // (picker present, Run button present, never clicked) constructs no
     // Worker of any kind — not even through the module-scope spy.
     expect(workerConstructorSpy.mock.calls.length).toBe(callsBefore);
@@ -571,7 +571,7 @@ describe("the rank-distribution table mounts behind a completed result", () => {
     }
   });
 
-  it("the zero-qm empty state and the no-pmf unavailable state still render with no rank table present — this task did not move either branch", () => {
+  it("the zero-qm empty state and the no-pmf unavailable state still render with no rank table present", () => {
     const sfRow = { ...playedQualRow({ matchKey: "2024test_sf1m1" }), compLevel: "sf" as const };
     const emptyArtifact = baseArtifact({ matches: [sfRow as EventArtifact["matches"][number]] });
     const { unmount } = render(<SimulationTab artifact={emptyArtifact} algorithmId="spr" season={2024} />);
@@ -604,7 +604,7 @@ describe("the baked pre-schedule result", () => {
     { teamKey: "frc2", teamNumber: 2, metrics: {} },
   ] as unknown as EventArtifact["teams"];
 
-  it("C-01: renders the rank table with no run started and no Worker constructed", async () => {
+  it("renders the rank table with no run started and no Worker constructed", async () => {
     const artifact = baseArtifact({
       teams: TWO_TEAM_ROSTER,
       upcoming: [upcomingQualRow({ ...BOTH_PMFS, matchKey: "2024test_qm1", matchNumber: 1 })],
@@ -622,7 +622,7 @@ describe("the baked pre-schedule result", () => {
     expect(workerConstructorSpy).not.toHaveBeenCalled();
   });
 
-  it("C-15: a SCHEDULELESS event — zero qual rows, no pmfs — renders the stack and the baked table, not either empty state", async () => {
+  it("a SCHEDULELESS event — zero qual rows, no pmfs — renders the stack and the baked table, not either empty state", async () => {
     const artifact = baseArtifact({ teams: TWO_TEAM_ROSTER });
     render(
       <RouterTestHarness>
@@ -647,7 +647,7 @@ describe("the baked pre-schedule result", () => {
 
     await waitFor(() => expect(screen.getByTestId(START_MATCH_PRE_SCHEDULE_TESTID)).toBeDefined());
     // Defensive: the scheduleless fixture already defaults to the
-    // pre-schedule stop (C-01/C-15), but click it if a future change ever
+    // pre-schedule stop, but click it if a future change ever
     // stops defaulting it, so this test does not silently start reading the
     // wrong disclosure line.
     if (screen.getByTestId(START_MATCH_PRE_SCHEDULE_TESTID).getAttribute("data-selected") !== "true") {

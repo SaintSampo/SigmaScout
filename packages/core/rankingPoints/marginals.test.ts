@@ -356,7 +356,7 @@ describe("cold-team well-formedness — proven against the REAL RpMomentsAccumul
     expect(probAtLeast(fit, 13)).toBe(0);
   });
 
-  it("two observations (folded 12 then 15): mean=13.586547164699777, variance=4.5 (both derived from empiricalMoments.ts's own arithmetic at planning time; a mismatch means the accumulator changed, a finding to report, not a number to overwrite). Resolves gaussian with no fallback under a gaussian declaration, and gaussian/variance-le-mean under a negative-binomial one", () => {
+  it("two observations (folded 12 then 15): mean=13.586547164699777, variance=4.5 (both derived from empiricalMoments.ts's own arithmetic; a mismatch means the accumulator changed, a finding to report, not a number to overwrite). Resolves gaussian with no fallback under a gaussian declaration, and gaussian/variance-le-mean under a negative-binomial one", () => {
     const accumulator = new RpMomentsAccumulator(rp2026);
     const roster = ["frc1", "frc2", "frc3"];
     accumulator.fold(roster, { hubTotalCount: 12, totalTowerPoints: 12 });

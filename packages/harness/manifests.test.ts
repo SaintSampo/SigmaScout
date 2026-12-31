@@ -205,7 +205,7 @@ describe("buildLiveWindowsManifest — corpus-derived windows", () => {
   });
 });
 
-describe("buildLiveWindowsManifest — districtKey (10-03): how the Worker finds a live district with no corpus", () => {
+describe("buildLiveWindowsManifest — districtKey: how the Worker finds a live district with no corpus", () => {
   /** `districts.district_key` is TBA's YEAR-PREFIXED key; `events.district_key` is the bare abbreviation. The builder JOINS, never concatenates. */
   function district(overrides: Partial<{ districtKey: string; year: number; abbreviation: string }> = {}) {
     return {
@@ -284,7 +284,7 @@ describe("buildLiveWindowsManifest — districtKey (10-03): how the Worker finds
     expect(source).toContain("COUNT(DISTINCT m.match_key)");
   });
 
-  it("LiveWindowEntrySchema accepts an absent districtKey (a manifest published before this phase), a null, and a non-empty string — and rejects an empty string", () => {
+  it("LiveWindowEntrySchema accepts an absent districtKey (an older manifest), a null, and a non-empty string — and rejects an empty string", () => {
     const base = { eventKey: "2026wabon", season: 2026, startMs: 0, endMs: 1, inferred: false };
     expect(() => LiveWindowEntrySchema.parse(base)).not.toThrow();
     expect(() => LiveWindowEntrySchema.parse({ ...base, districtKey: null })).not.toThrow();
@@ -677,18 +677,6 @@ describe("buildAlgorithmsManifest — the published set", () => {
     expect(Object.keys(epaEntry)).not.toContain("params");
   });
 
-  // Test 2 (plan 07-16 Task 1): the manifest id is READ from the committed
-  // version file's own `id` field, never written as a literal at the
-  // construction site — a future literal reintroduced there fails THIS case
-  // specifically, because it compares against the file's own parsed field
-  // rather than the string "vpr".
-  // 2026-09-09, VPR's retirement: four cases here described the PROMOTED-VERSION
-  // entry — its id read from the committed pinned file, its version, its params,
-  // and `paramsSeason` round-tripping onto it alone. VPR was the only
-  // promoted-version algorithm, so that path is gone from
-  // `buildAlgorithmsManifest` entirely rather than left reading a retired
-  // algorithm's file on every publish. These replace them with the contract
-  // that is now true.
   it("builds EVERY entry from its own module — no entry is read from a pinned version file", () => {
     const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
     expect(manifest.algorithms.map((a) => a.id)).toEqual([...PUBLISHED_ALGORITHM_IDS]);
@@ -714,11 +702,6 @@ describe("buildAlgorithmsManifest — the published set", () => {
 });
 
 describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
-  // Test 9 (rewritten from the two-tier suite's Test 6, not deleted, since
-  // that case was the only test that knew the tier transition happened):
-  // `PUBLISHED_ALGORITHM_IDS` is once again
-  // the ONLY algorithm-id constant this module exports, and its members are
-  // the renamed triple in the shipped order.
   it("is the module's only algorithm-id constant, and its members are the published triple in the shipped order", async () => {
     // There is one tier: `publishedAlgorithms.js` exports no second
     // algorithm-id list, and `PUBLISHED_ALGORITHM_IDS` names the ids the site ships.
@@ -726,10 +709,6 @@ describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
     expect(Object.keys(await import("./publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
   });
 
-  // Test 7 (unchanged claim, now a literal comparison since there is only
-  // one tier): the published algorithm sits THIRD — the position the
-  // shipped ribbon renders it in (D-03's ordering, re-pinned through the
-  // rename).
   // SPR is SigmaScout's premier algorithm and holds the third
   // position the ribbon renders it in.
   it("places the premier algorithm third", () => {

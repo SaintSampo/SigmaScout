@@ -10,8 +10,7 @@ import { describe, expect, it } from "vitest";
  * process cwd) with `fileURLToPath` + `import.meta.url`, since a bare
  * `vitest run` at the repo root picks up a different file set than
  * `vitest run` invoked from `apps/web` -- cwd-relative paths are exactly how
- * a test starts passing in one invocation and failing in the other
- * (STATE.md: "Test scope trap").
+ * a test starts passing in one invocation and failing in the other.
  *
  * The self-containment assertions below each guard against a specific
  * silent-degradation mode: a favicon document cannot fetch an external

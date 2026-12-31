@@ -67,7 +67,7 @@ function moments2026(
   };
 }
 
-/** The plan's "full 2026 end-to-end case" fixture: both alliances symmetric at hub mean 230/var 16900, tower mean 50/var 100, score mean 100/var 50. */
+/** The full 2026 end-to-end case fixture: both alliances symmetric at hub mean 230/var 16900, tower mean 50/var 100, score mean 100/var 50. */
 const SYMMETRIC_2026 = moments2026(230, 16900, 50, 100, 100, 50);
 
 describe("analyticRpPmf — tracer (2026)", () => {

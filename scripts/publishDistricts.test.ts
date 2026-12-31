@@ -622,8 +622,7 @@ describe("parseYearsSpec", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 10-06 — additive describes. Every expectation above this line is committed
-// and unchanged; `git diff` is the proof.
+// The shared verdict pass, the publish byte gate and the flags
 // ---------------------------------------------------------------------------
 
 describe("buildDistrictArtifact — ONE verdict pass, two callers", () => {
@@ -734,7 +733,7 @@ describe("run() over the real corpus — the gate and --no-bake", () => {
     }
   });
 
-  it("the INDEX goes through the same gate: a one-byte index ceiling throws even with every other ceiling wide open (WR-05)", async () => {
+  it("the INDEX goes through the same gate: a one-byte index ceiling throws even with every other ceiling wide open", async () => {
     // The index used to be measured by a hand-rolled `Buffer.byteLength` and
     // written by a hand-rolled `--local-out` copy, with no
     // `assertWithinDistrictBudget` in front of either. It was the one composed
@@ -881,7 +880,7 @@ describe("parseOptions — the new flags", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 10-06 Task 2 — the four state facts
+// The four state facts
 // ---------------------------------------------------------------------------
 
 /** An in-memory corpus carrying only the tables `deriveDistrictEventState` reads. */
@@ -1033,7 +1032,7 @@ describe("deriveDistrictEventState — the four state facts", () => {
     });
     const fromNothing = stateFixture({ matches: base() });
     // The LOAD-BEARING case: every team present, every award_points ZERO.
-    // CONTEXT forbids inferring posted-ness FROM award_points, because a team at
+    // Posted-ness is never inferred FROM award_points, because a team at
     // zero is indistinguishable from awards not yet posted. A positive-only
     // clause can never manufacture a premature grey cell; it can only rescue a
     // real one whose award rows are missing from a gitignored table.
@@ -1282,8 +1281,7 @@ describe("the DCMP field rule over the real corpus, as of 2026-04-04", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Bake candidacy is AS-OF (debug session presim-bake-rp-filler-refuses,
-// Decision 2): candidates come from what had happened by the instant, never
+// Bake candidacy is AS-OF: candidates come from what had happened by the instant, never
 // from season-final district points or season-final played counts.
 // ---------------------------------------------------------------------------
 
@@ -1418,7 +1416,7 @@ describe("bake candidacy over the real corpus honors the as-of instant", () => {
       console.log(
         `bake candidacy at ${AS_OF}: ${asOfCount} remaining event(s) as of the instant vs ${seasonFinalCount} from season-final points; ${regained.length} regained, e.g. ${regained.slice(0, 6).join(", ")}`
       );
-      // A FLOOR, measured 2026-09-28 (the season-final rule left 31; see the debug session).
+      // A FLOOR, measured 2026-09-28 (the season-final rule left 31).
       expect(seasonFinalCount).toBeLessThan(asOfCount);
       expect(regained.length).toBeGreaterThanOrEqual(100);
     } finally {
@@ -1427,7 +1425,7 @@ describe("bake candidacy over the real corpus honors the as-of instant", () => {
   });
 });
 
-describe("the corpus-guarded state population (SC-5's offline half, on real data)", () => {
+describe("the corpus-guarded state population (the offline half, on real data)", () => {
   if (!existsSync(CORPUS_PATH)) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
     return;
@@ -1530,7 +1528,7 @@ function populatedAwardFixture(
 }
 
 describe("the award profile on the wire (no award base rate or ordering block)", () => {
-  it("maps 10-02's module vocabulary onto 10-03's wire vocabulary totally and injectively", () => {
+  it("maps the module's bucket vocabulary onto the wire vocabulary totally and injectively", () => {
     const mapped = DECORATION_BUCKETS.map((bucket) => toWireAwardProfile({ bucket, rookieState: "veteran" }).bucket);
     // Set equality against BOTH sides' own exported literals, never a list
     // retyped here — adding a bucket to either side fails right at this line.
@@ -1562,7 +1560,7 @@ describe("the award profile on the wire (no award base rate or ordering block)",
       expect(artifact.awardBaseRates).toBeUndefined();
       expect(artifact.awardOrderingTables).toBeUndefined();
       expect(artifact.teams[0]!.awardProfile).toEqual({ bucket: "none", rookie: false, priorJudgedAwards: 0, priorImpactWins: 0 });
-      // Q-13: the stamp rides with the profiles.
+      // The stamp rides with the profiles.
       expect(artifact.awardModelVersion).toBe(DISTRICT_AWARD_MODEL_VERSION);
       expect(DISTRICT_AWARD_MODEL_VERSION).toBe("2.0.0");
     } finally {
@@ -1589,7 +1587,7 @@ describe("the award profile on the wire (no award base rate or ordering block)",
     expect(one.awardModelVersion).toBe(DISTRICT_AWARD_MODEL_VERSION);
   });
 
-  it("publishes profiles only for a season with at least three award seasons before it in the corpus: 2019 on (Q-12)", () => {
+  it("publishes profiles only for a season with at least three award seasons before it in the corpus: 2019 on", () => {
     for (const [season, publishes] of [
       [2016, false],
       [2017, false],
@@ -1609,7 +1607,7 @@ describe("the award profile on the wire (no award base rate or ordering block)",
   });
 
   it("refuses to publish anything from an EMPTY prior award corpus: no table, no profile", () => {
-    // RESEARCH Assumption A5: `event_awards_all` is gitignored and a fresh
+    // `event_awards_all` is gitignored and a fresh
     // checkout has none. Every team's prior count would then be zero and every
     // team would land in the `none` bucket — a plausible-looking wrong answer.
     const db = awardFixture({
@@ -1787,7 +1785,7 @@ describe("the award profile on the wire (no award base rate or ordering block)",
   });
 });
 
-describe("the corpus-guarded award derivation (SC-6, on real data)", () => {
+describe("the corpus-guarded award derivation (on real data)", () => {
   if (!existsSync(CORPUS_PATH)) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:awards-all) first`, () => {});
     return;
@@ -1801,7 +1799,7 @@ describe("the corpus-guarded award derivation (SC-6, on real data)", () => {
       const honest = buildSeasonAwardContext(db, 2026).profilesFor(teamKeys).profiles;
       expect(honest.size).toBeGreaterThan(1000);
 
-      // The LEAKED derivation, built in this test from 10-02's OWN two
+      // The LEAKED derivation, built in this test from the module's OWN two
       // functions with the boundary moved one season forward. It is written
       // here rather than obtained from the publisher precisely because the
       // publisher is structurally incapable of producing it — which is the
@@ -2317,7 +2315,7 @@ describe("run() skips a district while one of its events is live and publishes t
   const JYN_BUCKET = "jyn-test-bucket-not-real";
   const JYN_TIMEOUT_MS = 60_000;
   const JYN_INDEX_KEY = "v1/districts/2026.json";
-  /** The one instant of a published season at which every district of that season is live (planner measurement, 2016). */
+  /** The one instant of a published season at which every district of that season is live (measured, 2016). */
   const JYN_ALL_LIVE_2016_MS = Date.parse("2016-03-19T14:06:34.000Z");
   /** How far the published index fixture's team count sits above this run's, so a carried row can be told from a composed one. */
   const JYN_TEAM_COUNT_RAISE = 7;
@@ -2495,7 +2493,7 @@ describe("run() skips a district while one of its events is live and publishes t
     fetchSpy?.mockRestore();
   });
 
-  it("the fixture is the district and event the planner measured: 2026isr and 2026iscmp, 14 districts in 2026 and 8 in 2016", () => {
+  it("the fixture is the measured district and event: 2026isr and 2026iscmp, 14 districts in 2026 and 8 in 2016", () => {
     const f = fixture();
     expect([f.districtKey, f.eventKey]).toEqual(["2026isr", "2026iscmp"]);
     expect(f.n).toBe(14);
@@ -2725,7 +2723,7 @@ describe("run() skips a district while one of its events is live and publishes t
     JYN_TIMEOUT_MS
   );
 
-  // ---- Task 2: the override, the dry run notice ----
+  // ---- the override, the dry run notice ----
 
   /** An award type no producer writes, so the extra entry can only be the fixture's own. */
   const JYN_AWARD_TYPE = 9999;
@@ -2929,7 +2927,7 @@ describe("run() skips a district while one of its events is live and publishes t
     (key) =>
       key === f.liveKey ? liveBody : key === JYN_INDEX_KEY ? f.publishedIndexBody : null;
 
-  it("the evidence fixture: this run holds awards posted true at the fixture event, the window ends where the planner measured, and the gap is inside it", () => {
+  it("the evidence fixture: this run holds awards posted true at the fixture event, the window ends where it was measured, and the gap is inside it", () => {
     const f = fixture();
     expect(awardsPostedAt(f.liveArtifact, f.eventKey)).toBe(true);
     expect(new Date(past(f)).toISOString()).toBe("2026-07-11T00:00:00.000Z");

@@ -152,7 +152,7 @@ describe("MatchSearchSchema", () => {
 describe("DistrictsSearchSchema — the District Locks params", () => {
   const base = { year: 2026, algorithm: "spr" };
 
-  it("round-trips the three phase-10 fields", () => {
+  it("round-trips the at, drawerTeam and drawerCell fields", () => {
     const parsed = DistrictsSearchSchema.parse({ ...base, district: "2026pnw", at: "2026wabon:qualsDone", drawerTeam: "4131", drawerCell: "2026wabon:qual" });
     expect(parsed.at).toBe("2026wabon:qualsDone");
     expect(parsed.drawerTeam).toBe(4131);
@@ -182,7 +182,7 @@ describe("DistrictsSearchSchema — the District Locks params", () => {
     expect(DistrictsSearchSchema.parse({ ...base, tab: "champ-locks" }).tab).toBe("champ-locks");
   });
 
-  // WR-10: `?district=` is the one district field with a knowable static
+  // `?district=` is the one district field with a knowable static
   // shape, so it is validated at this boundary with the SAME pattern the
   // Worker validates it with rather than reaching a fetch URL path unchecked.
   it("keeps a well formed district key exactly as written", () => {

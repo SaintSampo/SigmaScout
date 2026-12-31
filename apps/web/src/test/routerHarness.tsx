@@ -2,7 +2,7 @@
  * Shared router harness for component tests whose subject renders real
  * TanStack `Link`s (2026-09-01: roster numbers on the event match tables,
  * the team page's event-name heading). Derived from
- * `RankDistributionTable.test.tsx`'s 08-14 inline pattern with one
+ * `RankDistributionTable.test.tsx`'s inline pattern with one
  * deliberate difference: that pattern creates a fresh router per render, so
  * the initial route match resolves ASYNCHRONOUSLY and every assertion needs
  * an `await waitFor(...)` first. Here ONE module-level router is created and

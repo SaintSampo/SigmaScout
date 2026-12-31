@@ -1,13 +1,12 @@
 /**
- * D-04 (Phase 6, plan 06-04 Task 2) coverage for the mid-rank percentile
+ * Coverage for the mid-rank percentile
  * pass — `percentileRanks`'s formula in isolation, then `withPercentiles`'s
  * merge/immutability/pool-scoping contract.
  *
- * Plan 06.1-03 Tasks 1-2 (D-06.1-A, F-06-3) extend this suite with
+ * It also covers
  * `percentileAgainstSortedPool`, `sortedPoolsByMetric`,
  * `HISTORY_PERCENTILE_METRIC_KEYS`, and the `MetricValueSchema.percentile`
- * round-trip cases — kept in this one suite per the plan's own instruction
- * to keep the phase's percentile assertions together.
+ * round-trip cases, so every percentile assertion lives in one suite.
  */
 import { describe, expect, it } from "vitest";
 import { COMPONENT_GROUP_METRIC_KEYS } from "../core/algorithms/breakdown/index.js";

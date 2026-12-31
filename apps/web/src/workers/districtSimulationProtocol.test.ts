@@ -101,7 +101,7 @@ function inputFor(eventKey: string, teamCount = 24, overrides: Partial<DistrictL
     awardProfiles: profilesFor(teamCount),
     ...overrides,
   };
-  // Q-01: every district tier request carries a
+  // Every district tier request carries a
   // district slate over its award field unless the caller set one.
   if (input.tier !== "district" || "awardSlate" in overrides) return input;
   const field = [...input.baselines.map((baseline) => ({ teamKey: baseline.teamKey })), ...(input.awardOnlyTeams ?? []).map((teamKey) => ({ teamKey }))];

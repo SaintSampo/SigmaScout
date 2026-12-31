@@ -1,12 +1,8 @@
 /**
- * The district pass (10-05), driven through the REAL `runTick` with injected
+ * The district pass, driven through the REAL `runTick` with injected
  * fakes for D1 and R2 and a stubbed `fetch` — no network, no wrangler.
  *
- * The fakes below are deliberately DUPLICATED from `scheduled.test.ts` rather
- * than extracted into a shared harness, following this directory's stated
- * convention (see `scheduled.phaseBWrites.test.ts`'s header): a Worker test
- * file owns its own fakes so a change made for one file's scenario cannot
- * silently alter another's. The TBA stub here additionally serves
+ * The D1 and R2 fakes come from `support/`. The TBA stub here also serves
  * `/district/{key}/rankings` and `/event/{key}/awards`, both ETag-conditional.
  */
 import { readFileSync } from "node:fs";
@@ -298,7 +294,7 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 1 — the tracer: one live district, one changed rankings response, one
+// The tracer: one live district, one changed rankings response, one
 // republished artifact.
 // ---------------------------------------------------------------------------
 
@@ -390,7 +386,7 @@ describe("runTick — the district pass end to end", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 2 — the four state facts, the awards fetch, and the state-only write.
+// The four state facts, the awards fetch, and the state-only write.
 // ---------------------------------------------------------------------------
 
 interface StateBlock {
@@ -1037,7 +1033,7 @@ describe("runTick — an awards request that fails is not fatal to the district"
     expect(warns[0]!["districtKey"]).toBe(DISTRICT_KEY);
     expect(warns[0]!["eventKey"]).toBe(LIVE_EVENT);
     expectNoSecretInWarns(h.warnSpy);
-    // D8: the flag is not yet true, so the row becomes a retry marker (a null
+    // The flag is not yet true, so the row becomes a retry marker (a null
     // ETag), never an ETag from the failed response. The next ask is
     // unconditional.
     expect(awardsCursorEtag(h.d1)).toBeNull();
@@ -1066,7 +1062,7 @@ describe("runTick — an awards request that fails is not fatal to the district"
     // The payload itself never reaches the log.
     expect(JSON.stringify(warns[0])).not.toContain("notAList");
     expectNoSecretInWarns(h.warnSpy);
-    // D8: a row is created with a null ETag, never the failed response's ETag.
+    // A row is created with a null ETag, never the failed response's ETag.
     expect(h.d1.eventCursors.has(AWARDS_CURSOR_KEY)).toBe(true);
     expect(awardsCursorEtag(h.d1)).toBeNull();
   });
@@ -1104,7 +1100,7 @@ describe("runTick — an awards request that fails is not fatal to the district"
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-0");
   });
 
-  it("D8 (i): a failed ask inside the loop leaves a null ETag row, and the next quiet tick asks with no ETag, passes the gate and merges the list", async () => {
+  it("a failed ask inside the loop leaves a null ETag row, and the next quiet tick asks with no ETag, passes the gate and merges the list", async () => {
     const h = makeHarness();
     // The rankings are a 304 from the start; the gate passes on the match
     // observation alone.
@@ -1133,7 +1129,7 @@ describe("runTick — an awards request that fails is not fatal to the district"
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-1");
   });
 
-  it("D8 (ii): the points arrive on the tick the conditional ask fails, the next tick's unconditional ask records the winner, and the flag turns true an hour after that list was stored", async () => {
+  it("the points arrive on the tick the conditional ask fails, the next tick's unconditional ask records the winner, and the flag turns true an hour after that list was stored", async () => {
     const h = makeHarness({ windows: [longLiveWindow()] });
     // The row the last merged list left behind. The list has not changed since.
     seedCursor(h.d1, AWARDS_CURSOR_KEY, "awards-etag-1", null);
@@ -1171,7 +1167,7 @@ describe("runTick — an awards request that fails is not fatal to the district"
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-1");
   });
 
-  it("D8 (iii): an awards cursor write that throws leaves the rankings cursor unwritten, so the next tick's rankings pass the gate again", async () => {
+  it("an awards cursor write that throws leaves the rankings cursor unwritten, so the next tick's rankings pass the gate again", async () => {
     const h = makeHarness();
     h.events.set(LIVE_EVENT, finishedEventRecord(LIVE_EVENT, "etag-1", { awards: WINNER_AND_FINALIST, awardsEtag: "awards-etag-1" }));
     h.districts.set(DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" });
@@ -2222,9 +2218,9 @@ describe("runTick — the district pass watches an event for a day after its win
 // `districtLock.status` equals the file's for all 126 teams, which is pinned
 // first: the replay is measured against what was published.
 //
-// WHAT THE WALK GUARDS. Replayed with the ceilings as they were before this
-// task, six published Locked verdicts were taken back over these eight events
-// (`frc9430` on five of them, `2026orsal` among them, and `frc5920` on
+// WHAT THE WALK GUARDS. Replayed with ceilings that count an award before its
+// event says it is given, six published Locked verdicts are taken back over
+// these eight events (`frc9430` on five of them, `2026orsal` among them, and `frc5920` on
 // `2026orore`): a rival's award points landed on a ceiling that said they
 // could not. With an award read only once its own event says it is given, and
 // the ceilings and floors counting what is still open at a played event,
@@ -2724,7 +2720,7 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
     });
   }
 
-  // A CHAMPIONSHIP THROUGH THE REAL TICK (CONTEXT D8). 2026pncmp is a dcmp
+  // A CHAMPIONSHIP THROUGH THE REAL TICK. 2026pncmp is a dcmp
   // tier key equal to its championship stem, so the merge reads it as a
   // championship: it waits for Impact, Winner, Engineering Inspiration and
   // Rookie All Star. 12:15 UTC is a forced look.
@@ -2759,7 +2755,7 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
 });
 
 // ---------------------------------------------------------------------------
-// Task 3 — isolation, refusals, and the static import guard.
+// Isolation, refusals, and the static import guard.
 // ---------------------------------------------------------------------------
 
 /** The FIRST district in sorted order, so a failure here is proved not to stop the one after it. */

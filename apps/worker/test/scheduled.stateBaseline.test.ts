@@ -3,14 +3,7 @@
  * its match order agrees with the offline publisher's own total order.
  *
  * Drives `runTick` with injected fakes for D1/R2/KV and a stubbed `fetch` —
- * no network, no wrangler. Fakes are deliberately duplicated from
- * `scheduled.test.ts` rather than shared, following this directory's
- * established convention (see `scheduled.replay.test.ts`'s header for the
- * reasoning): independent fakes make a real divergence detectable rather than
- * tautological.
- *
- * Every bullet in this quick task's PLAN.md Task 1 `<behavior>` block has a
- * test below, in the same order the block lists them.
+ * no network, no wrangler. The fakes come from `support/`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
@@ -106,7 +99,7 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Tests — one per `<behavior>` bullet, in PLAN.md order
+// Tests
 // ---------------------------------------------------------------------------
 
 describe("runTick — state-generation marker equals the manifest generation (control arm)", () => {
@@ -304,7 +297,7 @@ describe("runTick — two played matches tied on sortTime", () => {
   });
 });
 
-describe("runTick — the nothing-live tick and the probe-only tick issue the same number of D1 statements as before this task", () => {
+describe("runTick — the nothing-live tick and the probe-only tick issue no extra D1 statements", () => {
   it("the nothing-live tick makes zero D1 calls", async () => {
     const manifests = makeManifests([]);
     const d1 = new FakeD1Database({ seedMarkers: [] });

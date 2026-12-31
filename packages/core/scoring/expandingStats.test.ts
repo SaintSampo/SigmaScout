@@ -1,5 +1,5 @@
 /**
- * Welford expanding-window mean/variance regression tests (Pitfall EPA-1).
+ * Welford expanding-window mean/variance regression tests.
  * The central property under test is leak-proofness: a value read after
  * folding the first k observations must be provably unaffected by any
  * observation folded afterward.

@@ -34,7 +34,7 @@ async function fetchEventArtifact(request: APIRequestContext, eventKey: string, 
 // artifact, with a real ranked-artifact control.
 // ---------------------------------------------------------------------------
 
-test.describe("ledger row 4 — no-ranking fallback ordering, real artifact + control", () => {
+test.describe("no-ranking fallback ordering, real artifact + control", () => {
   test("2025isios (offseason, reachable only via --include-offseason and a republish): no team carries a rank, and the event Teams tab renders the fallback banner", async ({
     page,
     request,
@@ -71,11 +71,11 @@ test.describe("ledger row 4 — no-ranking fallback ordering, real artifact + co
 });
 
 // ---------------------------------------------------------------------------
-// Ledger row 10 — the two-pick alliance contract against a REAL published
+// The two-pick alliance contract against a REAL published
 // artifact, with a populated-Pick-2 control.
 // ---------------------------------------------------------------------------
 
-test.describe("ledger row 10 — the two-pick alliance contract, real artifact + control", () => {
+test.describe("the two-pick alliance contract, real artifact + control", () => {
   test("2024vabrb (Blue Ridge Brawl, offseason): exactly 5 alliances of exactly 2 picks each; the rendered table leaves Pick 2 blank and renders no Pick 3 column at all", async ({
     page,
     request,
@@ -140,34 +140,18 @@ test.describe("ledger row 10 — the two-pick alliance contract, real artifact +
 });
 
 // ---------------------------------------------------------------------------
-// Ledger row 8, behavioral half — documents the shipped 2022 elimination
-// order as FACT, without endorsing it as a product decision.
+// Documents the shipped 2022 elimination order as FACT, without endorsing
+// it as a product decision.
 // ---------------------------------------------------------------------------
 
-test.describe("ledger row 8 (behavioral half) — the shipped 2022ilpe elimination order", () => {
+test.describe("the shipped 2022ilpe elimination order", () => {
   /**
-   * [Rule 1 correction, found live running this task's own required
-   * verification] 07-20-PLAN.md's action text and Task 3 checkpoint both
-   * describe the shipped order at `2022ilpe` as the SERIES-MAJOR sequence
-   * 07-13 originally measured against the bracket-chain-only comparator.
-   * Direct measurement this session — both by re-implementing
-   * `eventMatchAxis.ts`'s actual shipped `compareEventMatchRows` against the
-   * real fetched artifact, and by reading the LIVE rendered DOM order at
-   * `/event/2022ilpe?tab=elims` — shows the CURRENT shipped order is
-   * WALL-CLOCK (chronological by `sortTime`), not series-major.
-   * `eventMatchAxis.ts` (git history: one commit, `cfdb83bf`, 07-12's own
-   * original tracer task) has carried a sortTime-presence-first comparator
-   * since it was first authored, and its own header comment states this
-   * closes exactly the finding 07-13 raised. Every one of `2022ilpe`'s 18
-   * elimination rows carries a `sortTime`, so the presence-based branch never
-   * falls through to the bracket-chain tie-break, and the match set sorts
-   * purely chronologically. This test therefore documents the ACTUAL,
-   * currently-deployed sequence (wall-clock) rather than the plan's
-   * inherited, now-stale series-major expectation — asserting the sequence
-   * the plan describes would be asserting a claim the live site does not
-   * make, which is exactly the false-evidence failure mode this plan exists
-   * to prevent. See 07-20-SUMMARY.md for the full correction and its
-   * implication for Task 3's checkpoint item 3.
+   * The shipped order at `2022ilpe` is WALL-CLOCK (chronological by
+   * `sortTime`), not series-major. `eventMatchAxis.ts`'s
+   * `compareEventMatchRows` sorts by `sortTime` first when it is present.
+   * Every one of `2022ilpe`'s 18 elimination rows carries a `sortTime`, so
+   * the presence-based branch never falls through to the bracket-chain
+   * tie-break, and the match set sorts purely chronologically.
    */
   const ACTUAL_SHIPPED_ORDER = [
     "Quarterfinal 1-1",

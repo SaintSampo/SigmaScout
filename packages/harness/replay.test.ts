@@ -1,6 +1,6 @@
 /**
- * Outcome-leakage and replay-ordering regression tests (EVAL-01, ROADMAP.md
- * Phase 1 success criterion 4). Uses a hand-built fixture list — no TBA
+ * Outcome-leakage and replay-ordering regression tests.
+ * Uses a hand-built fixture list — no TBA
  * access, no corpus file — so this runs in milliseconds and can never be
  * broken by network conditions.
  */

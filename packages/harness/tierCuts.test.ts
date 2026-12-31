@@ -107,7 +107,7 @@ function assertExactAgreement(metricName: string, pool: readonly number[]): Seas
 }
 
 // ---------------------------------------------------------------------------
-// Task 1 behavior
+// Tier cut behavior
 // ---------------------------------------------------------------------------
 
 describe("tierFromCuts / buildTierCutsFromPools — exactness sweep", () => {

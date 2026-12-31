@@ -46,7 +46,7 @@ describe("/methodology hub index", () => {
   });
 
   // Iterates the exported constant — never a hand-typed second copy of the
-  // titles, per this task's own instruction.
+  // titles.
   for (const card of METHODOLOGY_CARDS) {
     it(`renders a "${card.title}" card linking to ${card.to}`, async () => {
       await renderMethodologyIndex();

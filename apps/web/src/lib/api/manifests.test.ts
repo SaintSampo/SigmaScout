@@ -1,5 +1,5 @@
 /**
- * Mirrors `teams.test.ts`'s shape (05-01) for the algorithms-manifest
+ * Mirrors `teams.test.ts`'s shape for the algorithms-manifest
  * fetcher: happy path, non-OK-status error, schema-failure error.
  */
 import { readFileSync } from "node:fs";

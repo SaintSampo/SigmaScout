@@ -2153,7 +2153,7 @@ describe("the secured playoff minimum on the Champ Locks rows", () => {
       expect(outside.earnedAtPosition).toBe(45);
     });
 
-    it("countedAtPosition reads no Playoffs floor at a finals key, so the row, the header and the status floor agree (the print rule of Task 6 reads it)", () => {
+    it("countedAtPosition reads no Playoffs floor at a finals key, so the row, the header and the status floor agree", () => {
       // A secured minimum handed in at the finals key, which the reader never builds there. With the finals wholly
       // open the championship row counts the division's 30 and 15 and nothing of it.
       expect(at("frc1", []).dcmpRow.countedAtPosition).toBe(45);

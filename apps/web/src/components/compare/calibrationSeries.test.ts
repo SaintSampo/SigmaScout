@@ -1,18 +1,8 @@
 /**
- * `calibrationSeries.ts`'s own coverage (originally 08-10-PLAN.md Task 2,
- * trimmed by WR-07/260902-post-phase08-ungoverned-ui/REVIEW.md to the module
- * that actually ships: `validCalibrationPoints` alone). Every non-constructed
+ * `calibrationSeries.ts`'s own coverage: `validCalibrationPoints`, the one
+ * function the module ships. Every non-constructed
  * expected value below is computed from the imported REAL committed fixtures
- * at run time — never a second hand-typed figure — matching D-10's own
- * parity discipline.
- *
- * WR-07 (260902-post-phase08-ungoverned-ui/REVIEW.md): several describe
- * blocks that used to live here were deleted alongside the functions they
- * covered — headline-point selection, sentence-string formatting, shared
- * count statistics, and merged-chart-row building. They tested a
- * three-series reliability-diagram chart component retired in commit
- * `f8518805`, superseded by `calibrationCards.ts`'s own plain-language card
- * model and its own tests.
+ * at run time — never a second hand-typed figure.
  */
 import { describe, expect, it } from "vitest";
 import { validCalibrationPoints, type CompareSlice } from "./calibrationSeries.js";

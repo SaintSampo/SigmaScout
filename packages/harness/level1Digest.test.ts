@@ -156,7 +156,7 @@ describe("level-1 output byte-identity gate", () => {
   }
 });
 
-describe("the gate's failure mode, demonstrated rather than asserted (this task's acceptance criterion)", () => {
+describe("the gate's failure mode, demonstrated rather than asserted", () => {
   if (!CORPUS_AVAILABLE && !FIXTURE_AVAILABLE) {
     it.skip(`skipped: neither ${CORPUS_PATH} nor ${DIGEST_SLICE_FIXTURE_PATH} was found`, () => {});
   } else if (!existsSync(LEVEL1_BASELINE_PATH)) {

@@ -1,5 +1,5 @@
 /**
- * One test per TBA data quirk DATA-02 names (Plan 03 Task 3): surrogates,
+ * One test per TBA data quirk the corpus has to handle: surrogates,
  * disqualifications, replays (via the sticky `detectReplay` diff), missing
  * score breakdowns, offseason events, unplayed matches, ties, and RP
  * normalization. Each fixture is a small hand-written TBA-shaped object so
@@ -330,7 +330,7 @@ describe("normalizeMatch — winner imputation", () => {
     // TBA's schema restricts winning_alliance to "red" | "blue" | "" (see
     // schemas.ts), but normalizeMatch's own derivation logic treats ANY
     // non-red/blue value the same as empty — this cast exercises that
-    // generality directly, as the plan's <behavior> spec requires.
+    // generality directly.
     const match = tbaMatch({
       winning_alliance: "purple" as unknown as "" | "red" | "blue",
       alliances: {

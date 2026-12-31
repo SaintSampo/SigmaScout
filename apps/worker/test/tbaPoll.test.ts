@@ -127,7 +127,7 @@ describe("pollEventMatches", () => {
   });
 });
 
-describe("pollDistrictRankings / pollEventAwards (10-05)", () => {
+describe("pollDistrictRankings / pollEventAwards", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {

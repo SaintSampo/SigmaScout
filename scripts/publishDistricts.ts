@@ -736,7 +736,7 @@ export function buildSeasonAwardContext(db: Corpus, season: number): SeasonAward
   const publishesProfiles = priorAwardSeasons >= MIN_PRIOR_DISTRICT_SEASONS;
   if (priorInstanceCount === 0) {
     console.log(
-      `publishDistricts: season ${season} — the prior-season award corpus is EMPTY, so every team would land in the "none" bucket. Publishing no team award profile; run \`pnpm ingest:awards-all\` first (RESEARCH Assumption A5).`
+      `publishDistricts: season ${season} — the prior-season award corpus is EMPTY, so every team would land in the "none" bucket. Publishing no team award profile; run \`pnpm ingest:awards-all\` first.`
     );
   } else if (!publishesProfiles) {
     console.log(

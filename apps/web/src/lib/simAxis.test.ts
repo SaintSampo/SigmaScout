@@ -6,7 +6,7 @@ import { continuousQuantile } from "./simQuantile.js";
 import { PLOT_W, RANK_TICK_MIN_GAP_PX, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, rankSlotWidth, x } from "./simAxis.js";
 
 /**
- * 08-04-PLAN.md Task 3's geometry contract: continuous-input mapping, the
+ * The geometry contract: continuous-input mapping, the
  * endpoint anchors, the degenerate-roster guard, the clamp proven against
  * the three sketch events' measured overflows, and the BAND_OPACITY-to-token
  * coupling assertion read from the shipped `theme.css`.
@@ -90,7 +90,7 @@ describe("rankSlotWidth(teamCount)", () => {
 
 describe("rankBandExtent(p10, p90, teamCount) — the clamped band", () => {
   const N = 39;
-  // Sketch 005's three worked examples, computed here via Task 1's own
+  // Sketch 005's three worked examples, computed here via
   // continuousQuantile() rather than re-derived by hand.
   const DIST_3467 = [996, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   const DIST_95 = [3, 666, 330, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -253,7 +253,7 @@ describe("--sim-band-overlay token coupling — the one case that reads a file o
 });
 
 /**
- * 08-14-PLAN.md Task 3's axis-tick contract: the computable non-collision
+ * The axis-tick contract: the computable non-collision
  * property `chart-craft.md` requires, proven at team counts 2, 17, 39 and
  * 78 — real corpus rosters, not hand-picked round numbers.
  */

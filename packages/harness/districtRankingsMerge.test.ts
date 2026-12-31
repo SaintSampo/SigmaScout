@@ -526,8 +526,8 @@ describe("applyDistrictEventState — the write path for a category that finishe
     const updated = applyState("2026ncwak", artifact);
     // The observation says 2026ncwak's playoffs and awards are still open, and
     // both teams have a points row there, so each ceiling gains those two
-    // category ceilings. Before that task a played
-    // row added nothing and both ceilings were untouched here.
+    // category ceilings. A played row that added nothing
+    // would leave both ceilings untouched here.
     const reopened = DISTRICT_ELIM_MAX + DISTRICT_AWARD_MAX;
     for (const [index, team] of updated.teams.entries()) {
       const before = artifact.teams[index]!;
@@ -628,7 +628,7 @@ describe("DistrictEventStateSchema round-trip on the published artifact", () => 
   });
 });
 
-describe("applyDistrictRankings — a payload-only team's ceiling errs toward still ahead (WR-01)", () => {
+describe("applyDistrictRankings — a payload-only team's ceiling errs toward still ahead", () => {
   /** A team in TBA's rankings payload that the published artifact has never seen. */
   function withNewcomer(pointTotal: number) {
     const payload = tracerPayload();
@@ -691,7 +691,7 @@ describe("applyDistrictRankings — a payload-only team's ceiling errs toward st
   });
 });
 
-describe("the two merge entry points agree on schemaVersion (WR-02)", () => {
+describe("the two merge entry points agree on schemaVersion", () => {
   // `districtRefresh.ts` picks between these two on whether TBA answered 200 or
   // 304. A version stamped by one and merely carried by the other makes the
   // published schema version of a live district depend on a cache hit.
@@ -1812,10 +1812,10 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
     // Three DCMP slots. 2026ncpem's awards are open, so one slot is held back
     // and two are left for points.
     //
-    // TODAY'S TAKE BACK, before this task, is frcY's: it sat on 60 with only
-    // frcX above it, so it read Locked. Then frcR's ten award points landed
-    // (55 to 65), frcR passed it, two rivals stood at or above it against two
-    // slots, and the published verdict read contending. Under this rule
+    // THE TAKE BACK this rule prevents is frcY's: it sits on 60 with only
+    // frcX above it, so it would read Locked. Then frcR's ten award points land
+    // (55 to 65), frcR passes it, two rivals stand at or above it against two
+    // slots, and the published verdict would read contending. Under this rule
     // frcR's ceiling counts the fifteen award points it could still be given
     // from the start, so frcY is never shown Locked and nothing is taken
     // back. frcX is far enough ahead that no open award can reach it, so it
@@ -1918,7 +1918,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
     const first = merge(twoTeamFixture(), payload);
     expect(seedOf(first)).toBe(DISTRICT_EVENT_MAX);
     // The rankings 200 tick: the newcomer is in the artifact now and still has
-    // no calendar. Before this task its ceiling fell to zero here.
+    // no calendar. Its ceiling must not fall to zero here.
     const second = merge(first, payload);
     expect(seedOf(second)).toBe(DISTRICT_EVENT_MAX);
     // The 304 tick.
@@ -1926,9 +1926,9 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
     expect(seedOf(third)).toBe(DISTRICT_EVENT_MAX);
   });
 
-  it("a stored ceiling written before this task never lowers a ceiling: the open category is added on top of the remaining event on both paths", () => {
-    // Stored: the one remaining event and nothing else, which is what every
-    // artifact written before this task carries. The rows prove that only
+  it("an older stored ceiling never lowers a ceiling: the open category is added on top of the remaining event on both paths", () => {
+    // Stored: the one remaining event and nothing else, which is what an
+    // older artifact carries. The rows prove that only
     // the awards are open at 2026ncpem.
     const input = district([
       team("frc1", [played(E1, { elim: DISTRICT_ELIM_MAX }, AWARDS_OPEN)], { remaining: [ahead(E2)], maxRemainingDistrict: DISTRICT_EVENT_MAX }),

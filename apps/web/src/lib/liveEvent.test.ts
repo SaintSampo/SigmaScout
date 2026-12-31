@@ -135,7 +135,7 @@ describe("shouldPollTeamArtifact", () => {
   });
 });
 
-describe("the district artifact's own poll gate (phase 10)", () => {
+describe("the district artifact's own poll gate", () => {
   const finished = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
   const midQuals = { qualMatchesPlayed: 20, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false };
   const unstarted = { qualMatchesPlayed: 0, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false };

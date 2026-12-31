@@ -214,7 +214,7 @@ describe("emitCursorSeedSql — reserved-key refusal (fallback: string match, no
     ).toThrow(ReservedEventCursorKeyError);
   });
 
-  // The two phase-10 shapes (plan 10-05): the district pass keeps a district's
+  // The two reserved shapes: the district pass keeps a district's
   // `/district/{key}/rankings` ETag and an event's `/event/{key}/awards` ETag in
   // `event_cursor` under reserved keys. This guard is what stops a seed pass
   // from clobbering either one and sending the next tick a full payload it

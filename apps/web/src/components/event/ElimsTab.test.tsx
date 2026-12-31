@@ -7,9 +7,8 @@ import type { EventMatch, EventUpcomingMatch } from "./eventMatchAxis.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**
- * ElimsTab.test.tsx (07-13-PLAN.md) — 07-VALIDATION.md's Wave 0 EVNT-06 test
- * file. Task 1 covers filtering, ordering, the D-13 merge, the D-12 per-tab
- * domain, the bonus-RP negative and the tab's structure. Task 2 adds the
+ * ElimsTab's coverage: filtering, ordering, the played/upcoming merge, the
+ * per-tab domain, the bonus-RP negative, the tab's structure, the
  * empty state, adjacency/boundary cases and the anti-drift comparison
  * against QualsTab. Fixtures are hand-written `EventArtifact`-shaped object
  * literals, mirroring `QualsTab.test.tsx`'s own factory pattern — never a
@@ -151,7 +150,7 @@ describe("Ordering", () => {
   });
 
   /**
-   * The measured `2022ilpe` shape (07-13-PLAN.md `measured_ground_truth`):
+   * The measured `2022ilpe` shape:
    * played `qf1m1 qf2m1 qf3m1 qf4m1 qf1m2 qf2m2 qf3m2 qf4m2 qf3m3 sf1m1
    * sf2m1 sf1m2 sf2m2 f1m1 f1m2` and upcoming `qf2m3 qf4m3 sf2m3`, merging
    * to the 18-row sequence below with the three upcoming rows interleaved

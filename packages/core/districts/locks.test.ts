@@ -105,7 +105,7 @@ describe("computeLocks", () => {
   });
 });
 
-describe("computeLocksWithQualifiers (revision R2a)", () => {
+describe("computeLocksWithQualifiers", () => {
   const noQualifiers: QualifierSets = { awardQualified: new Set(), prequalified: new Set() };
 
   it("an award-qualified team reports lockedAward even when the points math alone would not lock it", () => {

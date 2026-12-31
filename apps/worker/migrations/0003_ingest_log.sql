@@ -1,5 +1,5 @@
--- `ingest_log`: the durable, queryable record of what the live tick saw and when
--- (quick task 261004-uyc). One row per observation worth analysing, never one per
+-- `ingest_log`: the durable, queryable record of what the live tick saw and when.
+-- One row per observation worth analysing, never one per
 -- tick: an unchanged poll (304) writes nothing, so the table grows with what
 -- TBA actually did and not with the cron's cadence.
 --

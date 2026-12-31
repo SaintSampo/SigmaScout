@@ -716,7 +716,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     console.log(``);
     console.log(`CHAMP JOINT LOCKS — the Champ Locks tab's own status code at every DCMP stop, shipped and with the joint proof.`);
     console.log(`  tenet A:    a team shown "Locked" on points at any stop is locked or lockedAward in the published champLock.status at Now`);
-    console.log(`  D3:         no team carries an open category of any of its dcmp rows in its floor, a settled value and a secured playoff minimum excepted`);
+    console.log(`  floor:      no team carries an open category of any of its dcmp rows in its floor, a settled value and a secured playoff minimum excepted`);
     console.log(`  credit:     no secured playoff minimum in a floor is above the playoff points TBA finally paid at that event`);
     console.log(`  header:     the earned figure a team's row prints is the floor the lock math counts`);
     console.log(`  sources:    ${LOCAL_DISTRICT_DIR}, ${CORPUS_PATH} (read only, no network, no credential)`);

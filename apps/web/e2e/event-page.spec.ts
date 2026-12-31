@@ -14,18 +14,10 @@ import { test, expect } from "@playwright/test";
 const EVENT_URL = "/event/2024casf?algorithm=spr";
 
 test.describe("Event page tracer", () => {
-  // [Rule 1 - Bug, found live running this task's own required e2e pass]
-  // The original assertions (`getByTestId("event-key")`,
-  // `getByTestId("event-team-count")`) target DOM that never shipped under
-  // those names, or stopped existing once `EventHeader.tsx` (07-15) and
-  // `TeamsTab.tsx` (07-11) landed — `event-header`/`event-header-meta`
-  // and `teams-row` are the real, current signals. This tracer spec was
-  // never previously exercised against a deployed origin (07-01 through
-  // 07-17 were never pushed to trigger the deploy workflow before this
-  // plan), so the mismatch went undetected until this task's own required
-  // e2e run. Rewritten against the shipped DOM rather than against a
-  // hardcoded event name, matching `team-page.spec.ts`'s own convention of
-  // asserting non-empty content rather than a specific TBA-sourced string.
+  // Asserts against the shipped DOM (the heading and `teams-row`) rather
+  // than a hardcoded event name, matching `team-page.spec.ts`'s own
+  // convention of asserting non-empty content rather than a specific
+  // TBA-sourced string.
   test("renders a real event's identity and a positive team count from the live bucket", async ({ page }) => {
     await page.goto(EVENT_URL);
 

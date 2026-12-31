@@ -333,7 +333,7 @@ function breakdownJson(
 const sortedTeams = (state: SprState): [string, SprTeamState][] =>
   [...state.teams.entries()].sort(([a], [b]) => a.localeCompare(b));
 
-describe("spr scoring target excludes adjustPoints from the target (requirement a)", () => {
+describe("spr scoring target excludes adjustPoints from the target", () => {
   const runOnce = (redScore: number, adjustPoints: number): SprState =>
     spr.update(
       spr.initState(SIX),
@@ -366,7 +366,7 @@ describe("spr scoring target excludes adjustPoints from the target (requirement 
   );
 });
 
-describe("spr scoring target: malformed breakdown yields adjust = 0, never skips the update (requirement b, port half)", () => {
+describe("spr scoring target: malformed breakdown yields adjust = 0, never skips the update (port half)", () => {
   const MALFORMED: readonly (string | null)[] = [
     null,
     "{not json",

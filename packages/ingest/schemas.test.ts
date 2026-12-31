@@ -1,13 +1,12 @@
 /**
  * tbaTeamSchema / tbaTeamListSchema tests.
  *
- * The point of these is the `rookie_year` field the schema gained: zod
- * strips unknown keys, so before this task TBA was already sending
- * `rookie_year` on every `/team/{key}` and `/teams/{year}/{page}` element
- * and it was being silently discarded at the parse boundary. A test that
- * asserts the field survives the parse is what keeps that from quietly
- * regressing — a stripped field looks exactly like a field TBA stopped
- * sending.
+ * The point of these is the `rookie_year` field: zod strips unknown keys,
+ * so a schema that does not declare it silently discards the
+ * `rookie_year` TBA sends on every `/team/{key}` and
+ * `/teams/{year}/{page}` element. A test that asserts the field survives
+ * the parse is what keeps that from quietly regressing — a stripped field
+ * looks exactly like a field TBA stopped sending.
  */
 import { describe, expect, it } from "vitest";
 import { tbaTeamListSchema, tbaTeamSchema } from "./schemas.js";

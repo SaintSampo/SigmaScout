@@ -1,11 +1,11 @@
 /**
- * 05-07-PLAN.md Task 2's fixture-driven coverage: an offseason row renders
+ * Fixture-driven coverage: an offseason row renders
  * the badge and no week number; a fully null-location row renders blanks
  * and no literal "null" text; the four states render correctly; a long
  * event name is not truncated in the source string, only in the layout.
  *
- * 07-15-PLAN.md Task 2 makes the event-name cell a router `Link` — every
- * render now needs a router context whose tree carries a
+ * The event-name cell is a router `Link`, so every
+ * render needs a router context whose tree carries a
  * `to="/event/$eventKey"` route, the same `ChildrenContext`/`RouteBody`/
  * `TestHarness` technique `teams-table/TeamsTable.test.tsx` already built for
  * exactly this situation, narrowed to `/events` and `/event/$eventKey`.
@@ -297,7 +297,7 @@ describe("EventsList", () => {
   });
 
   // -------------------------------------------------------------------------
-  // 07-15-PLAN.md Task 2 — the row link that makes /event/{eventKey} reachable
+  // The row link that makes /event/{eventKey} reachable
   // -------------------------------------------------------------------------
 
   it("Test 1: the row links to /event/{eventKey}, carrying the threaded year, algorithm and DEFAULT_EVENT_TAB", async () => {

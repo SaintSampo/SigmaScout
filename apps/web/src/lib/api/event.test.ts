@@ -8,7 +8,7 @@ import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact }
 import { fetchEventArtifact, type FetchEventArtifactParams } from "./event.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 
-// Compile-time-only assertion (07-01-PLAN.md Task 1's acceptance criteria):
+// Compile-time-only assertion:
 // `FetchEventArtifactParams` has EXACTLY the keys `eventKey`, `algorithmId`
 // and `version` — no `year` field. If a `year` were ever threaded back in,
 // EITHER the `Exclude` below would stop resolving to `never` (a new required

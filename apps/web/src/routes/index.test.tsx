@@ -1,5 +1,5 @@
 /**
- * Home-page podium coverage (CR-01, review 260902-post-phase08-ungoverned-ui).
+ * Home-page podium coverage.
  *
  * `pooledAccuracyPodium` throws by design on a malformed artifact. That throw
  * used to escape into a React render on the site's front door, so a

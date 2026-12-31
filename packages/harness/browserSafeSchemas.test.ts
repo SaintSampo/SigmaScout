@@ -31,7 +31,7 @@ import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // `eventSchedule.ts`: the publisher's schedule-currency rule, reused by the web for polling and team-page fetches.
-// `districtRankingsMerge.ts` (10-03): the one shared producer of the merged
+// `districtRankingsMerge.ts`: the one shared producer of the merged
 // district shape. The live Worker bundles it, so it is held to the FULL
 // assertion — no Node built-in AND nothing under `packages/core/algorithms/`.
 const ENTRY_POINTS = [resolve(HERE, "pageArtifacts.ts"), resolve(HERE, "publishedAlgorithms.ts"), resolve(HERE, "eventSchedule.ts"), resolve(HERE, "districtRankingsMerge.ts")];
@@ -41,11 +41,11 @@ const RANK_SIMULATION_ENTRY_POINT = resolve(HERE, "..", "core", "algorithms", "s
 const TEAM_RANKS_ENTRY_POINT = resolve(HERE, "teamRanks.ts");
 const MARGINALS_ENTRY_POINT = resolve(HERE, "..", "core", "rankingPoints", "marginals.ts");
 const ANALYTIC_PMF_ENTRY_POINT = resolve(HERE, "..", "core", "rankingPoints", "analyticPmf.ts");
-// `allianceWinProbability.ts` (10-02): the browser's alliance pricer. 10-04 draws
-// the district-points bracket with it and 10-07 runs it inside a Web Worker.
+// `allianceWinProbability.ts`: the browser's alliance pricer. The ledger simulation draws
+// the district-points bracket with it and the page runs it inside a Web Worker.
 const ALLIANCE_WIN_PROBABILITY_ENTRY_POINT = resolve(HERE, "..", "core", "algorithms", "simulation", "allianceWinProbability.ts");
-// `ledgerSimulation.ts` (10-04): the joint district ledger run. Its two
-// callers are a browser Web Worker (10-07) and the offline publisher (10-06),
+// `ledgerSimulation.ts`: the joint district ledger run. Its two
+// callers are a browser Web Worker and the offline publisher,
 // so a Node built-in anywhere in its reachable graph would break the web build.
 const LEDGER_SIMULATION_ENTRY_POINT = resolve(HERE, "..", "core", "districts", "ledgerSimulation.ts");
 // `pickDraft.ts`: the shipped weighted pick draft's pmf.
@@ -297,8 +297,8 @@ describe("browser-safe schema import graph", () => {
   it("never reaches a Node built-in import from packages/core/districts/ledgerSimulation.ts (checked for Node built-ins only — this entry point reaches packages/core/algorithms/ on purpose, for the rank simulation and the alliance pricer)", () => {
     const { nodeBuiltinViolations, visited } = scan([LEDGER_SIMULATION_ENTRY_POINT]);
     expect(visited.has(LEDGER_SIMULATION_ENTRY_POINT)).toBe(true);
-    // Sanity check the scan is not vacuous: it must actually visit the 10-01
-    // formula leaves this module composes. The promoted quantile module is
+    // Sanity check the scan is not vacuous: it must actually visit the
+    // formula leaves this module composes. The quantile module is
     // deliberately NOT asserted here — `ledgerSimulation.ts` does not import
     // it; `pointSummary.ts` does.
     expect(visited.has(resolve(HERE, "..", "core", "districts", "qualPoints.ts"))).toBe(true);

@@ -7,7 +7,7 @@ describe("seasonBoundaryFor", () => {
     expect(seasons.map((_, index) => seasonBoundaryFor(seasons, index).isColdStart)).toEqual([true, false, false, false, false]);
   });
 
-  it("positional default cold-starts 2019 and carries state through 2020 into 2022 (the case this task exists for)", () => {
+  it("positional default cold-starts 2019 and carries state through 2020 into 2022 (a gapped season list)", () => {
     const seasons = [2019, 2020, 2022];
     const isColdStartSequence = seasons.map((_, index) => seasonBoundaryFor(seasons, index).isColdStart);
     expect(isColdStartSequence).toEqual([true, false, false]);
@@ -29,7 +29,7 @@ describe("seasonBoundaryFor", () => {
     });
   });
 
-  it("reports a one-year gap on today's contiguous corpus, unchanged from before this task", () => {
+  it("reports a one-year gap on a contiguous season list", () => {
     expect(seasonBoundaryFor([2022, 2023, 2024], 1)).toEqual({
       fromSeason: 2022,
       toSeason: 2023,

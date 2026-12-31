@@ -474,7 +474,7 @@ describe("buildDistrictTimeline: playoffs and awards sit at the last played play
     expect(stage.get("eva")).toEqual({ qual: true, alliance: true, elim: false, award: false });
   });
 
-  it("keeps A's alliance selection OPEN at B's match between A's last qualification row and A's first playoff row (fast task, 2026-10-15)", () => {
+  it("keeps A's alliance selection OPEN at B's match between A's last qualification row and A's first playoff row", () => {
     // A's quals at t+0 and t+10, its playoffs at t+60 and t+90; B's quals at t+20, t+40 (inside A's gap) and t+70 (after A's first playoff row).
     const minute = 60_000;
     const timeline = buildDistrictTimeline({
@@ -511,7 +511,7 @@ describe("buildDistrictTimeline: playoffs and awards sit at the last played play
     expect(districtStageAtPosition(timeline, atB2, NOW_STAGES).get("eva")?.elim).toBe(false);
   });
 
-  it("a bracket in progress: a stop after A's latest played playoff row (B's later qualification match) still reads A's playoffs and awards as OPEN, as now does (C3)", () => {
+  it("a bracket in progress: a stop after A's latest played playoff row (B's later qualification match) still reads A's playoffs and awards as OPEN, as now does", () => {
     // A has played two playoff matches (t+60, t+90) and its bracket is not done; B plays a qualification match at t+95.
     const minute = 60_000;
     const timeline = buildDistrictTimeline({
@@ -537,7 +537,7 @@ describe("buildDistrictTimeline: playoffs and awards sit at the last played play
     expect(districtStageAtPosition(timeline, ids.indexOf("evb:qualsDone"), now).get("evb")?.qual).toBe(false);
   });
 
-  it("awards not yet posted: after A's finals every later stop reads A's awards as OPEN while its playoff points are final (C3)", () => {
+  it("awards not yet posted: after A's finals every later stop reads A's awards as OPEN while its playoff points are final", () => {
     const timeline = concurrentTimeline({ aPlayoffsDone: true });
     const now = new Map<string, DistrictStageFinality>([
       ["eva", { qual: true, alliance: true, elim: true, award: false }],

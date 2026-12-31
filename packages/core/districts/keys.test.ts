@@ -1,9 +1,9 @@
 /**
- * The two TBA key shapes (phase 10 review, WR-03 and WR-10).
+ * The two TBA key shapes.
  *
  * Both patterns are tested SEPARATELY and in full, positive and negative, even
- * though they are equal literals today. That redundancy is the point of the
- * finding: the moment one of them is narrowed, the suite that pins the other
+ * though they are equal literals today. That redundancy is the point:
+ * the moment one of them is narrowed, the suite that pins the other
  * must not move with it.
  */
 import { describe, expect, it } from "vitest";
@@ -82,7 +82,7 @@ describe("EVENT_KEY_PATTERN", () => {
   });
 });
 
-describe("the two patterns are separately declared (WR-03)", () => {
+describe("the two patterns are separately declared", () => {
   it("are two distinct objects, so narrowing one cannot silently retune the other", () => {
     expect(DISTRICT_KEY_PATTERN).not.toBe(EVENT_KEY_PATTERN);
   });

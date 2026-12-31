@@ -1,15 +1,10 @@
 /**
- * 07-UAT.md G-5: the event tab strip's `TabsList` force-equalized every
+ * The defect this guards against: the event tab strip's `TabsList`
+ * force-equalized every
  * trigger to an identical box width (`flex-1`) regardless of its own
  * label's width. Measured live at 390px: every box forced to 67px while
  * label text varied 36-76px, and the former Breakdown tab's label (76px of
- * text) overflowed its 67px box.
- *
- * Proven RED against the currently deployed origin (pre-fix): the
- * uniform-gap assertion below fails (gaps ranged ~6-22px per 07-UAT.md's
- * own table) and at least one trigger's own scrollWidth exceeds its
- * clientWidth (the former Breakdown tab's label overflowing its box). See this task's commit
- * message / SUMMARY for the captured failure output.
+ * text) overflowed its 67px box. Gaps between labels ranged about 6-22px.
  *
  * Since 3df8e116 the strip WRAPS at phone width instead of scrolling (user:
  * "I should not be able to scroll the events tab bar, it shouldn't move"),
@@ -19,7 +14,7 @@
 import { test, expect, type Locator } from "@playwright/test";
 
 const EVENT_URL = "/event/2024new?algorithm=spr&tab=teams";
-/** Real-world subpixel/font-hinting tolerance for width/position comparisons — loose enough to absorb browser rounding, tight enough that the 6-22px range 07-UAT.md measured cannot pass by accident. */
+/** Real-world subpixel/font-hinting tolerance for width/position comparisons — loose enough to absorb browser rounding, tight enough that the 6-22px range measured with the defect cannot pass by accident. */
 const TOLERANCE_PX = 2;
 
 /**
@@ -28,7 +23,7 @@ const TOLERANCE_PX = 2;
  * button boxes are ALL forced to an equal width (`flex-1`) regardless of
  * label width, so a box-edge-to-box-edge gap measurement would report a
  * uniform 4px (the list's own `gap-1`) even with the defect fully present —
- * it would not reproduce 07-UAT.md's own reported metric ("visual gap to
+ * it would not reproduce the reported metric ("visual gap to
  * previous", 6-22px), which is a text-edge-to-text-edge measurement. Only a
  * label-rect measurement can distinguish "boxes are uniform but text isn't"
  * from "boxes size to their own content."
@@ -64,7 +59,7 @@ test.describe("tab strip triggers size to their own content, with a uniform visu
     }
 
     // No label may exceed its own box — the exact overflow of the former Breakdown
-    // tab's label that 07-UAT.md measured (76px text inside a 67px box).
+    // tab's label measured live (76px text inside a 67px box).
     for (const m of measurements) {
       expect(
         m.scrollWidth,
@@ -73,7 +68,7 @@ test.describe("tab strip triggers size to their own content, with a uniform visu
     }
 
     // The visual gap between each pair of adjacent LABELS must be uniform —
-    // 07-UAT.md's own measurement found gaps ranging 6-22px purely from
+    // the live measurement found gaps ranging 6-22px purely from
     // force-equalized box widths against varying label widths, even though
     // padding and the list's own gap are already uniform. Only pairs on the
     // same line are compared: the strip wraps at phone width (see header).

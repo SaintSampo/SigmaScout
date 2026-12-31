@@ -866,8 +866,8 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
       `[divisioned dcmp] parentEvents=${parentEvents} unresolvedAlliances=${unresolvedAlliances} proratedAlliances=${proratedAlliances}`
     );
 
-    expect(parentEvents, "the divisioned-dcmp parent population is not the 16 events Fact 2 measured").toBe(16);
-    expect(proratedAlliances, "a prorated alliance appeared at a divisioned-dcmp parent, which Fact 2 did not observe").toBe(0);
+    expect(parentEvents, "the divisioned-dcmp parent population is not the 16 events measured").toBe(16);
+    expect(proratedAlliances, "a prorated alliance appeared at a divisioned-dcmp parent, where none was observed").toBe(0);
     expect(unresolvedAlliances).toBe(7);
 
     // The measured and committed tables must carry the same alliance counts.

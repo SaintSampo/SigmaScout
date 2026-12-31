@@ -1679,7 +1679,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
 
     it("a knocked out team whose settled value is not exact reads its secured minimum in the floor and the rest of the placement's ceiling open", () => {
       // The fixture carries no state block, so its championship is not finished at Now and a decided placement is
-      // settled off the placement table: not exact, and before this task only a ceiling.
+      // settled off the placement table: not exact, and with no secured minimum only a ceiling.
       const secured = securedFor(AT_ROUND_FIVE);
       const base = modelAtStop(FIXTURE, FNC_LIKE_STOP, roundFive());
       const credited = modelAtStop(FIXTURE, FNC_LIKE_STOP, withSecured(roundFive(), secured));
@@ -1784,7 +1784,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
         // The lock math outside the proof reads the credit: floor up, ceiling where it was.
         expect(floorOf(credited, FOURTH), working).toBe(floorOf(base, FOURTH) + creditOfTheFourth);
         expect(ceilingOf(credited, FOURTH), working).toBe(ceilingOf(base, FOURTH));
-        // The proof is handed the pair of before this task, whole: floor, extra and the listed only reading.
+        // The proof is handed the same pair with or without the credit, whole: floor, extra and the listed only reading.
         const before = rivalOf(inputOf(base), FOURTH)!;
         const after = rivalOf(inputOf(credited), FOURTH)!;
         expect(before.floor, working).toBe(148);
@@ -2108,7 +2108,7 @@ describe("computeChampLedgerStatuses — every championship row is folded", () =
       expect(openCeiling(at(DIVISIONED, EVERY_DIVISION_STARTED), OUTSIDE_TEAM)).toBe(0);
     });
 
-    it("a hand built team with no fieldRowOpen reads by the condition of before this task, and at a single championship, at two championships and at a divisioned one with no finals only team the two readings are the same model", () => {
+    it("a hand built team with no fieldRowOpen reads by the fallback condition, and at a single championship, at two championships and at a divisioned one with no finals only team the two readings are the same model", () => {
       const SECOND_KEY = "2026pnncmp";
       const TWO: DistrictArtifact = DistrictArtifactSchema.parse({
         ...FIXTURE,
@@ -3226,7 +3226,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     const DIV1_WITH_FOURTH = DIV1_ALLIANCES.map((alliance) => (alliance.allianceNumber === 1 ? { ...alliance, picks: [...alliance.picks, FOURTH] } : alliance));
     /**
      * Round 5 in division 1 with the fourth listed on its finalist alliance 1, nothing played in division 2.
-     * `secured` is division 1's map, or absent for the reading of before this task.
+     * `secured` is division 1's map, or absent for the reading with no secured minimum.
      */
     function distributionsAt(secured: ReadonlyMap<string, number> | undefined): ReadonlyMap<string, DistrictEventDistributions> {
       const [div1Key, div1Entry] = entry(DIV1, facts(DIV1, OPEN_PLAYOFFS, DIV1_WITH_FOURTH, ROUND_FIVE, "division"), dcmpBracketMilestonesByTeam(DIV1_WITH_FOURTH, ROUND_FIVE));
@@ -3254,7 +3254,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
       // Outside the proof the fourth's credit is read: floor up by 21, the ceiling where it was.
       expect(credited.floorByTeam!.get(FOURTH)).toBe(base.floorByTeam!.get(FOURTH)! + 21);
       expect(credited.ceilingByTeam!.get(FOURTH)).toBe(base.ceilingByTeam!.get(FOURTH));
-      // The proof is handed the pair of before this task.
+      // The proof is handed the same pair with or without the credit.
       const before = rivalOf(inputOf(base), FOURTH)!;
       const after = rivalOf(inputOf(credited), FOURTH)!;
       expect(after).toEqual(before);

@@ -2,8 +2,7 @@
  * Call-count and SQL-shape assertions against a small hand-rolled fake D1
  * (not Miniflare) — the properties under test are "how many D1 calls did
  * this issue" and "is a rejection all-or-nothing," both of which a fake
- * makes assertable in milliseconds. The real thing is exercised end to end
- * in plan 04-07.
+ * makes assertable in milliseconds.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -94,7 +93,7 @@ describe("stateStore", () => {
       expect(db.prepareCallCount).toBe(0);
     });
 
-    // Plan 04-08 (Task 2): an algorithm that stores more than one scope kind
+    // An algorithm that stores more than one scope kind
     // (OPR: event + team, since lastEventByTeam moved out of the league row)
     // reads ALL of them in one statement/one subrequest.
     it("a read for an algorithm that stores two scope kinds issues exactly ONE prepare/all() call, and returns the event row, the requested team rows, and the league row", async () => {
@@ -156,8 +155,7 @@ describe("stateStore", () => {
     it("matches each selection's key list against its OWN scope kind — a team key is never satisfied by an event row sharing the same string, even when the fake's stored rows are arranged to tempt that", async () => {
       // Deliberately arrange a "team" row and an "event" row under the SAME
       // scope_key string ("2026casj") — a caller matching one combined key
-      // list against a SET of scope kinds (the shortcut this task's action
-      // text forbids) would incorrectly return BOTH for a selection naming
+      // list against a SET of scope kinds would incorrectly return BOTH for a selection naming
       // only "event".
       db.algorithmState.set("opr league league", {
         algorithm_id: "opr",

@@ -1,6 +1,5 @@
 /**
- * Render coverage for the team-number/nickname link cells added by
- * 06-05-PLAN.md Task 3 (E11) — `buildColumns` itself has no unit-level
+ * Render coverage for the team-number/nickname link cells — `buildColumns` itself has no unit-level
  * output worth asserting beyond what `TeamsTable.test.tsx` already covers
  * structurally; this file is specifically about the two cells' new anchors.
  */
@@ -204,7 +203,7 @@ describe("buildColumns — narrow-mode rank header text", () => {
   it("rankColumnAccessibleLabel is the same derivation buildColumns uses for the wide-mode header — one function, not a second hand-typed copy", () => {
     expect(rankColumnAccessibleLabel("spr")).toBe(`${algorithmDisplayLabel("spr")} Rank`);
     expect(rankColumnAccessibleLabel("opr")).toBe(`${algorithmDisplayLabel("opr")} Rank`);
-    // Distinct algorithms still produce distinct accessible names — D-20's
+    // Distinct algorithms still produce distinct accessible names — the
     // provenance guarantee survives the narrow-mode split.
     expect(rankColumnAccessibleLabel("spr")).not.toBe(rankColumnAccessibleLabel("opr"));
   });

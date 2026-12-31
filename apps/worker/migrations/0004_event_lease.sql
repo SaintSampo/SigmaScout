@@ -1,5 +1,4 @@
--- `event_lease`: one row per open live window a running tick holds (quick task
--- 261019-oim), so a tick that starts while an older one is still running skips
+-- `event_lease`: one row per open live window a running tick holds, so a tick that starts while an older one is still running skips
 -- that window instead of folding it at the same time.
 --
 -- WHAT A ROW IS. `event_key` is the live window's event key, or `#fold` for the

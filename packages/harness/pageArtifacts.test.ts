@@ -1,9 +1,9 @@
 /**
- * The five page-artifact schemas (plan 04-02 Task 2): a valid-fixture parse
- * per schema, the D-04 stamp requirement, the D-08 upcoming-match shape,
- * the empty-input edge (D-05/D-07), the `artifactKey` five-shape scheme
+ * The five page-artifact schemas: a valid-fixture parse
+ * per schema, the stamp requirement, the upcoming-match shape,
+ * the empty-input edge, the `artifactKey` five-shape scheme
  * including the `compare` exception, and the mechanical raw-numbers-only
- * (D-21) field-name scan.
+ * field-name scan.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -179,20 +179,20 @@ function validEventFixture() {
         predictedBlueScore: 90,
       },
     ],
-    // 04-04: EventArtifactSchema.teams is required (not optional) as of
-    // plan 04-04 Task 1 — publish.ts now always populates it (defaulting to
-    // [] when an event genuinely has no team data in scope).
+    // EventArtifactSchema.teams is required (not optional): publish.ts
+    // always populates it (defaulting to [] when an event genuinely has no
+    // team data in scope).
     teams: [],
   };
 }
 
 /**
- * plan 07-07: mirrors `fixtureWithMatchRow`'s shape — spreads
+ * Mirrors `fixtureWithMatchRow`'s shape — spreads
  * `validEventFixture()` and applies partial overrides to the top level, to
  * `matches[0]`, to `upcoming[0]` and to `teams` (or, for cases that need
  * more than one row, replaces the whole `matches`/`upcoming`/`teams` arrays
- * outright). Declared once, beside `validEventFixture`, so Tasks 1-3 extend
- * one helper instead of each writing its own. `validEventFixture` itself is
+ * outright). Declared once, beside `validEventFixture`, so every suite
+ * extends one helper instead of each writing its own. `validEventFixture` itself is
  * never mutated by this helper or by any test that calls it.
  */
 function eventFixtureWith(
@@ -881,7 +881,7 @@ describe("EventMatchSchema / EventUpcomingMatchSchema — redScoreVarianceOwn/bl
   it("Test 2 — a played row carries both variance fields, read back off the parsed result", () => {
     const parsed = EventArtifactSchema.parse(eventFixtureWith({ match: { redScoreVarianceOwn: 41.25, blueScoreVarianceOwn: 38.5 } }));
     // Direct property access (no intermediate `as unknown as {...}` cast) is
-    // load-bearing here (PD-10): before EventMatchSchema declares these
+    // load-bearing here: if EventMatchSchema stops declaring these
     // fields, this line is a `pnpm typecheck` error (TS2339, property does
     // not exist on the inferred zod type), not merely a runtime `undefined`.
     expect(parsed.matches[0]!.redScoreVarianceOwn).toBe(41.25);
@@ -962,7 +962,7 @@ describe("EventMatchSchema / EventUpcomingMatchSchema — redScoreVarianceOwn/bl
 });
 
 describe("EventMatchSchema — redRpPmf/blueRpPmf", () => {
-  it("Test 1 — backward-compatibility: the unmodified fixture, carrying none of this plan's new keys, still parses", () => {
+  it("Test 1 — backward-compatibility: the unmodified fixture, carrying neither pmf key, still parses", () => {
     expect(() => EventArtifactSchema.parse(validEventFixture())).not.toThrow();
   });
 
@@ -970,8 +970,8 @@ describe("EventMatchSchema — redRpPmf/blueRpPmf", () => {
     const redRpPmf = [0.05, 0.1, 0.2, 0.3, 0.2, 0.1, 0.05];
     const blueRpPmf = [0.1, 0.15, 0.2, 0.25, 0.15, 0.1, 0.05];
     const parsed = EventArtifactSchema.parse(eventFixtureWith({ match: { redRpPmf, blueRpPmf } }));
-    // Direct property access (no cast) is load-bearing (PD-06): before
-    // EventMatchSchema declares these fields, this line is a `pnpm
+    // Direct property access (no cast) is load-bearing: if
+    // EventMatchSchema stops declaring these fields, this line is a `pnpm
     // typecheck` error (TS2339), not merely a runtime `undefined`.
     expect(parsed.matches[0]!.redRpPmf).toEqual(redRpPmf);
     expect(parsed.matches[0]!.blueRpPmf).toEqual(blueRpPmf);
@@ -1187,10 +1187,10 @@ describe("EventAllianceSchema / EventArtifactSchema identity fields", () => {
   const THREE_PICKS = ["frc254", "frc1678", "frc971"];
   const FOUR_PICKS = ["frc254", "frc1678", "frc971", "frc604"];
 
-  it("Test 1 — the pre-republish shape, re-asserted with every field in this plan now declared: the unmodified fixture parses and alliances/name/startDate/location/week all read back undefined", () => {
+  it("Test 1 — the pre-republish shape: the unmodified fixture parses and alliances/name/startDate/location/week all read back undefined", () => {
     const parsed = EventArtifactSchema.parse(validEventFixture());
-    // Direct property access (no intermediate cast) is load-bearing (PD-10):
-    // before EventArtifactSchema declares these fields, this line is a
+    // Direct property access (no intermediate cast) is load-bearing:
+    // if EventArtifactSchema stops declaring these fields, this line is a
     // `pnpm typecheck` error, not merely a runtime `undefined`.
     expect(parsed.alliances).toBeUndefined();
     expect(parsed.name).toBeUndefined();
@@ -1354,7 +1354,7 @@ describe("TeamSeasonMatchSchema — predicted/actual per-bonus RP fields", () =>
     return fixture;
   }
 
-  it("a row with no bonus keys at all parses — every artifact published before this phase still validates", () => {
+  it("a row with no bonus keys at all parses — an older published artifact still validates", () => {
     const row = validMatchRowFixture() as unknown as Record<string, unknown>;
     expect(() => TeamSeasonArtifactSchema.parse(fixtureWithMatchRow(row))).not.toThrow();
   });
@@ -1559,14 +1559,14 @@ describe("DistrictsIndexArtifactSchema / DistrictArtifactSchema", () => {
     expect(parsed.teams[0]!.eventPoints[1]!.tier).toBe("dcmp");
   });
 
-  it("DistrictArtifactSchema's lock verdict accepts the revision R2a lockedAward and prequalified statuses (revision R2a)", () => {
+  it("DistrictArtifactSchema's lock verdict accepts the lockedAward and prequalified statuses", () => {
     const fixture = validDistrictFixture();
     fixture.teams[0]!.districtLock = { status: "lockedAward", pointsToLock: 0, threatCount: 0, cutLinePoints: 300, allocationNote: null };
     fixture.teams[0]!.champLock = { status: "prequalified", pointsToLock: 0, threatCount: 0, cutLinePoints: 340, allocationNote: null };
     expect(() => DistrictArtifactSchema.parse(fixture)).not.toThrow();
   });
 
-  it("DistrictArtifactSchema's lock verdict accepts a non-null allocationNote alongside an unknown status (2025fsc special-case shape, revision R2a)", () => {
+  it("DistrictArtifactSchema's lock verdict accepts a non-null allocationNote alongside an unknown status (2025fsc special-case shape)", () => {
     const fixture = validDistrictFixture();
     fixture.teams[0]!.champLock = {
       status: "unknown",
@@ -1578,7 +1578,7 @@ describe("DistrictsIndexArtifactSchema / DistrictArtifactSchema", () => {
     expect(() => DistrictArtifactSchema.parse(fixture)).not.toThrow();
   });
 
-  it("DistrictArtifactSchema requires qualifyingAwards on every team, accepting an empty array (revision R2a)", () => {
+  it("DistrictArtifactSchema requires qualifyingAwards on every team, accepting an empty array", () => {
     const fixture = validDistrictFixture();
     fixture.teams[0]!.qualifyingAwards = [];
     expect(() => DistrictArtifactSchema.parse(fixture)).not.toThrow();
@@ -1588,14 +1588,14 @@ describe("DistrictsIndexArtifactSchema / DistrictArtifactSchema", () => {
     expect(() => DistrictArtifactSchema.parse(missingFieldFixture)).toThrow();
   });
 
-  it("DistrictArtifactSchema's qualifyingAwards round-trips eventKey/awardType/label/awardOnly verbatim (revision R2a)", () => {
+  it("DistrictArtifactSchema's qualifyingAwards round-trips eventKey/awardType/label/awardOnly verbatim", () => {
     const parsed = DistrictArtifactSchema.parse(validDistrictFixture());
     expect(parsed.teams[0]!.qualifyingAwards).toEqual([
       { eventKey: "2026ncwak", awardType: 9, label: "Engineering Inspiration", awardOnly: true },
     ]);
   });
 
-  it("a district artifact carrying NONE of phase 10's fields still parses — the pre-republish shape the newly deployed Worker reads back at least once", () => {
+  it("a district artifact carrying NONE of the prediction fields still parses — the pre-republish shape the newly deployed Worker reads back at least once", () => {
     const fixture = validDistrictFixture() as unknown as Record<string, unknown>;
     expect(Object.keys(fixture)).not.toContain("awardBaseRates");
     expect(Object.keys(fixture)).not.toContain("bakedEvents");
@@ -1612,7 +1612,7 @@ describe("DistrictsIndexArtifactSchema / DistrictArtifactSchema", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Phase 10: the prediction contract, the award table and the sidecar (10-03)
+// The district prediction contract, the award table and the sidecar
 // ---------------------------------------------------------------------------
 
 /** A valid pmf over `length` support points: all mass on the first entry, then one spread entry so the array is genuinely a distribution. */
@@ -1864,7 +1864,7 @@ describe("the district pre-simulation sidecar (the SIDECAR branch the byte measu
     expect(() => DistrictArtifactSchema.parse({ ...validDistrictFixture(), bakedEvents: [""] })).toThrow();
   });
 
-  it("round-trips the four ADDITIVE provenance keys, and still parses a sidecar carrying none of them (10-06)", () => {
+  it("round-trips the four ADDITIVE provenance keys, and still parses a sidecar carrying none of them", () => {
     const withProvenance = {
       ...validSidecar(),
       algorithmId: "spr",
@@ -1915,9 +1915,9 @@ describe("raw-numbers-only — no schema declares a comparison-shaped field", ()
     const upcomingRow = validEventFixture().upcoming[0]!;
     const compareSlice = validCompareFixture().slices[0]!;
     const teamSeasonMatchRow = validTeamSeasonFixture().events[0]!.matches[0]!;
-    // plan 07-07 Task 3: an enriched event fixture's teams[0] (rank/record/rp)
-    // and alliances[0] (allianceNumber/name/picks), so every field this plan
-    // adds sits inside this mechanical guard rather than outside it.
+    // An enriched event fixture's teams[0] (rank/record/rp)
+    // and alliances[0] (allianceNumber/name/picks), so those fields
+    // sit inside this mechanical guard rather than outside it.
     const enrichedEventFixture = eventFixtureWith({
       team: { teamKey: "frc254", rank: 1, record: { wins: 9, losses: 1, ties: 0 }, rp: 3.83 },
       top: { alliances: [{ allianceNumber: 1, name: "Alliance 1", picks: ["frc254", "frc1678", "frc971"] }] },

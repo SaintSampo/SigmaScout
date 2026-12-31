@@ -4,7 +4,7 @@
  * over the REAL `advancementChances` draws, and the chips and the cutoff view
  * over a real district status model.
  *
- * THE REPRODUCTION is the defect this task closes, in forty teams: the old
+ * THE REPRODUCTION is the defect this file guards against, in forty teams: the old
  * headline was the midpoint of two MEDIAN projections, the range beside it was
  * the 10th to 90th percentile of the per run line, and the two are different
  * quantities. Every assertion there is an INEQUALITY between values computed
@@ -93,7 +93,7 @@ describe("districtRangeState", () => {
     expect(walk.map((inputs) => districtRangeState(inputs).kind)).toEqual(["pending", "pending", "pending", "pending", "simulated"]);
   });
 
-  it("D-01: prints the line estimator's own median and range, from ONE call, the figure inside its range", () => {
+  it("prints the line estimator's own median and range, from ONE call, the figure inside its range", () => {
     const state = districtRangeState(OPEN_RACE);
     const line = simulatedLine(RUNS, RUNS.length)!;
     expect(state).toEqual({ kind: "simulated", points: line.points, likely: line.likely });
@@ -102,7 +102,7 @@ describe("districtRangeState", () => {
     expect(state.points).toBeLessThanOrEqual(Math.round(state.likely.p90));
   });
 
-  it("D-03: a failed per event run, a failed chance run, a run that could not be built and a run with no line are each a NAMED refusal", () => {
+  it("a failed per event run, a failed chance run, a run that could not be built and a run with no line are each a NAMED refusal", () => {
     // The per event run failed: terminal even while its signature is null.
     expect(districtRangeState({ ...OPEN_RACE, perEventRunSignature: null, perEventRunFailed: true })).toEqual({ kind: "noCall", reason: "workerError" });
     expect(districtRangeState({ ...OPEN_RACE, run: { built: true, status: "error" } })).toEqual({ kind: "noCall", reason: "workerError" });
@@ -213,7 +213,7 @@ describe("applyLedgerRangeState and ledgerCutoffView on a district status model"
       showLikelyRange: true,
     });
 
-  /** D-04: every non contending team's result VERBATIM, and every model level field untouched. */
+  /** Every non contending team's result VERBATIM, and every model level field untouched. */
   function expectVerdictsUntouched(display: DistrictDisplay): void {
     for (const [teamKey, result] of STATUS.byTeam) {
       if (contending.has(teamKey)) continue;
@@ -275,7 +275,7 @@ describe("applyLedgerRangeState and ledgerCutoffView on a district status model"
     expect(view.likely).toBeUndefined();
   });
 
-  it("D-02, swept: at every line each In range median is at or above it, each Out of range median is below it, and the view brackets it", () => {
+  it("swept: at every line each In range median is at or above it, each Out of range median is below it, and the view brackets it", () => {
     const projections = contendingKeys.map((teamKey) => projectionOf.get(teamKey)!);
     const low = Math.min(...projections) - 5;
     const high = Math.max(...projections) + 5;

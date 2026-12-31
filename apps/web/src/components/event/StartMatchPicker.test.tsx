@@ -18,7 +18,7 @@ import type { EventMatchRow } from "./eventMatchAxis.js";
 import type { SimulationInputs } from "../../lib/simulationInputs.js";
 
 /**
- * `StartMatchPicker`'s own coverage (08-11-PLAN.md Task 2) — row anatomy,
+ * `StartMatchPicker`'s own coverage — row anatomy,
  * the three row states, selection/inert behavior, the hint-versus-scope
  * disclosure, all three rewind-caption verdict branches, and the
  * largest-reachable-schedule bounded-panel render.
@@ -205,7 +205,7 @@ describe("inert while disabled", () => {
     expect((screen.getByTestId(START_MATCH_NUMBER_INPUT_TESTID) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByTestId(START_MATCH_PICKER_TESTID).hasAttribute("inert")).toBe(true);
     expect(onSelect).toHaveBeenCalledTimes(0);
-    // PD-09's readability half: the reader can still see which match a
+    // The reader can still see which match a
     // running simulation started from.
     expect(rowEl.textContent).toContain(matchLabel(row({ matchKey: "2024test_qm1" })));
   });

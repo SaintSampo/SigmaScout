@@ -168,10 +168,9 @@ describe("reservedImpactSlots", () => {
 
   it("reserves for an event the artifact carries NO state for while the season is still running — an unknown award is not a posted one", () => {
     expect(reservedImpactSlots([event("a", PLAYOFFS_DONE_NO_AWARD, false), event("b", undefined, false)])).toBe(2);
-    // A whole artifact published before the state blocks existed carries no
-    // state anywhere, so nothing is finished, so every event reserves. That is
-    // the conservative fallback, not a live path: every artifact published
-    // since phase 10 carries a state block on every row.
+    // An artifact with no state block anywhere has nothing finished, so
+    // every event reserves. That is the conservative fallback, not a live
+    // path: every published artifact carries a state block on every row.
     expect(reservedImpactSlots([event("a", undefined, false), event("b", undefined, false)])).toBe(2);
   });
 

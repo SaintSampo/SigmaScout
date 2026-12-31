@@ -397,9 +397,8 @@ describe("AccuracyTable — plain weight, no tiering, and row emphasis", () => {
     const artifactsByYear = fullArtifactsByYear();
     const { container } = render(<AccuracyTable artifactsByYear={artifactsByYear} compLevelView="combined" />);
     const html = container.innerHTML;
-    // The muted/greyed/colour half is UNCHANGED and strengthened — D-11
-    // never adds a treatment to a "losing" cell, only withholds weight from
-    // a leader.
+    // The tie rule never adds a treatment to a "losing" cell, it only
+    // withholds weight from a leader.
     expect(html).not.toMatch(/text-muted-foreground/);
     expect(html).not.toMatch(/compare-algo-/);
     expect(html).not.toMatch(/loser-ink/);

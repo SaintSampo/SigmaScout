@@ -1,9 +1,8 @@
 /**
  * A live-folded played row must equal the offline publisher's row for the
- * same match: same keys, same values. The v1.0 milestone audit recorded this
- * as an open gap (live rows carried no `actualRedRp`/`actualBlueRp`, no actual
- * bonus flags, no `sortTime`, no `ScoreVarianceOwn` pair and no `video`), and
- * the simulation sums `actualRedRp`, so a live row that under-counts RP moves
+ * same match: same keys, same values. That covers `actualRedRp`/`actualBlueRp`,
+ * the actual bonus flags, `sortTime`, the `ScoreVarianceOwn` pair and `video`.
+ * The simulation sums `actualRedRp`, so a live row that under-counts RP moves
  * a rank band.
  *
  * `coldStart` is the ONE tested exception: offline it comes from

@@ -153,7 +153,7 @@ function inputFor(
     awardProfiles: profilesFor(teamCount),
     ...overrides,
   };
-  // Q-01: the default district slate, only where the caller set none and the
+  // The default district slate, only where the caller set none and the
   // season has tables. An explicit `awardSlate: undefined` keeps it off.
   if (input.tier !== "district" || "awardSlate" in overrides || !hasAwardSlateTables(input.season, "district")) return input;
   return { ...input, awardSlate: defaultDistrictSlate(input.season, [...input.baselines.map((baseline) => baseline.teamKey), ...(input.awardOnlyTeams ?? [])]) };
@@ -167,7 +167,7 @@ function inputFor(
  */
 const NO_ELIGIBLE_DCMP_SLATE: DcmpAwardSlateInput = {
   role: "single",
-  // Q-08: five slot counts; no rookie only 5 point award here.
+  // Five slot counts; no rookie only 5 point award here.
   expected: { impact: 0, engineeringInspiration: 0, rookieAllStar: 0, judgedRookie: 0, judged: 12 },
   sources: { counts: "previousSeason", judged: "role" },
   eligibility: [],
@@ -681,7 +681,7 @@ describe("decideBracketMatch — the pricer's refusal is unreachable through the
 });
 
 // ---------------------------------------------------------------------------
-// STAGE AWARENESS (Task 2): every stage the page can be in is an INPUT, and
+// STAGE AWARENESS: every stage the page can be in is an INPUT, and
 // the slider's rewind is the caller's row selection rather than a rule here.
 // ---------------------------------------------------------------------------
 
@@ -1042,7 +1042,7 @@ describe("simulateDistrictEvent — the non-eight-alliance fallback never routes
 });
 
 describe("simulateDistrictEvent — the season guard and the tie caveat", () => {
-  it("a pre-2023 season throws through 10-01's own bracket-season guard rather than routing the 2023-plus topology over a season that did not use it", () => {
+  it("a pre-2023 season throws through the bracket-season guard rather than routing the 2023-plus topology over a season that did not use it", () => {
     expect(() => simulateDistrictEvent(inputFor(24, { season: 2022 }), 10, 1)).toThrow(UnsupportedBracketSeasonError);
   });
 
@@ -1068,7 +1068,7 @@ describe("simulateDistrictEvent — the season guard and the tie caveat", () => 
 });
 
 // ---------------------------------------------------------------------------
-// THE GRAND TOTAL (Task 3): the exact convolution, and the publish-boundary
+// THE GRAND TOTAL: the exact convolution, and the publish-boundary
 // encoder for EVENT-LEVEL histograms only.
 // ---------------------------------------------------------------------------
 
@@ -1180,7 +1180,7 @@ describe("convolveDistrictGrandTotal — the hand-computed case", () => {
   });
 });
 
-describe("encodeDistrictPointPmf — 10-03's offset encoding, event level only", () => {
+describe("encodeDistrictPointPmf — the offset encoding, event level only", () => {
   it("trims leading zeros into the offset and trailing zeros off the array, and entry i is the probability of exactly offset + i points", () => {
     const histogram = Int32Array.from([0, 0, 250, 0, 750, 0, 0]);
     const { offset, p } = encodeDistrictPointPmf(histogram, 1_000);
@@ -1245,15 +1245,13 @@ describe("simulateDistrictEvent — the 1,000-draw cost on a realistic fixture",
     const result = simulateDistrictEvent(input, draws, 2026);
     const elapsedMs = performance.now() - startedAt;
 
-    // NO MILLISECOND BAR IS ASSERTED. Project memory
-    // `project_worker_cputime_not_reproducible` records roughly 5 ms of
-    // run-to-run spread on unchanged code, so an absolute bound would
-    // manufacture a flake while proving nothing. The figure is RECORDED in
-    // 10-04-SUMMARY.md, because 10-07 needs it to decide whether a district's
-    // two events fit inside a frame budget.
+    // NO MILLISECOND BAR IS ASSERTED. Unchanged code shows roughly 5 ms of
+    // run-to-run spread, so an absolute bound would manufacture a flake
+    // while proving nothing. The figure is logged because the page needs
+    // it to judge whether a district's two events fit inside a frame budget.
     // eslint-disable-next-line no-console
     console.log(
-      `[10-04 cost] ${draws} draws, ${teamCount} teams, ${matches.length} remaining matches, 8 alliances, all stages open: ${elapsedMs.toFixed(1)} ms`
+      `[ledger cost] ${draws} draws, ${teamCount} teams, ${matches.length} remaining matches, 8 alliances, all stages open: ${elapsedMs.toFixed(1)} ms`
     );
 
     for (const baseline of input.baselines) {
@@ -1265,13 +1263,13 @@ describe("simulateDistrictEvent — the 1,000-draw cost on a realistic fixture",
 });
 
 describe("simulateDistrictEvent — a known-stage value is a histogram index, so it is validated", () => {
-  // The reviewer's reproduction, verbatim: a 24-team district-tier event whose
-  // known AWARD value for one team is 20 against a district award ceiling of
-  // 15. Before `InvalidKnownPointsError` the accumulator wrote
-  // `awardByIndex[i][20] += 1` on every draw into an `Int32Array(16)` — a
-  // SILENT no-op — so the award histogram lost all 100 draws while the event
-  // total kept them, and `chanceOfAnyPoints` then read `1 - 0/100` and reported
-  // a confident 100% chance of earning award points.
+  // A 24-team district-tier event whose known AWARD value for one team is 20
+  // against a district award ceiling of 15. Without `InvalidKnownPointsError`
+  // the accumulator would write `awardByIndex[i][20] += 1` on every draw into
+  // an `Int32Array(16)` — a SILENT no-op — so the award histogram would lose
+  // all 100 draws while the event total kept them, and `chanceOfAnyPoints`
+  // would read `1 - 0/100` and report a confident 100% chance of earning
+  // award points.
   const ceilings = maxEventPoints(SEASON, TIER);
 
   function knownStageInput(overrides: Partial<DistrictLedgerEventInput>): DistrictLedgerEventInput {
@@ -1757,7 +1755,7 @@ describe("simulateDistrictEvent — which route each team took", () => {
   });
 
   it("collapses every team onto ONE route at ONE alliance number once the ranking is fixed", () => {
-    // This is what lets 10-07 print exact captain points with "captain,
+    // This is what lets the page print exact captain points with "captain,
     // alliance N" beside them: with no matches left the draft is a fact.
     const draws = 25;
     const result = simulateDistrictEvent(inputFor(30, { remainingMatches: [] }), draws, 999);
@@ -2167,7 +2165,7 @@ describe("simulateDistrictEvent — the DCMP award slate", () => {
   /** Teams 1 to 4 eligible for Impact, 2 to 6 for EI, 25 and 26 for RAS; team 3 only half eligible for Impact. Everyone else ineligible. */
   const SLATE: DcmpAwardSlateInput = {
     role: "single",
-    // Q-08: five slot counts; no rookie only 5 point award here.
+    // Five slot counts; no rookie only 5 point award here.
     expected: { impact: 1.8, engineeringInspiration: 1.6, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [
@@ -2559,7 +2557,7 @@ describe("simulateDistrictEvent — the district award slate", () => {
     expect([...result.awardSources.keys()]).toEqual(baselinesFor(30).map((baseline) => baseline.teamKey));
   });
 
-  it("without a slate a district tier run is refused before any draw: the per team model is gone (Q-12)", () => {
+  it("without a slate a district tier run is refused before any draw: there is no per team model", () => {
     expect(() => simulateDistrictEvent(inputFor(30, { awardProfiles: slateProfiles(), awardSlate: undefined }), 50, 3)).toThrow(MissingAwardSlateError);
     expect(() => eventAwardOutcomeOdds({ eventKey: "2026zztest", season: SEASON, tier: "district", awardField: baselinesFor(30), awardProfiles: slateProfiles() })).toThrow(
       MissingAwardSlateError

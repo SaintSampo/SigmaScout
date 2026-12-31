@@ -64,7 +64,7 @@ describe("Structure and the dropped highlight rule", () => {
   });
 
   /**
-   * G-9 (07-UAT.md): the untinted row must carry its OWN explicit background
+   * The untinted row must carry its OWN explicit background
    * class (`match-row-untinted`), never `transparent` with no class at all —
    * a transparent untinted row is exactly the bug this table shipped with,
    * since this component (unlike `MatchTable.tsx`) has no `.event-card`

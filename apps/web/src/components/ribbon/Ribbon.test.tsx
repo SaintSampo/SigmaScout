@@ -9,8 +9,8 @@ import { Ribbon } from "./Ribbon.js";
 /**
  * A real, minimal, self-contained route tree — NOT the app's own
  * `routeTree.gen.ts` (see `__root.test.tsx`'s identical reasoning: that file
- * is regenerated at build time and is not guaranteed to reflect this
- * plan's routes when `vitest run` executes before `vite build`). Mounts the
+ * is regenerated at build time and is not guaranteed to reflect the
+ * current routes when `vitest run` executes before `vite build`). Mounts the
  * real `Ribbon` at the root layout, exactly as `routes/__root.tsx` does, so
  * the active-link behaviour under test is real TanStack Router `Link`
  * matching, not a mock.

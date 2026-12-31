@@ -1,8 +1,8 @@
 /**
- * Plan 05-01 Task 3, Step 6: the read path's test coverage. Fixtures are
+ * The read path's test coverage. Fixtures are
  * built by constructing an object that satisfies `TeamsArtifactSchema`
  * (imported from the real schema module) rather than pasting a captured
- * payload, per the plan's own instruction.
+ * payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";

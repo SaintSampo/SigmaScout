@@ -415,9 +415,8 @@ describe("aggregateScores — quarantine and bound", () => {
     };
   }
 
-  // The regression case required by success criterion 1: before this
-  // phase's fix, a NaN pRedWin flowed straight into scoreSet and produced a
-  // NaN brierScore instead of being quarantined and counted. This mixed
+  // A NaN pRedWin must be quarantined and counted, never flow into scoreSet
+  // and produce a NaN brierScore. This mixed
   // fixture (2 valid predictions + 1 NaN) is the exact shape that proves
   // it: brierScore must be a real number, and exclusionCounts.quarantined
   // must be 1, never a NaN Brier and never a silent drop.

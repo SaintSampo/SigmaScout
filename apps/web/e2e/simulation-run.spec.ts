@@ -1,7 +1,7 @@
 /**
- * SC-2's "measured and recorded" — a real Chromium, a real module Worker,
+ * The simulation's measured run: a real Chromium, a real module Worker,
  * and real published R2 bytes through the `local-desktop` project's `/v1`
- * proxy (08-13-PLAN.md Task 3). D-07 accepted the consequence that there is
+ * proxy. There is
  * no committed benchmark file — runtime varies by visitor hardware and is
  * not regression-testable — so this spec's job is narrow: prove the run
  * happens end to end against real data, print the measurement, and assert
@@ -13,8 +13,8 @@
  * better than having no bound at all.
  *
  * **Measurement event: `2023cur` (2023 Sacramento Regional).** Chosen from
- * 08-05-SUMMARY.md's verified RP-eligible/pmf-publishing census, confirmed
- * live against the real artifact origin before this spec was written:
+ * the RP-eligible, pmf-publishing events and confirmed
+ * live against the real artifact origin:
  * 78 teams (the corpus's measured maximum roster) and 130
  * played qualification rows, every one of the 130 carrying both
  * `redRpPmf`/`blueRpPmf`. The event is fully played (`upcoming: []`), and the
@@ -63,8 +63,7 @@ test.describe("Simulation round-trip measurement — 2023cur, real Worker, real 
 
     const completionText = (await completionLine.textContent())?.trim() ?? "";
     // Shape only: the fixed prefix, a numeric or bound elapsed figure, one
-    // decimal or the "<0.1" bound, and the trailing "s" (PD-04's recorded
-    // one-word Copywriting Contract deviation — "draws", not "matches").
+    // decimal or the "<0.1" bound, and the trailing "s".
     expect(completionText).toMatch(/^Played it out [\d,]+ times in (<0\.1|\d+\.\d)s$/);
 
     const elapsedMsAttr = await completionLine.getAttribute("data-elapsed-ms");
@@ -81,7 +80,7 @@ test.describe("Simulation round-trip measurement — 2023cur, real Worker, real 
     expect(elapsedMs).toBeGreaterThan(0);
     expect(Number.isFinite(computeMs)).toBe(true);
     expect(computeMs).toBeGreaterThan(0);
-    // The split this measurement exists to make visible (08-07's PD-05):
+    // The split this measurement exists to make visible:
     // computeMs is the draw loop alone, elapsedMs also spans Worker
     // construction and the structured-clone transfer, so computeMs can never
     // exceed elapsedMs.
@@ -96,9 +95,8 @@ test.describe("Simulation round-trip measurement — 2023cur, real Worker, real 
 
     const version = page.context().browser()?.version() ?? "unknown";
 
-    // Printed for transcription into the phase SUMMARY (the measurement's only durable
-    // "recorded" home — no committed benchmark file exists, an
-    // accepted consequence). This is the whole reason this spec prints
+    // No committed benchmark file exists, so this console line is the
+    // measurement's only record. This is the whole reason this spec prints
     // rather than only asserting.
     // eslint-disable-next-line no-console
     console.log(

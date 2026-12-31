@@ -362,7 +362,7 @@ describe("divisionedDcmpPlayoffPmf", () => {
     expect(() => divisionedDcmpPlayoffPmf(2, 0)).toThrow(UnsupportedAllianceCountError);
   });
 
-  it("carries the point values Fact 2 measured at the divisioned parents: base 0, 10 and 20, never the eight-alliance set", () => {
+  it("carries the point values measured at the divisioned parents: base 0, 10 and 20, never the eight-alliance set", () => {
     const observed = new Set<number>();
     for (const allianceCount of [2, 4] as const) {
       for (let allianceNumber = 1; allianceNumber <= allianceCount; allianceNumber++) {

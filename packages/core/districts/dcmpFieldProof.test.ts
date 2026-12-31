@@ -180,7 +180,7 @@ describe("dcmpFieldProof, the states with nothing to prove", () => {
   });
 });
 
-describe("dcmpFieldProof, the count asked for never rises while rows are only added (D11)", () => {
+describe("dcmpFieldProof, the count asked for never rises while rows are only added", () => {
   /** Every key on the rows has started: only rows change in these tests. */
   const provenOf = (teams: readonly DcmpFieldProofTeam[], dcmpSlots: number) => proofOf(teams, { dcmpSlots }).proven;
 
@@ -264,7 +264,7 @@ describe("hypotheticalFinalsCeiling: what a team with no row carries for a final
   });
 });
 
-describe("unseenChampionshipsHeld: the championships held back while the field is not proven (D11)", () => {
+describe("unseenChampionshipsHeld: the championships held back while the field is not proven", () => {
   it("holds two for three championships of equal size with one posted", () => {
     expect(unseenChampionshipsHeld(postedAt("2026aacmp", 40), 120)).toBe(2);
   });

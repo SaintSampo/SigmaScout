@@ -95,9 +95,8 @@ describe("navigation updater form — untouched params survive a route change", 
     expect(router.state.location.pathname).toBe("/a");
 
     // The updater form — spreads `prev` rather than replacing it with an
-    // object literal — is the one this plan's own `<prohibitions>` requires
-    // (05-05-PLAN.md: "Navigation between routes must NOT replace the search
-    // params with an object literal"). This standalone test route tree is
+    // object literal — is the required one: navigation between routes must
+    // NOT replace the search params with an object literal. This standalone test route tree is
     // NOT the app's registered router (see `main.tsx`'s `Register` module
     // augmentation) — TypeScript's ambient `to`/`search` typing resolves
     // against the app's real routes, not this test's own "/a"/"/b" tree, so

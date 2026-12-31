@@ -1,7 +1,7 @@
 /**
- * THE D1 SEED CARRIES THE RP BELIEFS (plan 09-08, D-21).
+ * THE D1 SEED CARRIES THE RP BELIEFS.
  *
- * Without this link the rest of plan 09-08 is inert in production. The live
+ * Without this link the live RP beliefs are inert in production. The live
  * Worker resumes its RP accumulator from the team rows `publish.ts` emits into
  * `reports/publish/seed-{id}.sql`; a seed with no `sigmascoutRp` key makes
  * every resumed Worker cold-start its beliefs while the artifacts it serves
@@ -279,7 +279,7 @@ describe("the D1 seed carries the RP population (shape 17)", () => {
   });
 });
 
-describe("makeRankingPointFiller applies the mean shift per synthetic alliance (CD-05)", () => {
+describe("makeRankingPointFiller applies the mean shift per synthetic alliance", () => {
   const upcoming = (red: readonly string[], blue: readonly string[]): UpcomingMatch => ({
     matchKey: "2026casj_qm999",
     eventKey: "2026casj",

@@ -14,10 +14,10 @@ import { SIMULATION_DRAWS } from "../../lib/simulationInputs.js";
 import type { SimulationRunState } from "./useSimulationRun.js";
 
 /**
- * `RunControl.tsx`'s own coverage (08-13-PLAN.md Task 2, R1-R9). No `Worker`
+ * `RunControl.tsx`'s own coverage (R1-R9). No `Worker`
  * mock is installed anywhere in this file — not even a hand-rolled one —
  * which is the proof that the component is a pure function of props: every
- * stateful concern lives in `useSimulationRun.ts` (Task 1), asserted
+ * stateful concern lives in `useSimulationRun.ts`, asserted
  * separately.
  */
 
@@ -74,10 +74,9 @@ describe("RunControl", () => {
     expect(screen.getByRole("button", { name: RUN_LABEL_UPDATE })).toBeDefined();
   });
 
-  it("R5: complete but superseded — no completion line at all; the button reads RUN_LABEL_UPDATE in every state (C-03)", () => {
+  it("R5: complete but superseded — no completion line at all; the button reads RUN_LABEL_UPDATE in every state", () => {
     render(<RunControl state={completeState} isResultCurrent={false} canRun={true} onRun={vi.fn()} />);
     expect(screen.queryByText(/Played it out [\d,]+ times in/)).toBeNull();
-    // Before C-03 this pair asserted "the IDLE label, not the RERUN label".
     // With one label for every state, the surviving distinction between a
     // current and a superseded result is the completion line above — which
     // is exactly what the first assertion pins. Asserting the label is

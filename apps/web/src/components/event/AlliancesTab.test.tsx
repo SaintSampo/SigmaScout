@@ -453,13 +453,13 @@ describe("AlliancesTab — Combined Total tier from the season cut points", () =
 });
 
 // ---------------------------------------------------------------------------
-// D-01: the "(backup)" suffix is wrong at a Championship division (event_type
+// The "(backup)" suffix is wrong at a Championship division (event_type
 // 3) or Championship finals/Einstein (event_type 4) alliance, whose fourth
 // pick is a real fourth member, not a reserve robot. Every other event type,
 // and an artifact with no eventType at all, keeps the suffix unchanged.
 // ---------------------------------------------------------------------------
 
-describe("AlliancesTab — backup suffix gated on Championship event types (D-01)", () => {
+describe("AlliancesTab — backup suffix gated on Championship event types", () => {
   it("eventType 3 (Championship division): a fourth pick renders with NO (backup) suffix", async () => {
     const artifact = makeArtifact(FOUR_TEAMS, [alliance({ picks: ["frc1", "frc2", "frc3", "frc4"] })], { eventType: 3 });
     renderAlliances(artifact);
@@ -521,7 +521,7 @@ describe("AlliancesTab — backup suffix gated on Championship event types (D-01
 });
 
 // ---------------------------------------------------------------------------
-// Task 2 — the all-or-nothing rule from both measured causes, the
+// The all-or-nothing rule from both measured causes, the
 // incomplete-combination notice, and the identity/adjacency guarantees.
 // ---------------------------------------------------------------------------
 
@@ -901,14 +901,14 @@ describe("AlliancesTab — Combined Total's neutral Sigma band", () => {
 });
 
 // ---------------------------------------------------------------------------
-// D-02: a playoff pick who never took the field at this event has no `teams`
+// A playoff pick who never took the field at this event has no `teams`
 // row. `artifact.allianceTeams` (additive, optional) is the fallback source
 // for that pick's pill — read only after a `teams` lookup misses, so a real
-// standings row always wins, and the combined arithmetic (D-03) treats an
+// standings row always wins, and the combined arithmetic treats an
 // `allianceTeams` row no differently from a `teams` row.
 // ---------------------------------------------------------------------------
 
-describe("AlliancesTab — the allianceTeams fallback for a pick with no teams row (D-02)", () => {
+describe("AlliancesTab — the allianceTeams fallback for a pick with no teams row", () => {
   it("a pick with no teams row but an allianceTeams row renders that row's total pill and its Sigma half, and the alliance becomes combinable with no incomplete notice", async () => {
     const teams = [FOUR_TEAMS[0]!, FOUR_TEAMS[1]!]; // frc1, frc2 only — frc3 has no teams row
     const allianceTeams = [teamWithSigma({ teamKey: "frc3", teamNumber: 3, nickname: "Gamma", total: 10, sigma: 4 })];

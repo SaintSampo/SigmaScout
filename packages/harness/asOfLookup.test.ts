@@ -277,7 +277,7 @@ describe("resolveAsOf — the league", () => {
   });
 });
 
-describe("resolveAsOf — objects a live write left behind a lost season object (C1)", () => {
+describe("resolveAsOf — objects a live write left behind a lost season object", () => {
   it("a fold after the season object's write was lost grows the team's segment, so every cut inside it reads the true row and none throws", () => {
     const s = new Season();
     for (let row = 0; row < 4; row++) s.fold("2026e", `2026e_qm${row + 1}`, 100 + 10 * row, { frc1: [row, row + 1] });
@@ -309,7 +309,7 @@ function copy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-describe("resolveAsOf — a straddling segment answers from its own LOG (R2)", () => {
+describe("resolveAsOf — a straddling segment answers from its own LOG", () => {
   it("a cut inside a known segment reads that event's LOG with no other event's object and no tail walk", () => {
     const s = threeEvents();
     const cut = s.cut("2026a", "2026a_qm1");
@@ -327,7 +327,7 @@ describe("resolveAsOf — a straddling segment answers from its own LOG (R2)", (
   });
 });
 
-describe("resolveAsOf — an INDEX ahead of the season object wins (R1)", () => {
+describe("resolveAsOf — an INDEX ahead of the season object wins", () => {
   it("a season copy whose tail is behind an INDEX in hand: the walk starts from the INDEX's segment, not the tail", () => {
     const s = threeEvents();
     // The season copy predates 2026c: frc1's tail still names 2026b.
@@ -352,7 +352,7 @@ describe("resolveAsOf — an INDEX ahead of the season object wins (R1)", () => 
   });
 });
 
-describe("resolveAsOf — objects of different ages are reported, never answered from (C4)", () => {
+describe("resolveAsOf — objects of different ages are reported, never answered from", () => {
   it("a tail naming a row the INDEX copy does not hold yet: staleIndexes, the team unresolved, no throw", () => {
     const s = threeEvents();
     const older = new Season();
@@ -627,7 +627,7 @@ describe("resolveAsOf — every cut of a random season against a brute force ans
     expect(rows.some((row) => [...row.red, ...row.blue].some((key) => isDemoTeamKey(key)))).toBe(true);
   });
 
-  it("OBJECTS OF DIFFERENT AGES (C4, R1): at every cut, with each INDEX and LOG copy of a random age, every answer is the truth or a stale report, and refetching the reported objects resolves everything", () => {
+  it("OBJECTS OF DIFFERENT AGES: at every cut, with each INDEX and LOG copy of a random age, every answer is the truth or a stale report, and refetching the reported objects resolves everything", () => {
     const { rand, s, history, versions, seasonVersions, seasonBefore, allKeys, playedAt } = randomSeason();
     const truthOf = (expected: Map<string, number>, teamKey: string): AsOfTeamTuple => {
       const want = expected.get(teamKey);

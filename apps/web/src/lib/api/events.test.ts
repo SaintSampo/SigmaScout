@@ -2,7 +2,7 @@
  * Mirrors `teams.test.ts`'s coverage exactly, for the events fetcher.
  * Fixtures are built by constructing an object that satisfies
  * `EventsArtifactSchema` (imported from the real schema module) rather than
- * pasting a captured payload (05-07-PLAN.md Task 1).
+ * pasting a captured payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";

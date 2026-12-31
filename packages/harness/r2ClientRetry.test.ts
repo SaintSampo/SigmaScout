@@ -3,10 +3,10 @@ import { deleteObject, putObject } from "./r2Client.js";
 import { getObjectIfExists } from "./r2Client.js";
 
 /**
- * Retry behaviour for R2 writes (plan 05-02 deviation, 2026-08-24).
+ * Retry behaviour for R2 writes.
  *
- * A full publish makes ~55,000 sequential PUTs. Before the retry loop, one
- * transient 5xx aborted the entire run — which is what happened on
+ * A full publish makes ~55,000 sequential PUTs. Without the retry loop, one
+ * transient 5xx aborts the entire run — which is what happened on
  * 2026-08-24 (`PUT "v1/team/frc8285/2022/opr@..." failed with status 500`)
  * with R2 verified healthy either side of it. These tests pin the policy:
  * transient classes retry, permanent ones fail fast, and the loop terminates.

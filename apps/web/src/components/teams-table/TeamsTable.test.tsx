@@ -11,8 +11,8 @@ import { TeamsTable } from "./TeamsTable";
 import type { TeamRow } from "./rowModel";
 
 /**
- * `columns.tsx`'s team-number/nickname cells are real router `Link`s now
- * (06-05-PLAN.md Task 3), so every `TeamsTable` render needs a router
+ * `columns.tsx`'s team-number/nickname cells are real router `Link`s,
+ * so every `TeamsTable` render needs a router
  * context whose tree carries a `to="/team/$teamNumber"` route — same
  * self-contained-tree technique `TeamStates.test.tsx`/`routes/team.$teamNumber.test.tsx`
  * already use. Unlike those files' simpler `renderWithRouter`, two tests
@@ -60,7 +60,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 960 });
 });
 
-/** A minimal, valid `TeamRow` fixture (Task 1's output shape), overridable per test. */
+/** A minimal, valid `TeamRow` fixture, overridable per test. */
 function row(overrides: Partial<TeamRow> = {}): TeamRow {
   return {
     teamKey: "frc1114",
@@ -394,14 +394,13 @@ describe("TeamsTable", () => {
       );
       const header = await screen.findByTestId("teams-header-rank");
 
-      // Visible text: the bare "Rank" — G-2's narrow width no longer
-      // truncates away the one informative half of "SPR Rank".
+      // Visible text: the bare "Rank" — the narrow width does not
+      // truncate away the one informative half of "SPR Rank".
       expect(header.textContent).toBe("Rank");
 
-      // Accessible name: still the full, algorithm-derived string — D-20's
+      // Accessible name: still the full, algorithm-derived string — the
       // provenance disclosure, reachable via a legal `aria-label` carrier
-      // (the `<th>`'s own `columnheader` role), not a bare `<span>` (the
-      // CR-02 bug this must not reintroduce).
+      // (the `<th>`'s own `columnheader` role), not a bare `<span>`.
       const fullLabel = `${algorithmDisplayLabel("spr")} Rank`;
       expect(header.getAttribute("aria-label")).toBe(fullLabel);
       expect(header.getAttribute("title")).toBe(fullLabel);

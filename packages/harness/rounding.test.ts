@@ -1,7 +1,6 @@
 /**
- * D-06 rounding rule tests (04-02 Task 1). Every behaviour below is a
- * concrete input/output pair from the plan's `<behavior>` block — written
- * before `rounding.ts`'s implementation (RED before GREEN).
+ * Rounding rule tests. Every behaviour below is a concrete input/output
+ * pair.
  */
 import { describe, expect, it } from "vitest";
 import { ROUNDING_RULE, roundMetric, roundPmf, roundProbability, roundTo } from "./rounding.js";
@@ -35,14 +34,13 @@ describe("roundTo — half-away-from-zero, symmetric about zero", () => {
     expect(() => roundTo(-Infinity, 2)).toThrow(/non-finite/i);
   });
 
-  // 04-04 [Rule 1 - Bug]: discovered running the real corpus at scale — a
-  // confident OPR blowout prediction produces a pRedWin near 0 or near 1,
+  // A confident OPR blowout prediction produces a pRedWin near 0 or near 1,
   // and JS renders a magnitude below 1e-6 in exponential notation on its own
-  // (`(0.00000001).toString() === "1e-8"`). The pre-fix implementation
-  // string-concatenated a SECOND "e..." suffix onto that already-exponential
-  // string (producing "1e-8e4"), which `Number(...)` silently parses to NaN
-  // rather than throwing — invisible until a real EventArtifactSchema.parse
-  // call rejected the resulting NaN far downstream of roundTo itself.
+  // (`(0.00000001).toString() === "1e-8"`). Concatenating a SECOND "e..."
+  // suffix onto that already-exponential string gives "1e-8e4", which
+  // `Number(...)` silently parses to NaN rather than throwing — invisible
+  // until an EventArtifactSchema.parse call rejects the NaN far downstream
+  // of roundTo itself.
   it("rounds a magnitude JS renders in exponential notation without producing NaN (sub-1e-6 probability)", () => {
     expect(roundTo(0.00000001, 4)).toBe(0);
     expect(roundTo(0.00000001, 4)).not.toBeNaN();

@@ -7,9 +7,8 @@
  * This file is the half of the selection proof CI runs, because
  * `pointFormulas.reconciliation.test.ts` skips wherever
  * `data/corpus.sqlite` is absent. It matters more than usual here: the
- * second-pick form stated in the first draft of `10-CONTEXT.md` was wrong
- * and scored 0 of 969 real rows, so this formula is one the project has
- * already got wrong once from memory.
+ * tempting second-pick form, 9 minus the alliance number, scores 0 of 969
+ * real rows, so this formula is easy to get wrong from memory.
  */
 import { describe, expect, it } from "vitest";
 import { districtSelectionPoints, InvalidPickSlotError, selectionPoints } from "./selectionPoints.js";
@@ -23,7 +22,7 @@ describe("selectionPoints", () => {
     for (const allianceNumber of ALLIANCE_NUMBERS) {
       expect(selectionPoints(0, allianceNumber), `captain of alliance ${allianceNumber}`).toBe(17 - allianceNumber);
     }
-    // The two boundary values CONTEXT.md names explicitly.
+    // The two boundary values, spelled out.
     expect(selectionPoints(0, 1)).toBe(16);
     expect(selectionPoints(0, 8)).toBe(9);
   });
@@ -37,7 +36,7 @@ describe("selectionPoints", () => {
   it("gives the second pick the alliance number itself, exhaustively — NOT 9 minus it", () => {
     for (const allianceNumber of ALLIANCE_NUMBERS) {
       expect(selectionPoints(2, allianceNumber), `second pick of alliance ${allianceNumber}`).toBe(allianceNumber);
-      // The form the first draft of 10-CONTEXT.md stated, which scored 0 of
+      // The 9 minus form scores 0 of
       // 969 real corpus rows. Pinned as a negative so nobody reintroduces it
       // (the two forms coincide only at the non-integer 4.5, so this holds at
       // every real alliance number).

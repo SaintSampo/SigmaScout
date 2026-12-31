@@ -25,7 +25,7 @@ import { openCorpusReadOnly, type Corpus } from "../corpus/db.js";
 const CORPUS_PATH = "data/corpus.sqlite";
 const CORPUS_AVAILABLE = existsSync(CORPUS_PATH);
 
-/** The five seasons this plan's full pass covers, module-level and readonly so the sweep cannot silently narrow. */
+/** The five seasons the full pass covers, module-level and readonly so the sweep cannot silently narrow. */
 const SEASONS = [2022, 2023, 2024, 2025, 2026] as const;
 
 /**

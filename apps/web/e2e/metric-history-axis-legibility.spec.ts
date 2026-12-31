@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * G-13 (07-UAT.md): `MetricHistoryChart`'s `<YAxis>` had no `tickFormatter`
- * (Recharts' own floating-point interval arithmetic over the domain surfaces
- * noise like `-1349.99999997`, the visible tail of which is what a real user
- * reported as tick labels reading `99999997`) and no explicit `width` (the
- * 60px Recharts default clips a label as wide as a real extreme value's).
+ * `MetricHistoryChart`'s `<YAxis>` needs a `tickFormatter` (Recharts' own
+ * floating-point interval arithmetic over the domain surfaces noise like
+ * `-1349.99999997`, the visible tail of which reads as tick labels like
+ * `99999997`) and an explicit `width` (the 60px Recharts default clips a
+ * label as wide as a real extreme value's).
  *
- * `frc4788`/2026 is the reproduction case named in the gap report — its
+ * `frc4788`/2026 is the reproduction case — its
  * published `total` ran deeply negative (a modelling/cold-start artifact,
  * NOT fixed here — see `docs/records/exclude-whole-alliance-dq-zero-scores.md`).
  * `frc254`/2026 is the normal-range control: this fix must not regress

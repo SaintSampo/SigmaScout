@@ -154,8 +154,8 @@ describe("readArtifactObject", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The district writer (10-05). Same body as `writeArtifactObject`, a key
-// outside `PageKind`, and its own secret refusal (threat T-10-05-01).
+// The district writer. Same body as `writeArtifactObject`, a key
+// outside `PageKind`, and its own secret refusal.
 // ---------------------------------------------------------------------------
 
 /** A minimal but schema-valid published district artifact — one team, one played event, no remaining events. */

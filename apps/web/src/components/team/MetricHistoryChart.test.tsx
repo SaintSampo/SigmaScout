@@ -165,8 +165,7 @@ describe("MetricHistoryChart", () => {
   });
 
   it("uses only theme tokens, never a hardcoded hex literal, in the rendered inline styles/attrs", () => {
-    // A structural proxy for the source-file grep acceptance criterion —
-    // confirms no rendered fill/stroke attribute is a bare hex literal. Uses
+    // Confirms no rendered fill/stroke attribute is a bare hex literal. Uses
     // a real sigma so the band's fill token is actually rendered, not just
     // the line's.
     const rows = [
@@ -348,8 +347,7 @@ describe("MetricHistoryChart", () => {
 
     // A single point still renders (Total exists on the row); no assertion
     // needs a second series — MetricHistoryChart has no per-component Line
-    // at all, verified structurally by MetricHistoryChart.tsx's own
-    // acceptance criteria (no `metricKeysFor` import).
+    // at all (it has no `metricKeysFor` import).
     expect(container.querySelectorAll(".recharts-line-dots").length).toBeGreaterThan(0);
   });
 });

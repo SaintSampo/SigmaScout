@@ -154,8 +154,8 @@ describe("applyAsOfFold — segments and tails", () => {
     expect(s.season.L0).toEqual(league(-1));
   });
 
-  it("the INDEX wins over a tail behind it at this event: the last segment grows, so no second segment points inside the first (C1)", () => {
-    // The review's failure: rows 0 to 3 indexed for frc1, then the season object's write was lost, so its tail still names row 1.
+  it("the INDEX wins over a tail behind it at this event: the last segment grows, so no second segment points inside the first", () => {
+    // The failure case: rows 0 to 3 indexed for frc1, then the season object's write was lost, so its tail still names row 1.
     const s = new Season();
     for (let row = 0; row < 4; row++) s.fold(fold("2026e", `2026e_qm${row + 1}`, 100 + 10 * row, { frc1: [row, row + 1] }));
     s.season.tails.frc1 = ["2026e", 110, 1];
@@ -165,7 +165,7 @@ describe("applyAsOfFold — segments and tails", () => {
     expect(s.season.tails.frc1).toEqual(["2026e", 140, 4]);
   });
 
-  it("the INDEX wins over a tail at an EARLIER event, and over a lost tail: the last segment grows (C1)", () => {
+  it("the INDEX wins over a tail at an EARLIER event, and over a lost tail: the last segment grows", () => {
     const s = new Season();
     s.fold(fold("2026d", "2026d_qm1", 50, { frc1: [0, 1] }));
     s.fold(fold("2026e", "2026e_qm1", 100, { frc1: [1, 2] }));

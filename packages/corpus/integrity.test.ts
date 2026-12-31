@@ -1,9 +1,9 @@
 /**
- * Corpus integrity checks (D-02/D-03/D-04, 01-REVIEW WR-04): foreign-key
+ * Corpus integrity checks: foreign-key
  * enforcement at corpus open, the `winner_imputed` schema guard, and the
- * two asymmetric regression baselines those fixes exist to protect — an
+ * two asymmetric regression baselines they protect — an
  * orphan-match count that must always be 0, and an imputed-winner count
- * that is merely reported, never asserted (D-04). The temp-path block below
+ * that is merely reported, never asserted. The temp-path block below
  * needs no real corpus and always runs; the corpus-backed block skips
  * cleanly, with an explicit named message, when `data/corpus.sqlite` is
  * absent or predates the `winner_imputed` column — never a silent pass.
@@ -58,7 +58,7 @@ function match(overrides: Partial<CorpusMatch> = {}): CorpusMatch {
   };
 }
 
-/** A `matches` table shaped exactly like the pre-D-03 schema — every column `schema.sql` had before `winner_imputed` was added, nothing more. */
+/** A `matches` table with no `winner_imputed` column — every other column `schema.sql` declares up to it, nothing more. */
 function createLegacyMatchesTable(db: Database.Database): void {
   db.exec(`
     CREATE TABLE matches (
@@ -88,9 +88,8 @@ function createLegacyMatchesTable(db: Database.Database): void {
 }
 
 /**
- * An `event_rankings` table shaped exactly like the pre-07-02 schema — the
- * five columns `schema.sql` had before D-18.6 added `record_wins`,
- * `record_losses`, `record_ties` and `ranking_score`, nothing more. The
+ * An `event_rankings` table in the older five-column shape — without
+ * `record_wins`, `record_losses`, `record_ties` and `ranking_score`. The
  * `REFERENCES` clauses are omitted for the same reason
  * `createLegacyMatchesTable` omits them: the fixture exists to pin a column
  * set, not foreign-key behaviour.
@@ -108,7 +107,7 @@ function createLegacyEventRankingsTable(db: Database.Database): void {
   `);
 }
 
-/** An `events` table shaped exactly like the pre-05-02 schema — five columns, none of EVNT-01's new location/calendar fields. */
+/** An `events` table in the older five-column shape, with none of the location/calendar fields. */
 function createLegacyEventsTable(db: Database.Database): void {
   db.exec(`
     CREATE TABLE events (
@@ -214,10 +213,10 @@ describe("hasEventLocationColumns — additive migration path", () => {
     const legacyDir = mkdtempSync(join(tmpdir(), "sigmascout-integrity-events-migrate-"));
     const legacyPath = join(legacyDir, "legacy.sqlite");
     const seedDb = new Database(legacyPath);
-    // Only `events` is pre-created in the legacy (pre-05-02) shape. `matches`
+    // Only `events` is pre-created in the legacy shape. `matches`
     // is deliberately left absent: openCorpus's own `CREATE TABLE IF NOT
     // EXISTS` (schema.sql) then creates it fresh, already carrying
-    // winner_imputed (D-03) — so that older guard passes and this test
+    // winner_imputed — so that older guard passes and this test
     // exercises only the events-location migration path.
     createLegacyEventsTable(seedDb);
     seedDb.close();
@@ -278,17 +277,16 @@ describe("corpus-backed integrity report", () => {
 });
 
 /**
- * D-18.6/D-18.7, plan 07-02 Task 3. This is the only place the
- * non-destructiveness of this plan's schema change (the four
- * `event_rankings` ALTER TABLE ADD COLUMN statements, plus the brand-new
- * `event_alliances` table) against a populated, unrecoverable, gitignored
+ * This is the only place the non-destructiveness of the additive schema
+ * change (the four `event_rankings` ALTER TABLE ADD COLUMN statements,
+ * plus the `event_alliances` table) against a populated, unrecoverable, gitignored
  * ~359 MB database is checked. It runs only on a machine holding
  * `data/corpus.sqlite` — corpus-gated behind `CORPUS_AVAILABLE`, skipping
  * with an explicit named message when absent, never a silent pass, matching
  * this file's own header discipline. It is a regression guard, not a
- * one-shot script: re-running it after 07-05's ingest (which will populate
- * `event_alliances` and refresh `event_rankings`' four new columns) must
- * still pass.
+ * one-shot script: re-running it after an ingest (which populates
+ * `event_alliances` and refreshes `event_rankings`' four record columns)
+ * must still pass.
  */
 describe("event_alliances / event_rankings migration against the real corpus", () => {
   if (!CORPUS_AVAILABLE) {
@@ -303,14 +301,14 @@ describe("event_alliances / event_rankings migration against the real corpus", (
 
     let db: Corpus | undefined;
     try {
-      // This is the call that runs Task 2's ALTER TABLE block against the
-      // real corpus for the first time.
+      // This is the call that runs the ALTER TABLE block against the
+      // real corpus.
       db = openCorpus(CORPUS_PATH);
 
       expect(hasEventRankingRecordColumns(db)).toBe(true);
 
       // The table exists after the migration — do not assert it is zero;
-      // 07-05 will populate it and this guard has to keep passing
+      // the ingest populates it and this guard has to keep passing
       // afterwards.
       const allianceCount = (db.prepare(`SELECT COUNT(*) as n FROM event_alliances`).get() as { n: number }).n;
       expect(typeof allianceCount).toBe("number");
@@ -319,7 +317,7 @@ describe("event_alliances / event_rankings migration against the real corpus", (
       expect(after).toBe(before);
 
       // Floor deliberately below the measured 47,695-row baseline (rather
-      // than an exact match), since 07-05 re-runs the ingest and the count
+      // than an exact match), since each ingest run moves the count and it
       // legitimately moves — this only guards against the equality above
       // passing vacuously on an empty or truncated table.
       expect(before).toBeGreaterThanOrEqual(40000);
@@ -335,10 +333,10 @@ describe("event_alliances / event_rankings migration against the real corpus", (
 
   // The companion no-default assertion does NOT live here. Proving the
   // migration wrote no default into pre-existing rows is only observable
-  // from row state while those rows are still unfilled, and 07-05's
+  // from row state while those rows are still unfilled, and a
   // full-corpus backfill legitimately fills every one of them — so an
-  // assertion phrased against the real corpus can only ever be true in the
-  // window between 07-02 and 07-05. It is asserted against a purpose-built
+  // assertion phrased against the real corpus can only be true before
+  // that backfill. It is asserted against a purpose-built
   // pre-migration database instead, in the ungated block below, where it
   // tests the migration itself and no backfill can invalidate it.
   it("the migration did not corrupt columns it did not touch", () => {
@@ -357,17 +355,17 @@ describe("event_alliances / event_rankings migration against the real corpus", (
 });
 
 /**
- * D-18.6, plan 07-02 Task 2 — the ALTER TABLE block in isolation.
+ * The ALTER TABLE block in isolation.
  *
- * This is the home of the no-default assertion that used to sit in the
- * corpus-backed block above. `ALTER TABLE ADD COLUMN` writing no default
+ * This is the home of the no-default assertion. `ALTER TABLE ADD COLUMN`
+ * writing no default
  * into pre-existing rows is a property of the MIGRATION, so it is asserted
  * against a database built to be pre-migration: a legacy-shaped
  * `event_rankings` carrying a row, then opened through `openCorpus` so the
  * real migration runs against it. Phrased that way the assertion is stable
- * for good. Phrased against `data/corpus.sqlite` it was not: it required a
- * still-all-NULL row to exist, which 07-05's full-corpus backfill correctly
- * eliminated corpus-wide (WINDOWS.md ledger #12).
+ * for good. Phrased against `data/corpus.sqlite` it is not: it requires a
+ * still-all-NULL row to exist, and a full-corpus backfill correctly
+ * leaves none.
  *
  * Needs no real corpus, so unlike the block above it always runs — matching
  * this file's header discipline for its temp-path blocks.
@@ -390,7 +388,7 @@ describe("event_rankings record/ranking-score migration against a pre-migration 
         .run("2024casj", "frc254", 1, 42, "2024-03-01T00:00:00Z");
       legacy.close();
 
-      // Runs Task 2's ALTER TABLE block. `CREATE TABLE IF NOT EXISTS` in
+      // Runs the ALTER TABLE block. `CREATE TABLE IF NOT EXISTS` in
       // schema.sql leaves the legacy table alone, so the migration path —
       // not the fresh-schema path — is what executes here.
       db = openCorpus(path);

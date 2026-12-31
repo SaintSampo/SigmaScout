@@ -69,7 +69,7 @@ const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
 function twoMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
   return {
     etag,
-    eventType: 0, // Regional — RP-eligible tier, though this plan's opr-only manifests never model RP
+    eventType: 0, // Regional — RP-eligible tier, though these opr-only manifests never model RP
     season: SEASON,
     matches: [
       tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 }),
@@ -1034,8 +1034,7 @@ describe("runTick — global rebuild", () => {
     const r2 = new FakeR2Bucket();
 
     // Seed R2 with the shape production actually serves today: object-form
-    // `metrics`, no `metricKeys` preamble at all — this Worker has never
-    // written one before this task.
+    // `metrics`, no `metricKeys` preamble at all.
     const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const legacyObjectFormArtifact = {
       schemaVersion: 1,

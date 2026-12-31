@@ -1,13 +1,12 @@
 /**
- * 07-VALIDATION.md's Wave 0 EVNT-02 test file, authored before the component
- * (07-11-PLAN.md Task 1, TDD). Every fixture is a hand-written
+ * TeamsTab's coverage. Every fixture is a hand-written
  * `EventArtifact`-shaped object, never a network response and never a
  * helper that reads a real artifact off disk — the same fixture discipline
  * every event tab test follows.
  *
- * This first describe-block set covers Task 1's pure data layer
+ * The first describe-block set covers the pure data layer
  * (`buildTeamsRows`, `formatEventRecord`, `teamsFallbackNotice`) only.
- * Task 2 extends this same file with the rendered-table cases, using a
+ * The rendered-table cases follow, using a
  * self-contained `TestHarness` router-context since the Team #/Nickname
  * cells are real router `Link`s here too.
  */

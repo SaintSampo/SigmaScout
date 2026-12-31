@@ -1,7 +1,6 @@
 /**
- * The shipped-token guard this plan's own outline named as an obligation
- * that must not be hand-waved (08-10-PLAN.md Task 1). Two independent
- * measurements, run live during planning against these exact shipped
+ * The shipped-token guard. Two independent
+ * measurements, run against these exact shipped
  * `theme.css` values with the dataviz skill's `validate_palette.js
  * --pairs all` (light mode, both `--surface #F8FAFC` and `#F1F5F9`):
  *
@@ -16,8 +15,7 @@
  *
  * Neither value may move to resolve that collision (sketch 006 locks the
  * trio; `colour-and-tiers.md` locks the tier palette with its own "do not
- * fix this" warning; 08-CONTEXT.md forbids any `--tier-*` VALUE change this
- * phase outright). The disposition is SEPARATION: the Compare page renders
+ * fix this" warning). The disposition is SEPARATION: the Compare page renders
  * no tier box and no metric-tier concept at all, so the six are never asked
  * to be told apart in practice — but that must be an ENFORCED fact, not a
  * remembered one, which is this file's whole job.
@@ -31,7 +29,7 @@ import { PUBLISHED_ALGORITHM_IDS } from "../../../../../packages/harness/publish
 const HERE = dirname(fileURLToPath(import.meta.url));
 const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
-/** The three declared hex values (08-UI-SPEC.md Color section, sketch 006). Compared case-insensitively against theme.css's own declarations below. */
+/** The three declared hex values (sketch 006). Compared case-insensitively against theme.css's own declarations below. */
 const EXPECTED_TOKENS: Readonly<Record<string, string>> = {
   "--compare-algo-opr": "#EA580C",
   "--compare-algo-epa": "#7C3AED",

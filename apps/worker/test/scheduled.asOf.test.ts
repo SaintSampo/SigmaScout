@@ -280,7 +280,7 @@ function offlineCapture(matches: readonly MatchFixture[]): AsOfSeasonCaptureResu
   return capture.finish();
 }
 
-/** Drops the two per-run stamps, the only fields the plan allows to differ. */
+/** Drops the two per-run stamps, the only fields allowed to differ. */
 function unstamped<T extends { generation: string; computedAt: string }>(object: T): Omit<T, "generation" | "computedAt"> {
   const { generation: _g, computedAt: _c, ...rest } = object;
   return rest;

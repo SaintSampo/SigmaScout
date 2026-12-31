@@ -11,12 +11,8 @@
  *  - `runGlobalRebuild`'s touched-team bookkeeping reaching `teams/{year}` with
  *    the right per-team match delta, and staying gated on officialness.
  *
- * Fakes are deliberately duplicated from `scheduled.test.ts` rather than
- * shared, following this directory's established convention (see
- * `scheduled.replay.test.ts`'s header for the reasoning): independent fakes
- * are what make a real divergence detectable rather than tautological. THIS
- * file's fake R2 additionally logs GETS, which `scheduled.test.ts`'s does not
- * — the team-READ half of the claim is unassertable without it.
+ * The fakes come from `support/`. The fake R2 logs GETs; the team-READ half
+ * of the claim is unassertable without it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
@@ -443,7 +439,7 @@ describe("schedule-only pricing: a 200 that folds nothing but leaves a schedule"
 // `GET /event/{key}/teams/simple` per open window per tick, appending the teams
 // TBA says are registered. These cases pin what a 304, an empty roster and an
 // already-complete roster each cost — nothing beyond the etag — and the combined
-// ordering case pins the property the whole task exists for: a roster write and a
+// ordering case pins the property the pass exists for: a roster write and a
 // schedule-only write in the SAME tick must not lose each other's rows.
 // ---------------------------------------------------------------------------
 

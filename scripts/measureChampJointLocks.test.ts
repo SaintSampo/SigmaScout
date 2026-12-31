@@ -84,7 +84,7 @@ function fncBracket(): BracketSourceEvent {
   };
 }
 
-describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
+describe("measureChampJointLocks: the FNC 2026 pins", () => {
   if (!FNC_AVAILABLE) {
     it.skip(`skipped: ${FNC_PATH} is absent (gitignored local publish output)`, () => {});
     return;
@@ -99,7 +99,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
   };
   const finalStatus = new Map(artifact.teams.map((team) => [team.teamKey, team.champLock.status] as const));
 
-  it("builds every stop of D4", () => {
+  it("builds every DCMP stop", () => {
     expect(stops.map((stop) => stop.label)).toEqual([
       "Alliances final",
       "Round 1",
@@ -338,7 +338,7 @@ describe("measureChampJointLocks: the FIM, NE and CA 2026 pins", () => {
     });
   }
 
-  it("D3: at FIM 2026 Divisions final, every team with a finals row has its finals points out of its floor (frc27 at 445 minus 90)", () => {
+  it("at FIM 2026 Divisions final, every team with a finals row has its finals points out of its floor (frc27 at 445 minus 90)", () => {
     const { artifact, brackets } = loaded.get("fim")!;
     const stop = championshipStops(artifact, brackets).find((entry) => entry.label === "Divisions final, finals not started")!;
     const model = statusesAtChampionshipStop(artifact, stop, brackets, false);

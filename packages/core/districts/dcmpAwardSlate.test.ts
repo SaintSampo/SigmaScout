@@ -125,7 +125,7 @@ function eligibility() {
 const FIM_KEYS = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
 const CA_KEYS = ["2026cancmp", "2026cascmp"];
 
-/** The declared 5 point types' measured DCMP tier counts at a role, per slot (Q-04). */
+/** The declared 5 point types' measured DCMP tier counts at a role, per slot. */
 function fivePointCounts(role: "single" | "division" | "finals"): { judgedRookie: number; judged: number } {
   const counts = awardSlateTables(SEASON, "dcmp").counts[role]!;
   const out = { judgedRookie: 0, judged: 0 };
@@ -148,7 +148,7 @@ describe("buildDcmpAwardSlate", () => {
     expect(slate.expected.impact).toBe(0);
     expect(slate.expected.engineeringInspiration).toBe(0);
     expect(slate.expected.rookieAllStar).toBe(0);
-    // Q-04: the declared 5 point types' measured division counts.
+    // The declared 5 point types' measured division counts.
     expect(slate.expected.judged).toBeCloseTo(tables.division.judged, 12);
     expect(slate.expected.judgedRookie).toBeCloseTo(tables.division.judgedRookie, 12);
     expect(slate.expected.judged).toBeGreaterThan(0);
@@ -205,7 +205,7 @@ describe("buildDcmpAwardSlate", () => {
 });
 
 // ---------------------------------------------------------------------------
-// slateAssignments at a DCMP role (the one model's assignments, Q-08)
+// slateAssignments at a DCMP role (the one model's assignments)
 // ---------------------------------------------------------------------------
 
 function profile(rookie: boolean, priorJudgedAwards: number, priorImpactWins: number): DistrictAwardProfile {
@@ -224,7 +224,7 @@ describe("slateAssignments on a DCMP slate", () => {
   );
   const slate: DcmpAwardSlateInput = {
     role: "single",
-    // Q-08: five slot counts; judgedRookie 0 here, so the rookie only 5 point slot gives nothing.
+    // Five slot counts; judgedRookie 0 here, so the rookie only 5 point slot gives nothing.
     expected: { impact: 2, engineeringInspiration: 1.5, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [
@@ -265,7 +265,7 @@ describe("slateAssignments on a DCMP slate", () => {
   it("sums the Impact chances to the expected count when the caps allow, and never above a team's eligibility", () => {
     expect(sum(assignments.map((entry) => entry.impact))).toBeCloseTo(2, 12);
     expect(byKey.get("frc3")!.impact).toBeLessThanOrEqual(0.5);
-    // Q-08: the 8 point fill uses the room left after Impact, so the expected
+    // The 8 point fill uses the room left after Impact, so the expected
     // 8 point WINNERS (p8) deliver each count exactly.
     const rookieEight = assignments.filter((entry) => profiles.get(entry.teamKey)!.rookieState === "rookie").map((entry) => slateAwardOutcomeOdds(entry).p8);
     expect(sum(rookieEight)).toBeCloseTo(1, 12);

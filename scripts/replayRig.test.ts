@@ -1,7 +1,7 @@
 /**
  * Unit tests for `replayRig.ts`'s pure parts — the artifact-comparison
  * exclusion list, the freshness statistics calculation, and the result-file
- * schema (plan 04-07 Task 2's acceptance criteria). None of this touches a
+ * schema. None of this touches a
  * deployed Worker, D1, R2, or the corpus — importing this module must never
  * have a side effect (the entry-point guard in `replayRig.ts` is what makes
  * that true).

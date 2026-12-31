@@ -392,7 +392,7 @@ describe("2018 Scale/Switch split source gate", () => {
   });
 });
 
-describe("2019 roll-up source gate (BD-1)", () => {
+describe("2019 roll-up source gate", () => {
   // `autoPoints` matches the sandstorm field in every observed row, so the corpus check would still
   // pass if it were read. Only a source scan catches it.
   it("2019.ts: never reads TBA's autoPoints/teleopPoints/totalPoints roll-ups (only comments documenting why)", async () => {
@@ -421,7 +421,7 @@ describe("2019 roll-up source gate (BD-1)", () => {
     }
   });
 
-  it("2019.ts: components carry the sandstorm bonus and the three teleop parts, not their roll-ups (BD-1 pinned as a test)", () => {
+  it("2019.ts: components carry the sandstorm bonus and the three teleop parts, not their roll-ups", () => {
     const components = componentMapForSeason(2019).components;
     expect(components).toContain("sandstormBonus");
     expect(components).toContain("hatchPanel");

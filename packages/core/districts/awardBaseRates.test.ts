@@ -33,7 +33,7 @@ describe("decorationBucket", () => {
 });
 
 describe("DISTRICT_POINT_AWARD_VALUES", () => {
-  it("is exactly the M-01 map, asserted by equality on its sorted entries", () => {
+  it("is exactly the declared map, asserted by equality on its sorted entries", () => {
     expect([...DISTRICT_POINT_AWARD_VALUES].sort((a, b) => a[0] - b[0])).toEqual([
       [0, 10],
       [9, 8],

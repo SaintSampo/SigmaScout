@@ -557,7 +557,7 @@ describe("the two blue-cell forms", () => {
     expect(grand.kind === "open" ? grand.summary.form : "").toBe("median");
   });
 
-  it("falls a lumpy category back to the median form at 10-04's exported threshold, and keeps the chance form just below it", () => {
+  it("falls a lumpy category back to the median form at the exported threshold, and keeps the chance form just below it", () => {
     const atZeroAtThreshold = Math.round((1 - POINT_CELL_CHANCE_FORM_THRESHOLD) * DENOM);
     const atThreshold = openArtifactWith({ alliance: lumpy(atZeroAtThreshold, 16) }).teams[0]!.rows[0]!.cells[1]!;
     const justBelow = openArtifactWith({ alliance: lumpy(atZeroAtThreshold + 1, 16) }).teams[0]!.rows[0]!.cells[1]!;
@@ -647,10 +647,10 @@ describe("the grand total convolution", () => {
 });
 
 // ---------------------------------------------------------------------------
-// WR-09: a refusal attributable to ONE team costs that team, not the table
+// A refusal attributable to ONE team costs that team, not the table
 // ---------------------------------------------------------------------------
 
-describe("a team whose row build refuses degrades alone (WR-09)", () => {
+describe("a team whose row build refuses degrades alone", () => {
   /**
    * A negative combined shift is what `convolveDistrictGrandTotal` refuses:
    * `rookieBonus + adjustments` below zero has never been observed in the
@@ -970,7 +970,7 @@ describe("the per-event simulation input at three positions", () => {
   });
 });
 
-describe("a published alliance list is used only when it is FINAL (WR-07)", () => {
+describe("a published alliance list is used only when it is FINAL", () => {
   // 24 teams, so an eight-alliance list of three-team alliances is expressible
   // and the roster can genuinely fill it — the shape every regular district
   // event since 2023 ends selection in.
@@ -2703,7 +2703,7 @@ describe("buildDistrictLedgerRows — distributionsPending", () => {
 
   it("keeps a per-team refusal (the degraded team) plain unavailable while pending", () => {
     // A negative rookie bonus plus adjustments makes the grand-total
-    // convolution refuse (WR-09's own trigger), which degrades the team to
+    // convolution refuse, which degrades the team to
     // plain cells. The flag is set; the degraded team must not read it.
     const artifact = artifactOf([
       team({ teamKey: "frc1", pointTotal: 20, adjustments: -5, eventPoints: [eventPoints({ eventKey: "2026wabon", total: 20 })] }),
@@ -3079,7 +3079,7 @@ describe("the secured playoff minimum on the rows", () => {
       expect(openPlayoffBounds({ settledElim: exact, securedElim: 21 }, WHOLE)).toEqual({ floor: 21, ceiling: 0 });
       // THE LARGER OF THE TWO: a secured minimum above the number counts, and still nothing is left open.
       expect(openPlayoffBounds({ settledElim: exact, securedElim: 39 }, WHOLE)).toEqual({ floor: 39, ceiling: 0 });
-      // With no secured minimum it is the settled rule of before this task.
+      // With no secured minimum it is the plain settled rule.
       expect(openPlayoffBounds({ settledElim: exact }, WHOLE)).toEqual(settledElimBounds(exact));
     });
 
@@ -3088,7 +3088,7 @@ describe("the secured playoff minimum on the rows", () => {
       const second = { points: 20, exact: false, ceiling: 25 };
       expect(openPlayoffBounds({ settledElim: second, securedElim: 20 }, WHOLE)).toEqual({ floor: 20, ceiling: 5 });
       expect(openPlayoffBounds({ settledElim: second, securedElim: 14 }, WHOLE)).toEqual({ floor: 14, ceiling: 11 });
-      // With no secured minimum it is the settled rule of before this task: nothing in the floor.
+      // With no secured minimum it is the plain settled rule: nothing in the floor.
       expect(openPlayoffBounds({ settledElim: second }, WHOLE)).toEqual({ floor: 0, ceiling: 25 });
       expect(openPlayoffBounds({ settledElim: second }, WHOLE)).toEqual(settledElimBounds(second));
     });
@@ -3109,7 +3109,7 @@ describe("the secured playoff minimum on the rows", () => {
       expect(openPlayoffBounds({ securedElim: -4 }, WHOLE)).toEqual({ floor: 0, ceiling: 30 });
     });
 
-    it("never moves the most: in every open case floor plus ceiling is what the category could pay before this task", () => {
+    it("never moves the most: in every open case floor plus ceiling is what the category could pay with no secured minimum", () => {
       const settledCases = [undefined, { points: 20, exact: false, ceiling: 25 }, { points: 7, exact: false, ceiling: 7 }, { points: 0, exact: false, ceiling: 0 }];
       let checked = 0;
       for (const settledElim of settledCases) {
@@ -3351,7 +3351,7 @@ describe("the secured playoff minimum on the rows", () => {
       const third = { kind: "decided", placement: 3 } as const;
       const settled = built({ elim: 13, stage: OPEN_PLAYOFFS, milestone: third });
       expect(settled.row.settledElim).toEqual({ points: 13, exact: true, ceiling: 0 });
-      // 27 + 13. Before this task the header left the 13 out and read 27 while the lock math counted 40.
+      // 27 + 13: the header counts the 13, as the lock math does.
       expect(settled.team.earnedAtPosition).toBe(40);
       // A secured minimum at or below TBA's number changes nothing.
       expect(built({ elim: 13, stage: OPEN_PLAYOFFS, milestone: third, secured: 13 }).team.earnedAtPosition).toBe(40);

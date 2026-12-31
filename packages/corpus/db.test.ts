@@ -1,5 +1,5 @@
 /**
- * Corpus accessor tests (DATA-02 Task 1): the chronological read's total
+ * Corpus accessor tests: the chronological read's total
  * order under sort_time ties, upsert idempotency, the offseason exclusion
  * filter, and the single-writer lock. Each test opens a fresh temp SQLite
  * file so tests never share state.
@@ -36,11 +36,11 @@ import {
   type Corpus,
 } from "./db.js";
 
-// WR-03 TOCTOU regression proof: acquireWriteLock's success path no longer
-// consults existsSync at all (the atomic `wx` exclusive-create replaced
-// it), so wrapping it here and forcing it to lie ("not present") on demand
+// TOCTOU regression proof: acquireWriteLock's success path does not
+// consult existsSync at all (it uses the atomic `wx` exclusive-create),
+// so wrapping it here and forcing it to lie ("not present") on demand
 // reproduces the race window a genuinely concurrent second process could
-// hit against the OLD probe-then-write ordering, without needing real
+// hit against a probe-then-write ordering, without needing real
 // multi-process timing. Every other call passes straight through to the
 // real implementation, so this leaves the rest of this file's fs usage
 // unaffected.
@@ -619,8 +619,8 @@ describe("team_media — corpus table and accessors", () => {
     const dir = mkdtempSync(join(tmpdir(), "sigmascout-team-media-migration-"));
     const freshPath = join(dir, "corpus.sqlite");
     try {
-      // Simulate a corpus built from the schema text as it existed before
-      // this plan (no team_media table) — the additive CREATE TABLE IF NOT
+      // Simulate a corpus built from an older schema text
+      // (no team_media table) — the additive CREATE TABLE IF NOT
       // EXISTS in schema.sql must not require this corpus to be rebuilt.
       const priorSchema = `
         CREATE TABLE IF NOT EXISTS teams (
@@ -806,7 +806,7 @@ describe("team_media — corpus table and accessors", () => {
 });
 
 /**
- * D-4: `selectCorpusSeasons` is the corrected source
+ * `selectCorpusSeasons` is the source
  * of `aggregateScores`' `corpusSeasons` — the corpus itself, never a
  * `--seasons` CLI range.
  */
@@ -875,8 +875,8 @@ describe("event_alliances — corpus table and accessors", () => {
     const dir = mkdtempSync(join(tmpdir(), "sigmascout-event-alliances-migration-"));
     const freshPath = join(dir, "corpus.sqlite");
     try {
-      // Simulate a corpus built from the schema text as it existed before
-      // this plan (no event_alliances table) — the additive CREATE TABLE IF
+      // Simulate a corpus built from an older schema text
+      // (no event_alliances table) — the additive CREATE TABLE IF
       // NOT EXISTS in schema.sql must not require this corpus to be
       // rebuilt.
       const priorSchema = `
@@ -1074,7 +1074,7 @@ describe("parseAllianceRecord — the alliance playoff win-loss-tie record, abse
   });
 });
 
-/** An `event_rankings` table shaped exactly like the pre-07-02 schema — five columns, none of D-18.6's new record/ranking-score fields. */
+/** An `event_rankings` table in the older five-column shape, with none of the record/ranking-score fields. */
 function createLegacyEventRankingsTable(rawDb: Database.Database): void {
   rawDb.exec(`
     CREATE TABLE event_rankings (

@@ -187,7 +187,7 @@ test.describe("District Locks, 1440x900", () => {
     const districtStatLine = page.getByTestId(TEST_IDS.statLine);
     await expect(districtStatLine).toBeVisible();
     const districtStatText = (await districtStatLine.innerText()).trim();
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
+    // eslint-disable-next-line no-console -- printed so the measured figure can be recorded.
     console.log(`[districts-ledger] district stat line: ${districtStatText}`);
     expect(
       Object.values(CUTOFF_LABELS).some((label) => districtStatText.includes(label)),

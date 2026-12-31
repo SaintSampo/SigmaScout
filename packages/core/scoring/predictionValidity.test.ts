@@ -1,11 +1,8 @@
 /**
- * Regression coverage for 01-REVIEW WR-05: a malformed `pRedWin` must fail
+ * Regression coverage: a malformed `pRedWin` must fail
  * loudly at the moment it is produced, never silently reach `scoreSet` or
  * `calibrationBins`. The `opr.predict` case at the bottom of this file is
- * the end-to-end proof required by this phase's success criterion 1 — it
- * is deliberately placed here rather than in `opr.test.ts` (owned
- * exclusively by plan 03.1-03 in the next wave) to avoid a file conflict
- * between the two plans.
+ * the end-to-end proof.
  */
 import { describe, expect, it } from "vitest";
 import { assertValidPRedWin, isValidPRedWin } from "./predictionValidity.js";
@@ -65,7 +62,7 @@ describe("assertValidPRedWin", () => {
 
 describe("opr.predict end-to-end — non-finite pRedWin regression proof", () => {
   it("throws instead of returning a Prediction with a non-finite pRedWin when a team's rating is non-finite", () => {
-    // A directly-constructed OprState (event-scoped shape, Phase 3.2) with
+    // A directly-constructed OprState (event-scoped shape) with
     // one participating team's rating at this event set to NaN — simulates
     // a corrupted rating reaching predict() without needing a full update()
     // sequence to produce it.

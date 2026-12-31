@@ -1,7 +1,6 @@
 /**
- * pickRobotPhotoUrl tests (D-03, TEAM-02, threat T-06-04, plan 06-03 Task
- * 2), from real-shaped TBA media fixtures per the OpenAPI `Media_Base`
- * schema.
+ * pickRobotPhotoUrl tests, from real-shaped TBA media fixtures per the
+ * OpenAPI `Media_Base` schema.
  */
 import { describe, expect, it } from "vitest";
 import { PHOTO_MEDIA_TYPES, pickRobotPhotoUrl } from "./media.js";
