@@ -32,7 +32,7 @@ describe("tierForPercentile", () => {
   );
 });
 
-// Quick task 260920-qzf: resolveMetricTier prefers a published percentile
+// ResolveMetricTier prefers a published percentile
 // over the cuts fallback in every case, falls back to cuts only when the
 // percentile is absent, and never guesses when neither is available.
 

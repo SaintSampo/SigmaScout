@@ -1,5 +1,5 @@
 /**
- * The events-list rebuild's pure pieces (quick task 261024-jdz). The driven,
+ * The events-list rebuild's pure pieces. The driven,
  * end-to-end half lives in `scheduled.phaseBWrites.test.ts`, which runs the real
  * `runTick`; this file pins the three functions a refactor could break without
  * any tick-level case noticing.

@@ -1,5 +1,5 @@
 /**
- * The rewound Locks view's as-of plan (quick task 261005-5g0): the stop's cut,
+ * The rewound Locks view's as-of plan: the stop's cut,
  * each event's mode and rows in the ONE order, and the loader's fetch loop.
  *
  * The as-of objects are folded through the production reducer
@@ -137,7 +137,7 @@ describe("asOfQualSplit: the ONE order", () => {
     expect(split.baselines[0]).toEqual({ teamKey: "frc100", earnedRpSum: 12, matchesPlayed: 6 });
   });
 
-  it("a teams[] row on no qualification row (a playoff-only demo robot) gets no baseline, mid-event and at the final ranking (quick task 261006-2t0)", () => {
+  it("a teams[] row on no qualification row (a playoff-only demo robot) gets no baseline, mid-event and at the final ranking", () => {
     const demo = { teamKey: "frc9999", teamNumber: 9999, nickname: "Off-Season Demo Team 9999", metrics: {} };
     const midEvent = asOfQualSplit({
       eventKey: "2026wabbb",
@@ -161,7 +161,7 @@ describe("asOfQualSplit: the ONE order", () => {
   });
 });
 
-describe("asOfPlayedPlayoffMatchKeys: played playoff rows at or before the cut (261007-3g2)", () => {
+describe("asOfPlayedPlayoffMatchKeys: played playoff rows at or before the cut", () => {
   const index = OBJECTS.indexes.get("2026waaa")!;
   const keys = (cut: Parameters<typeof asOfPlayedPlayoffMatchKeys>[0]["cut"], eventArtifact = AAA, idx: AsOfIndex | null = index) =>
     asOfPlayedPlayoffMatchKeys({ eventKey: "2026waaa", eventArtifact, index: idx, cut });
@@ -249,7 +249,7 @@ describe("planAsOfEvent: modes", () => {
     expect(result.ok && result.plan).toMatchObject({ mode: "generated", roster: [...TEAMS].sort(), bake: { districtKey: "2026pnw", eventType: 1, matchesPerTeam: 12 } });
   });
 
-  it("is GENERATED on the qualification field only: a playoff only demo robot is no team (261007-il9)", () => {
+  it("is GENERATED on the qualification field only: a playoff only demo robot is no team", () => {
     const DEMO = ["frc9990", "frc9991", "frc9992"];
     const demoPlayoff = {
       ...BBB.matches[0]!,
@@ -467,7 +467,7 @@ describe("loadAsOfRewind: the fetch loop", () => {
   });
 });
 
-describe("the Champ Locks roster override (quick task 261007-mxf)", () => {
+describe("the Champ Locks roster override", () => {
   const planWith = (eventKey: string, positionId: string, rosterOverride: readonly string[] | undefined, scheduleStop?: string) => {
     const tl = timeline();
     const positionIndex = tl.positions.findIndex((position) => position.id === positionId);
@@ -539,7 +539,7 @@ describe("the Champ Locks roster override (quick task 261007-mxf)", () => {
   });
 });
 
-describe("the Now championship load (quick task 261014-j4i)", () => {
+describe("the Now championship load", () => {
   /** The rail the Champ Locks tab holds at Now: no finished event's artifact is loaded. */
   function artifactLessTimeline(): DistrictTimeline {
     return buildDistrictTimeline({ events: EVENTS, eventArtifacts: new Map() });

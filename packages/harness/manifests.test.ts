@@ -398,7 +398,7 @@ describe("buildLiveWindowsManifest — retention: windows that can never be live
   });
 });
 
-describe("buildLiveWindowsManifest — a district window is kept for a day after it closes (quick task 261009-tx6)", () => {
+describe("buildLiveWindowsManifest — a district window is kept for a day after it closes", () => {
   // The Worker's district pass watches a district event for
   // DISTRICT_AWARDS_WATCH_MS after its window closes, because awards and award
   // points land after the last match. The manifest is the only way the Worker
@@ -492,7 +492,7 @@ describe("buildLiveWindowsManifest — a district window is kept for a day after
   });
 });
 
-describe("buildLiveWindowsManifest — probe windows for zero-match events (260920-lny)", () => {
+describe("buildLiveWindowsManifest — probe windows for zero-match events", () => {
   // TBA does not always publish an offseason event's match schedule before
   // the event starts. Chezy Champs 2026 (`2026cc`) published 86 real matches
   // whose first `sort_time` landed two minutes AFTER the manifest that
@@ -794,7 +794,7 @@ describe("LiveWindowsManifestEnvelopeSchema — lockstep with LiveWindowsManifes
   });
 });
 
-describe("a cancelled event never holds a probe window (quick task 260929-mcf)", () => {
+describe("a cancelled event never holds a probe window", () => {
   it("the event span allowance equals the probe window span", () => {
     expect(EVENT_SPAN_ALLOWANCE_MS).toBe(PROBE_WINDOW_SPAN_MS);
   });

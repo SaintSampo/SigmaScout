@@ -1,5 +1,5 @@
 /**
- * The artifact to eligibility input conversion (quick task 261014-i8i).
+ * The artifact to eligibility input conversion.
  * Synthetic, parsed through the real `DistrictArtifactSchema`.
  */
 import { describe, expect, it } from "vitest";
@@ -101,7 +101,7 @@ describe("dcmpEligibilityTeamsFromArtifact", () => {
   });
 });
 
-describe("districtEventWeeksFromArtifact (quick task 261014-qje, Q-05)", () => {
+describe("districtEventWeeksFromArtifact", () => {
   const artifact = artifactOf([
     team({
       teamKey: "frc1",

@@ -1,6 +1,6 @@
 /**
  * `runLiveEventPass` and `readOpenWindowCursors` against a statement recording
- * D1 and an in memory R2 (quick task 261004-uyc): a phase change writes one phase
+ * D1 and an in memory R2: a phase change writes one phase
  * row and one reserved cursor row, a repeat writes neither, a tick with no fresh
  * match list keeps the stored phase, completion prunes, TBA's rankings are polled
  * by phase and merged into every live algorithm's event artifact, and nothing

@@ -96,7 +96,7 @@ describe("reseedFromPrior", () => {
   });
 
   it("lets the new regime's own dispersion take over, which carrying the accumulator whole never could", () => {
-    // The defect this function exists to fix (quick task 260910-4x0): a
+    // The defect this function exists to fix: a
     // "seed" that brings its observation count along cannot be outvoted. Both
     // regimes share a mean here, deliberately, so this isolates the property
     // under test — how fast the SD follows the new regime — from the

@@ -431,7 +431,7 @@ describe("2019 roll-up source gate (BD-1)", () => {
 });
 
 // Uses real 2026 offseason rows, so the fixture cannot drift from TBA's real shape.
-describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid still fails (260920-qgg)", () => {
+describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid still fails", () => {
   if (!CORPUS_AVAILABLE) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest) first`, () => {});
     return;

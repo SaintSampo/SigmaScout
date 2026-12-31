@@ -54,7 +54,7 @@
  *      gates 1, 2 and 3. A registered season the corpus holds no finished
  *      bracket of is printed by name and not failed: its declared rule is
  *      not measured yet.
- *   8. THE PLAYOFF POOL'S BOUND AND WHAT IT RESTS ON (quick task 261013-lve).
+ *   8. THE PLAYOFF POOL'S BOUND AND WHAT IT RESTS ON.
  *      The pooled lock's playoff pool must never be below what an event can
  *      pay. `pointPool.ts` derives the most this pay rule can pay one eight
  *      alliance event (`mostPlayoffPointsPaid`). Here the rule's own total
@@ -324,7 +324,7 @@ interface FitCounts {
   noDistrictRow: number;
 }
 
-describe("the playoff pay rule and the secured minimum against the corpus (quick task 261012-mw2)", () => {
+describe("the playoff pay rule and the secured minimum against the corpus", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent("data/corpus.sqlite absent (gitignored local data)");
     return;
@@ -659,7 +659,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
     expect({ satOut, equal, above, below }).toEqual({ satOut: 694, equal: 359, above: 156, below: 179 });
   });
 
-  it("the playoff pool's bound and what it rests on (quick task 261013-lve): no event's rule total is above the bound of its season's rule, no decisive row credits more than three robots, no alliance is paid at more than four", () => {
+  it("the playoff pool's bound and what it rests on: no event's rule total is above the bound of its season's rule, no decisive row credits more than three robots, no alliance is paid at more than four", () => {
     const totalsByKind = new Map<string, Map<number, number>>();
     const over: string[] = [];
     const wideRows: string[] = [];
@@ -822,7 +822,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
 /** The eight fixture events at their five round stops, measured 2026-10-12 (pinned as the run showed). */
 const CELL_PINS = { stops: 40, cells: 268 };
 
-describe("an open Playoffs cell never reads at least more than its own run draws (quick task 261012-mw2, D4)", () => {
+describe("an open Playoffs cell never reads at least more than its own run draws", () => {
   const missing = [FIXTURE_DISTRICT, ...FIXTURE_EVENTS.map((eventKey) => join(FIXTURE_DIR, `event-${eventKey}.json`))].filter((path) => !existsSync(path));
   if (missing.length > 0) {
     localDataAbsent(`${String(missing.length)} of 9 fixtures absent under data/fixtures/phase10 (gitignored local data)`);
@@ -855,7 +855,7 @@ describe("an open Playoffs cell never reads at least more than its own run draws
           conditionOnPlayedElims: false,
           asOfPlayedElimMatchKeys: playedKeys,
           tier: "district",
-          // The award slate the tab's assembly attaches at the stop (quick task 261014-qje, Q-01).
+          // The award slate the tab's assembly attaches at the stop.
           ...awardSlateMember(district, stageByEvent, "district", { eventKey }),
         });
         if (!built.ok) throw new Error(`${eventKey} round ${String(round)}: the tab's input builder refused (${built.reason})`);

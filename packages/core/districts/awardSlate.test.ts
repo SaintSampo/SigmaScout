@@ -1,5 +1,5 @@
 /**
- * The one award slate (quick task 261014-qje). Pure, synthetic, no corpus:
+ * The one award slate. Pure, synthetic, no corpus:
  * the corpus re measure of the literals lives in
  * `scripts/measureAwardSlate.test.ts`.
  */

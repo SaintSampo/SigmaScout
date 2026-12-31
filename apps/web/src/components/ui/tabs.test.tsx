@@ -1,5 +1,5 @@
 /**
- * Task 4 (260902-ixg): the `line`-variant tab strip jumps ~3px on the first
+ * Task 4: the `line`-variant tab strip jumps ~3px on the first
  * hover — measured live on the event page: the strip's `y` sits at 235 on
  * load, settles to 232 the moment a hover forces a style recalc, and stays
  * there. Root cause, measured (not guessed): `TabsTrigger`'s base class sets

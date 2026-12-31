@@ -1,5 +1,5 @@
 /**
- * The off-by-one gate for `epaWeekOne.ts` (quick task 260911-j2w Task 2).
+ * The off-by-one gate for `epaWeekOne.ts`.
  *
  * WHY THIS FILE EXISTS AT ALL. Statbotics' `backend/src/data/avg.py` filters
  * `m.week == 1`. This corpus stores TBA's week 0-INDEXED, so the same
@@ -173,7 +173,7 @@ describe.skipIf(!CORPUS_AVAILABLE)("corpus-backed: week reaches the algorithm bo
 });
 
 // ---------------------------------------------------------------------------
-// The week-1 accumulator and its freeze rule (quick task 260911-j2w Task 3)
+// The week-1 accumulator and its freeze rule
 // ---------------------------------------------------------------------------
 
 describe("emptyEpaWeekOneState", () => {
@@ -279,7 +279,7 @@ describe("sealWeekOneIfPast", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE WEEK-1 FOUL / NO-FOUL SPLIT (quick task 260911-l2k Task 1)
+// THE WEEK-1 FOUL / NO-FOUL SPLIT
 // ---------------------------------------------------------------------------
 //
 // `avg.py` writes `year.foul_mean` and `year.no_foul_mean` from the SAME

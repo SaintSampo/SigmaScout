@@ -1,5 +1,5 @@
 /**
- * The roster-only season path (quick task 261024-lfa): a season the site lists for its events and
+ * The roster-only season path: a season the site lists for its events and
  * rosters before its game rules exist (2027 until January 2027). End to end on a temp corpus with one
  * played 2026 regional and two 2027 events, one with a registered roster and one without.
  *
@@ -456,7 +456,7 @@ describe("isRosterOnlySeason", () => {
 
 /**
  * The one command Jacob runs to refresh and publish the roster-only season, then read it back
- * (quick task 261024-lfa). Pinned to `publish:seasons` so the two cannot drift: the publish step's spec
+ *. Pinned to `publish:seasons` so the two cannot drift: the publish step's spec
  * must equal publish:seasons' spec, and the years the ingest step names must be exactly that spec's
  * roster-only seasons.
  */

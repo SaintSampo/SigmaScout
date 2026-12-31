@@ -410,7 +410,7 @@ describe("useSimulationRun", () => {
 });
 
 /**
- * The as-of path (quick task 261005-5g0, Part 4): `loadAsOf` resolves before
+ * The as-of path: `loadAsOf` resolves before
  * any Worker is built; a plan goes to the as-of Worker, `null` to today's
  * default Worker with the stored rows, a rejection to the error state.
  */

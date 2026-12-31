@@ -10,7 +10,7 @@ import { buildDistrictAwardSlate } from "./awardSlate.js";
 import type { AllianceMemberRating } from "../algorithms/simulation/allianceWinProbability.js";
 import type { SimTeamBaseline } from "../algorithms/simulation/rankSimulation.js";
 
-// Quick task 261015-3oo: the structural captain facts of a fixed ranking.
+// The structural captain facts of a fixed ranking.
 
 const TEAM_COUNT = 30;
 const teamKey = (n: number): string => `frc${String(100 + n)}`;
@@ -48,7 +48,7 @@ function announcedAlliances(): SuppliedAlliance[] {
   }));
 }
 
-describe("DistrictLedgerResult.captainFacts (quick task 261015-3oo)", () => {
+describe("DistrictLedgerResult.captainFacts", () => {
   it("names rank 1 as alliance 1's captain and every team ranked 2k or lower as never captaining, at a fixed ranking with a drawn draft", () => {
     const result = simulateDistrictEvent(fixedRankingInput({ pickPositionPmf: PMF_2026 }), 200, 11);
     expect(result.randomDraft).toBe(true);

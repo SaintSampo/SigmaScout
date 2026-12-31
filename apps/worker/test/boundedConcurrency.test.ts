@@ -117,7 +117,7 @@ describe("createSerialLock", () => {
   });
 });
 
-describe("createKeyedLock (quick task 261019-oim)", () => {
+describe("createKeyedLock", () => {
   it("runs two sections on the same key one at a time, in arrival order", async () => {
     const lock = createKeyedLock();
     const events: string[] = [];

@@ -179,7 +179,7 @@ import { FakeR2Bucket } from "./support/fakeR2.js";
  */
 const SUBREQUESTS_PER_LIVE_TICK = 91;
 
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
+// THE FAKE KV BINDING IS GONE: the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
 // fake instead of into a second store that production never wrote to.
 
@@ -346,7 +346,7 @@ function makeTbaFetchStub(): ReturnType<typeof vi.fn> {
         json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: fixtureEventType, start_date: "2026-08-01" }),
       };
     }
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+    // The roster pass's conditional poll, answered 304 by
     // default so every expectation in this file holds unchanged. BEFORE the
     // fallthrough throw, which would otherwise turn one extra request per open
     // window into a per-window `roster-failed` warning.
@@ -652,7 +652,7 @@ describe("scheduled.rp — ranking points on live rows", () => {
    * Phase A's RP fold ALREADY parsed (`observedBonusSides`), passed through to
    * Phase B rather than parsed a second time against the tick's CPU budget.
    * They describe the MATCH, not the model, so OPR's and EPA's rows — whose
-   * Phase A captures no bonus sides — must carry the same arrays (260915-p0a).
+   * Phase A captures no bonus sides — must carry the same arrays.
    */
   it(
     "live played rows carry the actual per-bonus flags the offline rule module derives, on every algorithm's artifact",
@@ -1085,7 +1085,7 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
           json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: EVENT_TYPE, start_date: "2026-08-01" }),
         };
       }
-      // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+      // The roster pass's conditional poll, answered 304 by
       // default so every expectation in this file holds unchanged. BEFORE the
       // fallthrough throw, which would otherwise turn one extra request per open
       // window into a per-window `roster-failed` warning.
@@ -1484,7 +1484,7 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
           json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: EVENT_TYPE, start_date: "2026-08-01" }),
         };
       }
-      // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+      // The roster pass's conditional poll, answered 304 by
       // default so every expectation in this file holds unchanged. BEFORE the
       // fallthrough throw, which would otherwise turn one extra request per open
       // window into a per-window `roster-failed` warning.
@@ -1521,7 +1521,7 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
 /**
  * The artifact's OWN upcoming rows, re-parsed through the published schema so an
  * assertion compares parsed rows against parsed rows. The tick wrote these; no
- * pricing happens here at all (quick task 260923-3w6).
+ * pricing happens here at all.
  */
 function sbWrittenUpcoming(artifact: Record<string, unknown> & { upcoming: Record<string, unknown>[] }): EventUpcomingMatch[] {
   return artifact.upcoming.map((row) => EventUpcomingMatchSchema.parse(row));
@@ -1569,7 +1569,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect(afterTick1.eventType).toBe(EVENT_TYPE);
         sbExpectExact(sbWrittenUpcoming(afterTick1), sbOfflineAt(5).upcoming);
 
-        // NO BLOCK, EVER (quick task 260923-3w6). The artifact the tick writes
+        // NO BLOCK, EVER. The artifact the tick writes
         // carries no `state` key at all, and the one the emulated publish put in
         // R2 was DROPPED rather than carried forward on the spread.
         expect("state" in afterTick1, "the tick wrote a state block").toBe(false);
@@ -1631,7 +1631,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect("state" in afterTick3).toBe(false);
         expect(afterTick3.eventType).toBe(EVENT_TYPE);
 
-        // `events-list-missing` is the one expected line (quick task 261024-jdz):
+        // `events-list-missing` is the one expected line:
         // this harness seeds no events list, and the Worker never invents one.
         const unexpectedWarns = warn.mock.calls.filter((call) => !String(call[0]).includes('"msg":"events-list-missing"'));
         expect(unexpectedWarns, "the healthy path must not warn").toEqual([]);
@@ -1656,7 +1656,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
       .filter((line: Record<string, unknown> | undefined): line is Record<string, unknown> => line !== undefined && line.msg === msg);
   }
 
-  /** The tick prices its own upcoming rows (260923-3w6), so a warning path must still leave fully priced rows behind. */
+  /** The tick prices its own upcoming rows, so a warning path must still leave fully priced rows behind. */
   function expectPriced(upcoming: readonly Record<string, unknown>[], played: number): void {
     expect(upcoming.length).toBeGreaterThan(0);
     expect(upcoming.map((row) => EventUpcomingMatchSchema.parse(row))).toEqual(sbOfflineAt(played).upcoming);
@@ -1731,7 +1731,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
 // thin, before its fold) and upcoming matches, and frc8 plays only upcoming
 // matches, so an upcoming row is priced thin too. Every live team in PP_SET
 // played the prior event; PP_DEBUT_SET adds a debut team, whose first played
-// row the Worker prices from the population exactly as offline (260928-spa).
+// row the Worker prices from the population exactly as offline.
 // ---------------------------------------------------------------------------
 
 const PP_PRIOR_EVENT_KEY = "2026ppprior";
@@ -1771,7 +1771,7 @@ interface PpFixtureSet {
 }
 const PP_SET: PpFixtureSet = { teams: PP_TEAMS, prior: PP_PRIOR_FIXTURES, live: PP_LIVE_FIXTURES, livePlayed: PP_LIVE_PLAYED };
 
-// A debut team (quick task 260928-spa): frc9 plays no prior match, so its first
+// A debut team: frc9 plays no prior match, so its first
 // live PLAYED match is priced with no RP belief of its own. Offline, the RP
 // cold-team prior prices it from the season's population; the Worker must
 // publish the same pmf, not withhold it. Its second played match prices it thin.
@@ -1939,7 +1939,7 @@ describe("scheduled.rp — the RP population survives the live Worker (shape 17)
   );
 
   it(
-    "a debut team's first played row carries the offline layer's RP pmf live, not an absent one (260928-spa)",
+    "a debut team's first played row carries the offline layer's RP pmf live, not an absent one",
     async () => {
       const { r2 } = await drivePopulationFixture(PP_DEBUT_SET);
       const online = await ppPublishedRows(r2, PP_DEBUT_SET);

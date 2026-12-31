@@ -9,7 +9,7 @@
  * the pin changes only on a developer-decided model change. The mean shift is
  * live on this slice (its three 2022 variables pass warmup after
  * `2022azva_qm48`). OPR publishes no RP fields, asserted by absence. EPA
- * prices its own RP fields in `predict` (quick task 260929-mat); the layer
+ * prices its own RP fields in `predict`; the layer
  * passes them through untouched and builds no RP state for it, asserted by
  * presence and pass-through.
  *

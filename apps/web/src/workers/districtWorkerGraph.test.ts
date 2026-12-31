@@ -1,6 +1,6 @@
 /**
  * What each district Worker chunk and the main thread's district modules may
- * reach (quick task 261005-5g0), by a static scan of VALUE imports (an
+ * reach, by a static scan of VALUE imports (an
  * `import type` is erased and never bundled, so it is not an edge here).
  *
  * - The LIVE Worker entry never reaches the as-of pricer, the bake, the

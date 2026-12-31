@@ -1,5 +1,5 @@
 /**
- * The per run event total record (quick task 261014-qv2): `recordEventTotalByRun`
+ * The per run event total record: `recordEventTotalByRun`
  * on a district event input, and the `eventTotalByRun` it puts on the result.
  *
  * In its own file because `ledgerSimulation.test.ts` is held by another
@@ -93,7 +93,7 @@ function columnHistogram(record: { teamKeys: readonly string[]; runs: number; to
 
 const AWARD_ONLY = "frc9001";
 
-describe("simulateDistrictEvent: the per run event total record (quick task 261014-qv2)", () => {
+describe("simulateDistrictEvent: the per run event total record", () => {
   it("absent, the result carries no eventTotalByRun key", () => {
     const result = simulateDistrictEvent(inputFor(30), 200, 17);
     expect("eventTotalByRun" in result).toBe(false);

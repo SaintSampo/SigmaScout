@@ -567,7 +567,7 @@ describe("upcomingPricing parity: demo-key probe", () => {
     expect(playedDemo[firstEventQm]!.redTeams).toContain(DEMO_TEAM);
     expect(arm.rows.some((row) => row.scopeKey === DEMO_PSEUDO_TEAM_KEY)).toBe(true);
     // The raw key has no level-1 state (SPR keys it as the pseudo team), so its
-    // row holds level-2 passengers and nothing else (quick task 260918-wfc).
+    // row holds level-2 passengers and nothing else.
     // The scope keys the tick must READ to get that row are `stateScopeKeys`'
     // job, which is why that rule survived this file's block.
     const demoRow = arm.rows.find((row) => row.scopeKey === DEMO_TEAM);

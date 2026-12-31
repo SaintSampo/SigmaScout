@@ -385,7 +385,7 @@ describe("Domain content", () => {
 });
 
 /**
- * WHAT STOOD HERE, and why four of its five cases went (quick task 260923-3w7).
+ * WHAT STOOD HERE, and why four of its five cases went.
  * `mergeEventMatches` had a branch for an upcoming row with NO prediction keys —
  * the live Worker's schedule-only shape between 260915-isq and 260923-3w6 — and
  * these cases pinned that `toRow` copied its schedule fields and fabricated no

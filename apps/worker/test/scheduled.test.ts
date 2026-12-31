@@ -36,7 +36,7 @@ import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BL
 // Fakes
 // ---------------------------------------------------------------------------
 
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
+// THE FAKE KV BINDING IS GONE: the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
 // fake instead of into a second store that production never wrote to.
 
@@ -324,7 +324,7 @@ describe("runTick — two concurrent live events", () => {
     expect(eventBPut).toBe(true);
   });
 
-  it("a slow event no longer delays another: B's matches are observed well before A's slow response lands (quick task 261018-3ju)", async () => {
+  it("a slow event no longer delays another: B's matches are observed well before A's slow response lands", async () => {
     // Event A starts first (rotation offset 0, sorted order) and its `/matches`
     // answer is held for 400 ms; event B answers at once. Walked one at a time,
     // B could not be observed until A had finished. Run concurrently, B's
@@ -372,7 +372,7 @@ describe("runTick — two concurrent live events", () => {
     expect(observedA - observedB).toBeGreaterThanOrEqual(150);
   });
 
-  it("two events folding at once leave the same state rows as folding them one after the other: no event's league or team update is lost (quick task 261018-3ju)", async () => {
+  it("two events folding at once leave the same state rows as folding them one after the other: no event's league or team update is lost", async () => {
     // Every fold reads and rewrites each algorithm's league row, and these two
     // fixture events share their teams too. The state write is held for 300 ms,
     // so without the tick's state lock event B would read the state before A's
@@ -414,7 +414,7 @@ describe("runTick — two concurrent live events", () => {
   });
 });
 
-describe("runTick — overlapping invocations (quick task 261019-oim)", () => {
+describe("runTick — overlapping invocations", () => {
   // Two cron invocations overlap when a tick runs past 60 s. The fold claim stops
   // them folding the SAME event twice; the event lease stops a new tick touching
   // any window an older tick still holds, so two invocations never rewrite the
@@ -647,7 +647,7 @@ describe("runTick — overlapping invocations (quick task 261019-oim)", () => {
   });
 });
 
-describe("runTick — one-event webhook tick (quick task 261019-ooj)", () => {
+describe("runTick — one-event webhook tick", () => {
   // A TBA webhook names one event. The tick it starts folds that event only,
   // never touches another, and leaves the cron's rotation offset alone.
   const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
@@ -758,7 +758,7 @@ describe("runTick — one-event webhook tick (quick task 261019-ooj)", () => {
   });
 });
 
-describe("reportTick — the shared tick log line (quick task 261019-ooj)", () => {
+describe("reportTick — the shared tick log line", () => {
   it("with no extras logs exactly one tick line: msg, ok, durationMs, then the result's keys, and no trigger", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const result = { eventsConsidered: 2, eventsAdvanced: 1 } as unknown as TickResult;
@@ -937,7 +937,7 @@ describe("runTick — off-season demo team exclusion", () => {
 });
 
 /**
- * NO TRIGGERS LEFT TO DISTINGUISH (quick task 260923-3w4). The rebuild used to
+ * NO TRIGGERS LEFT TO DISTINGUISH. The rebuild used to
  * fire on a 10-minute `GLOBAL_REBUILD_INTERVAL_MS` OR on an event completing its
  * last scheduled match, and the two cases below drove
  * `globalRebuildIntervalMs: 0` / `Number.MAX_SAFE_INTEGER` to isolate each
@@ -1467,7 +1467,7 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
     // below is gated on officialness. It used to also assert the `live` block's rows
     // were non-empty, which quick task 260923-3w6 deleted along with the block.
     expect(EventArtifactSchema.parse(JSON.parse(r2.puts.filter((p) => p.key === eventPutKey).at(-1)!.body)).matches).toHaveLength(1);
-    // The per-team artifact write is unconditional too (quick task 260923-3w6):
+    // The per-team artifact write is unconditional too:
     // an offseason event is fully visible on its own pages and only stops moving
     // the season leaderboard.
     expect(new Set(r2.puts.filter((p) => p.key.startsWith("v1/team/")).map((p) => p.key))).toEqual(
@@ -1567,7 +1567,7 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
         if (/\/event\/[^/]+$/.test(u)) {
           return { status: 500, ok: false, headers: { get: () => null }, json: async () => ({}) };
         }
-        // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+        // The roster pass's conditional poll, answered 304 by
         // default so every expectation in this file holds unchanged. BEFORE the
         // fallthrough throw, which would otherwise turn one extra request per open
         // window into a per-window `roster-failed` warning.
@@ -1837,7 +1837,7 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
     // republished fresh" but "does a block found in R2 ride the spread forward" —
     // and the answer must be no, whatever shape the block is in: the merge
     // destructures the key out and the write-side parse no longer declares it
-    // (260923-3w7). Otherwise every event that ever had one would carry it
+    //. Otherwise every event that ever had one would carry it
     // until its next offline republish.
     stubOneLiveEvent();
     const r2 = new FakeR2Bucket();
@@ -1945,7 +1945,7 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
 });
 
 // ---------------------------------------------------------------------------
-// Probe windows for zero-match events (260920-lny). An `inferred: true`
+// Probe windows for zero-match events. An `inferred: true`
 // window's liveness is unproven -- the tick must answer it with one cheap
 // conditional TBA request and stop, never the full expensive live path, or
 // the 2026-08-29 outage's cause B recurs
@@ -2016,7 +2016,7 @@ describe("runTick — the tick probes a probe window", () => {
       if (u.endsWith("/event/2026probe")) {
         return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
       }
-      // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+      // The roster pass's conditional poll, answered 304 by
       // default so every expectation in this file holds unchanged. BEFORE the
       // fallthrough throw, which would otherwise turn one extra request per open
       // window into a per-window `roster-failed` warning.
@@ -2099,7 +2099,7 @@ describe("runTick — the tick probes a probe window", () => {
         const u = String(url);
         const quietOfficialData = officialDataStubResponse(u);
         if (quietOfficialData !== undefined) return quietOfficialData;
-        // The roster pass's conditional poll (quick task 260925-uy5), 304 and
+        // The roster pass's conditional poll, 304 and
         // NOT recorded in `calls` — `calls` is the probe's own per-window
         // request, which is what the equality below is about.
         if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
@@ -2123,8 +2123,8 @@ describe("runTick — the tick probes a probe window", () => {
     // 1 roster-pass cursor read for the whole tick, 1 roster poll per window and
     // 2 probe calls per window. Nothing else — a probe-only tick whose rosters
     // all 304 still returns before the algorithms manifest, the module build and
-    // the tick-meta read (quick task 260925-uy5). Then 1 + 1: lease acquire, lease
-    // release (quick task 261019-oim), one batch for every open window and one
+    // the tick-meta read. Then 1 + 1: lease acquire, lease
+    // release, one batch for every open window and one
     // release statement, moved on purpose.
     expect(tick.subrequestsUsed).toBe(1 + 1 + probeKeys.length + 2 * probeKeys.length + 1 + 1);
     // And the pass really did answer every window, 304 or not.
@@ -2134,7 +2134,7 @@ describe("runTick — the tick probes a probe window", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The ingest log (quick task 261004-uyc). A fold writes rows; a 304 writes none;
+// The ingest log. A fold writes rows; a 304 writes none;
 // a failing log never changes the fold.
 // ---------------------------------------------------------------------------
 
@@ -2250,7 +2250,7 @@ describe("runTick - the ingest log", () => {
   });
 });
 
-describe("runTick - the phase model (quick task 261004-uyc)", () => {
+describe("runTick - the phase model", () => {
   const PHASE_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
   const STATE_KEY = "__live_ingest__:2026casj";
 

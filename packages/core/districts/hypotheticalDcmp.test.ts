@@ -1,5 +1,5 @@
 /**
- * `hypotheticalDcmp.ts`' coverage (quick task 260927-6bf): the walk-forward
+ * `hypotheticalDcmp.ts`' coverage: the walk-forward
  * DCMP estimate by field rank, the award count anchors, and the tuning grid.
  *
  * THE PROPERTY THAT MATTERS MOST is walk-forward: a table for season S reads
@@ -239,7 +239,7 @@ describe("dcmpAwardCountDistribution — K2", () => {
 });
 
 describe("the tuning grid and the walk-forward tuning", () => {
-  it("is the pre-registered 10 settings in K2, K3 order, the default first, with no weighting knob (quick task 261014-qje, Q-11)", () => {
+  it("is the pre-registered 10 settings in K2, K3 order, the default first, with no weighting knob", () => {
     expect(CHAMP_CUTOFF_TUNING_GRID).toEqual([
       { countMode: "fixed", spreadScale: 1 },
       { countMode: "fixed", spreadScale: 1.15 },

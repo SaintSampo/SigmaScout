@@ -438,7 +438,7 @@ describe("spr — off-season demo team and placeholder exclusion (demoTeams.ts)"
  * unchanged for a null season, so a test written without the carry would
  * pass vacuously whether or not this fix exists.
  */
-describe("spr phase folding survives an offseason breakdown missing only adjustPoints (260920-qgg)", () => {
+describe("spr phase folding survives an offseason breakdown missing only adjustPoints", () => {
   const CORPUS_PATH = "data/corpus.sqlite";
 
   if (!existsSync(CORPUS_PATH)) {

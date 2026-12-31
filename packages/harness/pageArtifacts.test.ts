@@ -1602,7 +1602,7 @@ describe("DistrictsIndexArtifactSchema / DistrictArtifactSchema", () => {
     expect(() => DistrictArtifactSchema.parse(fixture)).not.toThrow();
   });
 
-  it("awardModelVersion (quick task 261014-qje, Q-13) is optional, round-trips verbatim, and refuses an empty string", () => {
+  it("awardModelVersion is optional, round-trips verbatim, and refuses an empty string", () => {
     const fixture = validDistrictFixture();
     expect(Object.keys(fixture)).not.toContain("awardModelVersion");
     expect(DistrictArtifactSchema.parse(fixture).awardModelVersion).toBeUndefined();
@@ -1802,7 +1802,7 @@ describe("DistrictTeamSchema.awardProfile", () => {
     expect(() => DistrictArtifactSchema.parse(fixture)).toThrow();
   });
 
-  it("carries priorImpactWins as an OPTIONAL non-negative integer — the Impact ordering's first key (260929-imp)", () => {
+  it("carries priorImpactWins as an OPTIONAL non-negative integer — the Impact ordering's first key", () => {
     const fixture = validDistrictFixture() as unknown as { teams: Array<Record<string, unknown>> };
     fixture.teams[0]!.awardProfile = { bucket: "threeOrMore", rookie: false, priorJudgedAwards: 7, priorImpactWins: 2 };
     expect(DistrictArtifactSchema.parse(fixture).teams[0]!.awardProfile!.priorImpactWins).toBe(2);
@@ -2129,7 +2129,7 @@ describe("retired and unknown keys are stripped on parse", () => {
 });
 
 /**
- * SEVEN CASES STOOD HERE (260915-isq) and are deleted with what they described:
+ * SEVEN CASES STOOD HERE and are deleted with what they described:
  * `EventArtifactSchema.state`, the strict `EventScheduledMatchSchema` and
  * `LiveEventArtifactSchema`'s two-shape `upcoming` union. The Worker wrote
  * schedule-only upcoming rows for three weeks so the browser could price them
@@ -2144,7 +2144,7 @@ describe("retired and unknown keys are stripped on parse", () => {
  * than accepted, which is the invariant that says the tick's pricing is not
  * optional.
  */
-describe("EventArtifactSchema.upcoming is priced or nothing (quick task 260923-3w7)", () => {
+describe("EventArtifactSchema.upcoming is priced or nothing", () => {
   const SCHEDULED_ROW = {
     matchKey: "2026casj_qm3",
     compLevel: "qm",
@@ -2173,7 +2173,7 @@ describe("EventArtifactSchema.upcoming is priced or nothing (quick task 260923-3
 });
 
 /**
- * THE EPHEMERALITY ASYMMETRY IS GONE (quick task 260923-3w7): five cases stood
+ * THE EPHEMERALITY ASYMMETRY IS GONE: five cases stood
  * here and are deleted with the key they described. 260918-16t declared `live`
  * on `EventArtifactSchema` and nowhere else, so the Worker wrote it, the web
  * read it, and the offline publisher's parse through `EventArtifactSchema`
@@ -2187,7 +2187,7 @@ describe("EventArtifactSchema.upcoming is priced or nothing (quick task 260923-3
  * published before 260923-3w6 carries a `state` block, and every one an earlier
  * tick wrote carries a `live` block, until that event's next republish.
  */
-describe("a stale `live` or `state` block still parses and is dropped (quick task 260923-3w7)", () => {
+describe("a stale `live` or `state` block still parses and is dropped", () => {
   const STALE_LIVE = {
     metricKeys: ["auto", "sigma", "total"],
     rows: [{ m: "2026casj_qm2", t: ["frc254", "frc604"], v: [[12.5, 4.4, 44], [9, 2.1, 31.5]] }],

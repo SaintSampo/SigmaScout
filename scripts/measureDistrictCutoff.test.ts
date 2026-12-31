@@ -115,8 +115,8 @@ const eventFixturesPresent = existsSync(`${FIXTURE_DIR}/event-2026wabon.json`);
  * the fixture's eight events. Open events shrink 8, 6, 4, 2, every one of them
  * unstarted at its week end and so GENERATED.
  *
- * Re-recorded 2026-10-14 for the weighted pick draft (261014-ol6) and the
- * joint event draws (261014-qv2): the season start line moved 63 to 62, and
+ * Re-recorded 2026-10-14 for the weighted pick draft and the
+ * joint event draws: the season start line moved 63 to 62, and
  * the midpoint rule, which reads each team's median predicted total, moved
  * from [59, 58, 57, 57].
  *
@@ -517,7 +517,7 @@ describe("gateVerdict", () => {
   });
 });
 
-describe("the two draw arms and the chance calibration (quick task 261014-qv2)", () => {
+describe("the two draw arms and the chance calibration", () => {
   it("parses --independent-draws, defaults to the joint arm, and sends the arms to sibling directories", () => {
     expect(parseCli([]).independentDraws).toBe(false);
     expect(parseCli(["--independent-draws"]).independentDraws).toBe(true);

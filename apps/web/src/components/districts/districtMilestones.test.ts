@@ -190,7 +190,7 @@ describe("happened reads the state blocks", () => {
     }
   });
 
-  it("a 2020 cancellation (awards posted, no match played) is done, with no half state among its stage stops (261007-jvz)", () => {
+  it("a 2020 cancellation (awards posted, no match played) is done, with no half state among its stage stops", () => {
     const events = [input("c2020", { qualMatchesPlayed: 0, qualMatchesTotal: null, alliancesPicked: false, playoffsDone: false, awardsPosted: true })];
     const model = modelOf(timelineOf(events), events);
     const event = model.byEvent.get("c2020")!;
@@ -399,7 +399,7 @@ describe("the event menu's focus", () => {
     expect(defaultMilestoneFocus(modelOf(timelineOf(preseason), preseason))).toBe("x");
   });
 
-  it("shows a selection's own event, the first event at Start and the default at Live (261007-3ik)", () => {
+  it("shows a selection's own event, the first event at Start and the default at Live", () => {
     expect(milestoneFocusKey(model, select(model, timeline, "b:awards"))).toBe("b");
     expect(milestoneFocusKey(model, { kind: "start" })).toBe("a");
     expect(milestoneFocusKey(model, { kind: "live" })).toBe("c");
@@ -424,7 +424,7 @@ describe("the event menu's focus", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The round stops (quick task 261007-3g2)
+// The round stops
 // ---------------------------------------------------------------------------
 
 /**
@@ -465,7 +465,7 @@ const ALL_SETS = Array.from({ length: 13 }, (_unused, k) => k + 1);
 const BRACKET_LIVE = state({ qualMatchesPlayed: 4, qualMatchesTotal: 4, playoffsDone: false, awardsPosted: false });
 const ROUND_KEYS = ["round1", "round2", "round3", "round4", "round5"] as const;
 
-describe("the round stops (261007-3g2)", () => {
+describe("the round stops", () => {
   it("pins the thirteen keys literally", () => {
     expect(DISTRICT_MILESTONE_KEYS).toEqual(["schedule", "q1", "q2", "q3", "qualsDone", "alliance", "round1", "round2", "round3", "round4", "round5", "playoffs", "awards"]);
     expect(DISTRICT_MILESTONE_KEYS).toHaveLength(13);

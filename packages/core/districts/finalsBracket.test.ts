@@ -50,7 +50,7 @@ function everyCompletion(allianceCount: 2 | 4): Map<string, number>[] {
   return out;
 }
 
-describe("routeFinals (quick task 261009-kt3, D2)", () => {
+describe("routeFinals", () => {
   it("routes every completion of the four alliance finals to a bijection onto placements 1 to 4", () => {
     const completions = everyCompletion(4);
     expect(completions.length).toBe(32 * 6);
@@ -131,7 +131,7 @@ describe("routeFinals (quick task 261009-kt3, D2)", () => {
   });
 });
 
-describe("championshipShape (quick task 261009-kt3, D1)", () => {
+describe("championshipShape", () => {
   it("reads none, single, divisioned and multiple from the dcmp tier keys", () => {
     expect(championshipShape([])).toEqual({ kind: "none" });
     expect(championshipShape(["2026nccmp"])).toEqual({ kind: "single", key: "2026nccmp" });
@@ -150,7 +150,7 @@ describe("championshipShape (quick task 261009-kt3, D1)", () => {
     expect(championshipShape(["2026cascmp", "2026cancmp"])).toEqual({ kind: "multiple", keys: ["2026cancmp", "2026cascmp"] });
   });
 
-  it("a lone division key is not a single championship (quick task 261010-66y, D2)", () => {
+  it("a lone division key is not a single championship", () => {
     // A division without its siblings or its finals event: the artifact has
     // seen one division's rows and nothing else of that championship, so the
     // single event proof must never run on it.

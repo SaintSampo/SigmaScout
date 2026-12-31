@@ -245,7 +245,7 @@ describe("the award-qualified set is filtered three ways", () => {
  * award's finality from the same district wide map the reservation reads.
  * Engineering Inspiration and Rookie All Star stay award only invites here.
  */
-describe("an award at an event the team has no district tier row for (261007-jvz)", () => {
+describe("an award at an event the team has no district tier row for", () => {
   function fmaShape(awardEventKey: string, extraTeams: DistrictTeam[] = []) {
     return artifactOf(
       [
@@ -376,7 +376,7 @@ describe("rewinding is monotonically more conservative", () => {
   });
 });
 
-describe("one points slot held back per Impact award still to come (260925-ms7)", () => {
+describe("one points slot held back per Impact award still to come", () => {
   /**
    * The `2025fnc` `frc3229` shape, at its smallest. Event `a` is over and
    * awarded; event `b` is over and awarded too, and its Impact went to `frc3`.
@@ -518,7 +518,7 @@ describe("the projection order is the row order", () => {
   });
 });
 
-describe("the pooled remaining-points lock at a position (260925-pl6)", () => {
+describe("the pooled remaining-points lock at a position", () => {
   /**
    * Fifteen teams, twelve points slots, one district event still wholly ahead
    * of every one of them. The leader sits 83 points clear of the rest, which is
@@ -595,7 +595,7 @@ describe("the pooled remaining-points lock at a position (260925-pl6)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261005-04t, D-01: the floor holds DISTRICT TIER points only.
+// The floor holds DISTRICT TIER points only.
 // ---------------------------------------------------------------------------
 
 /**
@@ -617,7 +617,7 @@ function repoFile(relative: string): string {
 const ALL_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: true };
 const ALL_OPEN: DistrictStageFinality = { qual: false, alliance: false, elim: false, award: false };
 
-describe("District Championship points never reach the district lock floor (261005-04t, D-01)", () => {
+describe("District Championship points never reach the district lock floor", () => {
   /** A finished dcmp tier entry: the points a team earned at the championship, two months after week one. */
   const CHAMPIONSHIP = { eventKey: "cmp", eventName: "DCMP", week: 5, tier: "dcmp" as const, qual: 300, alliance: 0, elim: 0, award: 0, total: 300, state: FINISHED };
 
@@ -669,7 +669,7 @@ describe("District Championship points never reach the district lock floor (2610
   });
 });
 
-describe("the committed 2026 PNW fixture, district tier floor at four positions (261005-04t, D-01)", () => {
+describe("the committed 2026 PNW fixture, district tier floor at four positions", () => {
   const FIXTURE: DistrictArtifact = DistrictArtifactSchema.parse(
     JSON.parse(readFileSync(repoFile("data/fixtures/phase10/district-2026pnw.json"), "utf8"))
   );
@@ -787,11 +787,11 @@ describe("the committed 2026 PNW fixture, district tier floor at four positions 
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261008-26o: a team knocked out of the playoffs has its playoff
+// A team knocked out of the playoffs has its playoff
 // points settled at once.
 // ---------------------------------------------------------------------------
 
-describe("a decided playoff placement settles that team's playoff points (261008-26o)", () => {
+describe("a decided playoff placement settles that team's playoff points", () => {
   /** Qualification and alliance selection done, playoffs and awards open: the event at Now, mid playoffs. */
   const LIVE: DistrictEventState = { qualMatchesPlayed: 12, qualMatchesTotal: 12, alliancesPicked: true, playoffsDone: false, awardsPosted: false };
   const OPEN_PLAYOFFS: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
@@ -905,12 +905,12 @@ describe("a decided playoff placement settles that team's playoff points (261008
   });
 
   // -------------------------------------------------------------------------
-  // Quick task 261009-uhb: the settled playoff points this module puts in
+  // The settled playoff points this module puts in
   // floors come off that event's playoff pool, so a pooled lock shown at
   // Alliances final is still shown once an alliance is decided.
   // -------------------------------------------------------------------------
 
-  describe("the pooled pool nets out the settled playoff points already in floors (261009-uhb)", () => {
+  describe("the pooled pool nets out the settled playoff points already in floors", () => {
     /**
      * Twelve teams at one finished event rewound to Playoffs open, nine DCMP
      * slots, one held back for the event's Impact award, so eight slots are
@@ -990,11 +990,11 @@ describe("a decided playoff placement settles that team's playoff points (261008
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261012-mw2: a team still in a playoff bracket carries the playoff
+// A team still in a playoff bracket carries the playoff
 // points it has secured in its floor.
 // ---------------------------------------------------------------------------
 
-describe("the secured playoff minimum in the District Locks floors (quick task 261012-mw2)", () => {
+describe("the secured playoff minimum in the District Locks floors", () => {
   // EVERY SECURED VALUE BELOW IS WORKED BY HAND from TBA's pay rule
   // (`packages/core/districts/securedPlayoffPoints.ts`) at the district tier:
   // an alliance that has won sf7 or sf8 holds 13 table points over two
@@ -1131,7 +1131,7 @@ describe("the secured playoff minimum in the District Locks floors (quick task 2
 
     it("counts a team's points once where its settled value is exact and a secured minimum stands beside it", () => {
       const open = at(district(100), {}).model.pooledRemainingPoints;
-      // Third place decided: TBA's own 13 on three rows, exact, 39 off the pool (quick task 261009-uhb).
+      // Third place decided: TBA's own 13 on three rows, exact, 39 off the pool.
       expect(at(district(100), { placements: SETTLED_THIRD }).model.pooledRemainingPoints).toBe(open - 39);
       // The same 13 secured beside the exact 13: 39 off the pool, never 78.
       expect(at(district(100), { placements: SETTLED_THIRD, secured: { frc2: 13, frc3: 13, frc4: 13 } }).model.pooledRemainingPoints).toBe(open - 39);

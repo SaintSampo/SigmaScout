@@ -65,9 +65,9 @@ interface TbaEventRecord {
   /** `/event/{key}/awards` payload. `undefined` means "the stub answers 404" — no test should reach it. */
   awards?: unknown;
   awardsEtag?: string;
-  /** Forces `/event/{key}/awards` to answer this status with no body, modelling a TBA failure (quick task 261009-r9x). */
+  /** Forces `/event/{key}/awards` to answer this status with no body, modelling a TBA failure. */
   awardsStatus?: number;
-  /** The awards response carries NO ETag header, so it can never be asked conditionally and never reads as settled (quick task 261009-tx6). */
+  /** The awards response carries NO ETag header, so it can never be asked conditionally and never reads as settled. */
   awardsNoEtag?: boolean;
 }
 
@@ -130,7 +130,7 @@ function makeTbaFetchStub(events: Map<string, TbaEventRecord>, districts: Map<st
       return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }) };
     }
 
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
+    // The roster pass's conditional poll, answered 304 by
     // default so every expectation in this file holds unchanged. BEFORE the
     // fallthrough throw, which would otherwise turn one extra request per open
     // window into a per-window `roster-failed` warning.
@@ -142,7 +142,7 @@ function makeTbaFetchStub(events: Map<string, TbaEventRecord>, districts: Map<st
 }
 
 /**
- * 12:01:00Z ON PURPOSE (quick task 261009-tx6). The district pass reads the
+ * 12:01:00Z ON PURPOSE. The district pass reads the
  * UTC minute of the tick: a multiple of 5 is when a district with nothing live
  * is asked, and a multiple of 15 is a forced look. Minute 1 is neither, so
  * every test that does not name its minute runs on an ordinary tick. A test
@@ -265,7 +265,7 @@ function eventPointsEntry(eventKey: string, total: number, districtCmp = false) 
 /**
  * `frc1` has now played `2026wayak` for 50 more points; `frc2` and `frc3` are unchanged.
  *
- * Five of the 50 are PLAYOFF points (quick task 261009-vp9): the live awards
+ * Five of the 50 are PLAYOFF points: the live awards
  * flag waits until some row at the event carries a playoff point, and every
  * award test below means an event whose playoff points are in. The total is
  * unchanged, and no row at the event carries the winner's 30, so every
@@ -575,13 +575,13 @@ describe("runTick — the four state facts", () => {
     expect(districtPuts(r2)).toHaveLength(0);
     expect(result.districtsUnchanged).toBe(1);
     // No awards cursor row for the event, so no awards request before the gate
-    // either (quick task 261009-r9x): this district cost one TBA request.
+    // either: this district cost one TBA request.
     expect(awardsRequests(fetchMock)).toHaveLength(0);
   });
 });
 
 // ---------------------------------------------------------------------------
-// The awards flag and the winner records (quick task 261009-r9x).
+// The awards flag and the winner records.
 //
 // The flag turns true only once the awards list holds a judged award (anything
 // other than Winner and Finalist) AND some team's row at the event carries
@@ -630,7 +630,7 @@ interface TickReport {
   readonly districtReads: number;
   /** `v1/district/` puts this tick, parsed. */
   readonly written: ReturnType<typeof DistrictArtifactSchema.parse>[];
-  /** Every awards request this tick with the event it asked about, in order (quick task 261009-tx6). */
+  /** Every awards request this tick with the event it asked about, in order. */
   readonly awardsAsked: { readonly eventKey: string; readonly ifNoneMatch: string | undefined }[];
 }
 
@@ -645,7 +645,7 @@ interface Harness {
   readonly fetchMock: ReturnType<typeof vi.fn>;
   /** Runs the real `runTick` one minute after the last `tick()`, starting at `NOW_MS`. */
   tick(): Promise<TickReport>;
-  /** Runs the real `runTick` at an explicit clock (quick task 261009-tx6). Does not move `tick()`'s own counter. */
+  /** Runs the real `runTick` at an explicit clock. Does not move `tick()`'s own counter. */
   tickAt(nowMs: number): Promise<TickReport>;
   /** The district artifact R2 holds right now, parsed. Read by the test, counted nowhere. */
   current(): WrittenArtifact;
@@ -748,7 +748,7 @@ function isoAt(ms: number): string {
  * Seeds an awards cursor row as the pass leaves one: the ETag of the last list
  * it merged, and the time that ETag last changed, `minutesBefore` minutes
  * before `clockMs`. `null` minutes leaves the change time null, which is the
- * row Worker 33d0ded7 (quick task 261009-r9x) wrote.
+ * row Worker 33d0ded7 wrote.
  */
 function seedAwardsRow(d1: FakeD1Database, eventKey: string, tbaEtag: string | null, minutesBefore: number | null, clockMs: number = NOW_MS): void {
   const key = `__event_awards__:${eventKey}`;
@@ -787,7 +787,7 @@ function expectNoSecretInWarns(warnSpy: WarnSpy): void {
   }
 }
 
-describe("runTick — the awards flag waits for a judged award and its points, tick by tick (261009-r9x)", () => {
+describe("runTick — the awards flag waits for a judged award and its points, tick by tick", () => {
   it("tick by tick: Winner and Finalist first, then Impact, then its points, then an hour with the list unchanged, then a late award, then nothing", async () => {
     // The window stays live for hours, so the event is still asked every tick
     // once the hour has passed.
@@ -1151,7 +1151,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     // 12:02. Without the marker this tick would be a conditional 304 on an
     // unchanged list, the gate would stay shut, and the list would never be
     // read again. With it the list is merged. A list stored over a marker
-    // reads as changed now (quick task 261009-tx6), so the flag waits.
+    // reads as changed now, so the flag waits.
     const listStoredAt = NOW_MS + MINUTE_MS;
     delete h.events.get(LIVE_EVENT)!.awardsStatus;
     const second = await h.tickAt(listStoredAt);
@@ -1200,7 +1200,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
 });
 
 // ---------------------------------------------------------------------------
-// The settle time (quick task 261009-tx6, D1). The flag needs a third fact: the
+// The settle time. The flag needs a third fact: the
 // awards list unchanged for 60 minutes. The awards cursor row holds the ETag of
 // the last list merged and, in `last_advanced_at`, the time that ETag last
 // changed. Every unknown reads as changed NOW.
@@ -1208,7 +1208,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
 // Every clock in this describe has a UTC minute that is not a multiple of 5.
 // ---------------------------------------------------------------------------
 
-describe("runTick — the awards flag also waits for the list to settle for an hour (261009-tx6)", () => {
+describe("runTick — the awards flag also waits for the list to settle for an hour", () => {
   /** The live event finished, a judged list under one ETag, and the rankings already carrying frc3's award points. */
   function settleHarness(options: HarnessOptions = {}): Harness {
     const h = makeHarness({ windows: [longLiveWindow()], ...options });
@@ -1542,7 +1542,7 @@ describe("runTick — the awards fetch", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The day long watch (quick task 261009-tx6, D2).
+// The day long watch.
 //
 // The district pass is handed a WATCH SET: every district window of the
 // manifest that is live or ended within the last 24 hours, beside the windows
@@ -1586,7 +1586,7 @@ interface WatchEvent {
  * listed event, carrying that event's state.
  *
  * frc1's one PLAYOFF point is there because the live awards flag waits until
- * some row at the event carries a playoff point (quick task 261009-vp9), and
+ * some row at the event carries a playoff point, and
  * every watched event here means an event whose playoff points are in. No
  * row carries the winner's 30, so every category of a waiting event still
  * reads open until its flag turns true.
@@ -1682,7 +1682,7 @@ function passCursorReads(d1: FakeD1Database): string[][] {
 
 const NO_DISTRICT_WORK = { districtsConsidered: 0, districtsRefreshed: 0, districtsUnchanged: 0, districtsFailed: 0 };
 
-describe("runTick — the district pass watches an event for a day after its window (261009-tx6)", () => {
+describe("runTick — the district pass watches an event for a day after its window", () => {
   describe("what a tick with nothing to watch costs", () => {
     // Minute 12:15, a forced look, so nothing here is cheap by accident.
     const AT = clockAt(12, 15);
@@ -1741,7 +1741,7 @@ describe("runTick — the district pass watches an event for a day after its win
       expect(report.result).toMatchObject({ districtsConsidered: 1, districtsRefreshed: 0, districtsUnchanged: 1, districtsFailed: 0 });
     });
 
-    it("minute 12:05, a one-event webhook tick (quick task 261019-ooj): the recently-ended watch is dropped, so no TBA request and no district work", async () => {
+    it("minute 12:05, a one-event webhook tick: the recently-ended watch is dropped, so no TBA request and no district work", async () => {
       const h = quietDistrict(clockAt(12, 5));
       seedCursor(h.d1, districtRankingsCursorKey(DISTRICT_KEY), "rank-etag-1", null);
 
@@ -2199,7 +2199,7 @@ describe("runTick — the district pass watches an event for a day after its win
 });
 
 // ---------------------------------------------------------------------------
-// THE AWARD STAGE REPLAY, on real data (quick task 261009-tx6, D4).
+// THE AWARD STAGE REPLAY, on real data.
 //
 // Every district tier event of the committed 2026 PNW district artifact
 // (`data/fixtures/phase10/district-2026pnw.json`) is rewound to the moment its
@@ -2246,7 +2246,7 @@ describe("runTick — the district pass watches an event for a day after its win
 // events whose list has stood for 60 minutes and for 12 hours.
 // ---------------------------------------------------------------------------
 
-describe("runTick — a list that lacks an award its event gives turns the flag true at 12 unchanged hours and not before (261009-vp9)", () => {
+describe("runTick — a list that lacks an award its event gives turns the flag true at 12 unchanged hours and not before", () => {
   const TWELVE_HOURS_IN_MINUTES = 12 * 60;
 
   /** Winner, Finalist and one judged award that records nothing. No Impact award. */
@@ -2334,7 +2334,7 @@ describe("runTick — a list that lacks an award its event gives turns the flag 
   });
 });
 
-describe("runTick — the award stage of every 2026 PNW district event, replayed through the watch (261009-tx6)", () => {
+describe("runTick — the award stage of every 2026 PNW district event, replayed through the watch", () => {
   type Artifact = ReturnType<typeof DistrictArtifactSchema.parse>;
   type ArtifactTeam = Artifact["teams"][number];
 

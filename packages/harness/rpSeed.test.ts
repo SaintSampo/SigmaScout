@@ -138,7 +138,7 @@ describe("the D1 seed carries the RP beliefs", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Shape 16 (quick task 260914-01x): the seed carries the RP mean shift on the
+// Shape 16: the seed carries the RP mean shift on the
 // LEAGUE row, and the pre-schedule filler prices with it.
 // ---------------------------------------------------------------------------
 

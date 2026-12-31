@@ -346,7 +346,7 @@ describe("SigmaScoreAccumulator.foldMatch — demo and card-driven zero scores",
     return accumulator;
   }
 
-  it("a preseason Week 0 match (type 100) folds NOTHING, while the same match at an official or an offseason event folds (quick task 260919-368)", () => {
+  it("a preseason Week 0 match (type 100) folds NOTHING, while the same match at an official or an offseason event folds", () => {
     const uneven = { redScore: 140, blueScore: 60 };
     const preseason = new SigmaScoreAccumulator();
     preseason.foldMatch(match({ ...uneven, eventType: 100 }), PREDICTION);

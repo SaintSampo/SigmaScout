@@ -268,7 +268,7 @@ describe("buildVerdictModel on an outcome cell", () => {
     expect(model.chart.kind).toBe("outcomes");
     if (model.chart.kind !== "outcomes") return;
     expect(model.chart.label).toBe("Playoff outcomes");
-    // The implicit row is gone from the list (261007-3ik) while the headline
+    // The implicit row is gone from the list while the headline
     // and tiles above still count it.
     expect(model.chart.rows.map((row) => row.key)).toEqual(["winner", "finalist", "third", "fourth"]);
   });
@@ -412,7 +412,7 @@ describe("the source chips", () => {
       { id: "x:eventTotal", cell: "eventTotal", kind: "final", earned: 99 } satisfies DistrictLedgerCell,
       { id: "x:grandTotal", cell: "grandTotal", kind: "notYetPriced" },
     ];
-    // THE SAME PRICING THE TABLE CELL RECEIVES (261008-3il), so a chip prints
+    // THE SAME PRICING THE TABLE CELL RECEIVES, so a chip prints
     // exactly what the table prints, pays line included.
     const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
     const qualLines = openCellLines(qual, pricing);
@@ -428,7 +428,7 @@ describe("the source chips", () => {
   });
 });
 
-describe("verdictCategoryChips on a settled Playoffs value that is not exact (quick task 261010-66y, D6)", () => {
+describe("verdictCategoryChips on a settled Playoffs value that is not exact", () => {
   it("prints up to N in the Playoffs chip's figure, and the plain integer for an exact value", () => {
     const cellsWith = (elim: ChampLedgerCell): ChampLedgerCell[] => [
       { id: "x:qual", cell: "qual", kind: "final", earned: 30 },
@@ -444,7 +444,7 @@ describe("verdictCategoryChips on a settled Playoffs value that is not exact (qu
   });
 });
 
-describe("buildVerdictModel on a Playoffs cell names the cell's best guess finish (261014-i1c)", () => {
+describe("buildVerdictModel on a Playoffs cell names the cell's best guess finish", () => {
   const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
   const counts = sparse(CEILINGS.elim, [[0, 34], [7, 16], [13, 20], [20, 15], [30, 15]]);
 
@@ -499,7 +499,7 @@ describe("buildVerdictModel on a Playoffs cell names the cell's best guess finis
   });
 });
 
-describe("buildVerdictModel on a Playoffs cell that carries the route view (261014-jfx)", () => {
+describe("buildVerdictModel on a Playoffs cell that carries the route view", () => {
   const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
 
   /** A Playoffs cell over `pairs` with a route view of `notSelected` draws. */

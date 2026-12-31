@@ -44,7 +44,7 @@ describe("shouldPollEventArtifact", () => {
     expect(shouldPollEventArtifact(artifact([NOW - SCHEDULE_STALE_AFTER_MS]), NOW)).toBe(true);
   });
 
-  it("true for an empty upcoming with a current schedule while the event is not over: the gap between the last qualification match and the playoff schedule (quick task 261017-doy)", () => {
+  it("true for an empty upcoming with a current schedule while the event is not over: the gap between the last qualification match and the playoff schedule", () => {
     expect(shouldPollEventArtifact(artifact([], [NOW - 3_600_000]), NOW)).toBe(true);
   });
 
@@ -94,7 +94,7 @@ describe("shouldPollTeamArtifact", () => {
   const played = (sortTime?: number) => ({ actualWinner: "red" as const, ...(sortTime !== undefined ? { sortTime } : {}) });
 
   /**
-   * REPLACES `teamEventNeedsLivePricing` (quick task 260923-3w7), which asked a
+   * REPLACES `teamEventNeedsLivePricing`, which asked a
    * different question for a page that no longer exists in that form: "should
    * this robot page FETCH that event's artifact?", so it could rebuild its live
    * rows from one. The tick writes the team artifact again, so the page reads
@@ -181,7 +181,7 @@ describe("the district artifact's own poll gate (phase 10)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The Events page list's poll gate (quick task 261024-jdz)
+// The Events page list's poll gate
 // ---------------------------------------------------------------------------
 
 describe("shouldPollEventsList", () => {

@@ -311,11 +311,11 @@ describe("MatchRobotGrid", () => {
   });
 
   /**
-   * Quick task 260920-qzf: a `live`-block-derived row carries a value but no
+   * A `live`-block-derived row carries a value but no
    * percentile — this is what `tierCuts` is for. `phaseAuto` (index 0 of
    * `METRIC_CELLS`) is the fixture's percentile-less metric here.
    */
-  describe("tierCuts fallback (260920-qzf)", () => {
+  describe("tierCuts fallback", () => {
     const NO_PERCENTILE_TIER_CUTS: SeasonTierCuts = { phaseAuto: { cuts: [8, 12, 18] } };
 
     /** `resolvedRecord` with `phaseAuto`'s percentile stripped — a live-folded row's exact shape. */

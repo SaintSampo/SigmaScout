@@ -186,7 +186,7 @@ describe("selectMatchesChronological — offseason exclusion", () => {
     expect(withoutOffseason).toEqual(["2024normal_qm1"]);
   });
 
-  it("omits PRESEASON Week 0 (type 100) matches too, which the corpus does NOT flag is_offseason (quick task 260919-368)", () => {
+  it("omits PRESEASON Week 0 (type 100) matches too, which the corpus does NOT flag is_offseason", () => {
     // The shape the real corpus has: `is_offseason` is derived from type 99
     // alone, so a Week 0 event arrives with the flag FALSE. Filtering on the
     // flag let it through to the ratings and the scored set; the loader filters
@@ -763,7 +763,7 @@ describe("team_media — corpus table and accessors", () => {
     ]);
   });
 
-  it("selectTeamKeysForYear omits teams seen only at excludeEventKeys events, and is unchanged when the option is absent (quick task 260929-mcf)", () => {
+  it("selectTeamKeysForYear omits teams seen only at excludeEventKeys events, and is unchanged when the option is absent", () => {
     upsertEvent(db, event({ eventKey: "2024live" }));
     upsertEvent(db, event({ eventKey: "2024dead" }));
     upsertMatch(db, match({ matchKey: "2024live_qm1", eventKey: "2024live", redTeams: ["frc1", "frc2", "frc3"], blueTeams: ["frc4", "frc5", "frc6"] }));
@@ -806,7 +806,7 @@ describe("team_media — corpus table and accessors", () => {
 });
 
 /**
- * D-4 (quick task 260903-n2o): `selectCorpusSeasons` is the corrected source
+ * D-4: `selectCorpusSeasons` is the corrected source
  * of `aggregateScores`' `corpusSeasons` — the corpus itself, never a
  * `--seasons` CLI range.
  */

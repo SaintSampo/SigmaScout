@@ -1,5 +1,5 @@
 /**
- * Content coverage for `alliancePicksContent.ts` (quick task 261014-ol7).
+ * Content coverage for `alliancePicksContent.ts`.
  *
  * The same three jobs, in the same deliberately different styles, as
  * `awardsContent.test.ts` and `districtLedgerContent.test.ts`.

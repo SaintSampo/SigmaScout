@@ -1,5 +1,5 @@
 /**
- * Quick task 260920-q75, Task 2: the offline seed's fourth file
+ * The offline seed's fourth file
  * (`emitCursorSeedSql`) and its companion `SEED-COMMANDS.txt` writer
  * (`writeSeedCommandsFile`).
  *
@@ -244,7 +244,7 @@ describe("emitCursorSeedSql — reserved-key refusal (fallback: string match, no
   });
 });
 
-describe("emitCursorSeedSql — the live ingest state key (quick task 261004-uyc)", () => {
+describe("emitCursorSeedSql — the live ingest state key", () => {
   it("names the reserved key and is recognised as reserved", () => {
     expect(liveIngestCursorKey("2026vari")).toBe("__live_ingest__:2026vari");
     expect(isReservedEventCursorKey(liveIngestCursorKey("2026vari"))).toBe(true);

@@ -133,7 +133,7 @@ const PNW_ONE_EVENT = runDistrict("2026pnw", [["2026wabon", "2026-03-05"]]);
 const iso = (ms: number): string => new Date(ms).toISOString();
 const liveKeys = (districts: readonly RunDistrict[], nowMs: number): string[] => liveDistrictEventsAt(db, { districts, nowMs }).map((entry) => entry.eventKey);
 
-describe("liveDistrictEventsAt: a district event is live inside its window and for 24 hours after it (261010-jyn D1)", () => {
+describe("liveDistrictEventsAt: a district event is live inside its window and for 24 hours after it", () => {
   it("a district event with matches is live at its first match, with the builder's own bounds", () => {
     districtRow("pnw");
     measured("2026wabon");
@@ -369,7 +369,7 @@ describe("checkLiveDistricts: a run that uploads skips a live district (261010-j
   });
 });
 
-describe("seasonUploadPlan: what one season uploads once the skipped districts are known (261010-jyn R13)", () => {
+describe("seasonUploadPlan: what one season uploads once the skipped districts are known", () => {
   it("nothing skipped: every district is published and the index is this run's", () => {
     expect(seasonUploadPlan({ districtKeys: ["2026a", "2026b", "2026c"], skipped: new Set() })).toEqual({ publish: ["2026a", "2026b", "2026c"], skip: [], index: "composed" });
   });
@@ -432,7 +432,7 @@ async function carry(answer: () => string | null | Error, skipped: readonly stri
   return { lines, calls, result, error };
 }
 
-describe("carryPublishedIndex: a skipped district keeps the row that is published now (261010-jyn R13, R14)", () => {
+describe("carryPublishedIndex: a skipped district keeps the row that is published now", () => {
   it("takes the published row of the skipped district whole, and keeps this run's other rows, row order, stamps and year", async () => {
     const { lines, calls, result, error } = await carry(() => JSON.stringify(PUBLISHED_INDEX), ["2026b"]);
 
@@ -499,7 +499,7 @@ describe("carryPublishedIndex: a skipped district keeps the row that is publishe
   }
 });
 
-describe("liveDistrictEventsAt: an event the builder can give no window (261010-jyn D1, R4)", () => {
+describe("liveDistrictEventsAt: an event the builder can give no window", () => {
   const NO_WINDOW_EVENT = runDistrict("2026pnw", [["2026wabon", "not-a-date"]]);
 
   it("no match and a start date that does not parse: live in the clock's UTC year only, with basis no-window and no instants", () => {
@@ -690,7 +690,7 @@ describe("checkLiveDistricts: the override, the notice and the check that cannot
 // The evidence rule
 // ---------------------------------------------------------------------------
 
-describe("calendarWatchEventsAt: the events whose calendar window plus 24 hours is open at the clock (261010-jyn R18, R19)", () => {
+describe("calendarWatchEventsAt: the events whose calendar window plus 24 hours is open at the clock", () => {
   const PROBE = probeWindowFor("2026-03-05", 0)!;
   const CALENDAR_UNTIL = PROBE.endMs + WATCH;
   const watchKeys = (districts: readonly RunDistrict[], nowMs: number, exclude?: ReadonlySet<string>): Array<[string, string[]]> =>
@@ -832,7 +832,7 @@ function threeTeams(state: EventState | undefined, points: Partial<Record<"frc1"
 const ONLY_EVENT = new Set([EVENT]);
 const kindsOf = (evidence: readonly LiveEvidence[]): string[] => evidence.map((entry) => entry.kind);
 
-describe("compareForLiveEvidence, rule (i): this run would raise an awards flag the published file does not hold true (261010-jyn R20)", () => {
+describe("compareForLiveEvidence, rule (i): this run would raise an awards flag the published file does not hold true", () => {
   it("published false on every row and this run true is one awardsPostedRaised", () => {
     expect(compareForLiveEvidence(threeTeams(NOT_POSTED), threeTeams(POSTED), ONLY_EVENT)).toEqual([
       { districtKey: DISTRICT_KEY, eventKey: EVENT, kind: "awardsPostedRaised", published: "false", next: "true" },
@@ -899,7 +899,7 @@ describe("compareForLiveEvidence, rule (i): this run would raise an awards flag 
   });
 });
 
-describe("compareForLiveEvidence, rule (ii): this run would write a lower point value than the published file holds (261010-jyn R21)", () => {
+describe("compareForLiveEvidence, rule (ii): this run would write a lower point value than the published file holds", () => {
   for (const category of EVIDENCE_POINT_CATEGORIES) {
     it(`${category} lower by itself is one pointsLowered naming the team, the category and both values`, () => {
       const published = threeTeams(POSTED, { frc2: { ...BASE_POINTS, [category]: BASE_POINTS[category] + 3 } });
@@ -950,7 +950,7 @@ describe("compareForLiveEvidence, rule (ii): this run would write a lower point 
   });
 });
 
-describe("compareForLiveEvidence: only the events handed in, in a fixed order (261010-jyn)", () => {
+describe("compareForLiveEvidence: only the events handed in, in a fixed order", () => {
   /** Both differences at both events: this run raises the flag and lowers frc2's qual and frc1's award. */
   function bothEvents(): { published: DistrictArtifact; next: DistrictArtifact } {
     const rows = (state: EventState, frc1: Points, frc2: Points): TeamSpec[] => [

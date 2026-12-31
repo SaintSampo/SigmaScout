@@ -45,7 +45,7 @@ import { FakeR2Bucket } from "./support/fakeR2.js";
 // Fakes
 // ---------------------------------------------------------------------------
 
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
+// THE FAKE KV BINDING IS GONE: the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
 // fake instead of into a second store that production never wrote to.
 
@@ -102,7 +102,7 @@ function tbaMatch(f: MatchFixture, played: boolean): unknown {
 let revealed = 0;
 
 /**
- * What the stub answers `/event/{key}/matches` with (quick task 260925-uy5).
+ * What the stub answers `/event/{key}/matches` with.
  * `"200"` is every pre-existing case's behaviour; `"304"` isolates the roster
  * pass, so a roster case asserts the roster write and nothing else.
  */
@@ -271,7 +271,7 @@ describe("the live tick's team half is one read and one write per touched team",
   });
 });
 
-// TWO DESCRIBES STOOD HERE AND ARE DELETED (quick task 260923-3w6), eight cases
+// TWO DESCRIBES STOOD HERE AND ARE DELETED, eight cases
 // in all. "The live block accumulates across ticks" pinned the block's row order,
 // its per-match rosters and metrics, its position last in the body and its Sigma
 // header; "the live block's failure modes are logged, not silent" pinned that the
@@ -346,7 +346,7 @@ describe("runGlobalRebuild's touched-team bookkeeping", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A POSTED BUT UNSCORED SCHEDULE (quick task 260925-uy5). Before it, an event
+// A POSTED BUT UNSCORED SCHEDULE. Before it, an event
 // whose match poll 200d with nothing played returned `unchanged` and wrote
 // nothing at all, so seven promoted offseason events served a stub with zero
 // upcoming rows while TBA already had their full schedules. These cases pin the
@@ -460,7 +460,7 @@ describe("schedule-only pricing: a 200 that folds nothing but leaves a schedule"
 });
 
 // ---------------------------------------------------------------------------
-// THE ROSTER PASS (quick task 260925-uy5). One conditional
+// THE ROSTER PASS. One conditional
 // `GET /event/{key}/teams/simple` per open window per tick, appending the teams
 // TBA says are registered. These cases pin what a 304, an empty roster and an
 // already-complete roster each cost — nothing beyond the etag — and the combined
@@ -741,13 +741,13 @@ describe("the live Sigma on the event row", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE EVENTS LIST (quick task 261024-jdz). The Events page Matches column used
+// THE EVENTS LIST. The Events page Matches column used
 // to freeze at its publish-time value during a live event, because the live tick
 // wrote the event, team and teams artifacts and never the list. These cases drive
 // the real `runTick` and read the list back out of R2.
 // ---------------------------------------------------------------------------
 
-describe("the events list (quick task 261024-jdz)", () => {
+describe("the events list", () => {
   const LIST_KEY = artifactKey({ page: "events", year: SEASON, algorithmId: "opr", version: opr.version });
 
   function listRow(eventKey: string, overrides: Record<string, unknown> = {}) {

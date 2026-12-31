@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// `eventSchedule.ts` (260915-m4j): the publisher's schedule-currency rule, reused by the web for polling and team-page fetches.
+// `eventSchedule.ts`: the publisher's schedule-currency rule, reused by the web for polling and team-page fetches.
 // `districtRankingsMerge.ts` (10-03): the one shared producer of the merged
 // district shape. The live Worker bundles it, so it is held to the FULL
 // assertion — no Node built-in AND nothing under `packages/core/algorithms/`.
@@ -48,10 +48,10 @@ const ALLIANCE_WIN_PROBABILITY_ENTRY_POINT = resolve(HERE, "..", "core", "algori
 // callers are a browser Web Worker (10-07) and the offline publisher (10-06),
 // so a Node built-in anywhere in its reachable graph would break the web build.
 const LEDGER_SIMULATION_ENTRY_POINT = resolve(HERE, "..", "core", "districts", "ledgerSimulation.ts");
-// `pickDraft.ts` (quick task 261014-ol6): the shipped weighted pick draft's pmf.
+// `pickDraft.ts`: the shipped weighted pick draft's pmf.
 // The web bundle and both Web Workers reach it through the two input builders.
 const PICK_DRAFT_ENTRY_POINT = resolve(HERE, "..", "core", "districts", "pickDraft.ts");
-// The as-of modules (quick task 261005-5g0): the rewound Locks views and the
+// The as-of modules: the rewound Locks views and the
 // Simulation tab rebuild and price from them in the browser's Web Workers.
 // `asOfPricing.ts` reaches `spr.ts` and the season rule modules on purpose, so
 // all three are checked for Node built-ins only.

@@ -1,6 +1,6 @@
 /**
  * `selectAllEventKeysForYear` / `normalizeEventAwardsAll` /
- * `eventAwardsAllEtagKey` tests (quick task 260912-5n8 T1), plus the
+ * `eventAwardsAllEtagKey` tests, plus the
  * delete-then-insert contract of `replaceEventAwardsAll` that the positional
  * primary key depends on.
  *

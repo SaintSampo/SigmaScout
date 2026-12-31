@@ -251,7 +251,7 @@ describe("stateSnapshot.ts is Worker-safe", () => {
 });
 
 /**
- * The as-of reducer (quick task 261005-5g0). Both the offline publisher and the
+ * The as-of reducer. Both the offline publisher and the
  * live tick call `applyAsOfFold`, and the tick bundles it, so the same forbidden
  * set binds it: one reducer, two writers, never a Node-only edge.
  */
@@ -284,7 +284,7 @@ describe("asOfState.ts is Worker-safe", () => {
 
 /**
  * `rulesLoader.ts` has no production caller since the browser pricer was deleted
- * (quick task 260923-3w7) — the tick indexes `RP_RULE_MODULES` directly. It is
+ * — the tick indexes `RP_RULE_MODULES` directly. It is
  * kept, and kept under this guard, because `upcomingPricing.test.ts` still uses
  * it to prove the per-season loader hands back the very object the publisher
  * holds, and because a lazily-loaded season module is the shape any future

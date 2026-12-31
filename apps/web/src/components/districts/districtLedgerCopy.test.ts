@@ -117,7 +117,7 @@ describe("the UI-SPEC copy contract", () => {
     expect(DISTRICT_LEDGER_LOCKED_AWARD_LABEL).toBe("Locked · award");
   });
 
-  it("pins the Locks milestone picker's words with thirteen stops: sketch 024 Q's own, FIRST's five rounds and the Finals (261007-3g2)", () => {
+  it("pins the Locks milestone picker's words with thirteen stops: sketch 024 Q's own, FIRST's five rounds and the Finals", () => {
     expect(LOCKS_PICKER_EVENT_LABEL).toBe("Event");
     expect(LOCKS_PICKER_SEASON_START).toBe("Season start");
     expect(LOCKS_PICKER_LIVE).toBe("Live");
@@ -212,7 +212,7 @@ describe("the UI-SPEC copy contract", () => {
 
   // Quick task 261005-04t (D-06): once the District Championship has started,
   // the Live view shows its field, with a sixth status word.
-  it("pins the Declined label (261005-04t)", () => {
+  it("pins the Declined label", () => {
     expect(DISTRICT_LEDGER_DECLINED_LABEL).toBe("Declined");
   });
 
@@ -288,7 +288,7 @@ describe("the UI-SPEC copy contract", () => {
   });
 });
 
-describe("a settled Playoffs value that is not exact (quick task 261010-66y, D6)", () => {
+describe("a settled Playoffs value that is not exact", () => {
   it("reads up to and the rounded integer, lower case, with no dash character and no tilde", () => {
     expect(districtLedgerFinalFigure(21, true)).toBe("up to 21");
     expect(districtLedgerFinalFigure(60, true)).toBe("up to 60");
@@ -307,7 +307,7 @@ describe("a settled Playoffs value that is not exact (quick task 261010-66y, D6)
   });
 });
 
-describe("the Playoffs best guess words (quick task 261014-i1c)", () => {
+describe("the Playoffs best guess words", () => {
   it("names the four finishes in the cell's lower case words", () => {
     expect(DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS).toEqual({
       first: "1st",
@@ -332,11 +332,11 @@ describe("the Playoffs best guess words (quick task 261014-i1c)", () => {
     expect(DISTRICT_LEDGER_VERDICT_PLAYOFF_TILE_LABEL).toBe("best guess");
   });
 
-  it("gives a team on no alliance the not picked words (261008-3il)", () => {
+  it("gives a team on no alliance the not picked words", () => {
     expect(DISTRICT_LEDGER_NOT_PICKED_WORDS).toEqual({ bold: "not picked", small: "backup call only" });
   });
 
-  it("prints an outcome chance in the three cases that mean three different things, with no tilde and never 100 (261008-3il)", () => {
+  it("prints an outcome chance in the three cases that mean three different things, with no tilde and never 100", () => {
     // A whole percent for a prediction.
     expect(districtLedgerOutcomeChance(0.4)).toBe("40%");
     expect(districtLedgerOutcomeChance(0.005)).toBe("1%");
@@ -418,7 +418,7 @@ describe("the Playoffs best guess words (quick task 261014-i1c)", () => {
   });
 });
 
-describe("the open cell's chance (quick task 261008-3il)", () => {
+describe("the open cell's chance", () => {
   it("prints the cell chance as a whole percent with no tilde, capped at 99 and with no floor", () => {
     expect(districtLedgerCellChance(0.66)).toBe("66%");
     expect(districtLedgerCellChance(0.996)).toBe("99%");
@@ -428,8 +428,8 @@ describe("the open cell's chance (quick task 261008-3il)", () => {
   });
 });
 
-describe("the alliance selection route copy (quick task 260925-w4y)", () => {
-  it("names the two headline routes, bold words only (261008-3il)", () => {
+describe("the alliance selection route copy", () => {
+  it("names the two headline routes, bold words only", () => {
     expect(DISTRICT_LEDGER_SELECTION_ROUTE_WORDS).toEqual({
       captain: { bold: "captain" },
       picked: { bold: "picked" },
@@ -519,7 +519,7 @@ describe("the Champ Locks copy contract", () => {
    * FOUR ABSENCES, FOUR DIFFERENT WORDS. The em dash means the field has
    * settled and left this team out; "not yet priced" means nothing was
    * predicted at all; "not available" (the district tier's) means a prediction
-   * was attempted and refused; "out of range" (quick task 261007-mxf) means
+   * was attempted and refused; "out of range" means
    * the team is outside the simulated Locked plus In range field. Asserting
    * they are pairwise different is what stops a later edit collapsing two of
    * them into one.
@@ -537,7 +537,7 @@ describe("the Champ Locks copy contract", () => {
     for (const text of [CHAMP_LEDGER_OUT_OF_RANGE_CELL, CHAMP_LEDGER_OUT_OF_RANGE_LINE]) expect(text).not.toMatch(/[-\u2013\u2014]/);
   });
 
-  it("prints the field chance with no tilde, inside the same 5 to 99 band the status line uses (261008-3il)", () => {
+  it("prints the field chance with no tilde, inside the same 5 to 99 band the status line uses", () => {
     expect(champLedgerFieldChanceLine(0.62)).toBe("62% to be there");
     expect(champLedgerFieldChanceLine(1)).toBe("99% to be there");
     expect(champLedgerFieldChanceLine(0.995)).toBe("99% to be there");
@@ -546,7 +546,7 @@ describe("the Champ Locks copy contract", () => {
     expect(champLedgerFieldChanceLine(0.05)).toBe("5% to be there");
   });
 
-  it("caps the drawer's chance of points tile at 99 with no tilde (261008-3il)", () => {
+  it("caps the drawer's chance of points tile at 99 with no tilde", () => {
     expect(districtLedgerVerdictChanceOfPoints(1)).toBe("99%");
     expect(districtLedgerVerdictChanceOfPoints(0.62)).toBe("62%");
   });
@@ -573,7 +573,7 @@ describe("the Champ Locks copy contract", () => {
 });
 
 /**
- * THE PREDICTED CUTOFF'S COPY (quick task 260926-37q).
+ * THE PREDICTED CUTOFF'S COPY.
  *
  * The four labels, the tilde rule, the whole number en dash range, and the
  * two captions' own no dash rule.
@@ -626,7 +626,7 @@ describe("the predicted cutoff copy", () => {
     expect(likely).not.toContain("±");
   });
 
-  it("carries no dash character in any of the simulated champ cutoff copy (quick task 260927-6bf)", () => {
+  it("carries no dash character in any of the simulated champ cutoff copy", () => {
     const everyString = [
       ...Object.values(CHAMP_LEDGER_RANGE_CALL_LABELS),
       CHAMP_LEDGER_RANGE_PENDING_DESCRIPTION,
@@ -849,7 +849,7 @@ describe("locksPickerEventName", () => {
   });
 });
 
-describe("the run progress bar copy (quick task 261007-481)", () => {
+describe("the run progress bar copy", () => {
   it("pins the label and the spoken value, singular for one event", () => {
     expect(DISTRICT_LEDGER_RUN_PROGRESS_LABEL).toBe("Simulation progress");
     expect(districtLedgerRunProgressText(3, 9)).toBe("3 of 9 events simulated");

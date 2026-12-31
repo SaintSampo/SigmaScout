@@ -239,7 +239,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
   it("the counted columns really moved: over a tick counted artifact, at least one row's record differs from the one it held", () => {
     // Non-vacuity for the case above — without this, a merge that silently
     // stopped counting would still pass it. The existing artifact carries the
-    // tick counted marker (quick task 261004-uyc): an artifact holding TBA's own
+    // tick counted marker: an artifact holding TBA's own
     // ranks and NO marker is never counted over, which the next case pins.
     const counted = countedExistingEvent();
     const written = mergeEvent({ existing: counted });
@@ -248,7 +248,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
     expect(written.standings).toEqual({ source: "tick-counted", ranked: true });
   });
 
-  it("an artifact carrying TBA's official ranks keeps rank, record and rp through the merge and gains no standings marker (quick task 261004-uyc)", () => {
+  it("an artifact carrying TBA's official ranks keeps rank, record and rp through the merge and gains no standings marker", () => {
     const offline = offlineEventArtifact();
     const written = mergeEventRaw({ existing: existingEvent() }) as { teams: EventArtifact["teams"] };
     expect(written).not.toHaveProperty("standings");
@@ -283,7 +283,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
         "matches",
         "upcoming",
         "teams",
-        // Quick task 260923-3w7: a bootstrap merge folds a played qualification
+        // A bootstrap merge folds a played qualification
         // row, so it counts this event's standings and says so. It is the one
         // key added to this set since the bootstrap shape was pinned.
         "standings",
@@ -293,7 +293,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
 });
 
 // ---------------------------------------------------------------------------
-// tierCuts carry-forward (quick task 260920-qzf)
+// tierCuts carry-forward
 // ---------------------------------------------------------------------------
 
 const SAMPLE_TIER_CUTS = { total: { cuts: [31.17, 52.4, 88.05] }, phaseAuto: { cuts: [7.2, 12.86, 24.1] } };
@@ -450,7 +450,7 @@ describe("mergeTeamSeasonArtifact keeps every key the tick does not own", () => 
 });
 
 // ---------------------------------------------------------------------------
-// tierCuts carry-forward on the TEAM-SEASON artifact (quick task 260923-3x0)
+// tierCuts carry-forward on the TEAM-SEASON artifact
 //
 // The same policy `mergeEventArtifact` has above, and for the same reason: the
 // block is publisher-owned, built from a season pool the Worker does not hold,
@@ -498,7 +498,7 @@ describe("mergeTeamSeasonArtifact preserves tierCuts through a live tick", () =>
 });
 
 // ---------------------------------------------------------------------------
-// rosterRows (quick task 260925-uy5): TBA's registered roster, appended to the
+// rosterRows: TBA's registered roster, appended to the
 // ONE merge. These cases are about what the branch must NOT disturb as much as
 // what it adds — an existing row's order, identity and metrics, and the priced
 // `upcoming` array the same tick may have just written.
@@ -571,7 +571,7 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     // Identity and metrics per row, in published order. NOT the whole row: this
     // fixture has played matches, so `withCountedStandings` recounts
     // `rank`/`record`/`rp` on every roster row — that is pre-existing behaviour
-    // (quick task 260923-3w7) and has nothing to do with the roster branch, which
+    // and has nothing to do with the roster branch, which
     // is exactly why this asserts the fields the roster branch could plausibly
     // have touched rather than the whole object.
     const kept = written.teams.slice(0, before.length);
@@ -613,7 +613,7 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     // hardcoded expectation, so this stays true whatever the counting rule does
     // next.
     // Over a TICK COUNTED artifact: an artifact holding TBA's own ranks is never
-    // counted over (quick task 261004-uyc), so the roster branch would have
+    // counted over, so the roster branch would have
     // nothing to be "unchanged by".
     const withoutRoster = mergeWithRoster({ existing: countedExistingEvent(), rosterRows: [] });
     const withRoster = mergeWithRoster({ existing: countedExistingEvent(), rosterRows: [{ teamKey: "frc32", teamNumber: 32, nickname: "Thirty Two" }] });

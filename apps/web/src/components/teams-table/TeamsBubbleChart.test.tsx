@@ -157,7 +157,7 @@ describe("TeamsBubbleChart", () => {
 });
 
 /**
- * Coverage for the "Colour by" segmented control (quick task 260917-mwi).
+ * Coverage for the "Colour by" segmented control.
  * `TINT_ROWS` deliberately disagrees between the Total tier and the Sigma
  * tier on every row, so a test that asserts the wrong axis's tiers fails
  * loudly rather than passing by coincidence.

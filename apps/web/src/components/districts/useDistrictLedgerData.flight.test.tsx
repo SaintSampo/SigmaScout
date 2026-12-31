@@ -157,7 +157,7 @@ function flightReading(tierByEvent: ReadonlyMap<string, DistrictTier> | undefine
   return { landed, inFlight, lost, landedEntry, inFlightEntry };
 }
 
-describe("a run in flight at the hook (quick task 261012-mw2)", () => {
+describe("a run in flight at the hook", () => {
   if (MISSING.length > 0) {
     const what = `the local fixture files are absent: ${MISSING.join(", ")}`;
     if (process.env.REQUIRE_LOCAL_DATA === "1") {

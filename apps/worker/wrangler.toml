@@ -26,7 +26,7 @@ compatibility_date = "2026-08-22"
 # real bundle and tick.
 compatibility_flags = ["nodejs_compat"]
 
-# The fetch() entry (quick task 261019-ooj) is reached on this Worker's
+# The fetch() entry is reached on this Worker's
 # workers.dev URL. The TBA webhook URL is that URL plus /tba-webhook
 # (`wrangler deploy` prints the exact hostname, expected
 # sigmascout-worker.jrw4561.workers.dev). There are no routes and no custom
@@ -101,7 +101,7 @@ database_id = "8c1cee63-0567-4faa-ad74-a7721728a956"
 binding = "ARTIFACTS"
 bucket_name = "sigmascout-artifacts"
 
-# NO [[kv_namespaces]] (quick task 260923-3w4). D-18 bound a `MANIFEST` KV
+# NO [[kv_namespaces]]. D-18 bound a `MANIFEST` KV
 # namespace here as the "small, hot live-windows manifest pointer" — read at the
 # top of every tick, written rarely by the offline publish step. Nothing in this
 # repository ever wrote a value to it, so every tick paid a guaranteed KV miss

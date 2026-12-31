@@ -1,5 +1,5 @@
 /**
- * `eventAwards.ts`'s behavior contract (quick task 261009-r9x): the one
+ * `eventAwards.ts`'s behavior contract: the one
  * "awards posted" rule at both vantages, the judged award test, the award
  * points test, and the one qualifying award record builder at both tiers.
  *
@@ -49,7 +49,7 @@ describe("judgedAwardListed", () => {
 });
 
 describe("awardsPostedRule", () => {
-  // Every cell carries the playoff points fact (quick task 261009-vp9): the
+  // Every cell carries the playoff points fact: the
   // cases below turn on the other facts, and the fact has its own cases.
   const cells = [
     { judgedAwardListed: false, awardPointsPresent: false, playoffPointsPresent: true },
@@ -58,7 +58,7 @@ describe("awardsPostedRule", () => {
     { judgedAwardListed: true, awardPointsPresent: true, playoffPointsPresent: true },
   ] as const;
 
-  it("live: with a judged award, award points, every expected award listed and a settled list, the flag is false with no playoff points at the event and true with them (quick task 261009-vp9)", () => {
+  it("live: with a judged award, award points, every expected award listed and a settled list, the flag is false with no playoff points at the event and true with them", () => {
     const rest = { judgedAwardListed: true, awardPointsPresent: true, expectedAwardsListed: true, listSettled: true, listSettledLong: true } as const;
     expect(awardsPostedRule({ ...rest, playoffPointsPresent: false }, "live")).toBe(false);
     expect(awardsPostedRule({ ...rest, playoffPointsPresent: true }, "live")).toBe(true);
@@ -88,7 +88,7 @@ describe("awardsPostedRule", () => {
     expect(cells.map((facts) => awardsPostedRule(facts, "live"))).toEqual([false, false, false, false]);
   });
 
-  it("live: an expected award not listed is false at 60 settled minutes and true at 12 settled hours (quick task 261009-vp9)", () => {
+  it("live: an expected award not listed is false at 60 settled minutes and true at 12 settled hours", () => {
     const base = { judgedAwardListed: true, awardPointsPresent: true, playoffPointsPresent: true } as const;
     // Settled for 60 minutes only: the flag waits for the award.
     expect(awardsPostedRule({ ...base, expectedAwardsListed: false, listSettled: true }, "live")).toBe(false);
@@ -126,7 +126,7 @@ describe("awardsPostedRule", () => {
   });
 });
 
-describe("the awards an event gives (quick task 261009-vp9)", () => {
+describe("the awards an event gives", () => {
   it("is Impact at a district event, Impact, Winner, Engineering Inspiration and Rookie All Star at a championship, and none at a division", () => {
     expect([...expectedConsumingAwardTypes("district")].sort((a, b) => a - b)).toEqual([0]);
     expect([...expectedConsumingAwardTypes("championship")].sort((a, b) => a - b)).toEqual([0, 1, 9, 10]);
@@ -155,7 +155,7 @@ describe("the awards an event gives (quick task 261009-vp9)", () => {
   });
 });
 
-describe("awardsListSettled (quick task 261009-tx6)", () => {
+describe("awardsListSettled", () => {
   const NOW = Date.parse("2026-03-14T20:00:00.000Z");
   const ago = (ms: number): string => new Date(NOW - ms).toISOString();
 
@@ -194,7 +194,7 @@ describe("awardsListSettled (quick task 261009-tx6)", () => {
     expect(awardsListSettled("etag-1", new Date(NOW + 1000).toISOString(), "etag-1", NOW)).toBe(false);
   });
 
-  describe("with a threshold (quick task 261009-vp9)", () => {
+  describe("with a threshold", () => {
     const LONG = AWARDS_SETTLE_WITHOUT_IMPACT_MS;
 
     it("the long wait is 12 hours", () => {
@@ -227,7 +227,7 @@ describe("awardsListSettled (quick task 261009-tx6)", () => {
   });
 });
 
-describe("playoffPointsPresentAt (quick task 261009-vp9)", () => {
+describe("playoffPointsPresentAt", () => {
   const row = (eventKey: string, elim: number) => ({ eventKey, elim });
 
   it("is false when every row at the event carries zero playoff points, and for no rows at all", () => {

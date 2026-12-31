@@ -1,5 +1,5 @@
 /**
- * The Live field overlay (quick task 261005-04t, D-06), every branch.
+ * The Live field overlay, every branch.
  *
  * Hand built districts parsed through the REAL `DistrictArtifactSchema`, with
  * the raw model built by the REAL row builder and status module, so each cell's
@@ -407,7 +407,7 @@ const REGISTERED_KEYS = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"] as cons
  * `isPlayingChampionship`, which those pins were about, is pinned unchanged
  * on a proven field in the next group.
  */
-describe("O4: a started championship with no posted row does not prove the field, so the raw verdicts stand (quick task 261010-66y)", () => {
+describe("O4: a started championship with no posted row does not prove the field, so the raw verdicts stand", () => {
   const artifact = artifactOf(registeredTeams(), { dcmpSlots: 2 });
   const raw = rawFor(artifact);
   const shown = applyChampionshipFieldOverlay(raw, artifact, { atLive: true, nowYear: 2026 });
@@ -504,7 +504,7 @@ describe("O4: points not yet reported for a team (no dcmp tier eventPoints entry
  * all of whom earned their place, as Declined until their rows landed. It now
  * waits for the proven field (`packages/core/districts/dcmpFieldProof.ts`).
  */
-describe("O8: the overlay waits for the proven field (quick task 261010-66y)", () => {
+describe("O8: the overlay waits for the proven field", () => {
   const DIVISION_ONE = "cmp1";
   const DIVISION_TWO = "cmp2";
   const divisionRow = (eventKey: string, qual: number) => ({ eventKey, eventName: `District Championship ${eventKey}`, week: 5, tier: "dcmp" as const, qual, alliance: 0, elim: 0, award: 0, total: qual, state: STARTED });
@@ -683,7 +683,7 @@ describe("O6: a championship row that carries no points yet is not a decline", (
   });
 });
 
-describe("O7: the overlay asks whether the qualification NUMBER is final, not whether qualification is over on the field (quick task 261009-vp9)", () => {
+describe("O7: the overlay asks whether the qualification NUMBER is final, not whether qualification is over on the field", () => {
   /** Qualification over and alliances picked on the field. Nothing later. */
   const PICKED: DistrictEventState = { qualMatchesPlayed: 12, qualMatchesTotal: 12, alliancesPicked: true, playoffsDone: false, awardsPosted: false };
 

@@ -92,7 +92,7 @@ describe("fetchEventsArtifact", () => {
   });
 });
 
-describe("fetchEventsArtifact: cancelled rows (quick task 260929-mcf)", () => {
+describe("fetchEventsArtifact: cancelled rows", () => {
   const originalFetch = global.fetch;
 
   afterEach(() => {
@@ -153,7 +153,7 @@ describe("fetchEventsArtifact: cancelled rows (quick task 260929-mcf)", () => {
   });
 });
 
-describe("eventsQueryOptions polling (quick task 261024-jdz)", () => {
+describe("eventsQueryOptions polling", () => {
   const params = { year: 2026, algorithmId: "spr", version: "2.0.0+tuned-2026-08" };
   const options = eventsQueryOptions(params);
   const intervalFor = (data: EventsArtifact | undefined) => (options.refetchInterval as (query: unknown) => number | false)({ state: { data } });

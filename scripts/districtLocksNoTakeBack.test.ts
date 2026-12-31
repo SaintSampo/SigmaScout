@@ -51,7 +51,7 @@ function loadPin(): { artifact: DistrictArtifact; bracket: BracketSourceEvent } 
   }
 }
 
-describe("District Locks takes no lock back: 2026cthar frc2067 (261009-uhb)", () => {
+describe("District Locks takes no lock back: 2026cthar frc2067", () => {
   if (!NE_AVAILABLE || !CORPUS_AVAILABLE) {
     it.skip(GATE_MESSAGE, () => {});
     return;

@@ -103,7 +103,7 @@ import { PAGE_BUDGET_MAX_BYTES, PublishBudgetExceededError } from "./publishBudg
 // Captures the D1 seed rows instead of writing a file. Only the `skipState: false` state-block describe
 // reaches it; every other test here skips state.
 const capturedSeedRows = vi.hoisted(() => new Map<string, readonly unknown[]>());
-// `emitCursorSeedSql` (quick task 260920-q75) is stubbed alongside `emitSeedSql` for the same reason:
+// `emitCursorSeedSql` is stubbed alongside `emitSeedSql` for the same reason:
 // the `skipState: false` describe block below reaches BOTH now that publishSeasons emits a fourth seed
 // file. Captured rather than a no-op so a future test can assert on it without a second mock edit.
 const capturedCursorSeedCalls = vi.hoisted(() => [] as unknown[]);
@@ -216,7 +216,7 @@ function findEventArtifact(eventKey: string, algorithmId: string): EventArtifact
   return JSON.parse(call![2] as string) as EventArtifact;
 }
 
-/** An instant inside the default fixture event's span (start_date 2026-03-01): a zero-match event is in progress, so it is not cancelled (quick task 260929-mcf). */
+/** An instant inside the default fixture event's span (start_date 2026-03-01): a zero-match event is in progress, so it is not cancelled. */
 const IN_PROGRESS_AT = "2026-03-02T00:00:00.000Z";
 
 function seasonEvent(overrides: Partial<CorpusEvent> = {}): CorpusEvent {
@@ -2476,7 +2476,7 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
   });
 });
 
-describe("publishSeasons — tierCuts is ONE block per (algorithm, season), written to both artifact kinds (quick task 260923-3x0)", () => {
+describe("publishSeasons — tierCuts is ONE block per (algorithm, season), written to both artifact kinds", () => {
   let dir: string;
   let db: Corpus;
 
@@ -4018,7 +4018,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("a zero-match event that gets a PROBE window also gets a stub event artifact (identity and tier cuts, nothing else), and one whose window has closed gets none (quick task 260921-5qw)", async () => {
+  it("a zero-match event that gets a PROBE window also gets a stub event artifact (identity and tier cuts, nothing else), and one whose window has closed gets none", async () => {
     seedTwoEventSeason(db);
     // Both have no match, no schedule and no registered roster: exactly the 40 fall 2026 events.
     upsertEvent(db, seasonEvent({ eventKey: "2026soon", name: "Soon Invitational", eventType: 99, isOffseason: true, startDate: "2026-09-26", stateProv: "TX", country: "USA" }));
@@ -4212,7 +4212,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(artifact.pricedFrom).toBe("current-state");
   });
 
-  it("offseason events are RP eligible (261004-uyc) but still get NO pre schedule sidecar: the sidecar set is the one it was before, and an official sibling with the same schedule still gets one", async () => {
+  it("offseason events are RP eligible but still get NO pre schedule sidecar: the sidecar set is the one it was before, and an official sibling with the same schedule still gets one", async () => {
     seedTwoEventSeason(db);
     const schedule = (eventKey: string) =>
       seasonMatch({
@@ -4425,7 +4425,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     const puts = await publishPreEventPair2024(false, "qm", (target) => {
       upsertEvent(target, seasonEvent({ eventKey: "2024reg", year: 2024, name: "Registered Only", startDate: "2024-04-01" }));
       for (const teamKey of roster) upsertEventTeam(target, { eventKey: "2024reg", teamKey, fetchedAt: "2024-03-20T00:00:00.000Z" });
-    }, { computedAt: "2024-04-02T00:00:00.000Z" }); // inside 2024reg's span (start 2024-04-01): in progress, not cancelled (quick task 260929-mcf)
+    }, { computedAt: "2024-04-02T00:00:00.000Z" }); // inside 2024reg's span (start 2024-04-01): in progress, not cancelled
     const body = putBody(puts, `v1/presim/2024reg/${spr.id}@`);
     expect(body, "an unplayed event with no schedule yet must keep its pre-schedule forecast").toBeDefined();
     const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(body!));
@@ -4453,7 +4453,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     }
   );
 
-  it("the same RP-modeling fake registered under epa DOES get a sidecar, priced from its own predict with no SPR filler (quick task 260929-mat)", async () => {
+  it("the same RP-modeling fake registered under epa DOES get a sidecar, priced from its own predict with no SPR filler", async () => {
     seedTwoEventSeason(db);
 
     await publishSeasons(db, {
@@ -4468,7 +4468,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(keys.some((key) => key.startsWith(`v1/presim/2026lat/${epa.id}@`))).toBe(true);
   });
 
-  it("the sidecar roster is the qualification field: a playoff only demo robot is not ranked, and matchesPerTeam follows the real field (261007-il9)", async () => {
+  it("the sidecar roster is the qualification field: a playoff only demo robot is not ranked, and matchesPerTeam follows the real field", async () => {
     const { lateEventKey, teamKeys } = seedTwoEventSeason(db);
     upsertMatch(
       db,
@@ -4505,7 +4505,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
   });
 });
 
-describe("qualificationRosterKeys — the presim sidecar roster rule (261007-il9)", () => {
+describe("qualificationRosterKeys — the presim sidecar roster rule", () => {
   const row = (redTeams: string[], blueTeams: string[]) => ({ redTeams, blueTeams });
 
   it("keeps only keys on a qualification row, in input order", () => {
@@ -4632,7 +4632,7 @@ describe("buildCompareArtifact — rpCalibration attachment", () => {
     expect(MEASUREMENT.records[0]?.calibration.bonuses[0]?.meanPredicted).toBe(0.123456789);
   });
 
-  it("a measurement record for opr attaches nothing; one for spr attaches as before, and one for epa attaches since EPA publishes ranking points (quick task 260929-mat)", () => {
+  it("a measurement record for opr attaches nothing; one for spr attaches as before, and one for epa attaches since EPA publishes ranking points", () => {
     const record = MEASUREMENT.records[0]!;
     const measurement: RpCalibrationMeasurement = {
       ...MEASUREMENT,
@@ -4880,7 +4880,7 @@ describe("parseSeasonsRange — gapped list form", () => {
   // Fails when the script and the corpus disagree, so the list tracks the
   // corpus. Keep the exact equality (never `toContain` or a length check): 2021
   // is absent, so a contiguous `2016-2026` must fail. 2027 is listed as a
-  // roster-only season (quick task 261024-lfa): events and rosters only, until
+  // roster-only season: events and rosters only, until
   // its game rules are registered.
   it("the script/parser drift tripwire: package.json's publish:seasons --seasons argument parses to exactly the ten game seasons plus the roster-only 2027", () => {
     const packageJsonRaw = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
@@ -5603,7 +5603,7 @@ describe("RP calibration wire-budget cost", () => {
  *
  * Every other test in this file uses `skipState: true` and never reaches `emitSeedSql`.
  */
-describe("publishSeasons — the seed rows are still emitted, and no event artifact carries a state block (260923-3w6)", () => {
+describe("publishSeasons — the seed rows are still emitted, and no event artifact carries a state block", () => {
   let dir: string;
   let db: Corpus;
   const SEASON_2024 = 2024;
@@ -5794,7 +5794,7 @@ describe("publishSeasons — the seed rows are still emitted, and no event artif
   });
 });
 
-describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
+describe("publishSeasons — cancelled events", () => {
   let dir: string;
   let db: Corpus;
   const COMPUTED_AT = "2026-09-29T00:00:00.000Z";

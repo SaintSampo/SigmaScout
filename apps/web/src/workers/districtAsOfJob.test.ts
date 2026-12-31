@@ -1,5 +1,5 @@
 /**
- * The district Worker's AS-OF path (quick task 261005-5g0): the request
+ * The district Worker's AS-OF path: the request
  * guard's as-of block, the job's per event progress entries and runner
  * injection, and the runner's REAL and GENERATED arms.
  */
@@ -81,7 +81,7 @@ function input(): DistrictLedgerEventInput {
     baselines: ROSTER.map((teamKey) => ({ teamKey, earnedRpSum: 0, matchesPlayed: 0 })),
     ratings: new Map(),
     awardProfiles: new Map(ROSTER.map((teamKey) => [teamKey, { bucket: "none", rookieState: "veteran" }] as const)),
-    // Q-01 (quick task 261014-qje): every request carries an award slate.
+    // Q-01: every request carries an award slate.
     awardSlate: buildDistrictAwardSlate({ season: SEASON, awardField: ROSTER.map((teamKey) => ({ teamKey })), eligibility: [] }),
   };
 }
@@ -160,7 +160,7 @@ describe("the as-of runner", () => {
     expect(result.events[0]).toMatchObject({ status: "unavailable", name: AS_OF_BAKE_SKIPPED_ERROR_NAME });
   });
 
-  it("GENERATED: a 20 team roster bakes under the short roster rule (261007-il9)", () => {
+  it("GENERATED: a 20 team roster bakes under the short roster rule", () => {
     const short = { ...input(), fieldSize: 20, baselines: input().baselines.slice(0, 20) };
     const entry = runAsOfEvent({ eventKey: "2026wax", input: short, asOf: block("generated", 20) }, 40, 7);
     expect(entry.status).toBe("baked");

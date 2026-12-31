@@ -1,5 +1,5 @@
 /**
- * The roster-season read-back (quick task 261024-lfa). No network and no credential: every fetch is
+ * The roster-season read-back. No network and no credential: every fetch is
  * injected, and the fixture bodies are built by the publisher's own builders so the verifier is checked
  * against the exact shapes a real `--roster-seasons-only` run uploads.
  */

@@ -77,7 +77,7 @@ function params(overrides: Partial<DistrictBakeParams> = {}): DistrictBakeParams
     predict: stubPredict,
     ...overrides,
   };
-  // Q-01 (quick task 261014-qje): a district tier bake carries a district
+  // Q-01: a district tier bake carries a district
   // slate (the season's measured counts, every roster team allowed every
   // award) unless the caller set one, or set `awardSlate: undefined`.
   if (built.tier !== "district" || "awardSlate" in overrides) return built;
@@ -250,7 +250,7 @@ describe("bakeDistrictEvent — the all-or-nothing roster decision, one reason a
     }
   });
 
-  it("a roster team with no award profile is priced with no decorations, never refused, and is named on the outcome (260927-syh)", () => {
+  it("a roster team with no award profile is priced with no decorations, never refused, and is named on the outcome", () => {
     const awardProfiles = profilesFor();
     awardProfiles.delete(ROSTER[2]!);
     awardProfiles.delete(ROSTER[11]!);
@@ -316,7 +316,7 @@ describe("bakeDistrictEvent — the all-or-nothing roster decision, one reason a
   });
 });
 
-describe("insufficientRosterReason — the one refusal predicate the simulation and the bake share (261007-il9)", () => {
+describe("insufficientRosterReason — the one refusal predicate the simulation and the bake share", () => {
   it("names the two refusals and refuses no eight alliance roster of at least eight teams", () => {
     expect(insufficientRosterReason(7, 8)).toContain("smaller than its 8 alliances");
     expect(insufficientRosterReason(11, 4)).toContain("cannot fill 4 3-team alliances");
@@ -326,7 +326,7 @@ describe("insufficientRosterReason — the one refusal predicate the simulation 
   });
 });
 
-describe("bakeDistrictEvent — short rosters bake under the core's short roster rule (261007-il9)", () => {
+describe("bakeDistrictEvent — short rosters bake under the core's short roster rule", () => {
   /** The summed mean is exact up to the five decimal rounding of each published entry. */
   const roundingTolerance = (pmfs: readonly DistrictPointPmf[]): number =>
     pmfs.reduce((sum, pmf) => sum + supportMax(pmf) * pmf.p.length * 1e-5, 0);
@@ -430,11 +430,11 @@ describe("districtBake.ts's published constants", () => {
   });
 });
 
-describe("bakeDistrictEvent — a DCMP tier bake prices its awards from its slate (quick task 261014-i8i)", () => {
+describe("bakeDistrictEvent — a DCMP tier bake prices its awards from its slate", () => {
   /** frc101 alone may win Impact, frc102 alone Engineering Inspiration, frc105 (a rookie) alone Rookie All Star. */
   const SLATE: DcmpAwardSlateInput = {
     role: "single",
-    // Q-08 (quick task 261014-qje): five slot counts; no rookie only 5 point award here.
+    // Q-08: five slot counts; no rookie only 5 point award here.
     expected: { impact: 1.5, engineeringInspiration: 1.5, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [
@@ -478,7 +478,7 @@ describe("bakeDistrictEvent — a DCMP tier bake prices its awards from its slat
   });
 });
 
-describe("bakeDistrictEvent — a district tier bake prices its awards from its district slate (quick task 261014-qje)", () => {
+describe("bakeDistrictEvent — a district tier bake prices its awards from its district slate", () => {
   function massAt(pmf: DistrictPointPmf, points: number): number {
     const index = points - pmf.o;
     return index >= 0 && index < pmf.p.length ? pmf.p[index]! : 0;
@@ -501,7 +501,7 @@ describe("bakeDistrictEvent — a district tier bake prices its awards from its 
   });
 });
 
-describe("bakeDistrictEvent: the pooled per run record (quick task 261014-qv2)", () => {
+describe("bakeDistrictEvent: the pooled per run record", () => {
   /** A pmf decoded to a dense array over point values. */
   function dense(pmf: DistrictPointPmf, length: number): Float64Array {
     const out = new Float64Array(length);

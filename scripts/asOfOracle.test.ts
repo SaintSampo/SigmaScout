@@ -1,5 +1,5 @@
 /**
- * The as-of capture (quick task 261005-5g0), proven end to end on a fixture
+ * The as-of capture, proven end to end on a fixture
  * corpus (`packages/harness/fixtures/asOfFixtureCorpus.ts`), with the capture
  * run through the REAL publisher (`publishSeasons`, uploads intercepted):
  *

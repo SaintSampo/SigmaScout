@@ -1,5 +1,5 @@
 /**
- * THE WEB LAYER TRUNCATION TEST (quick task 261005-5g0): nothing after a
+ * THE WEB LAYER TRUNCATION TEST: nothing after a
  * rewound Locks stop can move a request the stop hands the Web Worker.
  *
  * The fixture corpus (`packages/harness/fixtures/asOfFixtureCorpus.ts`) is

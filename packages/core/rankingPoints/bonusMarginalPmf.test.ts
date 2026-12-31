@@ -1,6 +1,6 @@
 /**
  * `bonusMarginalRpPmf`: EPA's RP pmf from per-bonus marginals and a win
- * probability (quick task 260929-mat). Hand-computed pmfs, the binary outcome,
+ * probability. Hand-computed pmfs, the binary outcome,
  * the 2026 nested interval enumeration and the refusal paths.
  */
 import { describe, expect, it } from "vitest";

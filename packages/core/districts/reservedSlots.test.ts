@@ -54,7 +54,7 @@ describe("the two state predicates", () => {
     expect(districtEventStateFinished(PLAYOFFS_DONE_NO_AWARD)).toBe(false);
     expect(districtEventStateFinished(NEVER_HAPPENED)).toBe(false);
     // The 2020 cancellations posted their awards, and the cascade reads every
-    // earlier category final behind a posted award (quick task 261007-jvz).
+    // earlier category final behind a posted award.
     expect(districtEventStateFinished(CANCELLED_BUT_AWARDED)).toBe(true);
   });
 });
@@ -199,7 +199,7 @@ describe("the cancelled carve out", () => {
   });
 
   it("counts a 2020 cancellation as FINISHED in clause 3, so a lone never played event beside it is called cancelled once the season is over", () => {
-    // Quick task 261007-jvz: the cascade reads a cancelled but awarded event
+    // The cascade reads a cancelled but awarded event
     // finished. At now its award is final, so the never played neighbour is
     // called cancelled and nothing is reserved (it was 1). At a rewound stop
     // with the 2020 award reopened, that award still reserves its one slot

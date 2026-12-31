@@ -272,7 +272,7 @@ describe("advancementChances — the simulated line", () => {
     // read off this module at HEAD before the simulated line was added, and the
     // two implementations were run side by side over thirty slot and
     // reservation combinations to confirm the equality holds beyond this one
-    // fixture (quick task 260926-37q).
+    // fixture.
     const teams = [uniform("frc1", 0, 40), uniform("frc2", 10, 50), uniform("frc3", 20, 60), uniform("frc4", 0, 30)];
     const result = advancementChances(inputsOf(teams, 2), 1000, SEED);
     expect([...result.chanceByTeam.entries()]).toEqual([
@@ -317,7 +317,7 @@ describe("advancementChances — the simulated line", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Champ mode (quick task 260927-6bf)
+// Champ mode
 // ---------------------------------------------------------------------------
 
 type AwardDraw = NonNullable<AdvancementChanceInputs["awardDraws"]>[number];
@@ -519,13 +519,13 @@ describe("advancementChances — champ mode", () => {
 });
 
 /**
- * A PREQUALIFIED TEAM TAKES NO SLOT, POSTED OR DRAWN (quick task 261012-nff).
+ * A PREQUALIFIED TEAM TAKES NO SLOT, POSTED OR DRAWN.
  * FIRST works out a district's slots after the prequalified teams are taken out,
  * so `locks.ts`'s `awardTakesSlot` says a prequalified team's award takes none.
  * The champ run reads it for the posted count (through `pointsRaceSlots`) and for
  * the drawn count. Every case here forces champ mode with an award draw.
  */
-describe("advancementChances — a prequalified winner takes no slot (quick task 261012-nff)", () => {
+describe("advancementChances — a prequalified winner takes no slot", () => {
   /** An award draw whose count is always zero: it forces champ mode and never gives the award. */
   const NEVER_GIVEN = (): AwardDraw => award([1], []);
 

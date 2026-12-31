@@ -1,6 +1,6 @@
 /**
  * The shared answer a tick test's TBA `fetch` stub gives to the two official data
- * endpoints the live event pass polls (quick task 261004-uyc):
+ * endpoints the live event pass polls:
  * `/event/{key}/rankings` and `/event/{key}/alliances`.
  *
  * Every tick test file builds its own stub, and each stub answers an unknown URL

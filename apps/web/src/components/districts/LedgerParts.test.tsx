@@ -67,7 +67,7 @@ function inRow(node: ReactNode) {
   );
 }
 
-describe("the pending word (261007-4qr)", () => {
+describe("the pending word", () => {
   it("is the predicted cutoff's own pending figure, with no hyphen or dash character", () => {
     expect(DISTRICT_LEDGER_PENDING_CELL).toBe(CHAMP_LEDGER_CUTOFF_PENDING_FIGURE);
     expect(DISTRICT_LEDGER_PENDING_CELL).not.toMatch(/[-‐-―−]/);
@@ -93,7 +93,7 @@ describe("LedgerCell on an unavailable cell", () => {
   });
 });
 
-describe("LedgerCell on a final cell (quick task 261010-66y, D6)", () => {
+describe("LedgerCell on a final cell", () => {
   const EXACT: DistrictLedgerCell = { id: "2026walive:elim", cell: "elim", kind: "final", earned: 21 };
   const UP_TO: DistrictLedgerCell = { id: "2026walive:elim", cell: "elim", kind: "final", earned: 21, upTo: true };
 
@@ -235,7 +235,7 @@ function medianCell(p10: number, p50: number, p90: number): OpenCell {
 const DISTRICT_2026: DistrictCellPricing = { season: 2026, tier: "district", isRookie: false };
 const DCMP_2026: DistrictCellPricing = { season: 2026, tier: "dcmp", isRookie: false };
 
-/** An open Playoffs cell over `mass` that carries the run's route view (quick task 261014-jfx): `notSelectedDraws` of its 100 runs left the team on no alliance. */
+/** An open Playoffs cell over `mass` that carries the run's route view: `notSelectedDraws` of its 100 runs left the team on no alliance. */
 function playoffWith(mass: Readonly<Record<number, number>>, notSelectedDraws: number, ceiling = 30): OpenCell {
   return {
     ...openFrom("2026walive:elim", "elim", mass, ceiling),
@@ -588,7 +588,7 @@ describe("the least a total may print, over the local 2026 PNW fixture on both t
             conditionOnPlayedElims: false,
             asOfPlayedElimMatchKeys: playedKeys,
             tier: "district",
-            // The award slate the tab's assembly attaches (quick task 261014-qje, Q-01); every
+            // The award slate the tab's assembly attaches; every
             // other event's awards are final at Now, as in the stop's own stage map below.
             ...awardSlateMember(district, undefined, "district", { eventKey }),
           });

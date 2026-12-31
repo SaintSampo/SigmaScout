@@ -883,7 +883,7 @@ const FOUR_DIVISIONS: SyntheticDivisioned = { divisions: 4, divisionSize: 4, tea
 const S4 = syntheticDivisioned(FOUR_DIVISIONS);
 const S4_KEYS = [1, 2, 3, 4].map((n) => `${SYNTHETIC_STEM}${String(n)}`);
 
-describe("the staged live walk: a synthetic championship in four divisions, one division posted at a time (quick task 261010-66y)", () => {
+describe("the staged live walk: a synthetic championship in four divisions, one division posted at a time", () => {
   it("premise: four field fixing keys on one stem and no parent row, 16 teams in divisions of 4, 16 championship places, 21 Championship slots, and the other teams on no championship row", () => {
     expect(dcmpEventKeysFor(S4)).toEqual(S4_KEYS);
     expect(fieldFixingDcmpKeys(dcmpEventKeysFor(S4))).toEqual(S4_KEYS);
@@ -1076,7 +1076,7 @@ function withoutKeys(artifact: DistrictArtifact, drop: ReadonlySet<string>): Dis
   };
 }
 
-describe("the subset test: part of the field on the rows never reads proven (quick task 261010-66y, D7)", () => {
+describe("the subset test: part of the field on the rows never reads proven", () => {
   if (LOCAL_DISTRICT_FILES.length === 0) {
     localDataAbsent(NO_LOCAL_DISTRICTS);
     return;
@@ -1175,7 +1175,7 @@ function realEventEndWalk(districtKey: WalkedDistrict, finalAtStart: number, mod
 
 const lockedTakenBack = (walk: Walk): string[] => takeBacks(walk.steps, (step) => step.champTab, champTabHeld);
 
-describe("the staged live walk: the real 2026 FIM, NE, ONT, TX and CA championships, one event posted at a time (quick task 261010-66y, D7)", () => {
+describe("the staged live walk: the real 2026 FIM, NE, ONT, TX and CA championships, one event posted at a time", () => {
   if (MISSING_WALKED.length > 0) {
     localDataAbsent(`${MISSING_WALKED.join(", ")} absent under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;
@@ -1296,7 +1296,7 @@ describe("the staged live walk: the real 2026 FIM, NE, ONT, TX and CA championsh
   );
 });
 
-describe("the points arriving only as each event ends: the real 2026 FIM, NE, ONT, TX and CA championships (quick task 261010-66y, D7)", () => {
+describe("the points arriving only as each event ends: the real 2026 FIM, NE, ONT, TX and CA championships", () => {
   if (MISSING_WALKED.length > 0) {
     localDataAbsent(`${MISSING_WALKED.join(", ")} absent under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;
@@ -1437,7 +1437,7 @@ function publishedTable(walk: Walk): string[] {
   });
 }
 
-describe("the published verdicts walked through the finals: two synthetic championships (quick task 261010-66y, D5)", () => {
+describe("the published verdicts walked through the finals: two synthetic championships", () => {
   const SYNTHETICS = [
     { name: "single", source: S1_SINGLE },
     { name: "four divisions and a finals", source: S4_FINALS },
@@ -1500,7 +1500,7 @@ describe("the published verdicts walked through the finals: two synthetic champi
 const PUBLISHED_WALKED = [...WALKED_DISTRICTS, "2026pnw"] as const;
 const MISSING_PUBLISHED_WALKED = PUBLISHED_WALKED.filter((districtKey) => !LOCAL_DISTRICT_FILES.includes(`v1__district__${districtKey}.json`));
 
-describe("the published verdicts walked through the finals: the real 2026 FIM, NE, ONT, TX, CA and PNW championships, both starts (quick task 261010-66y, D5)", () => {
+describe("the published verdicts walked through the finals: the real 2026 FIM, NE, ONT, TX, CA and PNW championships, both starts", () => {
   if (MISSING_PUBLISHED_WALKED.length > 0) {
     localDataAbsent(`${MISSING_PUBLISHED_WALKED.join(", ")} absent under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;
@@ -1642,7 +1642,7 @@ describe("the published verdicts walked through the finals: the real 2026 FIM, N
 /** Impact, Engineering Inspiration and Rookie All Star: judged awards that take a Championship slot. */
 const CONSUMING_JUDGED_AWARD_TYPES: ReadonlySet<number> = new Set([0, 9, 10]);
 
-describe("the convention the finals reading rests on, over every local district artifact (quick task 261010-66y)", () => {
+describe("the convention the finals reading rests on, over every local district artifact", () => {
   if (LOCAL_DISTRICT_FILES.length === 0) {
     localDataAbsent(NO_LOCAL_DISTRICTS);
     return;
@@ -1701,7 +1701,7 @@ const PNW_FILE = "v1__district__2026pnw.json";
 /** Alliance 2's fourth at 2026pncmp: a backup TBA listed after the fact. */
 const STRIPPED_BACKUP = { teamKey: "frc7034", allianceNumber: 2 } as const;
 
-describe("a backup seen on the field joins its alliance: the real 2026pncmp bracket with frc7034 stripped from alliance 2's picks (quick task 261010-66y, D4)", () => {
+describe("a backup seen on the field joins its alliance: the real 2026pncmp bracket with frc7034 stripped from alliance 2's picks", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -2174,7 +2174,7 @@ describe("the live walks with the field's bracket facts: 2026 FIM, NE, ONT and T
   };
 
   it(
-    "THE CREDIT SWITCHED OFF (quick task 261012-mw2): the same walks, the option handed and held off, read the series this group pinned before that task, take no Locked back and drop no floor, and every team Locked without the credit is Locked with it at the same tick",
+    "THE CREDIT SWITCHED OFF: the same walks, the option handed and held off, read the series this group pinned before that task, take no Locked back and drop no floor, and every team Locked without the credit is Locked with it at the same tick",
     () => {
       const shown: Record<string, number[]> = {};
       const heldOff: Record<string, number[]> = {};
@@ -2382,7 +2382,7 @@ function dominanceFailures(name: string, walk: Walk, source: DistrictArtifact, r
   return failures;
 }
 
-describe("the teams that attend below the district line are dominated: the real 2026 walks, the tab and the published verdicts (quick task 261010-66y, D12)", () => {
+describe("the teams that attend below the district line are dominated: the real 2026 walks, the tab and the published verdicts", () => {
   if (MISSING_PUBLISHED_WALKED.length > 0) {
     localDataAbsent(`${MISSING_PUBLISHED_WALKED.join(", ")} absent under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;

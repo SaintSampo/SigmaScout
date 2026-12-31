@@ -1,5 +1,5 @@
 /**
- * A ROUND STOP, END TO END (quick task 261007-3g2): the `?at=<eventKey>:round:<n>`
+ * A ROUND STOP, END TO END: the `?at=<eventKey>:round:<n>`
  * id resolves to a round step on the timeline, the as-of cut lands on that
  * round's last played row, the rewound request carries exactly the played
  * playoff rows at or before the cut, and the as-of Worker job's draws respect

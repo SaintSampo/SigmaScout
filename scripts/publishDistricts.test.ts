@@ -415,7 +415,7 @@ describe("buildDistrictArtifact — award-based qualification (revision R2a)", (
     expect(frc4613.districtLock.status).not.toBe("prequalified");
   });
 
-  it("a prequalified team that also wins a District Championship award takes no cmpSlot: the cut line sits on the pool team in place cmpSlots, and that team is not eliminated (quick task 261012-nff)", () => {
+  it("a prequalified team that also wins a District Championship award takes no cmpSlot: the cut line sits on the pool team in place cmpSlots, and that team is not eliminated", () => {
     // frc4613 is on the 2026 Hall of Fame list (prequalified.ts). FIRST works out a
     // district's slots after the prequalified teams are taken out, so its award
     // frees the slot it would otherwise use. The DCMP is long past, so every
@@ -1515,7 +1515,7 @@ function populatedAwardFixture(
    * Extra awards, each at its OWN event so `priorDecorationCount`'s DISTINCT
    * `(year, eventKey, awardType)` rule counts them separately. The default type
    * is 20 (Creativity), a point paying team award, so it is a decoration
-   * (quick task 261014-qje, Q-09).
+   *.
    */
   extraAwards: Array<{ year: number; teamKey: string; awardType?: number }> = []
 ) {
@@ -1541,7 +1541,7 @@ describe("the award profile on the wire (no award base rate or ordering block si
     expect(toWireAwardProfile({ bucket: "three-or-more", rookieState: "veteran" })).toEqual({ bucket: "threeOrMore", rookie: false });
   });
 
-  it("publishes profiles and NO award base rate or ordering block (quick task 261014-qje, Q-12)", () => {
+  it("publishes profiles and NO award base rate or ordering block", () => {
     const db = populatedAwardFixture(2026, [{ team_key: "frc1", team_number: 1, rookie_year: 2010 }]);
     try {
       const context = buildSeasonAwardContext(db, 2026);
@@ -1570,7 +1570,7 @@ describe("the award profile on the wire (no award base rate or ordering block si
     }
   });
 
-  it("writes awardModelVersion exactly when any team carries an awardProfile (quick task 261014-qje, Q-13)", () => {
+  it("writes awardModelVersion exactly when any team carries an awardProfile", () => {
     const base = {
       season: 2026,
       generation: GENERATION,
@@ -1732,7 +1732,7 @@ describe("the award profile on the wire (no award base rate or ordering block si
     }
   });
 
-  it("publishes priorImpactWins WALK-FORWARD with the measurement's own counting rule (260929-imp)", () => {
+  it("publishes priorImpactWins WALK-FORWARD with the measurement's own counting rule", () => {
     // Two prior Impact wins at two events, one 2026 Impact win (the published
     // season itself, so it must not count) and one prior non-Impact point
     // paying award (20, Creativity): three decorations, two Impact wins.
@@ -1760,7 +1760,7 @@ describe("the award profile on the wire (no award base rate or ordering block si
     }
   });
 
-  it("publishes priorJudgedAwards as the decoration count, with the measurement's own helper (quick task 261014-qje, Q-09)", () => {
+  it("publishes priorJudgedAwards as the decoration count, with the measurement's own helper", () => {
     // Dean's List (4), Woodie Flowers (3), Volunteer (5), Wildcard (68) and
     // Impact Finalist (69) never count; a 2019 Safety (18) counts for 2026,
     // with no window.
@@ -1834,12 +1834,12 @@ describe("the corpus-guarded award derivation (SC-6, on real data)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-r9x: the publisher reads the flag through the shared rule
+// The publisher reads the flag through the shared rule
 // at the hindsight vantage, and builds every award record through the shared
 // builder the live merge calls.
 // ---------------------------------------------------------------------------
 
-describe("deriveDistrictEventState — awardsPosted through the shared rule, hindsight vantage (261009-r9x)", () => {
+describe("deriveDistrictEventState — awardsPosted through the shared rule, hindsight vantage", () => {
   const event = [districtEvent({ eventKey: "2026e1", startDate: STARTED })];
   const played = () => quals("2026e1", 12, 12);
   const pointsRow = (teamKey: string, awardPoints: number) => ({
@@ -1907,7 +1907,7 @@ describe("deriveDistrictEventState — awardsPosted through the shared rule, hin
   });
 });
 
-describe("buildDistrictArtifact — the award lists come from the shared record builder, unchanged (261009-r9x)", () => {
+describe("buildDistrictArtifact — the award lists come from the shared record builder, unchanged", () => {
   it("builds each team's qualifyingAwards exactly as before: same entries, same order, at a district event, a DCMP and a division", () => {
     const rankings = [ranking({ teamKey: "frc1", pointTotal: 100, rank: 1 }), ranking({ teamKey: "frc2", pointTotal: 50, rank: 2 }), ranking({ teamKey: "frc3", pointTotal: 10, rank: 3 })];
     const events = [
@@ -1975,7 +1975,7 @@ describe("buildDistrictArtifact — the award lists come from the shared record 
 // 261009-ul3: the publisher reads what is live before it uploads
 // ---------------------------------------------------------------------------
 
-describe("run() reads what is live before the first upload, over the real corpus (261009-ul3)", () => {
+describe("run() reads what is live before the first upload, over the real corpus", () => {
   if (!existsSync(CORPUS_PATH)) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
     return;
@@ -2282,7 +2282,7 @@ describe("run() reads what is live before the first upload, over the real corpus
   );
 });
 
-describe("parseOptions — --allow-regress and --check-live (261009-ul3)", () => {
+describe("parseOptions — --allow-regress and --check-live", () => {
   it("round-trips both flags", () => {
     const options = parseOptions(["--years", "2026", "--allow-regress", "--check-live", "--dry-run"]);
     expect(options.allowRegress).toBe(true);
@@ -2307,7 +2307,7 @@ describe("parseOptions — --allow-regress and --check-live (261009-ul3)", () =>
 // 261010-jyn: the publisher skips a district while one of its events is live
 // ---------------------------------------------------------------------------
 
-describe("run() skips a district while one of its events is live and publishes the others, over the real corpus (261010-jyn)", () => {
+describe("run() skips a district while one of its events is live and publishes the others, over the real corpus", () => {
   if (!existsSync(CORPUS_PATH)) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
     return;
@@ -3158,7 +3158,7 @@ describe("run() skips a district while one of its events is live and publishes t
   // (the end of the 261010-jyn run describe: later tasks add their cases above this line)
 });
 
-describe("parseOptions — --allow-live (261010-jyn)", () => {
+describe("parseOptions — --allow-live", () => {
   it("--allow-live sets allowLive to true", () => {
     expect(parseOptions(["--years", "2026", "--allow-live"]).allowLive).toBe(true);
   });
@@ -3182,7 +3182,7 @@ describe("parseOptions — --allow-live (261010-jyn)", () => {
   });
 });
 
-describe("dcmpBakeAwardSlate — a DCMP tier bake candidate's award slate (quick task 261014-i8i)", () => {
+describe("dcmpBakeAwardSlate — a DCMP tier bake candidate's award slate", () => {
   // frc1 won Impact and frc2 Engineering Inspiration at 2026e1, whose awards
   // are posted at the run's instant. frc3 is registered at 2026e2, whose
   // awards are still open. frc4 played 2026e1 and won nothing there.
@@ -3259,7 +3259,7 @@ describe("dcmpBakeAwardSlate — a DCMP tier bake candidate's award slate (quick
     expect(odds.get("frc1")!.p10).toBeGreaterThan(0);
   });
 
-  it("a district tier candidate carries a district slate: a team holding Impact from an earlier final district event is priced at exactly 0 there (quick task 261014-qje, Q-05)", () => {
+  it("a district tier candidate carries a district slate: a team holding Impact from an earlier final district event is priced at exactly 0 there", () => {
     // 2026e1 (week 1, awards posted) is earlier than 2026e2 (week 2). frc1
     // and frc2 are put on 2026e2's bake roster beside frc3 and frc4.
     const roster = ["frc1", "frc2", "frc3", "frc4"];

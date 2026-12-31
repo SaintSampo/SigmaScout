@@ -233,7 +233,7 @@ describe("publishSeasons presim sidecars under the rookie rule", () => {
         skipState: true,
         preScheduleFromSeason: 2024,
         generation: "presim-rookie-test",
-        // Inside the unplayed 2024sch event's span (start 2024-04-01): in progress, so not cancelled (quick task 260929-mcf).
+        // Inside the unplayed 2024sch event's span (start 2024-04-01): in progress, so not cancelled.
         computedAt: "2024-04-02T00:00:00.000Z",
         ...(sigmaCarry === undefined ? {} : { sigmaCarry }),
       });

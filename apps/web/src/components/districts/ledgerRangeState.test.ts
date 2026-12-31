@@ -1,5 +1,5 @@
 /**
- * The ONE range state both Locks tabs read (quick task 261004-uw4), pinned
+ * The ONE range state both Locks tabs read, pinned
  * purely: every arm of `districtRangeState`, the headline inside its own range
  * over the REAL `advancementChances` draws, and the chips and the cutoff view
  * over a real district status model.
@@ -324,14 +324,14 @@ describe("applyLedgerRangeState and ledgerCutoffView on a district status model"
 });
 
 /**
- * P1 (quick task 261005-04t, D-06). The Live field overlay's SHOWN model is
+ * P1. The Live field overlay's SHOWN model is
  * what the District tab hands this function, so a Declined result, the sixth
  * count and the `fieldOverlay` flag all have to come out the far side of every
  * arm. The model is built by hand over the same open race as above, so the
  * simulated, pending and refused arms still have contending teams to work on
  * while the Declined team sits beside them.
  */
-describe("P1: a Declined result passes through every arm of the range state (261005-04t)", () => {
+describe("P1: a Declined result passes through every arm of the range state", () => {
   const districtEvents = new Map<string, number>();
   for (const team of FIXTURE.teams) {
     for (const row of team.eventPoints) if (row.tier === "district") districtEvents.set(row.eventKey, row.week ?? 0);

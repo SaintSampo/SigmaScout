@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Drift guard for the ribbon-sigma favicon (quick task 260904-6k1).
+ * Drift guard for the ribbon-sigma favicon.
  *
  * All three files below are resolved relative to THIS module (not the
  * process cwd) with `fileURLToPath` + `import.meta.url`, since a bare

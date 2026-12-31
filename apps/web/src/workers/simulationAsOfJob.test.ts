@@ -1,5 +1,5 @@
 /**
- * The Simulation tab's AS-OF Worker path (quick task 261005-5g0, Part 4): the
+ * The Simulation tab's AS-OF Worker path: the
  * request guard, the pricing step, and that the run simulates exactly the rows
  * priced from the block's state through the unchanged `runSimulationJob`.
  */

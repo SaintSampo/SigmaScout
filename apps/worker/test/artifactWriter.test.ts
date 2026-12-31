@@ -261,7 +261,7 @@ describe("writeDistrictArtifactObject", () => {
   });
 });
 
-describe("writeAsOfObject (quick task 261005-5g0)", () => {
+describe("writeAsOfObject", () => {
   const key = asOfSeasonKey({ season: 2026, algorithmId: "spr", version: "10.0.0+baseline" });
   const season = (generation = "g1") =>
     createAsOfSeason({ season: 2026, vars: [], L0: null, stamp: { generation, computedAt: "2026-10-05T00:00:00.000Z", algorithmId: "spr", algorithmVersion: "10.0.0+baseline" } });

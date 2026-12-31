@@ -458,7 +458,7 @@ interface FetchOptions {
 }
 
 function installFetch(options: FetchOptions = {}) {
-  // The as-of objects a rewound stop reads (quick task 261005-5g0), folded from
+  // The as-of objects a rewound stop reads, folded from
   // the served event artifact, so a rewound test sees what production publishes.
   const asOf =
     options.eventArtifact === undefined
@@ -712,12 +712,12 @@ describe("DistrictLedger — the full table", () => {
     // The median form, on qualification.
     expect(document.querySelector('[data-cell-id="2026walive:qual"]')!.textContent ?? "").toMatch(/^\d+( to \d+)?$/);
     // The chance form, on awards: the chance, the word award, then what an
-    // award pays (261008-3il).
+    // award pays.
     const award = document.querySelector('[data-cell-id="2026walive:award"]')!;
     expect(award.getAttribute("data-cell")).toBe("open");
     expect(cellLines(award)).toMatch(/^\d+( to \d+)? \| award in \d+ of 100 runs$/);
     // And on playoffs: the best guess finish, then its chance and what that
-    // finish pays, from the 2026 placement table (261014-i1c).
+    // finish pays, from the 2026 placement table.
     parseBestGuess(cellLines(document.querySelector('[data-cell-id="2026walive:elim"]')));
   });
 
@@ -913,7 +913,7 @@ describe("DistrictLedger — the three groups and their filter", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The championship field on the Live view (quick task 261005-04t, D-06)
+// The championship field on the Live view
 // ---------------------------------------------------------------------------
 
 const CHAMPIONSHIP_KEY = "2026wacmp";
@@ -954,7 +954,7 @@ function fieldDistrict(everyEarnedPlacePlays: boolean): DistrictArtifact {
   );
 }
 
-describe("DistrictLedger — the championship field on the Live view (261005-04t)", () => {
+describe("DistrictLedger — the championship field on the Live view", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1079,7 +1079,7 @@ function doneEventArtifact(): EventArtifact {
 /**
  * The finished event's artifact with its bracket: the eight alliances of
  * `playoffEventArtifact` and its seven played sf rows (Round 1 and three of
- * Round 2), after the last qualification row. For the round stops (261007-3g2).
+ * Round 2), after the last qualification row. For the round stops.
  */
 function doneBracketEventArtifact(): EventArtifact {
   const done = doneEventArtifact();
@@ -1231,7 +1231,7 @@ describe("DistrictLedger — the milestone picker", () => {
     expect(screen.getByTestId("district-ledger-tab")).toBeDefined();
   });
 
-  it("presses Round 1 at ?at=<event>:round:1 once the artifact loads, leaves the event's Playoffs cell open, and conditions the run on Round 1's sets (261007-3g2)", async () => {
+  it("presses Round 1 at ?at=<event>:round:1 once the artifact loads, leaves the event's Playoffs cell open, and conditions the run on Round 1's sets", async () => {
     installFetch({ eventArtifact: doneBracketEventArtifact() });
     handle = installMockWorker({ script: realRunScript });
 
@@ -1357,7 +1357,7 @@ describe("DistrictLedger — the drawer", () => {
   it("prints a PREDICTED cutoff with a tilde where something is still open, and the same number on the dashed rule", async () => {
     await renderWithOpenCells();
     const statLine = await screen.findByTestId("district-ledger-stat-line");
-    // The figure is the median of the SIMULATED line (quick task 261004-uw4),
+    // The figure is the median of the SIMULATED line,
     // so it arrives with the chance run: 1,000 draws on the mock Worker.
     await waitFor(() => expect(statLine.textContent).toMatch(/~\d+|\d+ to \d+ points/), { timeout: 15_000 });
     expect(statLine.textContent).toContain(DISTRICT_LEDGER_CUTOFF_LABELS.predicted);
@@ -1447,7 +1447,7 @@ describe("DistrictLedger — the drawer", () => {
     expect(verdictHeadline(drawer)).toMatch(/^Likely \d+( to \d+)? grand total points\.$/);
   });
 
-  it("prints the same two whole numbers on the cell's likely line and the drawer's likely tile (261008-3il)", async () => {
+  it("prints the same two whole numbers on the cell's likely line and the drawer's likely tile", async () => {
     await renderWithOpenCells();
     const small = cellButton("2026walive:qual").textContent ?? "";
     const ends = /^(\d+)(?: to (\d+))?$/.exec(small);
@@ -1499,7 +1499,7 @@ describe("DistrictLedger — the drawer", () => {
   });
 
   // -------------------------------------------------------------------------
-  // The outcome lists and the grand total pane (quick task 260925-uf8)
+  // The outcome lists and the grand total pane
   // -------------------------------------------------------------------------
 
   it("renders an OUTCOME LIST and no histogram for the Playoffs cell", async () => {
@@ -1508,7 +1508,7 @@ describe("DistrictLedger — the drawer", () => {
     const list = await screen.findByTestId("district-ledger-drawer-outcomes");
     expect(screen.queryByTestId("district-ledger-drawer-cell-plot")).toBeNull();
     // Every playoff outcome that pays points, ordered by points descending; the
-    // implicit "Out before the top four" row is not listed (261007-3ik).
+    // implicit "Out before the top four" row is not listed.
     const rows = within(list).getAllByTestId("district-ledger-outcome-row");
     expect(rows.map((row) => row.getAttribute("data-outcome"))).toEqual(["winner", "finalist", "third", "fourth"]);
     expect(list.textContent ?? "").toContain(DISTRICT_LEDGER_PLAYOFF_OUTCOME_LABELS.winner);
@@ -1535,8 +1535,8 @@ describe("DistrictLedger — the drawer", () => {
     expect(screen.queryByTestId("district-ledger-drawer-cell-plot")).toBeNull();
     const rows = within(list).getAllByTestId("district-ledger-outcome-row");
     // The fixture's teams are veterans, so Rookie All Star is not an outcome
-    // and Engineering Inspiration owns the 8 (261014-i8i), and the implicit
-    // "No award" row is not listed (261007-3ik).
+    // and Engineering Inspiration owns the 8, and the implicit
+    // "No award" row is not listed.
     expect(rows.map((row) => row.getAttribute("data-outcome"))).toEqual(["impact", "engineeringInspiration", "judged"]);
     expect(list.textContent ?? "").toContain(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.engineeringInspiration);
     expect(list.querySelector('[data-outcome="engineeringInspiration"] .district-ledger-verdict-outcomes__points')?.textContent).toBe("8 pts");
@@ -1843,7 +1843,7 @@ describe("the tab's error boundary (WR-09)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The advancement chance (quick task 260925-rpj)
+// The advancement chance
 // ---------------------------------------------------------------------------
 
 /**
@@ -1985,7 +1985,7 @@ describe("DistrictLedger — the advancement chance", () => {
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-row").length).toBeGreaterThan(0));
     expect(screen.queryAllByTestId("district-ledger-chance")).toHaveLength(0);
 
-    // THE LIVE DEFECT, PINNED (quick task 261004-uw4). With no Worker no
+    // THE LIVE DEFECT, PINNED. With no Worker no
     // distribution is ever built, so every projection is a fallback, and the
     // old stat line printed their midpoint as a prediction: "Predicted cutoff
     // ~0" with every team In range. Now a failed run prints no figure at all.
@@ -2028,7 +2028,7 @@ describe("DistrictLedger — the advancement chance", () => {
   });
 
   /**
-   * THE REPRODUCTION (quick task 260925-uf8). One team entered in the live event
+   * THE REPRODUCTION. One team entered in the live event
    * and ABSENT from the served event artifact's roster: the simulation returns no
    * distribution for it, so every open cell and its grand total are unavailable.
    *
@@ -2047,7 +2047,7 @@ describe("DistrictLedger — the advancement chance", () => {
     return artifactOf([...teams, withLiveEvent(districtTeam("frc901"))]);
   }
 
-  it("prints a chance for the whole district, the registered no show included (260927-vmb)", async () => {
+  it("prints a chance for the whole district, the registered no show included", async () => {
     installFetch({ eventArtifact: liveEventArtifact() });
     handle = installMockWorker({ script: realRunScript });
     renderLedger(districtWithOneUnpriceableTeam());
@@ -2065,7 +2065,7 @@ describe("DistrictLedger — the advancement chance", () => {
     expect(posted).toHaveLength(ROSTER.length + 1);
   });
 
-  it("prices the registered no show's OWN row from awards alone rather than printing unavailable (260927-vmb)", async () => {
+  it("prices the registered no show's OWN row from awards alone rather than printing unavailable", async () => {
     installFetch({ eventArtifact: liveEventArtifact() });
     handle = installMockWorker({ script: realRunScript });
     renderLedger(districtWithOneUnpriceableTeam());
@@ -2080,7 +2080,7 @@ describe("DistrictLedger — the advancement chance", () => {
   });
 
   /**
-   * THE 260925-uf8 GUARD, RESTORED (quick task 260927-vmb). The two tests above
+   * THE 260925-uf8 GUARD, RESTORED. The two tests above
    * used to reach it through a registered team missing from the served roster,
    * which is now priced from awards alone. These reach it through the two
    * single team refusals that still exist:
@@ -2149,7 +2149,7 @@ describe("DistrictLedger — the advancement chance", () => {
   }
 
   /**
-   * THE EXCLUDED TEAM FALLBACK (quick task 261004-uw4). The two tests above
+   * THE EXCLUDED TEAM FALLBACK. The two tests above
    * pin that one refused team does not silence the district's chances. These
    * pin what the CUTOFF does there: the run ranked a smaller field, so its
    * line is not the district's line, and the tab keeps the shipped midpoint
@@ -2186,7 +2186,7 @@ describe("DistrictLedger — the advancement chance", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The simulated cutoff's chip timing (quick task 261004-uw4)
+// The simulated cutoff's chip timing
 // ---------------------------------------------------------------------------
 
 /**
@@ -2324,7 +2324,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The playoff headline as the bracket advances (quick task 260925-uf8)
+// The playoff headline as the bracket advances
 // ---------------------------------------------------------------------------
 
 describe("DistrictLedger — the playoff milestone advances with the bracket", () => {
@@ -2371,7 +2371,7 @@ describe("DistrictLedger — the playoff milestone advances with the bracket", (
   it("prints a range of top four payouts for an alliance that has secured a top-four finish, and says what its wins have already won", async () => {
     await renderPlayoffs();
     // Alliance 1 has won sf1, which pays nothing, and sf7, which pays 13, with all three robots on the field for
-    // both: 13 secured each (quick task 261012-mw2). The pays line after it is unchanged.
+    // both: 13 secured each. The pays line after it is unchanged.
     for (const teamKey of allianceRoster(1)) {
       expect(parseBestGuess(elimTextFor(teamKey)).secured, teamKey).toBe(13);
       // A secured top four pays 13, 20 or 30, so the range never starts under 13.
@@ -2388,7 +2388,7 @@ describe("DistrictLedger — the playoff milestone advances with the bracket", (
     }
   });
 
-  it("settles the Playoffs cell GREY for an alliance the bracket has already decided, with no chance beside it (261008-26o)", async () => {
+  it("settles the Playoffs cell GREY for an alliance the bracket has already decided, with no chance beside it", async () => {
     await renderPlayoffs();
     showEveryTeam();
     const kindFor = (teamKey: string): string | null => {
@@ -2414,7 +2414,7 @@ describe("DistrictLedger — the playoff milestone advances with the bracket", (
     expect(text).not.toContain("100%");
   });
 
-  it("prints the Awards cell beside it in the same grammar (261008-3il)", async () => {
+  it("prints the Awards cell beside it in the same grammar", async () => {
     await renderPlayoffs();
     // The award cell on the SAME live event, found across that team's rows the
     // same way the playoff cell is.
@@ -2450,7 +2450,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
   const WIDE_QUALS_OPEN = state({ qualMatchesPlayed: 6, qualMatchesTotal: 12, alliancesPicked: false, playoffsDone: false, awardsPosted: false });
   /**
    * Quals DONE and the alliances not yet announced. The ranking is settled, but
-   * the draft is DRAWN from the weighted pick tables (quick task 261014-ol6), so
+   * the draft is DRAWN from the weighted pick tables, so
    * every pick here is a chance and never a settled route.
    */
   const WIDE_QUALS_DONE = state({ qualMatchesPlayed: 12, qualMatchesTotal: 12, alliancesPicked: false, playoffsDone: false, awardsPosted: false });
@@ -2641,7 +2641,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     expect(rows.map((row) => row.getAttribute("data-outcome"))).toEqual(["captain"]);
     // A point mass: one value, no range.
     expect(list.querySelector('[data-outcome="captain"] .district-ledger-verdict-outcomes__points')?.textContent).toMatch(/^\d+ pts$/);
-    // NEVER 100 (261008-3il): every run agreed, and the row still prints 99%.
+    // NEVER 100: every run agreed, and the row still prints 99%.
     expect(list.querySelector('[data-outcome="captain"] .district-ledger-verdict-outcomes__chance')?.textContent).toBe("99%");
   });
 
@@ -2654,7 +2654,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     ]);
   });
 
-  it("prints not picked over backup call only, in an OPEN Playoffs cell, for a team on no alliance once selection is over (261008-3il)", async () => {
+  it("prints not picked over backup call only, in an OPEN Playoffs cell, for a team on no alliance once selection is over", async () => {
     installFetch({ eventArtifact: wideEventArtifact(12, WIDE_ALLIANCES) });
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf(WIDE_ROSTER.map((teamKey) => wideTeam(teamKey, WIDE_ALLIANCES_ANNOUNCED))));
@@ -2676,7 +2676,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     }
   });
 
-  it("prints CHANCES at Quals done with no announced alliances, because the draft is drawn (261014-ol6), except the rank 1 team's certain captaincy (261015-3oo)", async () => {
+  it("prints CHANCES at Quals done with no announced alliances, because the draft is drawn, except the rank 1 team's certain captaincy", async () => {
     await renderWide(12, WIDE_QUALS_DONE);
     const texts = selectionTexts();
     // Rank 1 captains alliance 1 in every draft: the one settled line a fixed
@@ -2685,7 +2685,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     expect(texts.some((text) => DRAWN_PICK_CHANCE.test(text)), `a drawn pick chance among ${JSON.stringify(texts)}`).toBe(true);
   });
 
-  it("lists only the captain row in the rank 1 team's drawer at Quals done, since no other route is possible (261015-3oo)", async () => {
+  it("lists only the captain row in the rank 1 team's drawer at Quals done, since no other route is possible", async () => {
     await renderWide(12, WIDE_QUALS_DONE);
     clickSelectionCellMatching(/captain, alliance 1/);
     const list = await screen.findByTestId("district-ledger-drawer-outcomes");
@@ -2693,7 +2693,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     expect(rows.map((row) => row.getAttribute("data-outcome"))).toEqual(["captain"]);
   });
 
-  it("keeps all four routes in the drawer of a drawn pick at Quals done, none omitted as impossible (261014-ol6)", async () => {
+  it("keeps all four routes in the drawer of a drawn pick at Quals done, none omitted as impossible", async () => {
     await renderWide(12, WIDE_QUALS_DONE);
     clickSelectionCellMatching(DRAWN_PICK_CHANCE);
     const list = await screen.findByTestId("district-ledger-drawer-outcomes");
@@ -2701,7 +2701,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     expect(rows.map((row) => row.getAttribute("data-outcome"))).toEqual(["captain", "firstPick", "secondPick", "notSelected"]);
   });
 
-  it("never reads not picked when selection is over on the field but NO alliance list is published (261014-ol6)", async () => {
+  it("never reads not picked when selection is over on the field but NO alliance list is published", async () => {
     installFetch({ eventArtifact: wideEventArtifact(12) });
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf(WIDE_ROSTER.map((teamKey) => wideTeam(teamKey, WIDE_ALLIANCES_ANNOUNCED))));
@@ -2732,7 +2732,7 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
 
 // ---------------------------------------------------------------------------
 
-describe("DistrictLedger — the run progress bar (quick task 261007-481)", () => {
+describe("DistrictLedger — the run progress bar", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -2792,7 +2792,7 @@ describe("DistrictLedger — the run progress bar (quick task 261007-481)", () =
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-vp9: the two readings, never mixed.
+// The two readings, never mixed.
 //
 // WHAT HAS HAPPENED ON THE FIELD (the event's state) keeps driving the run:
 // the published alliances and the played bracket it conditions on. WHETHER A
@@ -2801,7 +2801,7 @@ describe("DistrictLedger — the run progress bar (quick task 261007-481)", () =
 // while TBA's points lag. Only finality waits.
 // ---------------------------------------------------------------------------
 
-describe("DistrictLedger — the two readings while a live event's points lag (quick task 261009-vp9)", () => {
+describe("DistrictLedger — the two readings while a live event's points lag", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -2951,7 +2951,7 @@ describe("DistrictLedger — the two readings while a live event's points lag (q
       }
       for (const teamKey of allianceRoster(1)) {
         expect(kindOf(teamKey, "elim"), teamKey).toBe("open");
-        // The 13 its sf7 win has secured (quick task 261012-mw2), read off the played rows: it needs no point on any row.
+        // The 13 its sf7 win has secured, read off the played rows: it needs no point on any row.
         expect(textOf(teamKey, "elim"), teamKey).toMatch(/^(13|20|30)( to (20|30))? \| 13 already won$/);
       }
       // Alliance 4 has won only sf2, which pays nothing: no secured line.
@@ -3014,7 +3014,7 @@ describe("DistrictLedger — the two readings while a live event's points lag (q
       expect(input.knownAlliances).toHaveLength(8);
       for (const teamKey of ROSTER) {
         expect(kindOf(teamKey, "elim"), teamKey).toBe("final");
-        // The placement's value is not TBA's number yet, so above zero it reads "up to N" (quick task 261010-66y, D6).
+        // The placement's value is not TBA's number yet, so above zero it reads "up to N".
         const placementPoints = PLACEMENT_POINTS[allianceOf(teamKey)]!;
         expect(textOf(teamKey, "elim"), teamKey).toBe(placementPoints > 0 ? `up to ${String(placementPoints)}` : "0");
         expect(textOf(teamKey, "elim"), teamKey).not.toBe(String(STALE_ELIM));
@@ -3056,7 +3056,7 @@ describe("DistrictLedger — the two readings while a live event's points lag (q
     });
   });
 
-  describe("no total or median is printed below what the lock math counts (quick task 261012-mw2)", () => {
+  describe("no total or median is printed below what the lock math counts", () => {
     // The bracket under way, every row carrying its Qualification and Alliance
     // selection points. One team of alliance 5, which is out of the playoffs,
     // carries the most a district event pays for Qualification, 22: more than

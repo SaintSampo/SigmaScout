@@ -164,7 +164,7 @@ describe("liveAlgorithmTier — the tracked live tier, pinned by equality", () =
   });
 });
 
-describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm folds (quick task 260923-3w8)", () => {
+describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm folds", () => {
   const EVENT_KEY = "2026casj";
 
   /** One advancing tick at an official event, driven by the tracked tier. */
@@ -316,7 +316,7 @@ describe("liveAlgorithmTier — a NARROWED tier folds only its own members", () 
   });
 });
 
-describe("liveAlgorithmTier — a demo match resumes the state the offline publisher seeded (quick task 260918-wfc)", () => {
+describe("liveAlgorithmTier — a demo match resumes the state the offline publisher seeded", () => {
   const DEMO_KEY = "frc9985";
   const SEEDED_MEAN_WEIGHT = 50;
 
@@ -395,7 +395,7 @@ describe("liveAlgorithmTier — a demo match resumes the state the offline publi
   });
 });
 
-describe("liveAlgorithmTier — a preseason Week 0 match is priced and never folded (quick task 260919-368)", () => {
+describe("liveAlgorithmTier — a preseason Week 0 match is priced and never folded", () => {
   /** One tick over one played match at an event of `eventType`, against a D1 seeded with a plain SPR state for the six teams. Returns the seed and what D1 holds afterwards. */
   async function runTickAt(eventType: number): Promise<{ seeded: Map<string, string>; after: Map<string, string>; r2: FakeR2Bucket }> {
     const rows = serializeState("spr", spr.version, spr.initState([...ALL_TEAMS]) as never, { generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
@@ -468,7 +468,7 @@ describe("liveAlgorithmTier — a preseason Week 0 match is priced and never fol
   });
 });
 
-describe("liveAlgorithmTier — a promoted event's upcoming match is priced by the tick itself (quick task 260923-3w6)", () => {
+describe("liveAlgorithmTier — a promoted event's upcoming match is priced by the tick itself", () => {
   const UPCOMING_TEAMS = ["frc7", "frc8", "frc9", "frc10", "frc11", "frc12"];
   /** frc12 has no row in D1: a rookie. Everyone else is seeded. */
   const SEEDED_TEAMS = [...ALL_TEAMS, ...UPCOMING_TEAMS.filter((t) => t !== "frc12")];

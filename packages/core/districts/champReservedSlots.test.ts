@@ -62,7 +62,7 @@ describe("perChampionship — divisions fold into their parent, separate champio
     expect([...perChampionship(byEvent, "open")]).toEqual([["2026txcmp", "open"]]);
   });
 
-  it("gives a lone division key the fallback at its stem, never its own value (quick task 261010-66y, D2)", () => {
+  it("gives a lone division key the fallback at its stem, never its own value", () => {
     // One division says nothing about its championship's finals: the
     // championship's stage is the finals', and nothing about them is final.
     expect([...perChampionship(new Map([["2026micmp1", "d1"]]), "open")]).toEqual([["2026micmp", "open"]]);

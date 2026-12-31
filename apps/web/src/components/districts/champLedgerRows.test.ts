@@ -59,7 +59,7 @@ import { dcmpAwardSlateAt } from "./dcmpAwardInputs.js";
 
 /**
  * A PASS THROUGH SPY on the one function `buildChampLedgerRows` calls once per
- * tier (quick task 261009-vp9). It runs the real builder and changes no
+ * tier. It runs the real builder and changes no
  * result: it only lets one test read what each tier pass was handed.
  */
 vi.mock("./districtLedgerRows.js", async (importOriginal) => {
@@ -433,7 +433,7 @@ describe("buildChampLedgerRows — the fixture at an all-final position", () => 
   });
 });
 
-describe("champTeamHiddenAtDcmp — the table omits a team with no dcmp-tier row once the DCMP is selected (261007-mxf)", () => {
+describe("champTeamHiddenAtDcmp — the table omits a team with no dcmp-tier row once the DCMP is selected", () => {
   const built = buildChampLedgerRows({
     artifact: FIXTURE,
     distributions: new Map(),
@@ -665,7 +665,7 @@ describe("champFieldMembership — the three positions the field can be read at"
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 260927-6bf: the walk-forward DCMP estimate
+// The walk-forward DCMP estimate
 // ---------------------------------------------------------------------------
 
 describe("buildChampLedgerRows — a rewound position before the DCMP, with estimates", () => {
@@ -780,7 +780,7 @@ describe("buildChampLedgerRows — a rewound position before the DCMP, with esti
   });
 });
 
-describe("buildChampLedgerRows — a rewound position before the DCMP, with the simulated DCMP (261007-mxf)", () => {
+describe("buildChampLedgerRows — a rewound position before the DCMP, with the simulated DCMP", () => {
   // Three teams REGISTERED for the DCMP, with a priced DCMP event and an
   // estimate both supplied: neither may reach a row while the simulated DCMP is.
   const dcmpRemaining = { eventKey: "2026pncmp", eventName: "PNW DCMP", week: 5, tier: "dcmp" as const, maxPoints: 249, state: state({ qualMatchesPlayed: 0, alliancesPicked: false, playoffsDone: false, awardsPosted: false }) };
@@ -945,7 +945,7 @@ describe("buildChampLedgerRows — a rewound position before the DCMP, with the 
   });
 });
 
-describe("buildChampLedgerRows — the live position before the DCMP, with the simulated DCMP (261014-j4i)", () => {
+describe("buildChampLedgerRows — the live position before the DCMP, with the simulated DCMP", () => {
   // frc1: registered, its own championship row priced. frc2: not registered (open), in the simulated roster.
   // frc3: registered, no real record, in the roster. frc4: registered, no real record, Out of range.
   // frc5: registered, no real record, Locked out.
@@ -1096,7 +1096,7 @@ describe("ChampLedgerTeam.earnedAtPosition — the rewound header (finding 4)", 
 });
 
 // ---------------------------------------------------------------------------
-// A registered DCMP no show, priced from awards alone (quick task 260927-vmb)
+// A registered DCMP no show, priced from awards alone
 // ---------------------------------------------------------------------------
 
 describe("buildChampLedgerRows — a registered DCMP no show is priced from awards alone", () => {
@@ -1224,7 +1224,7 @@ describe("buildChampLedgerRows — a registered DCMP no show is priced from awar
 // passes' pending flag through, and only through pending parts.
 // ---------------------------------------------------------------------------
 
-describe("buildChampLedgerRows — distributionsPending (261007-4qr)", () => {
+describe("buildChampLedgerRows — distributionsPending", () => {
   const openState = state({ qualMatchesPlayed: 10, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false });
   const isPending = (cell: ChampLedgerCell): boolean => cell.kind === "unavailable" && "pending" in cell && cell.pending === true;
   const isPlain = (cell: ChampLedgerCell): boolean => cell.kind === "unavailable" && !("pending" in cell);
@@ -1310,7 +1310,7 @@ describe("buildChampLedgerRows — distributionsPending (261007-4qr)", () => {
   });
 });
 
-describe("buildChampLedgerRows — every dcmp pass row is a DCMP source (261009-kt3, D3)", () => {
+describe("buildChampLedgerRows — every dcmp pass row is a DCMP source", () => {
   const PARENT = "2026pncmp";
   const DIVISION = "2026pncmp1";
   const TEAM = "frc2046";
@@ -1330,7 +1330,7 @@ describe("buildChampLedgerRows — every dcmp pass row is a DCMP source (261009-
   });
   const allFinal = (artifact: DistrictArtifact) => new Map(allFixtureEventKeys(artifact).map((key) => [key, ALL_FINAL] as const));
 
-  it("lists the division row then the finals row, in artifact order, and the DCMP row's cells are the division plus the finals (261009-tx8, B2)", () => {
+  it("lists the division row then the finals row, in artifact order, and the DCMP row's cells are the division plus the finals", () => {
     const rows = buildChampLedgerRows({ artifact: withFinalsRow, distributions: new Map(), stageByEvent: allFinal(withFinalsRow), dcmpStarted: true });
     const team = rows.teams.find((entry) => entry.teamKey === TEAM)!;
     expect(team.dcmpRow.sources.map((source) => source.eventKey)).toEqual([DIVISION, PARENT]);
@@ -1349,7 +1349,7 @@ describe("buildChampLedgerRows — every dcmp pass row is a DCMP source (261009-
     expect(team.dcmpRow.sources[0]).toEqual(baseTeam.dcmpRow.sources[0]);
   });
 
-  describe("a team with no championship row leaves the field once every division has started (261009-pgq, D1)", () => {
+  describe("a team with no championship row leaves the field once every division has started", () => {
     const rowless = withFinalsRow.teams.find((team) => team.eventPoints.every((row) => row.tier !== "dcmp") && team.remainingEvents.every((row) => row.tier !== "dcmp"))!;
     const inDivision = withFinalsRow.teams.find((team) => team.teamKey !== TEAM && team.eventPoints.some((row) => row.eventKey === DIVISION))!;
     const membershipAt = (teamKey: string, startedDcmpEventKeys: ReadonlySet<string>) =>
@@ -1368,7 +1368,7 @@ describe("buildChampLedgerRows — every dcmp pass row is a DCMP source (261009-
   });
 });
 
-describe("buildChampLedgerRows — a divisioned championship's DCMP row is the division plus the finals once earned (261009-tx8, B2)", () => {
+describe("buildChampLedgerRows — a divisioned championship's DCMP row is the division plus the finals once earned", () => {
   const PARENT = "2026pncmp";
   const DIVISION = "2026pncmp1";
   const TEAM = "frc2046";
@@ -1427,7 +1427,7 @@ describe("buildChampLedgerRows — a divisioned championship's DCMP row is the d
     ["after the division's", FINALS_LAST, [DIVISION, PARENT]],
   ] as const)("reads 66, 48, 150, 30 and 294 with the finals row's name sorting %s", (_label, finalsName, sourceOrder) => {
     const entry = teamIn(divisioned({ finalsName }));
-    // `sources` is every dcmp pass row in pass order, as it was (261009-kt3 D3).
+    // `sources` is every dcmp pass row in pass order, as it was.
     expect(entry.dcmpRow.sources.map((source) => source.eventKey)).toEqual(sourceOrder);
     expect(dcmpValues(entry)).toEqual([66, 48, 150, 30, 294]);
     const shift = Math.max(0, Math.round(FIXTURE.teams.find((team) => team.teamKey === TEAM)!.rookieBonus));
@@ -1653,7 +1653,7 @@ describe("buildChampLedgerRows — a divisioned championship's DCMP row is the d
   });
 });
 
-describe("fieldFixingDcmpKeys and dcmpStartedForTeam — the field is fixed once every division has started (261009-pgq, D1)", () => {
+describe("fieldFixingDcmpKeys and dcmpStartedForTeam — the field is fixed once every division has started", () => {
   const FIM = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
   const NE = ["2026necmp", "2026necmp1", "2026necmp2"];
   const CA = ["2026cancmp", "2026cascmp"];
@@ -1693,7 +1693,7 @@ describe("fieldFixingDcmpKeys and dcmpStartedForTeam — the field is fixed once
   });
 });
 
-describe("buildChampLedgerRows forwards the field's stage to both tier passes (quick task 261009-vp9)", () => {
+describe("buildChampLedgerRows forwards the field's stage to both tier passes", () => {
   const DCMP = "2026pncmp";
   /** The NUMBER at the stop: qualification in, Alliance selection not final. */
   const NUMBER: DistrictStageFinality = { qual: true, alliance: false, elim: false, award: false };
@@ -1758,7 +1758,7 @@ describe("buildChampLedgerRows forwards the field's stage to both tier passes (q
     expect("notPicked" in cellOf(built().dcmpRow.cells, "elim")).toBe(false);
   });
 
-  it("the DCMP row's open Playoffs cell carries the championship pass's route view, and the District points row's cells carry none (261014-jfx)", () => {
+  it("the DCMP row's open Playoffs cell carries the championship pass's route view, and the District points row's cells carry none", () => {
     const slot = { draws: 0, minPoints: undefined, maxPoints: undefined, allianceNumber: undefined, possibleMinPoints: 0, possibleMaxPoints: 48 };
     const routes = { bySlot: [slot, slot, slot, slot], notSelectedDraws: 700 };
     const distributions = new Map<string, DistrictEventDistributions>([
@@ -1784,7 +1784,7 @@ describe("buildChampLedgerRows forwards the field's stage to both tier passes (q
   });
 });
 
-describe("buildChampLedgerRows: a team with no championship row reads out only once the field is proven (quick task 261010-66y, D1)", () => {
+describe("buildChampLedgerRows: a team with no championship row reads out only once the field is proven", () => {
   const D1 = "2026necmp1";
   const D2 = "2026necmp2";
   const NOW_YEAR = 2026;
@@ -1982,10 +1982,10 @@ describe("buildChampLedgerRows: a team with no championship row reads out only o
 });
 
 // ---------------------------------------------------------------------------
-// The secured playoff minimum on the Champ Locks rows (quick task 261012-mw2)
+// The secured playoff minimum on the Champ Locks rows
 // ---------------------------------------------------------------------------
 
-describe("the secured playoff minimum on the Champ Locks rows (quick task 261012-mw2)", () => {
+describe("the secured playoff minimum on the Champ Locks rows", () => {
   const EVENT = "2026wabon";
   const DCMP = "2026pncmp";
   const DIVISION = "2026pncmp1";

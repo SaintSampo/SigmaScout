@@ -31,7 +31,7 @@ function buildRouter() {
   const rootRoute = createRootRoute({ validateSearch: RootSearchSchema });
   const eventRoute = createRoute({ path: "/event/$eventKey", getParentRoute: () => rootRoute, component: RouteBody });
   const teamRoute = createRoute({ path: "/team/$teamNumber", getParentRoute: () => rootRoute, validateSearch: TeamSearchSchema, component: () => null });
-  // Quick task 260905-ttv: the rank cards' own `<Link to="/teams">` target —
+  // The rank cards' own `<Link to="/teams">` target —
   // registered here (never rendered as the initial route) so a subject that
   // links there resolves a real route in the tree rather than an unknown
   // path.

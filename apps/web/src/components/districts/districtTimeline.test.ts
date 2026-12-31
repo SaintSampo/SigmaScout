@@ -109,7 +109,7 @@ describe("buildDistrictTimeline", () => {
   });
 
   /**
-   * THE DCMP IS JUST ANOTHER EVENT ON THIS RAIL (quick task 260925-xab). The
+   * THE DCMP IS JUST ANOTHER EVENT ON THIS RAIL. The
    * Champ Locks tab passes the district-tier events AND the District
    * Championship, so the rail must run through the DCMP's matches and its four
    * stage steps, in week order, and every DCMP stage must rewind exactly as a
@@ -357,7 +357,7 @@ describe("the per-event stage at a position", () => {
   /**
    * The Champ Locks tab reads this for one question: whether the District
    * Championship field is a FACT yet at the position the slider is at
-   * (quick task 260925-xab).
+   *.
    */
   it("says an event has not started before its first step and has started at it", () => {
     expect(eventStartedAtPosition(timeline, 0, "eva")).toBe(false);
@@ -380,7 +380,7 @@ describe("the per-event stage at a position", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The playoffs and awards instants, and the as-of cut (quick task 261005-5g0)
+// The playoffs and awards instants, and the as-of cut
 // ---------------------------------------------------------------------------
 
 /** One event with two PLAYED qualification rows and, optionally, played playoff rows at the given instants. */
@@ -418,7 +418,7 @@ function playedEventArtifact(eventKey: string, qualMs: readonly number[], playof
   });
 }
 
-describe("buildDistrictTimeline: playoffs and awards sit at the last played playoff row (261005-5g0)", () => {
+describe("buildDistrictTimeline: playoffs and awards sit at the last played playoff row", () => {
   /** A's quals at t+0 and t+10 min, its playoffs at t+60 and t+90 min; B's quals at t+20 and t+70 min. */
   function concurrentTimeline(options: { aPlayoffs?: readonly number[]; aPlayoffsDone?: boolean } = {}) {
     const minute = 60_000;
@@ -559,7 +559,7 @@ describe("buildDistrictTimeline: playoffs and awards sit at the last played play
   });
 });
 
-describe("cutAtPosition (261005-5g0)", () => {
+describe("cutAtPosition", () => {
   it("names the season start, a match step's own row, and a stage step's anchor with the stage flag", () => {
     const timeline = buildDistrictTimeline({
       events: [{ eventKey: "eva", eventName: "Event A", week: 0 }],
@@ -585,7 +585,7 @@ describe("cutAtPosition (261005-5g0)", () => {
   });
 });
 
-describe("timelineEventsOf (261005-5g0)", () => {
+describe("timelineEventsOf", () => {
   it("adds each event's playoffsDone from its state and leaves an event with no state untouched", () => {
     const events = [
       { eventKey: "eva", eventName: "A", week: 0 },
@@ -598,7 +598,7 @@ describe("timelineEventsOf (261005-5g0)", () => {
   });
 });
 
-describe("buildDistrictTimeline: round steps (261007-3g2)", () => {
+describe("buildDistrictTimeline: round steps", () => {
   const minute = 60_000;
 
   interface SfRow {

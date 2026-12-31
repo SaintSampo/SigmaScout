@@ -1,5 +1,5 @@
 /**
- * The phase model and the endpoint polling rule (quick task 261004-uyc), driven by
+ * The phase model and the endpoint polling rule, driven by
  * TBA shaped match rows (the same raw shape `tbaMatchSchema` parses), never by
  * hand built facts, so the derivation is tested from the list down.
  */

@@ -804,7 +804,7 @@ function runFull(db: Corpus, options: RunOptions): number {
   const replayWindow = parseSeasons(`${String(Math.min(replayFrom, scoredSeasons[0]!))}-${String(lastSeason)}`);
   const sprAlgorithms = resolvePublishAlgorithms("spr").map((a) => `${a.id}@${String(a.version)}`);
 
-  console.log(`RANDOM PICK DRAFT MEASUREMENT (quick task 261014-mji)`);
+  console.log(`RANDOM PICK DRAFT MEASUREMENT `);
   console.log(`command:        npx tsx scripts/measureRandomPickDraft.ts ${options.argv.join(" ")}`);
   console.log(`scored seasons: ${scoredSeasons.join(", ")} at the quals done position`);
   console.log(`SPR replay:     ${replayWindow[0]!} to ${String(lastSeason)} (${sprAlgorithms.join(", ")}), boundary = SPR after each team's last qualification match`);

@@ -38,7 +38,7 @@ function fixtureArtifact() {
     epaVersion: FIXTURE_EPA_VERSION,
     minMatches: 12,
     // EpaComparisonArtifactSchema still requires an `agreement` array even
-    // though this page deliberately does not render it (quick task 260912-tib).
+    // though this page deliberately does not render it.
     agreement: SEASONS.map((season) => ({
       season,
       basis: "last-official-match" as const,

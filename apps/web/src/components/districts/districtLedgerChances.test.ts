@@ -1,5 +1,5 @@
 /**
- * The advancement chance's two pure halves (quick task 260925-rpj).
+ * The advancement chance's two pure halves.
  *
  * Every fixture goes through the REAL `DistrictArtifactSchema`, the REAL
  * `buildDistrictLedgerRows` and the REAL `computeDistrictLedgerStatuses`, for
@@ -218,7 +218,7 @@ describe("buildAdvancementChanceRun", () => {
   });
 
   /**
-   * THE NARROWING (quick task 260925-uf8). One team whose grand total could not
+   * THE NARROWING. One team whose grand total could not
    * be built used to silence the whole district; it now excludes that team and
    * is bounded by the capacity. See this module's header for the production URL
    * that found it.
@@ -346,7 +346,7 @@ describe("reconcileAdvancementChances", () => {
   });
 
   /**
-   * P2 (quick task 261005-04t, D-06). Declined is a fact about who is in the
+   * P2. Declined is a fact about who is in the
    * championship field, shown on the Live view only. It is neither a contending
    * call nor a guarantee the run set could contradict, so a chance beside it
    * prints nothing and is not counted as a disagreement, whatever its value.

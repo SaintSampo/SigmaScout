@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { MetricValue } from "./MetricValue.js";
 import { TotalSigmaValue, TOTAL_SIGMA_COLUMN_WIDTH_PX, totalColumnHeader, totalColumnWidth } from "./TotalSigmaValue.js";
 
-// Quick task 260913-jkp Task 1: the shared split-pill component. Sketch 011
+// The shared split-pill component. Sketch 011
 // winner A (.jA rules) is the visual spec; these tests pin the structural
 // contract, not pixels.
 

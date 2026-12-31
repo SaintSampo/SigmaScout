@@ -1,7 +1,7 @@
 /**
  * The counted live standings, moved into the tick by quick task 260923-3w7.
  *
- * This file is `apps/web/src/lib/liveStandings.test.ts` (260921-q2s) carried
+ * This file is `apps/web/src/lib/liveStandings.test.ts` carried
  * over: the same cases, the same hand-computed expectations, against the same
  * arithmetic in its new home. Two things changed with the move and nothing
  * else did:
@@ -23,7 +23,7 @@ import { mergeEventArtifact } from "../src/artifactMerge.js";
 import { deriveEventStandings, withCountedStandings, type StandingsMatchRow, type StandingsTeamRow } from "../src/liveStandings.js";
 
 // The season win and tie points the artifact publishes. The counted standings no
-// longer read them (quick task 261004-uyc), but the merge fixture carries them to
+// longer read them, but the merge fixture carries them to
 // prove that: the counted rp must not move with them.
 const RP_OUTCOME_RP = { win: 2, tie: 1 };
 
@@ -240,7 +240,7 @@ describe("mergeEventArtifact wiring", () => {
       // The standings are deliberately WRONG for these rows: a stale rank is
       // exactly what the tick corrects, while the artifact carries the tick
       // counted marker. Without the marker the same rows are TBA's own and are
-      // never counted over (quick task 261004-uyc), which the case below pins.
+      // never counted over, which the case below pins.
       ...(marker ? { standings: { source: "tick-counted", ranked: true } } : {}),
       teams: [
         { teamKey: "frc1", teamNumber: 1, nickname: "One", metrics: {}, rank: 1, record: { wins: 9, losses: 9, ties: 9 }, rp: 99 },
@@ -275,7 +275,7 @@ describe("mergeEventArtifact wiring", () => {
     ]);
   });
 
-  it("rows carrying TBA's ranks and no marker are returned unchanged: a count never overwrites official standings (quick task 261004-uyc)", () => {
+  it("rows carrying TBA's ranks and no marker are returned unchanged: a count never overwrites official standings", () => {
     const existing = existingArtifact(false);
     const merged = mergeEventArtifact({
       existing,

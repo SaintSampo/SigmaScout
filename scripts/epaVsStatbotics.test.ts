@@ -122,7 +122,7 @@ describe("mapRecordsToHarnessPredictionInput", () => {
     expect(input!.isSurrogateAffected).toBe(true);
   });
 
-  // Quick task 260911-r7e: the comparability arm. Default OFF is pinned
+  // The comparability arm. Default OFF is pinned
   // separately from the opt-in, so a future refactor cannot flip the default
   // and quietly widen the published path's scored population.
   it("keeps the surrogate flag by default, with no options argument at all", () => {

@@ -685,16 +685,16 @@ describe("champJointLock: edges", () => {
 });
 
 // ===========================================================================
-// Quick task 261009-kt3: frames, divisioned and multiple championships
+// Frames, divisioned and multiple championships
 // ===========================================================================
 
 // ---------------------------------------------------------------------------
-// The reference cover of one seat group (quick task 261010-l0s)
+// The reference cover of one seat group
 // ---------------------------------------------------------------------------
 
 /** What `referenceCover` knows about each rival beyond its deficit, aligned with `deficits`. */
 interface ReferenceCoverOptions {
-  /** True for a rival that already holds a posted award (quick task 261010-d7r, D1): it takes no judged award. */
+  /** True for a rival that already holds a posted award: it takes no judged award. */
   readonly awarded?: readonly boolean[];
   /** Each rival's deficit where it takes a SEAT, never below its deficit alone (quick task 261010-d7r, finding F-D). */
   readonly seatDeficits?: readonly number[];
@@ -788,7 +788,7 @@ function matchingOfOneGroup(deficits: readonly number[], seatValues: readonly nu
 }
 
 // ---------------------------------------------------------------------------
-// The proof of before the matching, kept whole as an oracle (quick task 261010-l0s)
+// The proof of before the matching, kept whole as an oracle
 // ---------------------------------------------------------------------------
 
 /**
@@ -1164,7 +1164,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(jointLockBound(confirmed, "T")).toBe(1);
   });
 
-  it("the backup robot rule (261009-tx9, D2): a seat is taken only inside its alliance's own seat group", () => {
+  it("the backup robot rule: a seat is taken only inside its alliance's own seat group", () => {
     const input = (eligible: readonly [readonly string[], readonly string[]]): JointLockInput =>
       minimalInput({
         pool: [
@@ -1190,7 +1190,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(jointLockBound(input([["u"], []]), "T")).toBe(0);
   });
 
-  it("reading P4 (261009-tx9): a rival on no alliance that NO group names is offered every division's seats, the champion's fill in and the awards; a confirmed pick no group names is offered none", () => {
+  it("reading P4: a rival on no alliance that NO group names is offered every division's seats, the champion's fill in and the awards; a confirmed pick no group names is offered none", () => {
     const wild = (o: { floor: number; rival?: string; seatOn?: number; fillIns?: number; judged?: number; consuming?: number }): JointLockInput =>
       minimalInput({
         pool: [
@@ -1227,7 +1227,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(jointLockBound(wild({ floor: 100, rival: "x", seatOn: 31 }), "T")).toBe(0);
   });
 
-  it("reading P3 (261009-tx9): a listed pick that is not confirmed may take another alliance's seat in its own division", () => {
+  it("reading P3: a listed pick that is not confirmed may take another alliance's seat in its own division", () => {
     const input = (eligible: readonly string[]): JointLockInput =>
       minimalInput({
         pool: [
@@ -1253,7 +1253,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(jointLockBound(input([]), "T")).toBe(1);
   });
 
-  it("reading P3 (261009-tx9): a listed pick that is not confirmed on an alive alliance may still be the champion's one backup (the case guard G3 covered)", () => {
+  it("reading P3: a listed pick that is not confirmed on an alive alliance may still be the champion's one backup (the case guard G3 covered)", () => {
     const input = (eligible: readonly string[]): JointLockInput =>
       minimalInput({
         pool: [
@@ -1356,7 +1356,7 @@ function structureSeatGroups(structure: DivisionedJointStructure, eligible: (div
 }
 
 describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup robot rule)", () => {
-  it("a round stop: two divisions decided, two undecided, one frame per candidate with the other division values fixed, and NO second seat set (261009-tx9, D1)", () => {
+  it("a round stop: two divisions decided, two undecided, one frame per candidate with the other division values fixed, and NO second seat set", () => {
     const base = frameStructure();
     const divisions = base.divisions.map((division, index) =>
       index < 2 ? division : { ...division, decidedWinner: undefined, alive: index === 2 ? [31, 32, 33] : [41, 42] }
@@ -2624,7 +2624,7 @@ function ruleViolations(future: RecordedFuture, field: DivisionedField): string[
   return messages;
 }
 
-describe("champJointLock: the divisioned samplers obey the backup robot rule (261009-tx9, D4)", () => {
+describe("champJointLock: the divisioned samplers obey the backup robot rule", () => {
   it("every future the E3 enumerator yields for one pool team of each of the six variants, and 20,000 S2 futures at each of the three stops, break no rule, and the samplers are not vacuous", () => {
     const seen = { futures: 0, championBackup: 0, losingFinalsBackup: 0, finalsOnlyBackup: 0, winnerWithoutBackup: 0, listedFourthStays: 0, listedFourthElsewhere: 0 };
     const check = (future: RecordedFuture, field: DivisionedField, label: string): void => {
@@ -2770,11 +2770,11 @@ describe("champJointLock: the divisioned samplers obey the backup robot rule (26
 });
 
 // ===========================================================================
-// Quick task 261010-d7r, D1: a rival that already holds a posted award takes
+// A rival that already holds a posted award takes
 // no further judged award
 // ===========================================================================
 
-describe("champJointLock: a rival that holds a posted award takes no further judged award (261010-d7r, D1)", () => {
+describe("champJointLock: a rival that holds a posted award takes no further judged award", () => {
   it("a picked rival one judged award short of T, with budget left, is counted without awardedRivals and NOT counted with it", () => {
     // n is a confirmed pick of the placed alliance 8, 10 short of T. One judged award (15) is left in the budget.
     const base = minimalInput({
@@ -2963,7 +2963,7 @@ function e3MostTakersAwarded(setup: E3Setup, input: JointLockInput, awarded: Rea
   return most;
 }
 
-describe("champJointLock: divisioned exhaustive soundness E3 with AWARDED rivals (261010-d7r, D4)", () => {
+describe("champJointLock: divisioned exhaustive soundness E3 with AWARDED rivals", () => {
   /**
    * The state where some divisions' Awards read final: each awarded team's
    * judged award (15) is in its floor and it is named in `awardedRivals`. The
@@ -3025,7 +3025,7 @@ describe("champJointLock: divisioned exhaustive soundness E3 with AWARDED rivals
   }, 600_000);
 });
 
-describe("champJointLock: brute force soundness on small instances with awarded rivals and listed only picks (261010-d7r, D4)", () => {
+describe("champJointLock: brute force soundness on small instances with awarded rivals and listed only picks", () => {
   /**
    * AN INDEPENDENT BRUTE FORCE of the bound on small single group instances.
    * Every legal future is enumerated; the real slot takers against T must
@@ -3328,7 +3328,7 @@ describe("champJointLock: a listed pick that is not confirmed is read at its pla
     // A PLACED ALLIANCE'S: the bound is never above the bound with the same `extra` and no `listedOnly` (the reading
     // of before this rule), because the rival reads the same alone and no nearer to T on a seat.
     //
-    // THE WINNER'S READING IS NEVER ABOVE THE READING OF BEFORE THIS RULE EITHER (quick task 261010-l0s): every role
+    // THE WINNER'S READING IS NEVER ABOVE THE READING OF BEFORE THIS RULE EITHER: every role
     // the rival can take without its settled value it could take with it. `raisedByTheWinnerReading` counts the team
     // bounds where it is above, and must be 0. Until that task it read 10 on these instances: a rival that dropped
     // from "its points reach T" to "short of T, on no alliance" joined the winner's fill in pool and was counted
@@ -3442,7 +3442,7 @@ describe("champJointLock: when the proof stops (261010-d7r, findings F-B and F-C
 });
 
 // ===========================================================================
-// Every rival is counted once (quick task 261010-l0s)
+// Every rival is counted once
 // ===========================================================================
 
 /**
@@ -3788,7 +3788,7 @@ function modelMostTakers(input: JointLockInput, teamKey: string, mostActors: num
   return best;
 }
 
-describe("champJointLock: the matching, one resource per entity (261010-l0s)", () => {
+describe("champJointLock: the matching, one resource per entity", () => {
   it("coverMatching equals every assignment enumerated, for every judged budget, on 20,000 seeded cost tables", () => {
     const random = mulberry32(261010);
     const integer = (lo: number, hi: number): number => lo + Math.floor(random() * (hi - lo + 1));
@@ -3856,7 +3856,7 @@ describe("champJointLock: the matching, one resource per entity (261010-l0s)", (
   });
 });
 
-describe("champJointLock: every rival is counted once (261010-l0s)", () => {
+describe("champJointLock: every rival is counted once", () => {
   /** T and what the hand built instances share. */
   const onceInput = (overrides: Partial<JointLockInput> & Pick<JointLockInput, "pool" | "alliances">): JointLockInput => minimalInput({ pointsSlots: 99, ...overrides });
 

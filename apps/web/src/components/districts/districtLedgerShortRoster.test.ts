@@ -212,7 +212,7 @@ const POSITIONS: readonly Position[] = [
 
 const CATEGORY_INDEX = { qual: 0, alliance: 1, elim: 2, award: 3 } as const;
 
-describe("a 20-team district event with two demo alliances prices at every stage (quick task 261007-4qr)", () => {
+describe("a 20-team district event with two demo alliances prices at every stage", () => {
   for (const position of POSITIONS) {
     it(`${position.name}: builds, simulates, keeps filler out of every output, and opens the team's cells`, () => {
       const built = buildDistrictEventSimulationInput({
@@ -223,7 +223,7 @@ describe("a 20-team district event with two demo alliances prices at every stage
         stage: position.stage,
         startMatchKey: position.startMatchKey,
         conditionOnPlayedElims: position.conditionOnPlayedElims,
-        // The award slate the Live assembly attaches (quick task 261014-qje, Q-01).
+        // The award slate the Live assembly attaches.
         ...awardSlateMember(districtArtifact, undefined, "district", { eventKey: EVENT_KEY }),
       });
       expect(built.ok).toBe(true);

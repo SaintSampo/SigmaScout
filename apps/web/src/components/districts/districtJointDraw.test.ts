@@ -1,5 +1,5 @@
 /**
- * THE JOINT DRAW, END TO END (quick task 261014-qv2).
+ * THE JOINT DRAW, END TO END.
  *
  * A Live event at Quals done goes through the shipped assembly, the Worker's
  * run job, the decoder, the row builder and the chance builder, and the chance
@@ -226,7 +226,7 @@ function tabAt(distributions: ReadonlyMap<string, DistrictEventDistributions>) {
   return { artifact, teams: rows.teams, statuses };
 }
 
-describe("the joint draw end to end: a Live in progress event (quick task 261014-qv2)", () => {
+describe("the joint draw end to end: a Live in progress event", () => {
   const result = liveResult(districtArtifact());
   const live = distributionsFromResult(result);
   const distributions = new Map<string, DistrictEventDistributions>([
@@ -401,7 +401,7 @@ function generatedInput(tier: "district" | "dcmp"): DistrictLedgerEventInput {
   };
 }
 
-describe("the joint draw on the as of rewind (quick task 261014-qv2)", () => {
+describe("the joint draw on the as of rewind", () => {
   it("a GENERATED district tier bake carries the pooled record through the decoder into the chance run", () => {
     const entry = runAsOfEvent({ eventKey: EVENT, input: generatedInput("district"), asOf: asOfBlock("generated") }, 40, 7);
     if (entry.status !== "baked") throw new Error(`expected a bake, got ${entry.status}`);

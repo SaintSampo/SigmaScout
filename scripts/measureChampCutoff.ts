@@ -975,7 +975,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 
   console.log("");
-  console.log("CHAMP CUTOFF BACKTEST: the simulated line at the end of each district season, walk-forward (quick task 260927-6bf)");
+  console.log("CHAMP CUTOFF BACKTEST: the simulated line at the end of each district season, walk-forward");
   console.log(`  source: ${districtDir} (read-only, no network)`);
   console.log(`  draws ${String(SIMULATION_DRAWS)}, seed ${String(DEFAULT_SIMULATION_SEED)}; scored seasons ${SCORED_SEASONS.join(", ")}`);
   console.log("");

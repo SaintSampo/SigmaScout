@@ -283,7 +283,7 @@ describe("buildTeamRankScopes", () => {
   });
 });
 
-// Quick task 260913-nvn: the pre-change per-team implementation, pasted
+// The pre-change per-team implementation, pasted
 // verbatim as a test-local reference so the sort-once rewrite is checked
 // against the exact code it replaced, not against a re-derivation of it.
 function referenceRankWithin(pool: readonly RankableTeamRow[], teamKey: string): { rank: number; total: number } | undefined {

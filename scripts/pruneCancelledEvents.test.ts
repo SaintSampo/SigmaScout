@@ -1,5 +1,5 @@
 /**
- * Quick task 260929-mcf: the operator cleanup script. No test touches the network: `fetch` is stubbed
+ * The operator cleanup script. No test touches the network: `fetch` is stubbed
  * per URL and `r2Client` is mocked.
  */
 import { readFileSync } from "node:fs";

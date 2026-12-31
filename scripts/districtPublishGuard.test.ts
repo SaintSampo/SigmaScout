@@ -109,7 +109,7 @@ function twoTeams(stateA: EventState | undefined, stateB: EventState | undefined
 
 const kinds = (regressions: readonly DistrictRegression[]): string[] => regressions.map((regression) => regression.kind);
 
-describe("compareDistrictArtifacts — the six facts (261009-ul3 D1)", () => {
+describe("compareDistrictArtifacts — the six facts", () => {
   for (const flag of ["alliancesPicked", "playoffsDone", "awardsPosted"] as const) {
     it(`${flag} true live and false in this run is one regression, with no team key`, () => {
       const live = twoTeams({ ...PART, [flag]: true }, NOTHING);
@@ -170,7 +170,7 @@ describe("compareDistrictArtifacts — the six facts (261009-ul3 D1)", () => {
   });
 });
 
-describe("compareDistrictArtifacts — what is clean (261009-ul3 D1)", () => {
+describe("compareDistrictArtifacts — what is clean", () => {
   it("identical artifacts lose nothing", () => {
     const artifact = twoTeams(DONE, PART, { frc1Awards: [[EVENT_A, 0]] });
 
@@ -206,7 +206,7 @@ describe("compareDistrictArtifacts — what is clean (261009-ul3 D1)", () => {
   });
 });
 
-describe("compareDistrictArtifacts — one state per event, and no state on this run's side (261009-ul3 R3, R4)", () => {
+describe("compareDistrictArtifacts — one state per event, and no state on this run's side", () => {
   it("no state block on any row of this run, while live shows true flags and 60 played, is four regressions reading no state", () => {
     const live = twoTeams(DONE, NOTHING);
     const next = twoTeams(undefined, NOTHING);
@@ -279,7 +279,7 @@ describe("compareDistrictArtifacts — one state per event, and no state on this
   });
 });
 
-describe("formatDistrictRegression (261009-ul3)", () => {
+describe("formatDistrictRegression", () => {
   it("is one line holding the district, the event, both values, and the team when there is one", () => {
     const withTeam = formatDistrictRegression({ districtKey: "2026pnw", eventKey: "2026wabon", teamKey: "frc2910", kind: "qualifyingAward", live: "Impact (award type 0)", next: "absent" });
     const withoutTeam = formatDistrictRegression({ districtKey: "2026pnw", eventKey: "2026wabon", kind: "qualMatchesPlayed", live: "60", next: "40" });
@@ -376,7 +376,7 @@ async function guard(options: {
 const summaryLines = (log: readonly string[]): string[] => log.filter((line) => line.includes(STAGE));
 const factLines = (log: readonly string[]): string[] => log.filter((line) => line.includes("2026two") && line.includes(EVENT_A));
 
-describe("guardLivePublish — enforce (261009-ul3 D2)", () => {
+describe("guardLivePublish — enforce", () => {
   it("a regression rejects, with every fact line logged before the throw", async () => {
     const { outcome, error, log } = await guard({ answers: { "v1/district/2026two.json": regressedLiveBody() }, mode: "enforce" });
 

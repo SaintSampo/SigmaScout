@@ -1,5 +1,5 @@
 /**
- * `advancementChances`' joint events (quick task 261014-qv2): every team at one
+ * `advancementChances`' joint events: every team at one
  * event reads its points from the SAME drawn run of that event, events draw
  * their runs independently, and everything else is today's draw.
  *

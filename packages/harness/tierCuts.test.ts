@@ -1,5 +1,5 @@
 /**
- * The exactness proof for the tier-cuts design (quick task 260920-qzf): for
+ * The exactness proof for the tier-cuts design: for
  * every metric name a season ranking pool covers, and for every value on
  * the 2-decimal display grid, `tierFromCuts(entry, v)` must equal
  * `publishedTierForPercentile(goodnessPercentileAgainstPools(pool, name,
@@ -201,7 +201,7 @@ describe("buildEventArtifact — tierCuts wiring", () => {
 
 // ---------------------------------------------------------------------------
 // buildTeamSeasonArtifact — the SECOND carrier of the same block
-// (quick task 260923-3x0)
+//
 // ---------------------------------------------------------------------------
 
 function teamSeasonParams(overrides: Record<string, unknown> = {}) {
@@ -320,7 +320,7 @@ function minimalTeamCandidate(overrides: Record<string, unknown> = {}): Record<s
   };
 }
 
-describe("TeamSeasonArtifactSchema.tierCuts (quick task 260923-3x0)", () => {
+describe("TeamSeasonArtifactSchema.tierCuts", () => {
   it("a malformed tierCuts block degrades to absent rather than failing the whole artifact parse", () => {
     const candidate = minimalTeamCandidate({ tierCuts: { total: { cuts: ["not", "a", "number"] } } });
     const parsed = TeamSeasonArtifactSchema.parse(candidate);

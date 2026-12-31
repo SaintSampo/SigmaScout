@@ -317,7 +317,7 @@ describe("selection survives a refetch", () => {
     expect(screen.queryByTestId(`${START_MATCH_ROW_TESTID_PREFIX}2024test_qm2`)).toBeNull();
   });
 
-  it("an UNCHOSEN default follows the live artifact: when the default row becomes played, the default moves to the next unplayed match (quick task 261017-doy)", () => {
+  it("an UNCHOSEN default follows the live artifact: when the default row becomes played, the default moves to the next unplayed match", () => {
     const artifact1 = baseArtifact({
       upcoming: [
         upcomingQualRow({ ...BOTH_PMFS, matchKey: "2024test_qm1", matchNumber: 1 }),

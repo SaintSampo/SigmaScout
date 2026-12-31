@@ -1,5 +1,5 @@
 /**
- * THE WEIGHTED PICK DRAFT REACHES EVERY RUN PATH (quick task 261014-ol6).
+ * THE WEIGHTED PICK DRAFT REACHES EVERY RUN PATH.
  *
  * One test per path that produces a displayed or published Locks number: the
  * Live job, a rewound stop's REAL run, a rewound stop's GENERATED bake, the
@@ -113,7 +113,7 @@ function bareInput(): DistrictLedgerEventInput {
   };
 }
 
-/** The district slate a district tier request carries (quick task 261014-qje, Q-01): the season's counts, everyone eligible. */
+/** The district slate a district tier request carries: the season's counts, everyone eligible. */
 const DISTRICT_SLATE = buildDistrictAwardSlate({ season: SEASON, awardField: ROSTER.map((teamKey) => ({ teamKey })), eligibility: [] });
 
 /** A dcmp slate with no eligible team, the shape `ledgerSimulation.test.ts`'s NO_ELIGIBLE_DCMP_SLATE uses. */
@@ -225,7 +225,7 @@ function collect(message: unknown, withAsOfRunner: boolean): DistrictSimulationO
   return emitted;
 }
 
-describe("every Locks run path draws the season's weighted picks (quick task 261014-ol6)", () => {
+describe("every Locks run path draws the season's weighted picks", () => {
   afterEach(() => {
     recorded.inputs.length = 0;
   });

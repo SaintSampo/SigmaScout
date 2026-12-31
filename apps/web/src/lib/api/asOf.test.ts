@@ -1,5 +1,5 @@
 /**
- * The as-of object fetchers (quick task 261005-5g0): the key each one reads, a
+ * The as-of object fetchers: the key each one reads, a
  * 404 as a typed "not published" `null`, any other failure thrown, and a body
  * that does not parse thrown as a validation error.
  */

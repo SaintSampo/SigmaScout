@@ -86,7 +86,7 @@ describe("dcmpEventRoles", () => {
   });
 });
 
-describe("the re exports (quick task 261014-qje, Q-01)", () => {
+describe("the re exports", () => {
   it("name the one model's DCMP tier seasons and its unregistered season error", () => {
     expect(DCMP_AWARD_SLATE_SEASONS).toEqual([2023, 2024, 2025, 2026]);
     expect(DCMP_AWARD_SLATE_SEASONS).toBe(DCMP_TIER_AWARD_SLATE_SEASONS);
@@ -115,7 +115,7 @@ function eligibility() {
       team("frc6", { districtEventKeys: ["2026wasno"] }),
     ],
     awardFinal: (key) => key === "2026wabon",
-    // The one award model's weights (quick task 261014-qje, Q-11): frc5 and
+    // The one award model's weights: frc5 and
     // frc6 share a profile, so each is the open event's entrant half the time.
     season: SEASON,
     profileOf: (teamKey) => (teamKey === "frc3" ? { ...ZERO_AWARD_PROFILE, rookieState: "rookie" } : ZERO_AWARD_PROFILE),

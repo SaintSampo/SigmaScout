@@ -63,7 +63,7 @@ describe("Ribbon", () => {
     // 2026-09-01: the wordmark itself became a fourth link (home). Nav order
     // assertions read the four NAV links after it. 2026-09-04: an icon-only
     // GitHub repo link (no text content, aria-label only) is the sixth link
-    // overall. 2026-09-05 (quick task 260905-phf): slot three (then
+    // overall. 2026-09-05: slot three (then
     // Districts' predecessor slot) was renamed Compare -> Methodology, now a
     // guide hub rather than a direct link to the accuracy tables. Revision R2
     // (quick task 260905-lic Task R2b, user decision) then moved Districts

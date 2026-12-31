@@ -97,7 +97,7 @@ describe("COMPARE_SEASONS", () => {
     // which is what makes a future re-narrowing a deliberate, visible edit
     // rather than a silent drift. A roster-only season (listed before its
     // game is out, so it has no compare file) is the one deliberate
-    // difference (quick task 261024-lfa).
+    // difference.
     const gameSeasons = SEASONS.filter((season) => !isRosterOnlySeason(season));
     expect([...COMPARE_SEASONS].sort((a, b) => a - b)).toEqual([...gameSeasons].sort((a, b) => a - b));
     expect(COMPARE_SEASONS).toContain(2019);

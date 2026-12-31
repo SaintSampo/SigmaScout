@@ -102,19 +102,19 @@ describe("softCredit", () => {
     // exclusion, which leaves softCredit enabled. 5.0.0 (quick task
     // 260917-jzh) is a published-display change to the Sigma rarity tier
     // only -- predict() and softCredit are both untouched by it.
-    // 6.0.0 (quick task 260919-368): a preseason Week 0 match is predicted and
+    // 6.0.0: a preseason Week 0 match is predicted and
     // never folded. softCredit is untouched by it.
-    // 7.0.0 (quick task 260920-qgg): an offseason adjustPoints-absence data-
+    // 7.0.0: an offseason adjustPoints-absence data-
     // shape fix. softCredit is untouched by it.
     // 8.0.0 (debug session event-presim-rp-season-final-leak): a played
     // event's presim sidecar is priced only from its pre-event instant, and a
     // played event with no qualification rows gets none. softCredit is
     // untouched by it.
-    // 9.0.0 (quick task 260928-p8i): the RP cold-team prior and the Sigma
+    // 9.0.0: the RP cold-team prior and the Sigma
     // carry become the production model. softCredit is untouched by it.
-    // 10.0.0 (quick task 261004-uyc): offseason is a base tier RP event.
+    // 10.0.0: offseason is a base tier RP event.
     // softCredit is untouched by it.
-    // 11.0.0 (quick task 261007-il9): the presim sidecar roster is the
+    // 11.0.0: the presim sidecar roster is the
     // qualification field and the district bake prices short rosters.
     // softCredit is untouched by it.
     // 12.0.0: own points, alliance picks and the season scale. softCredit

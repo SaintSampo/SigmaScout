@@ -3,7 +3,7 @@ import { PICK_POSITION_COUNTS } from "./pickPositionTables.js";
 
 const sum = (a: readonly number[]) => a.reduce((x, y) => x + y, 0);
 
-describe("PICK_POSITION_COUNTS, the weighted pick draft's tables (quick task 261014-ol6)", () => {
+describe("PICK_POSITION_COUNTS, the weighted pick draft's tables", () => {
   it("is walk forward: every season's table ends the season before it", () => {
     for (const [season, table] of Object.entries(PICK_POSITION_COUNTS)) {
       expect(table.seasonsTo).toBe(Number(season) - 1);

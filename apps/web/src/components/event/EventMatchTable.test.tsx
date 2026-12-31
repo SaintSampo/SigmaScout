@@ -109,7 +109,7 @@ describe("Structure and the dropped highlight rule", () => {
   });
 });
 
-describe("Header and body column order (260917-jaf)", () => {
+describe("Header and body column order", () => {
   it("the live header reads Match, Actual, Prediction, Confidence, axis, Call — no Result header", () => {
     const { container: axisContainer } = render(<AxisHeader domain={DOMAIN} />);
     const axisText = axisContainer.textContent ?? "";
@@ -168,7 +168,7 @@ describe("Header and body column order (260917-jaf)", () => {
   });
 });
 
-describe("Shared row grid (260917-jaf)", () => {
+describe("Shared row grid", () => {
   it("the table element carries the two CSS custom properties, built from MATCH_ROW_GRID", () => {
     const { container } = renderWithRouter(<EventMatchTable rows={[makeRow({ matchKey: "m1" })]} domain={DOMAIN} season={2024} algorithm="spr" />);
     const table = container.querySelector("table");
@@ -439,7 +439,7 @@ describe("Bonus-RP dots", () => {
     expect(collectDotStates("bonus-rp-actual-m1-red")).toEqual(["unknown", "unknown"]);
     expect(collectDotStates("bonus-rp-actual-m1-blue")).toEqual(["unknown", "unknown"]);
     // The predicted side is independent and keeps its real states. F10
-    // (quick task 260914-01x) retired the 0.5 threshold, so those are
+    // retired the 0.5 threshold, so those are
     // "predicted" rather than earned/missed.
     expect(collectDotStates("bonus-rp-predicted-m1-red")).toEqual(["predicted", "predicted"]);
   });
@@ -541,7 +541,7 @@ describe("Match-column label links to /match/{matchKey}", () => {
   });
 });
 
-describe("Unpriced and one-sided rows (260915-m4j)", () => {
+describe("Unpriced and one-sided rows", () => {
   /**
    * A row with no prediction keys at all. Built here by hand, because nothing in
    * the pipeline produces one since quick task 260923-3w7 deleted the live

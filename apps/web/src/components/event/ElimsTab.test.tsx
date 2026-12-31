@@ -48,7 +48,7 @@ function makeUpcomingMatch(overrides: Record<string, unknown> = {}): EventUpcomi
     pRedWin: 0.55,
     predictedRedScore: 115,
     predictedBlueScore: 105,
-    // Quick task 260913-g66: an upcoming SPR row carries the published Match
+    // An upcoming SPR row carries the published Match
     // Band too, under the renamed keys.
     redMatchBandVariance: 144,
     blueMatchBandVariance: 169,
@@ -321,7 +321,7 @@ describe("Bonus-RP dots — the tab's defining negative", () => {
   });
 });
 
-describe("Playoff rows render whenever they exist (quick task 261004-uyc)", () => {
+describe("Playoff rows render whenever they exist", () => {
   it("an artifact with semifinal rows in upcoming and no alliances key renders the elims table with those rows", () => {
     const upcoming = [
       makeUpcomingMatch({ matchKey: "sf1m1", compLevel: "sf", setNumber: 1, matchNumber: 1 }),

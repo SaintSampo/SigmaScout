@@ -1,5 +1,5 @@
 /**
- * Quick task 260920-q75: the tick refuses to fold against stale D1 state, and
+ * The tick refuses to fold against stale D1 state, and
  * its match order agrees with the offline publisher's own total order.
  *
  * Drives `runTick` with injected fakes for D1/R2/KV and a stubbed `fetch` —
@@ -28,7 +28,7 @@ import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BL
 // Fakes
 // ---------------------------------------------------------------------------
 
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
+// THE FAKE KV BINDING IS GONE: the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
 // fake instead of into a second store that production never wrote to.
 

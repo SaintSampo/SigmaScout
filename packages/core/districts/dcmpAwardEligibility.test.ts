@@ -1,6 +1,6 @@
 /**
- * The one DCMP award eligibility rule (quick task 261014-i8i) and its weights
- * from the one award model (quick task 261014-qje, Q-11). Pure, synthetic, no
+ * The one DCMP award eligibility rule and its weights
+ * from the one award model. Pure, synthetic, no
  * corpus.
  */
 import { readFileSync } from "node:fs";
@@ -110,7 +110,7 @@ describe("dcmpEligibilityChance", () => {
   });
 });
 
-describe("the weights come from the one award model (quick task 261014-qje, Q-11)", () => {
+describe("the weights come from the one award model", () => {
   const decorated: DistrictAwardProfile = { bucket: "three-or-more", rookieState: "veteran", priorJudgedAwards: 6, priorImpactWins: 1 };
   const plain: DistrictAwardProfile = { bucket: "none", rookieState: "veteran", priorJudgedAwards: 0, priorImpactWins: 0 };
   const profiles = new Map<string, DistrictAwardProfile>([

@@ -182,7 +182,7 @@ describe("/team/$teamNumber route — states", () => {
 });
 
 /**
- * THE OVERLAY IS GONE (quick task 260923-3w7), and this describe is what
+ * THE OVERLAY IS GONE, and this describe is what
  * replaced its five cases.
  *
  * What stood here: a robot page that fetched each live EVENT's artifact, priced
@@ -197,7 +197,7 @@ describe("/team/$teamNumber route — states", () => {
  * the change: this page reads one file. A published row's price comes from the
  * artifact it is in.
  */
-describe("/team/$teamNumber route — one artifact, no overlay (260923-3w7)", () => {
+describe("/team/$teamNumber route — one artifact, no overlay", () => {
   const originalFetch = global.fetch;
   const NOW = Date.parse("2024-03-09T18:00:00.000Z");
 

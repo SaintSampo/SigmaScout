@@ -2,7 +2,7 @@
  * Unit tests for `epaCarryScale.ts` — the season-boundary scale anchor's pure
  * arithmetic.
  *
- * MOVED HERE, not copied (quick task 260911-3kc). These blocks were written
+ * MOVED HERE, not copied. These blocks were written
  * against `scripts/measureEpaDeviations.ts` (deleted in 260913-nvn) when the
  * rescale existed only as a measurement arm. The functions now SHIP, inside
  * `epa.ts`, so their tests move

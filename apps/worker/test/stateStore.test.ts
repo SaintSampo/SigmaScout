@@ -296,7 +296,7 @@ describe("stateStore", () => {
     });
   });
 
-  // roster_etag (quick task 260925-uy5). The column must round-trip BOTH ways —
+  // roster_etag. The column must round-trip BOTH ways —
   // null and set — because a cursor that read back `undefined` for it would
   // blank the column on the next full-cursor write.
   describe("event_cursor.roster_etag", () => {

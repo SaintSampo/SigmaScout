@@ -91,8 +91,8 @@ describe("fetchEventArtifact", () => {
    * a Worker-written artifact with SCHEDULE-ONLY upcoming rows fetched and parsed,
    * unpriced, with one `event-upcoming-pricing-failed` warning — because the tick
    * wrote rows with no prediction and the browser priced them from a `state`
-   * block. The tick prices its own rows again (260923-3w6) and there is one event
-   * schema (260923-3w7), so the honest claim is the opposite one: such an artifact
+   * block. The tick prices its own rows again and there is one event
+   * schema, so the honest claim is the opposite one: such an artifact
    * must NOT parse, because it could only be produced by a regression in the tick.
    */
   it("an artifact with schedule-only upcoming rows FAILS validation: the tick's pricing is not optional", async () => {

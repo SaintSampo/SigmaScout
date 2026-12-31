@@ -54,7 +54,7 @@ function teamsArtifactResponse() {
           matchCount: 30,
           record: { wins: 20, losses: 10, ties: 0 },
           // Sigma Score rides the published `sigma` metric entry. The old
-          // top-level per-team field is no longer published (260913-g66).
+          // top-level per-team field is no longer published.
           metrics: { total: { value: 50, tier: "rare" }, sigma: { value: 3.5 } },
           country: "USA",
         },
@@ -96,7 +96,7 @@ function teamsArtifactResponse() {
 }
 
 /**
- * Quick task 260913-g66: the same four teams as an OPR artifact publishes
+ * The same four teams as an OPR artifact publishes
  * them. Sigma Score is published for SPR only, so no row carries a `sigma`
  * metric entry at all.
  */
@@ -128,7 +128,7 @@ function renderTeamsRoute(initialEntry: string) {
     path: "/teams",
     getParentRoute: () => rootRoute,
   } as never);
-  // Quick task 260909-v5v: a stub `/team/$teamNumber` child route so a
+  // A stub `/team/$teamNumber` child route so a
   // navigation fired by a bubble-chart click lands somewhere rather than
   // nowhere. Carries the REAL `TeamSearchSchema` (not a loose stand-in) so
   // the search object the route actually navigates with is validated by the

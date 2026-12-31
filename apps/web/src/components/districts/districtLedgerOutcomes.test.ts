@@ -152,7 +152,7 @@ describe("districtPlayoffOutcomes", () => {
   });
 });
 
-describe("districtPlayoffBestGuess (261014-i1c)", () => {
+describe("districtPlayoffBestGuess", () => {
   type OpenCell = Extract<DistrictLedgerCell, { kind: "open" }>;
   const DISTRICT: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
   const DCMP: DistrictCellPricing = { season: SEASON, tier: "dcmp", isRookie: false };
@@ -253,14 +253,14 @@ describe("districtAwardOutcomes", () => {
     expect(rows.map((row) => row.points)).toEqual([10, 8, 5, 0]);
   });
 
-  it("lists Engineering Inspiration in Rookie All Star's place for a veteran, which cannot win Rookie All Star at all (261014-i8i)", () => {
+  it("lists Engineering Inspiration in Rookie All Star's place for a veteran, which cannot win Rookie All Star at all", () => {
     const rows = districtAwardOutcomes(SEASON, TIER, awardDistribution(), false);
     expect(rows.map((row) => row.id)).toEqual(["impact", "engineeringInspiration", "judged", "none"]);
     expect(rows.map((row) => row.points)).toEqual([10, 8, 5, 0]);
     expect(ENGINEERING_INSPIRATION_AWARD_POINTS).toBe(ROOKIE_ALL_STAR_AWARD_POINTS);
   });
 
-  it("prices both 8 point rows at the dcmp weight, and never lists both (261014-i8i)", () => {
+  it("prices both 8 point rows at the dcmp weight, and never lists both", () => {
     const veteran = districtAwardOutcomes(SEASON, "dcmp", awardDistribution(), false);
     expect(veteran.map((row) => row.id)).toEqual(["impact", "engineeringInspiration", "judged", "none"]);
     expect(veteran.map((row) => row.points)).toEqual([30, 24, 15, 0]);
@@ -320,7 +320,7 @@ describe("districtAwardOutcomes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The ALLIANCE SELECTION routes (quick task 260925-w4y)
+// The ALLIANCE SELECTION routes
 // ---------------------------------------------------------------------------
 
 describe("the alliance selection route helpers", () => {
@@ -395,7 +395,7 @@ describe("the alliance selection route helpers", () => {
       expect(headline.chance).toBeCloseTo(0.2, 12);
     });
 
-    it("reads as PICKED when both routes print as 0%, so the cell never names a route beside a zero (260929-cz0)", () => {
+    it("reads as PICKED when both routes print as 0%, so the cell never names a route beside a zero", () => {
       // 3 captain runs in 1,000 is 0.3%, which the cell prints as ~0%.
       const headline = districtSelectionHeadline(viewOf(1000, false, [{ draws: 3 }, {}, {}, {}], 997));
       expect(headline.id).toBe("picked");
@@ -415,7 +415,7 @@ describe("the alliance selection route helpers", () => {
     });
   });
 
-  describe("structural captain facts at a fixed ranking with drawn picks (quick task 261015-3oo)", () => {
+  describe("structural captain facts at a fixed ranking with drawn picks", () => {
     const rankOne = (): DistrictSelectionRouteView => ({
       ...viewOf(1000, false, [{ draws: 1000, minPoints: 16, maxPoints: 16, allianceNumber: 1 }, {}, {}, {}], 0),
       captainFact: "allianceOne",
@@ -479,7 +479,7 @@ describe("the alliance selection route helpers", () => {
       ).toBeUndefined();
     });
 
-    it("names NOTHING at a fixed ranking whose picks were DRAWN, even when every run agreed on one route at one alliance (261014-ol6)", () => {
+    it("names NOTHING at a fixed ranking whose picks were DRAWN, even when every run agreed on one route at one alliance", () => {
       // Quals done with the weighted pick draft: the ranking is settled but the
       // picks are drawn, so 1,000 agreeing runs are still only 1,000 runs.
       for (const slot of [0, 1, 2]) {
@@ -531,7 +531,7 @@ describe("the alliance selection route helpers", () => {
       expect(rows.map((row) => row.id)).toEqual(["captain", "firstPick", "secondPick", "notSelected"]);
     });
 
-    it("keeps EVERY zero route and Not selected for a drawn draft at a fixed ranking, none omitted as impossible (261014-ol6)", () => {
+    it("keeps EVERY zero route and Not selected for a drawn draft at a fixed ranking, none omitted as impossible", () => {
       // Every run made this team a second pick, but the picks were drawn, so a
       // captain, a first pick and being left out are all still chances.
       const rows = districtSelectionOutcomes(viewOf(100, false, [{}, {}, { draws: 100, minPoints: 6, maxPoints: 6, allianceNumber: 6 }, {}], 0));
@@ -602,7 +602,7 @@ describe("the alliance selection route helpers", () => {
 });
 
 // ---------------------------------------------------------------------------
-// NOT PICKED (quick task 261014-jfx)
+// NOT PICKED
 // ---------------------------------------------------------------------------
 
 /** A route view that carries only what the Playoffs cell reads: the not selected draws and the denominator. */
@@ -610,7 +610,7 @@ function playoffViewOf(denominator: number, notSelectedDraws: number): DistrictS
   return { routes: { bySlot: [], notSelectedDraws }, denominator, draftFixed: false };
 }
 
-describe("districtPlayoffOutcomes splits the zero point mass with a route view (261014-jfx)", () => {
+describe("districtPlayoffOutcomes splits the zero point mass with a route view", () => {
   const six932 = (): DistrictPointDistribution => distributionOf([[0, 99], [7, 1]], ELIM_CEILING);
 
   it("appends a notPicked row and reduces none to picked but out, and the rows still sum to one", () => {
@@ -656,7 +656,7 @@ describe("districtPlayoffOutcomes splits the zero point mass with a route view (
   });
 });
 
-describe("districtPlayoffBestGuess names not picked only past half of the runs (261014-jfx)", () => {
+describe("districtPlayoffBestGuess names not picked only past half of the runs", () => {
   type OpenCell = Extract<DistrictLedgerCell, { kind: "open" }>;
   const DISTRICT: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
   const DCMP: DistrictCellPricing = { season: SEASON, tier: "dcmp", isRookie: false };

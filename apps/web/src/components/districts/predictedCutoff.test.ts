@@ -344,7 +344,7 @@ describe("simulatedCutoffRange", () => {
   });
 });
 
-describe("simulatedLine (quick task 260927-6bf)", () => {
+describe("simulatedLine", () => {
   it("prints the rounded median and the likely range from ONE call on the simulatedCutoffRange convention", () => {
     const runs = Float64Array.from([150, 152, 154, 156, 158, 160, 162, 164, 166, 168]);
     const line = simulatedLine(runs, 10)!;

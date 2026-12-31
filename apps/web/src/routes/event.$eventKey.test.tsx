@@ -145,7 +145,7 @@ const ELIMS_PLAYED_MATCH = {
   actualBlueScore: 90,
 };
 
-/** Retired event tab ids, which existed once and now land on the default Teams tab: `insights` was renamed to `teams`, `breakdown` was removed (quick task 261024-jvv). */
+/** Retired event tab ids, which existed once and now land on the default Teams tab: `insights` was renamed to `teams`, `breakdown` was removed. */
 const RETIRED_EVENT_TAB_IDS = ["insights", "breakdown"] as const;
 
 interface TabCase {
@@ -345,7 +345,7 @@ describe("/event/$eventKey route — the event Teams tab registered", () => {
       );
     });
     renderEventRoute("/event/2024casf?algorithm=spr&tab=teams");
-    // Nothing played yet (quick task 261004-uyc): the pending banner, not the claim that TBA has no ranking.
+    // Nothing played yet: the pending banner, not the claim that TBA has no ranking.
     await waitFor(() => expect(screen.getByTestId("teams-pending-banner")).toBeDefined());
     expect(screen.queryByTestId("teams-fallback-banner")).toBeNull();
     cleanup();

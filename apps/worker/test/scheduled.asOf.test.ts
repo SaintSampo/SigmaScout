@@ -1,5 +1,5 @@
 /**
- * Quick task 261005-5g0, Part 2: the tick's as-of capture.
+ * The tick's as-of capture.
  *
  *   - PARITY: `runTick` over two interleaved events (one team playing both,
  *     so it opens several segments at each, and one tick that folds two matches
@@ -448,7 +448,7 @@ describe("scheduled.asOf — the season object's read-modify-write (C1)", () => 
   });
 });
 
-describe("scheduled.asOf — the as-of lock (quick task 261019-oim)", () => {
+describe("scheduled.asOf — the as-of lock", () => {
   it(
     "two SPR events folding in ONE tick write the season object one at a time: no conditional put is refused and both events' teams have tails",
     async () => {

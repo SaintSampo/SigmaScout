@@ -22,7 +22,7 @@
  *      nothing, and a fully finished event's pool is exactly zero — which is
  *      what makes a finished season's verdicts identical with and without the
  *      pooled argument.
- *   5. THE MOST THE PAY RULE CAN PAY ONE EVENT (quick task 261013-lve). Two
+ *   5. THE MOST THE PAY RULE CAN PAY ONE EVENT. Two
  *      things that share no code are held equal: the module's
  *      derivation (`mostPlayoffPointsPaid`, a sum over the eight places an
  *      alliance can leave the bracket at) and a SEARCH that knows nothing of
@@ -95,10 +95,10 @@ describe("PLAYOFF_POOL", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261013-lve: the most the pay rule can pay one event.
+// The most the pay rule can pay one event.
 // ---------------------------------------------------------------------------
 
-describe("the most the pay rule can pay all robots of one event (quick task 261013-lve)", () => {
+describe("the most the pay rule can pay all robots of one event", () => {
   it("is 214 under the 2023 rule and 216 since 2024", () => {
     expect(MOST_PLAYOFF_POINTS_PAID_BY_RULE).toEqual({ allWins: 214, semifinalWins: 216 });
     for (const rule of Object.keys(MOST_PLAYOFF_POINTS_PAID_BY_RULE) as PlayoffPayRule[]) {
@@ -401,7 +401,7 @@ function randomSearch(season: number, samples: number): { readonly most: number;
   return { most, atMost, refused };
 }
 
-describe("the most the pay rule can pay against a search that shares no code with its derivation (quick task 261013-lve)", () => {
+describe("the most the pay rule can pay against a search that shares no code with its derivation", () => {
   /** What the exhaustive search read when this was written, by the season's declared rule. */
   const SEARCH_PINS: Readonly<Record<PlayoffPayRule, { readonly most: number; readonly outcomesAtMost: number; readonly least: number }>> = {
     allWins: { most: 214, outcomesAtMost: 12_288, least: 212 },

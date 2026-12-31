@@ -148,7 +148,7 @@ function eventPointsEntry(eventKey: string, total: number, districtCmp = false, 
  * The 50 are 10 qualification, 10 alliance and the winner's 30 playoff
  * points: `2026ncpem`'s state says its playoffs are done, and this fixture
  * means "everything but the awards is in", so its row carries the points
- * that prove it (quick task 261009-vp9).
+ * that prove it.
  */
 function tracerPayload() {
   return [
@@ -194,7 +194,7 @@ describe("applyDistrictRankings — the tracer: a TBA rankings payload becomes a
     // 5. maxRemainingDistrict dropped by that event's ceiling, less the one
     //    category still open there. `2026ncpem`'s state says its playoffs are
     //    done and its awards are not posted, so its award ceiling (15) is
-    //    still ahead of frc1 (quick task 261009-tx6).
+    //    still ahead of frc1.
     expect(artifact.teams[0]!.maxRemainingDistrict - teamA.maxRemainingDistrict).toBe(DISTRICT_EVENT_MAX - DISTRICT_AWARD_MAX);
     expect(teamA.maxRemainingDistrict).toBe(DISTRICT_AWARD_MAX);
     // 6. districtLock.status was RECOMPUTED, not carried over.
@@ -341,7 +341,7 @@ describe("applyDistrictRankings — the baked-pmf sidecar list", () => {
   });
 });
 
-describe("recomputeDistrictVerdicts — one points slot held back per award still to come (260925-ms7)", () => {
+describe("recomputeDistrictVerdicts — one points slot held back per award still to come", () => {
   /** The merged tracer artifact, with `2026ncpem`'s award posted or not on every row that carries it. */
   function mergedWithPemAwards(awardsPosted: boolean): DistrictArtifact {
     const merged = merge(twoTeamFixture(), tracerPayload()) as unknown as {
@@ -398,7 +398,7 @@ describe("recomputeDistrictVerdicts — one points slot held back per award stil
   });
 });
 
-describe("recomputeDistrictVerdicts — the champ tier holds back the DCMP's own qualifications (261006-3gg)", () => {
+describe("recomputeDistrictVerdicts — the champ tier holds back the DCMP's own qualifications", () => {
   const champLocked = (artifact: DistrictArtifact): number => artifact.teams.filter((t) => t.champLock.status === "locked").length;
 
   it("reserves a whole open championship for a current season with no DCMP row yet, so nobody locks on points into its single slot", () => {
@@ -526,7 +526,7 @@ describe("applyDistrictEventState — the write path for a category that finishe
     const updated = applyState("2026ncwak", artifact);
     // The observation says 2026ncwak's playoffs and awards are still open, and
     // both teams have a points row there, so each ceiling gains those two
-    // category ceilings (quick task 261009-tx6). Before that task a played
+    // category ceilings. Before that task a played
     // row added nothing and both ceilings were untouched here.
     const reopened = DISTRICT_ELIM_MAX + DISTRICT_AWARD_MAX;
     for (const [index, team] of updated.teams.entries()) {
@@ -683,7 +683,7 @@ describe("applyDistrictRankings — a payload-only team's ceiling errs toward st
     // has one remaining event in the fixture and the tracer payload plays it,
     // so its carried sum drops to zero, and nothing is seeded on top. What is
     // left is read from its rows: 2026ncpem's awards are not posted, so that
-    // one category's ceiling is still ahead of it (quick task 261009-tx6).
+    // one category's ceiling is still ahead of it.
     // `frc2` has no row there and reads zero, a real answer and not a guess.
     const merged = merge(twoTeamFixture(), tracerPayload());
     expect(merged.teams.find((t) => t.teamKey === "frc1")!.maxRemainingDistrict).toBe(DISTRICT_AWARD_MAX);
@@ -750,7 +750,7 @@ describe("the two merge entry points agree on schemaVersion (WR-02)", () => {
   });
 });
 
-describe("recomputeDistrictVerdicts — the pooled remaining-points lock (260925-pl6)", () => {
+describe("recomputeDistrictVerdicts — the pooled remaining-points lock", () => {
   /** `2026ncpem` wholly ahead: scheduled, nothing played, nothing awarded. Its whole four-category pool is still to be handed out. */
   const PEM_AHEAD = { qualMatchesPlayed: 0, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false } as const;
 
@@ -865,7 +865,7 @@ describe("recomputeDistrictVerdicts — the pooled remaining-points lock (260925
   });
 });
 
-describe("recomputeDistrictVerdicts — the district pass ranks the district tier total (261007-il9)", () => {
+describe("recomputeDistrictVerdicts — the district pass ranks the district tier total", () => {
   const DONE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true } as const;
   const districtRow = (qual: number, alliance: number, elim: number, award: number) => ({
     eventKey: "2026ncwak",
@@ -988,7 +988,7 @@ describe("recomputeDistrictVerdicts — the district pass ranks the district tie
   });
 });
 
-describe("applyDistrictEventAwards: the awards flag waits for a judged award and its points, and the merge records who won (quick task 261009-r9x)", () => {
+describe("applyDistrictEventAwards: the awards flag waits for a judged award and its points, and the merge records who won", () => {
   const E1 = "2026ncwak";
   const E2 = "2026ncpem";
   const DCMP = "2026nccmp";
@@ -1005,7 +1005,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
   /**
    * One points row. `proof` moves part of the total into alliance and playoff
    * points, so the row can PROVE the event's two earlier categories are in
-   * (quick task 261009-vp9). The total is unchanged.
+   *. The total is unchanged.
    */
   function pointsRow(
     eventKey: string,
@@ -1053,7 +1053,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
    * and at `2026ncpem` (playoffs done, awards as the option says).
    *
    * EVERYTHING BUT THE AWARDS IS IN at `2026ncpem`, and the rows say so
-   * (quick task 261009-vp9): A's row there carries an alliance point and the
+   *: A's row there carries an alliance point and the
    * winner's 30 playoff points, so 36 of its 40 points sit on that row and 4
    * on the other. B and C split evenly as before. Every total is unchanged.
    */
@@ -1118,7 +1118,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
 
   /**
    * The state entry point with this tick's lists. EVERY LISTED EVENT IS PASSED
-   * AS SETTLED unless the caller says otherwise (quick task 261009-tx6), so a
+   * AS SETTLED unless the caller says otherwise, so a
    * case here turns on the first two facts of the live rule, as it did before
    * the third existed. The settle fact has its own describe below.
    */
@@ -1186,7 +1186,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
 
     it("records nothing for a DCMP division key, whose flag still follows the rule", () => {
       // Each division row carries five playoff points: the flag waits until
-      // some row at the event carries one (quick task 261009-vp9).
+      // some row at the event carries one.
       const divisionRow = (awardPoints: number) => pointsRow(DIVISION, 20 + awardPoints, awardPoints, PLAYOFFS_DONE, "dcmp", { alliance: 0, elim: 5 });
       const noPoints = fixture({ extraPoints: { frcA: [divisionRow(0)], frcB: [divisionRow(0)] } });
       const list = [award(0, "frcA"), award(1, "frcA", "frcB"), award(9, "frcB"), award(10, "frcA")];
@@ -1289,7 +1289,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
       expect(out.generation).toBe(GENERATION);
     });
 
-    it("the settle fact: a judged list with its points raises the flag only for an event in the settled set, and every record is appended either way (quick task 261009-tx6)", () => {
+    it("the settle fact: a judged list with its points raises the flag only for an event in the settled set, and every record is appended either way", () => {
       const base = fixture({ e2Award: { frcC: 5 } });
       const eventAwards = lists([E2, [award(1, "frcA", "frcB"), award(0, "frcC"), award(9, "frcB")]]);
       const records = (artifact: DistrictArtifact) => artifact.teams.map((team) => team.qualifyingAwards.map((entry) => entry.awardType));
@@ -1347,7 +1347,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
     });
   });
 
-  describe("the flag waits for every consuming award an event gives (quick task 261009-vp9, D6)", () => {
+  describe("the flag waits for every consuming award an event gives", () => {
     const flagged = (artifact: DistrictArtifact, eventKey: string): boolean => flagsAt(artifact, eventKey).every((flag) => flag === true);
     const recordTypes = (artifact: DistrictArtifact) => artifact.teams.map((team) => team.qualifyingAwards.map((entry) => entry.awardType));
 
@@ -1433,7 +1433,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
     });
   });
 
-  describe("the published verdicts count an award only once its own event says it is given (quick task 261009-tx6, D3)", () => {
+  describe("the published verdicts count an award only once its own event says it is given", () => {
     const IMPACT_AT_E2 = { eventKey: E2, awardType: 0, label: IMPACT_2026, awardOnly: false };
     const PLAYOFFS_OPEN = { ...PLAYOFFS_DONE, playoffsDone: false } as const;
 
@@ -1460,7 +1460,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
      * A District Championship row for A and C with the given state, and one
      * award of the given type recorded on C. A's row carries alliance points
      * and the winner's 90 playoff points, so a state that says the playoffs
-     * are done is proven by the rows (quick task 261009-vp9).
+     * are done is proven by the rows.
      */
     function dcmpFixture(awardType: number, state: PointsRow["state"]): DistrictArtifact {
       const dcmpRow = (total: number, proof?: { alliance: number; elim: number }) => pointsRow(DCMP, total, 0, state, "dcmp", proof);
@@ -1558,7 +1558,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
       expect(districtStatuses(out)).toEqual({ frcA: "lockedAward", frcB: "locked", frcC: "eliminated" });
     });
 
-    it("three states in order: the winner is read only once the flag is true, and no held place is lost on the way (quick task 261009-tx6)", () => {
+    it("three states in order: the winner is read only once the flag is true, and no held place is lost on the way", () => {
       // Before quick task 261009-tx6 the second state read A contending: the
       // recorded winner consumed a slot while its event still reserved one,
       // and the published verdict took A's Locked back until the points
@@ -1603,7 +1603,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
   });
 });
 
-describe("recomputeDistrictVerdicts: the ceilings and floors count what is still open at a played event (quick task 261009-tx6, D8)", () => {
+describe("recomputeDistrictVerdicts: the ceilings and floors count what is still open at a played event", () => {
   /** 2026 district tier category ceilings: 22 + 16 + 30 + 15 = 83. */
   const AWARD_MAX = 15;
   /** 2026 dcmp tier category ceilings are three times the district tier's: 66 + 48 + 90 + 45 = 249. */
@@ -1931,7 +1931,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
   it("a stored ceiling written before this task never lowers a ceiling: the open category is added on top of the remaining event on both paths", () => {
     // Stored: the one remaining event and nothing else, which is what every
     // artifact written before this task carries. The rows prove that only
-    // the awards are open at 2026ncpem (quick task 261009-vp9).
+    // the awards are open at 2026ncpem.
     const input = district([
       team("frc1", [played(E1, { elim: DISTRICT_ELIM_MAX }, AWARDS_OPEN)], { remaining: [ahead(E2)], maxRemainingDistrict: DISTRICT_EVENT_MAX }),
       team("frc2", [played(E1, { qual: 10, alliance: 10 }, AWARDS_OPEN)]),
@@ -1941,7 +1941,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
     expect(teamOf(verdicts(input), "frc1").maxRemainingDistrict).toBe(DISTRICT_EVENT_MAX + AWARD_MAX);
   });
 
-  describe("category finality is read in one place, and it reads the rows (quick task 261009-vp9)", () => {
+  describe("category finality is read in one place, and it reads the rows", () => {
     const OPEN = { qual: false, alliance: false, elim: false, award: false };
     /** Every qualification match played, alliances not picked yet. */
     const QUAL_PLAYED = { ...FINAL, alliancesPicked: false, playoffsDone: false, awardsPosted: false } as const;
@@ -2096,7 +2096,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
       expect(teamOf(doneWithPoints, "frcP").champLock.status).toBe("locked");
     });
 
-    describe("the winner hold: the winning alliance's four places are released only once a Winner is recorded (quick task 261009-vp9, D6)", () => {
+    describe("the winner hold: the winning alliance's four places are released only once a Winner is recorded", () => {
       const OTHER_DCMP = "2026ncscmp";
       const winnerAt = (eventKey: string) => ({ eventKey, awardType: 1, label: "Winner", awardOnly: false });
       const champHeld = (status: string) => status === "locked" || status === "lockedAward" || status === "prequalified";
@@ -2188,7 +2188,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
       // rivals, and every rival's ceiling (90 + 15) reaches it, so the
       // ceiling test sees fourteen threats. The leader's row carries an
       // alliance point and one rival's the winner's 30 playoff points, so
-      // the rows prove what the state says (quick task 261009-vp9).
+      // the rows prove what the state says.
       //
       // The pooled test locks the leader ONLY if the pool is the award pool:
       // eleven rivals each need ten points, 110 in all, and the award pool of
@@ -2233,7 +2233,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
 });
 
 /**
- * Quick task 261010-66y, D5: the published verdicts while a championship's
+ * The published verdicts while a championship's
  * rows arrive. Three things, each pinned through the entry points the live
  * Worker calls:
  *
@@ -2247,7 +2247,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
  *   - the champ reservation holds the championships that may be unseen while
  *     the field is not proven.
  */
-describe("the published verdicts while a championship's rows arrive (quick task 261010-66y, D5)", () => {
+describe("the published verdicts while a championship's rows arrive", () => {
   type Team = DistrictArtifact["teams"][number];
   type PointsRow = Team["eventPoints"][number];
   type State = NonNullable<PointsRow["state"]>;

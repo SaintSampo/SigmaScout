@@ -1,5 +1,5 @@
 /**
- * `fetchPreScheduleArtifact`'s own coverage (quick task 260905-tll Task 5).
+ * `fetchPreScheduleArtifact`'s own coverage.
  * Mirrors `apps/web/src/lib/api/event.test.ts`'s fixture discipline: build
  * an object that satisfies the REAL schema (imported from
  * `packages/harness/pageArtifacts.ts`) rather than pasting a captured

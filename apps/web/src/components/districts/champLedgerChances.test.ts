@@ -339,7 +339,7 @@ describe("reconcileChampAdvancementChances", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 260927-6bf: the simulated line's pure halves
+// The simulated line's pure halves
 // ---------------------------------------------------------------------------
 
 describe("champFieldChances", () => {
@@ -400,7 +400,7 @@ describe("hypotheticalDcmpEstimates", () => {
   });
 });
 
-describe("champDcmpAwardsFinal: the awards final flag the range state reads (quick task 261010-66y)", () => {
+describe("champDcmpAwardsFinal: the awards final flag the range state reads", () => {
   const AWARDS_FINAL: DistrictStageFinality = ALL_FINAL;
   const AWARDS_OPEN: DistrictStageFinality = { ...ALL_FINAL, award: false };
 
@@ -488,7 +488,7 @@ describe("buildChampAwardDraws", () => {
     expect(buildChampAwardDraws({ artifact: awardArtifact(true), setting: CHAMP_CUTOFF_TUNING_GRID[0]! })).toEqual([]);
   });
 
-  it("still draws while the field is not proven, though every championship key the artifact knows reads Awards final (quick task 261010-66y)", () => {
+  it("still draws while the field is not proven, though every championship key the artifact knows reads Awards final", () => {
     // The artifact may know one division, or one of two championships: the
     // awards of the ones it has not seen are still to be given.
     const unproven = buildChampAwardDraws({ artifact: awardArtifact(true), setting: CHAMP_CUTOFF_TUNING_GRID[0]!, fieldProven: false });
@@ -515,7 +515,7 @@ describe("buildChampAwardDraws", () => {
     const draws = buildChampAwardDraws({ artifact: unprofiled, setting: CHAMP_CUTOFF_TUNING_GRID[0]! });
     // Never a Rookie All Star entrant. For Impact and Engineering Inspiration
     // it weighs as the zero profile's own class, the one award model's lift
-    // (quick task 261014-qje, Q-11): the DCMP tier lift as a held candidate,
+    //: the DCMP tier lift as a held candidate,
     // the district tier lift as an open event's entrant.
     expect(draws[2]!.pendingEvents[0]!.entrants).toEqual([{ teamKey: "frc5", weight: 0 }]);
     expect(draws[1]!.pendingEvents[0]!.entrants).toEqual([{ teamKey: "frc5", weight: slateEntrantWeight(SEASON, "district", 9, ZERO_AWARD_PROFILE) }]);
@@ -524,7 +524,7 @@ describe("buildChampAwardDraws", () => {
   });
 });
 
-describe("buildChampAwardDraws on the one award model (quick task 261014-qje, Q-11)", () => {
+describe("buildChampAwardDraws on the one award model", () => {
   const OPEN_STATE = state({ awardsPosted: false, playoffsDone: false, alliancesPicked: false, qualMatchesPlayed: 0 });
   interface WireProfile {
     readonly bucket: "none" | "threeOrMore";
@@ -761,7 +761,7 @@ describe("buildChampAdvancementChanceRun — champ mode", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The simulated DCMP field (quick task 261007-mxf)
+// The simulated DCMP field
 // ---------------------------------------------------------------------------
 
 describe("dcmpSimulatedField — the Locked plus In range field from the district tier's shown chips", () => {
@@ -874,10 +874,10 @@ describe("champRangeState — the simulated DCMP in place of the estimate", () =
 });
 
 // ---------------------------------------------------------------------------
-// buildChampAwardDraws reads the ONE core eligibility helper (261014-i8i)
+// buildChampAwardDraws reads the ONE core eligibility helper
 // ---------------------------------------------------------------------------
 
-describe("buildChampAwardDraws over the core eligibility helper (quick task 261014-i8i)", () => {
+describe("buildChampAwardDraws over the core eligibility helper", () => {
   /**
    * buildChampAwardDraws as it stood BEFORE 261014-i8i moved the rule into
    * core, copied verbatim apart from its name, so the refactor is pinned
@@ -889,7 +889,7 @@ describe("buildChampAwardDraws over the core eligibility helper (quick task 2610
     setting?: ChampCutoffSetting;
     fieldProven?: boolean;
   }) {
-    // Q-11 (quick task 261014-qje): the weighting knob is gone, so the copy
+    // Q-11: the weighting knob is gone, so the copy
     // keeps its UNIFORM branch only, the branch every currently uniform season
     // ran; the decoration branch read the deleted base rate tables.
     function awardWeight(entry: DistrictTeam, awardType: DcmpDrawnAwardType, _season: number, _setting: ChampCutoffSetting): number {
@@ -996,7 +996,7 @@ describe("buildChampAwardDraws over the core eligibility helper (quick task 2610
   ];
 
   it("returns deep equal output to the pre refactor uniform body for a season with no slate tables and no held entrant, on every fixture, setting and stage", () => {
-    // Q-11 (quick task 261014-qje): the one award model's weights equal the
+    // Q-11: the one award model's weights equal the
     // old uniform weights exactly where the season has no slate tables and no
     // entrant already holds the award; elsewhere they are the class lifts.
     const artifacts = [eligibilityArtifact(false, { season: 2019, heldEntrant: false }), eligibilityArtifact(true, { season: 2019, heldEntrant: false })];

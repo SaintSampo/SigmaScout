@@ -1,5 +1,5 @@
 /**
- * The event lease (quick task 261019-oim): the acquire and release SQL on a REAL
+ * The event lease: the acquire and release SQL on a REAL
  * SQLite engine (`better-sqlite3`, D1's own engine), the two functions over a
  * small better-sqlite3 backed D1 stand-in, and the parity of the fake every tick
  * test uses. A bug in the statement text (a conflict target, a WHERE that

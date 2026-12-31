@@ -122,7 +122,7 @@ describe("computeChampLedgerStatuses — the finished 2026 PNW district", () => 
 
   it("reproduces the artifact's own cmpCutLinePoints on the floors, which is the only thing floorCutLine is kept for", () => {
     // NOT RENDERED any more: the tab prints the predicted cutoff instead
-    // (quick task 260926-37q). This field survives as the proof that this
+    //. This field survives as the proof that this
     // module's recompute agrees with the published insight.
     expect(FINISHED.status.floorCutLine).toBe(182);
     expect(FINISHED.status.floorCutLine).toBe(FIXTURE.insights.cmpCutLinePoints);
@@ -208,7 +208,7 @@ describe("computeChampLedgerStatuses — the floor and the ceiling", () => {
  * still reach the field. Without that ceiling most of the district would read
  * Locked out in week one.
  */
-describe("computeChampLedgerStatuses — the champ-tier reservation (quick task 261006-3gg)", () => {
+describe("computeChampLedgerStatuses — the champ-tier reservation", () => {
   const DCMP_KEY = "2026pncmp";
   const AWARD_SLOTS = pendingAwardSlots(dcmpAwardCountCeilings(FIXTURE.year, FIXTURE.districtKey, FIXTURE.cmpSlots!).counts);
 
@@ -250,7 +250,7 @@ describe("computeChampLedgerStatuses — the champ-tier reservation (quick task 
   });
 });
 
-describe("computeChampLedgerStatuses — a district with two championships (quick task 261006-lwo)", () => {
+describe("computeChampLedgerStatuses — a district with two championships", () => {
   const DCMP_KEY = "2026pncmp";
   const SECOND_KEY = "2026pnncmp";
   const AWARD_SLOTS = pendingAwardSlots(dcmpAwardCountCeilings(FIXTURE.year, FIXTURE.districtKey, FIXTURE.cmpSlots!).counts);
@@ -342,7 +342,7 @@ describe("computeChampLedgerStatuses — a district with two championships (quic
   });
 });
 
-describe("computeChampLedgerStatuses — the winner hold (quick task 261009-vp9)", () => {
+describe("computeChampLedgerStatuses — the winner hold", () => {
   const DCMP_KEY = "2026pncmp";
   const SECOND_KEY = "2026pnncmp";
   const AWARD_SLOTS = pendingAwardSlots(dcmpAwardCountCeilings(FIXTURE.year, FIXTURE.districtKey, FIXTURE.cmpSlots!).counts);
@@ -700,7 +700,7 @@ describe("applyChampRangeState and champCutoffView", () => {
  * the values come off the placement table, which TBA can prorate down, so
  * they cap ceilings and never raise a floor.
  */
-describe("computeChampLedgerStatuses — a team knocked out of the DCMP playoffs is settled at once (261008-26o)", () => {
+describe("computeChampLedgerStatuses — a team knocked out of the DCMP playoffs is settled at once", () => {
   const DCMP_KEY = "2026pncmp";
   const FNC_LIKE_STOP = new Map(
     eventKeysOf(FIXTURE).map((key) => [key, key === DCMP_KEY ? { qual: true, alliance: true, elim: false, award: false } : ALL_FINAL] as const)
@@ -837,7 +837,7 @@ const JOINT_AT_FNC_LIKE_STOP: string[] = [];
 const JOINT_AT_ROUTED_ROUND_FIVE: string[] = ["frc1540", "frc2046", "frc360", "frc5468", "frc9023", "frc955"];
 
 /**
- * Quick task 261009-2tr: the joint worst case proof (decision 5) and the
+ * The joint worst case proof (decision 5) and the
  * settled ceiling at the placement maximum (CONTEXT D7), on the PNW fixture.
  *
  * The fixture carries no event artifacts, so the DCMP's eight alliances are
@@ -845,7 +845,7 @@ const JOINT_AT_ROUTED_ROUND_FIVE: string[] = ["frc1540", "frc2046", "frc360", "f
  * and first pick of alliance n earn 3 x (17 - n), a second pick 3 x n. A team
  * at 0 (a backup) is on no rebuilt list.
  */
-describe("computeChampLedgerStatuses — the joint worst case proof (261009-2tr)", () => {
+describe("computeChampLedgerStatuses — the joint worst case proof", () => {
   const DCMP_KEY = "2026pncmp";
   const FNC_LIKE_STOP = new Map(
     eventKeysOf(FIXTURE).map((key) => [key, key === DCMP_KEY ? { qual: true, alliance: true, elim: false, award: false } : ALL_FINAL] as const)
@@ -991,7 +991,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof (261009-2tr)
     expectRefusal(noWinner, PLAYOFFS_FINAL_STOP, distributionsWith(milestones, factsAt(PLAYOFFS_FINAL_STOP.get(DCMP_KEY)!, [])), "winnerNotPosted");
   });
 
-  it("refuses as not eligible while the championship's rows read Qualification or Alliance selection open, with the flat reservation, and is applied once both are final (quick task 261009-vp9)", () => {
+  it("refuses as not eligible while the championship's rows read Qualification or Alliance selection open, with the flat reservation, and is applied once both are final", () => {
     // The bracket facts are built from the FIELD: selection is over there.
     // The rows' stage is the NUMBER: the alliance points are not in.
     const facts = factsAt(FNC_LIKE_STOP.get(DCMP_KEY)!, [])!;
@@ -1136,7 +1136,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof (261009-2tr)
     expect(complete.jointProof.input.placementPoints).toEqual([75, 39, 21]);
   });
 
-  it("a team of the field the facts name as a decided alliance's field observed backup keeps that alliance alive, exactly as a listed, unconfirmed fourth does (quick task 261010-66y, D4)", () => {
+  it("a team of the field the facts name as a decided alliance's field observed backup keeps that alliance alive, exactly as a listed, unconfirmed fourth does", () => {
     // A team with a championship row that no alliance picked: no alliance points, and so no milestone and no settled Playoffs value.
     const picked = new Set(ALLIANCES.flatMap((alliance) => alliance.picks));
     const backup = FIXTURE.teams.find((team) => !picked.has(team.teamKey) && team.eventPoints.some((row) => row.eventKey === DCMP_KEY && row.alliance === 0))!.teamKey;
@@ -1535,10 +1535,10 @@ describe("computeChampLedgerStatuses — the joint worst case proof (261009-2tr)
   });
 
   // -------------------------------------------------------------------------
-  // The secured playoff minimum (quick task 261012-mw2)
+  // The secured playoff minimum
   // -------------------------------------------------------------------------
 
-  describe("the secured playoff minimum in the floors and in the proof (quick task 261012-mw2)", () => {
+  describe("the secured playoff minimum in the floors and in the proof", () => {
     // WHAT THE ROWS SECURE, WORKED BY HAND from TBA's pay rule (`securedPlayoffPoints.ts`) for a robot on the field for
     // every win of its alliance, at the championship weight 3. `ROUND_FIVE_ROWS` above:
     //   alliance 1 won sf1 (0), sf7 (13) and sf11 (7): 20 table points, a finalist, 60
@@ -2185,7 +2185,7 @@ describe("computeChampLedgerStatuses — every championship row is folded (26100
 });
 
 /**
- * Quick task 261009-kt3: the joint proof at a divisioned championship and at a
+ * The joint proof at a divisioned championship and at a
  * district with two championships, on the PNW fixture. Division 1
  * (`2026pncmp1`) holds the 24 teams of the fixture's eight DCMP alliances,
  * rebuilt from their alliance selection points; division 2 (`2026pncmp2`) the
@@ -2193,7 +2193,7 @@ describe("computeChampLedgerStatuses — every championship row is folded (26100
  * `2026pncmp` is the finals, where alliance 1's picks carry a finals row and
  * every DCMP award stays.
  */
-describe("computeChampLedgerStatuses — divisioned and two championship joint proof (261009-kt3)", () => {
+describe("computeChampLedgerStatuses — divisioned and two championship joint proof", () => {
   const PARENT = "2026pncmp";
   const DIV1 = "2026pncmp1";
   const DIV2 = "2026pncmp2";
@@ -2273,7 +2273,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
   function entry(eventKey: string, dcmpBracket: DcmpBracketFacts | undefined, milestones: ReadonlyMap<string, AllianceBracketMilestone> = new Map()): [string, DistrictEventDistributions] {
     return [eventKey, { eventKey, byTeam: new Map(), playoffMilestoneByTeam: milestones, ...(dcmpBracket === undefined ? {} : { dcmpBracket }) }];
   }
-  /** The rows at the stages. `startedDcmpEventKeys` is the position's started set (quick task 261009-pgq); absent, every championship key has started. */
+  /** The rows at the stages. `startedDcmpEventKeys` is the position's started set; absent, every championship key has started. */
   function rowsAt(
     artifact: DistrictArtifact,
     stages: ReadonlyMap<string, DistrictStageFinality>,
@@ -3214,7 +3214,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(model.jointProof.input.seatGroups).toBeUndefined();
   });
 
-  describe("the secured playoff minimum at a divisioned championship (quick task 261012-mw2)", () => {
+  describe("the secured playoff minimum at a divisioned championship", () => {
     /** A team no alliance picked, moved into division 1 here so division 1's alliance 1 can list it as a fourth pick: 0 alliance selection points there. */
     const FOURTH = others[24]!;
     const WITH_FOURTH: DistrictArtifact = DistrictArtifactSchema.parse({
@@ -3334,14 +3334,14 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
 });
 
 /**
- * Quick task 261010-66y: what the status module does while the field is NOT
+ * What the status module does while the field is NOT
  * proven at the live position. The fixture is the committed PNW district with
  * part of its championship field taken off the rows, which is what the
  * artifact holds while TBA has posted one event of a championship and not the
  * rest. The flag itself is the row model's (`rows.fieldProven`); here it is
  * handed in both ways.
  */
-describe("computeChampLedgerStatuses — while the field is not proven (quick task 261010-66y)", () => {
+describe("computeChampLedgerStatuses — while the field is not proven", () => {
   const DCMP_KEY = "2026pncmp";
   const dcmpCeilings = maxEventPoints(FIXTURE.year, "dcmp");
   const DCMP_MAX = dcmpCeilings.qual + dcmpCeilings.alliance + dcmpCeilings.elim + dcmpCeilings.award;

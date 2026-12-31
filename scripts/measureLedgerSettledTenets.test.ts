@@ -13,8 +13,8 @@
  *
  * THE PIN is 2026waahs at Round 3: no tied row, and the 12 rows the settled
  * rule settles there all pay 0, so the pinned sets do not move when the pooled
- * pool learns to net out settled playoff points (quick task 261009-uhb) or
- * when tied playoff sets route (quick task 261009-tx8). The values are the
+ * pool learns to net out settled playoff points or
+ * when tied playoff sets route. The values are the
  * planner's prototype of the tab's own functions at 9e979118. If the
  * implementation ever differs, check the inputs first (one position index for
  * every round stop, played keys by round, the one event distributions map)
@@ -358,7 +358,7 @@ describe("measureLedgerSettledTenets: the checker can fail (D2)", () => {
   });
 });
 
-describe("measureLedgerSettledTenets: tenets E and F, the secured playoff minimum and the header (quick task 261012-mw2)", () => {
+describe("measureLedgerSettledTenets: tenets E and F, the secured playoff minimum and the header", () => {
   const NE_PATH = "data/local-publish/districts/v1__district__2026ne.json";
   const CREDIT_EVENT = "2026cthar";
   const CREDIT_TEAM = "frc2067";

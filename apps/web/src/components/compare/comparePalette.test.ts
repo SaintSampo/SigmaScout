@@ -59,7 +59,7 @@ describe("comparePalette — theme.css token pinning", () => {
   });
 
   /**
-   * Audit bug F2 (260913-nvn): the compare surface reads
+   * Audit bug F2: the compare surface reads
    * `var(--compare-algo-${algorithmId})` for every id in
    * `PUBLISHED_ALGORITHM_IDS`, dynamically — a hardcoded token map like
    * `EXPECTED_TOKENS` above cannot catch a published algorithm id with no

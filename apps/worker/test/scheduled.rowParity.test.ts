@@ -306,7 +306,7 @@ describe("live played rows equal the offline publisher's rows", () => {
 
   /**
    * THIS HALF NOW DESCRIBES WHAT THE *PUBLISHER* WRITES, not what a live tick
-   * writes (260917-jr4, D-07), and quick task 260923-3w6 reinstated them, so
+   * writes, and quick task 260923-3w6 reinstated them, so
    * this is once again a claim about what the live tick actually writes: the
    * played row a live team-season write produces equals the publisher's own,
    * field for field, minus an exception list expressed as data.

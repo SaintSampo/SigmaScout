@@ -202,7 +202,7 @@ describe("computeLocksWithQualifiers (revision R2a)", () => {
   });
 });
 
-describe("reservedSlots — one points slot held back per award still to come (260925-ms7)", () => {
+describe("reservedSlots — one points slot held back per award still to come", () => {
   const noQualifiers: QualifierSets = { awardQualified: new Set(), prequalified: new Set() };
 
   /**
@@ -374,7 +374,7 @@ describe("cutLinePointsWithQualifiers", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The pooled remaining-points argument (quick task 260925-pl6)
+// The pooled remaining-points argument
 // ---------------------------------------------------------------------------
 
 describe("the pooled remaining-points lock", () => {
@@ -606,7 +606,7 @@ describe("the pooled remaining-points lock", () => {
 
 /**
  * The narrowing `qualifierPool` now delegates to, asserted on its OWN terms
- * (quick task 260925-rpj). The browser's advancement chance ranks drawn season
+ *. The browser's advancement chance ranks drawn season
  * totals rather than point totals, so it cannot call `computeLocksWithQualifiers`
  * at all and instead asks this function for the same pool and the same two slot
  * counts. A drift between the two would print a chance that contradicts the
@@ -655,13 +655,13 @@ describe("pointsRaceSlots", () => {
 });
 
 /**
- * A PREQUALIFIED TEAM NEVER USES A DISTRICT SLOT (quick task 261012-nff). FIRST
+ * A PREQUALIFIED TEAM NEVER USES A DISTRICT SLOT. FIRST
  * works out a district's slots after the prequalified teams are taken out, so a
  * prequalified team that also holds a consuming award frees the slot the award
  * would have used. Every case below builds sets that OVERLAP; every older test in
  * this file keeps its sets apart and is untouched.
  */
-describe("a prequalified award winner takes no district slot (quick task 261012-nff)", () => {
+describe("a prequalified award winner takes no district slot", () => {
   const keys = ["frc1", "frc2", "frc3", "frc4", "frc5"];
 
   /** Deterministic LCG, its own seed (the older property test keeps its own generator and seed). */
@@ -770,7 +770,7 @@ describe("a prequalified award winner takes no district slot (quick task 261012-
   });
 });
 
-describe("the joint argument, OR-ed into the lock verdict (quick task 261009-2tr)", () => {
+describe("the joint argument, OR-ed into the lock verdict", () => {
   const noQualifiers: QualifierSets = { awardQualified: new Set(), prequalified: new Set() };
   // Three contenders close together and one team far behind: with two slots
   // nobody is ceiling locked, and D is eliminated.

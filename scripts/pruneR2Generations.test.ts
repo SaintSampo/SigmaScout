@@ -16,7 +16,7 @@ import {
 } from "./pruneR2Generations.js";
 
 /**
- * Census-driven R2 prune tool (quick task 260912-tay). Every dependency is
+ * Census-driven R2 prune tool. Every dependency is
  * injected — listing, deleting, the manifest fetch, the clock, the log and the
  * file writer — so nothing here touches the network, the environment or disk.
  * Fixture ids are limited to vpr/epa/opr/spr/zzz (the identity sweep scans this

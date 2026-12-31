@@ -447,7 +447,7 @@ describe("normalizeMatch — videoKey", () => {
  * `tbaReportedMatchTimeMs` is the ONE place the actual/predicted/scheduled
  * chain lives: `matchSortTime` reads it, and so does the live Worker, which
  * publishes this value or no `sortTime` at all rather than approximating one
- * (260915-p0a).
+ *.
  */
 describe("tbaReportedMatchTimeMs", () => {
   it("prefers actual_time, in milliseconds", () => {
@@ -473,7 +473,7 @@ describe("tbaReportedMatchTimeMs", () => {
 });
 
 /**
- * THE EQUIVALENCE THE WORKER'S CURSOR SPLIT RESTS ON (quick task 260921-vzf).
+ * THE EQUIVALENCE THE WORKER'S CURSOR SPLIT RESTS ON.
  *
  * `apps/worker/src/matchSplit.ts` classifies played-vs-upcoming with the cheap
  * `isPlayed` so it can skip the full `normalizeMatch` (and its

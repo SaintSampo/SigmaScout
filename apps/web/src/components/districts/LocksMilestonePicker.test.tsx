@@ -214,7 +214,7 @@ describe("LocksMilestonePicker — the event menu", () => {
     expect(onAtChange).toHaveBeenLastCalledWith("b:m:b_qm6");
   });
 
-  it("follows the selection on one mounted picker: a stop, Season start, Live, then the stop again (261007-3ik)", () => {
+  it("follows the selection on one mounted picker: a stop, Season start, Live, then the stop again", () => {
     const { rerenderAt } = renderPicker({ at: "c:awards" });
     expect(focusedEvent()).toBe("c");
     rerenderAt(DISTRICT_TIMELINE_SEASON_START_ID);
@@ -283,7 +283,7 @@ describe("LocksMilestonePicker — the week and event buttons", () => {
   });
 });
 
-describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", () => {
+describe("LocksMilestonePicker — the thirteen column stepper", () => {
   it("labels five groups over thirteen stops, the Playoffs group spanning Round 1 to Round 5 and the Finals", () => {
     renderPicker();
     const groups = [...screen.getByTestId("district-ledger-rewind").querySelectorAll<HTMLElement>(".locks-picker-groups > span")];
@@ -353,7 +353,7 @@ describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", ()
   });
 });
 
-describe("LocksMilestonePicker — no rewind note (261005-5g0)", () => {
+describe("LocksMilestonePicker — no rewind note", () => {
   // A rewound view is an as-of forecast since quick task 261005-5g0, so the
   // note that said its predictions knew later results is gone at every stop.
   for (const at of ["a:awards", DISTRICT_TIMELINE_SEASON_START_ID, undefined]) {

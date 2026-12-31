@@ -481,7 +481,7 @@ describe("filterDistrictLedgerTeams and the stat line", () => {
 
   // The two stat line tests that lived here are GONE with the function they
   // covered: the slot th highest unnarrowed earned district total is no longer
-  // printed anywhere (quick task 260926-37q), and `predictedCutoff.test.ts`
+  // printed anywhere, and `predictedCutoff.test.ts`
   // covers the cutoff that replaced it.
 });
 
@@ -950,7 +950,7 @@ describe("the per-event simulation input at three positions", () => {
     expect(built.input.fieldSize).toBe(built.input.baselines.length);
   });
 
-  it("a teams[] row on no qualification row (a playoff-only demo robot) is outside the field, finished and mid-event (quick task 261006-2t0)", () => {
+  it("a teams[] row on no qualification row (a playoff-only demo robot) is outside the field, finished and mid-event", () => {
     const demo = { teamKey: "frc9999", teamNumber: 9999, nickname: "Off-Season Demo Team 9999", metrics: {} };
     const withDemo = { ...eventArtifact, teams: [...eventArtifact.teams, demo] };
     for (const startMatchKey of [null, "2026wadone_qm3"]) {
@@ -1012,7 +1012,7 @@ describe("a published alliance list is used only when it is FINAL (WR-07)", () =
         matchNumber: i + 1,
         sortTime: 1_760_000_000 + i * 600,
         // Four rows that between them seat all 24 roster teams: a team on no
-        // qualification row is outside the simulated field (quick task 261006-2t0).
+        // qualification row is outside the simulated field.
         redTeams: roster.slice(i * 6, i * 6 + 3),
         blueTeams: roster.slice(i * 6 + 3, i * 6 + 6),
         predictedWinner: "red",
@@ -1167,7 +1167,7 @@ describe("a published alliance list is used only when it is FINAL (WR-07)", () =
     expect(rows.gaps.eventsWithPartialAllianceList).toEqual(["2026wapartial"]);
   });
 
-  it("a DECIDED alliance's playoff distribution is already a point mass at its placement's points, so the grey cell agrees with it (261008-26o)", () => {
+  it("a DECIDED alliance's playoff distribution is already a point mass at its placement's points, so the grey cell agrees with it", () => {
     // Through Round 4 with the better seed winning every set: alliance 4 loses
     // sf12 and is out at fourth (7 points), alliance 8 loses sf5 and is out at
     // seventh (0); alliance 1 is in the final and alliances 2 and 3 meet in sf13.
@@ -1235,7 +1235,7 @@ describe("a published alliance list is used only when it is FINAL (WR-07)", () =
     };
     for (const teamKey of membersOf(4)) {
       const { cell, settledElim } = elimOf(teamKey);
-      // Not exact and above zero: the cell reads "up to 7" (quick task 261010-66y, D6).
+      // Not exact and above zero: the cell reads "up to 7".
       expect(cell).toMatchObject({ kind: "final", earned: 7, upTo: true });
       expect(settledElim).toEqual({ points: 7, exact: false, ceiling: 7 });
     }
@@ -1250,7 +1250,7 @@ describe("a published alliance list is used only when it is FINAL (WR-07)", () =
 });
 
 // ---------------------------------------------------------------------------
-// The played bracket, and the Playoffs cell's milestone (quick task 260925-uf8)
+// The played bracket, and the Playoffs cell's milestone
 // ---------------------------------------------------------------------------
 
 describe("playedBracketMatchesFor — colour onto alliance number", () => {
@@ -1380,7 +1380,7 @@ describe("playedBracketMatchesFor — colour onto alliance number", () => {
     expect(result.unresolvedMatchKeys).toEqual([]);
   });
 
-  it("hands over a tied set's REPLAY row, and that row decides the set (quick task 261009-tx8, B4)", () => {
+  it("hands over a tied set's REPLAY row, and that row decides the set", () => {
     // sf5 is the loser of sf1 (alliance 8) against the loser of sf2 (alliance
     // 4), and its loser is placed SEVENTH. Match 1 of it was a tie; the replay,
     // match 2, went to alliance 8.
@@ -1549,7 +1549,7 @@ describe("playedBracketMatchesFor — colour onto alliance number", () => {
       return built;
     }
 
-    describe("pointsFinal: the run reads the field, and takes TBA's numbers only once they are final (quick task 261009-vp9)", () => {
+    describe("pointsFinal: the run reads the field, and takes TBA's numbers only once they are final", () => {
       const NOTHING: DistrictStageFinality = { qual: false, alliance: false, elim: false, award: false };
       const QUALS: DistrictStageFinality = { qual: true, alliance: false, elim: false, award: false };
       const UNDER_WAY: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
@@ -1618,7 +1618,7 @@ describe("playedBracketMatchesFor — colour onto alliance number", () => {
       expect(buildAt({}).input.playedElimMatches).toBeUndefined();
     });
 
-    describe("a rewound round stop's as-of rows (261007-3g2)", () => {
+    describe("a rewound round stop's as-of rows", () => {
       const roundOne = [
         elimRow({ compLevel: "sf", setNumber: 1, matchNumber: 1, red: rosterOf(1), blue: rosterOf(8), actualWinner: "red" }),
         elimRow({ compLevel: "sf", setNumber: 2, matchNumber: 1, red: rosterOf(4), blue: rosterOf(5), actualWinner: "blue" }),
@@ -1649,7 +1649,7 @@ describe("playedBracketMatchesFor — colour onto alliance number", () => {
       });
     });
 
-    it("carries the field backups of the rows it read beside the unresolved keys, and the run's own input never names one (quick task 261010-66y, R13)", () => {
+    it("carries the field backups of the rows it read beside the unresolved keys, and the run's own input never names one", () => {
       const BACKUP = "frc999";
       const rows = [
         elimRow({ compLevel: "sf", setNumber: 1, matchNumber: 1, red: [...rosterOf(1).slice(0, 2), BACKUP], blue: rosterOf(8), actualWinner: "red" }),
@@ -1758,7 +1758,7 @@ describe("districtEventContributions", () => {
   });
 });
 
-describe("settledPlayoffPoints (quick task 261008-26o)", () => {
+describe("settledPlayoffPoints", () => {
   const OPEN_PLAYOFFS: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
   const base = { season: SEASON, tier: "district" as const, final: OPEN_PLAYOFFS, elimFinalAtNow: false, earned: undefined };
 
@@ -1800,7 +1800,7 @@ describe("settledPlayoffPoints (quick task 261008-26o)", () => {
     expect(settledElimBounds({ points: 21, exact: false, ceiling: 21 })).toEqual({ floor: 0, ceiling: 21 });
   });
 
-  it("D7 (quick task 261009-2tr): a decided second place prints 60 at a 2026 DCMP but its ceiling is the 75 a losing finalist can be paid", () => {
+  it("D7: a decided second place prints 60 at a 2026 DCMP but its ceiling is the 75 a losing finalist can be paid", () => {
     expect(settledPlayoffPoints({ ...base, tier: "dcmp", milestone: { kind: "decided", placement: 2 } })).toEqual({ points: 60, exact: false, ceiling: 75 });
     expect(settledPlayoffPoints({ ...base, milestone: { kind: "decided", placement: 2 } })).toEqual({ points: 20, exact: false, ceiling: 25 });
     // The lock math reads the ceiling, never the printed points.
@@ -1932,7 +1932,7 @@ describe("the Playoffs cell's milestone", () => {
     ] as const) {
       const row = settledRowFor({ kind: "decided", placement }, { live: true });
       const cell = row.cells.find((entry) => entry.cell === "elim")!;
-      // R16 (quick task 261010-66y): a value that is not exact and above zero carries `upTo`; at zero the cell
+      // R16: a value that is not exact and above zero carries `upTo`; at zero the cell
       // carries no such key and deep equals the cell it always was.
       expect(cell, `placement ${String(placement)}`).toEqual({ id: districtCellId(eventKey, "elim"), cell: "elim", kind: "final", earned: points, ...(points > 0 ? { upTo: true } : {}) });
       expect("upTo" in cell, `placement ${String(placement)}`).toBe(points > 0);
@@ -1951,16 +1951,16 @@ describe("the Playoffs cell's milestone", () => {
     const row = settledRowFor({ kind: "decided", placement: 3 }, { live: false, artifactElim: 11 });
     const cell = row.cells.find((entry) => entry.cell === "elim")!;
     expect(cell).toEqual({ id: districtCellId(eventKey, "elim"), cell: "elim", kind: "final", earned: 11 });
-    // An exact value is TBA's own number: no `upTo` key at all (quick task 261010-66y, R16).
+    // An exact value is TBA's own number: no `upTo` key at all.
     expect("upTo" in cell).toBe(false);
     expect(row.settledElim).toEqual({ points: 11, exact: true, ceiling: 0 });
     expect(row.stage.final.elim).toBe(false);
   });
 
-  it("D7 (quick task 261009-2tr): a decided second place at a DCMP live at Now prints 60 and carries a ceiling of 75", () => {
+  it("D7: a decided second place at a DCMP live at Now prints 60 and carries a ceiling of 75", () => {
     const row = settledRowFor({ kind: "decided", placement: 2 }, { live: true, tier: "dcmp" });
     const cell = row.cells.find((entry) => entry.cell === "elim")!;
-    // The cell prints the placement table's 60 behind "up to" (quick task 261010-66y, R16): N is the value the
+    // The cell prints the placement table's 60 behind "up to": N is the value the
     // cell printed before, never the lock math's 75.
     expect(cell).toEqual({ id: districtCellId(eventKey, "elim"), cell: "elim", kind: "final", earned: 60, upTo: true });
     expect(row.settledElim).toEqual({ points: 60, exact: false, ceiling: 75 });
@@ -1971,7 +1971,7 @@ describe("the Playoffs cell's milestone", () => {
     const row = settledRowFor({ kind: "finals" }, { live: true });
     expect("settledElim" in row).toBe(false);
     expect(row.cells.find((entry) => entry.cell === "elim")!.kind).toBe("open");
-    // And no cell of a row without a settled value carries `upTo`, its totals included (quick task 261010-66y, R16).
+    // And no cell of a row without a settled value carries `upTo`, its totals included.
     expect(JSON.stringify(row)).not.toContain("upTo");
   });
 
@@ -2011,7 +2011,7 @@ describe("the Playoffs cell's milestone", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The selection ROUTE VIEW (quick task 260925-w4y)
+// The selection ROUTE VIEW
 // ---------------------------------------------------------------------------
 
 describe("the alliance selection cell's route view", () => {
@@ -2125,7 +2125,7 @@ describe("the alliance selection cell's route view", () => {
     expect(built.gaps.eventsWithUnknownSelectionRoutes).toEqual(["2026walive"]);
   });
 
-  describe("not picked (261008-3il)", () => {
+  describe("not picked", () => {
     const NOBODY_TOOK_IT = (): DistrictSelectionRoutes => ({ bySlot: [slot(), slot(), slot(), slot()], notSelectedDraws: 1000 });
     const SELECTION_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
     const SELECTION_OPEN: DistrictStageFinality = { qual: true, alliance: false, elim: false, award: false };
@@ -2146,7 +2146,7 @@ describe("the alliance selection cell's route view", () => {
       expect(teamNotPickedAtPosition(routesFor(0, 1, 999), true, true)).toBe(false);
     });
 
-    it("never holds while the draft is drawn, whatever the routes say (261014-ol6)", () => {
+    it("never holds while the draft is drawn, whatever the routes say", () => {
       // A team left out of every one of 1,000 DRAWN drafts is still a chance:
       // the flag needs the alliances supplied, not merely a fixed ranking.
       expect(teamNotPickedAtPosition(NOBODY_TOOK_IT(), false, true)).toBe(false);
@@ -2165,7 +2165,7 @@ describe("the alliance selection cell's route view", () => {
       expect(elim.notPicked).toBe(true);
     });
 
-    it("at a rewound stop the note reads the FIELD where one is supplied: the number open, the field final (quick task 261009-vp9)", () => {
+    it("at a rewound stop the note reads the FIELD where one is supplied: the number open, the field final", () => {
       // The stop's Alliance selection NUMBER is not final (its points are not
       // in), and the field says selection is over there.
       const built = builtWith(NOBODY_TOOK_IT(), true, lumpy(1000, 16), { elim: ELIM, stage: SELECTION_OPEN, fieldStage: SELECTION_FINAL });
@@ -2194,7 +2194,7 @@ describe("the alliance selection cell's route view", () => {
     });
   });
 
-  it("puts a route view only on the Alliance selection and Playoffs cells, and on no other category's cell (261014-jfx)", () => {
+  it("puts a route view only on the Alliance selection and Playoffs cells, and on no other category's cell", () => {
     const built = builtWith(routesFor(200, 100, 700), false, lumpy(300, 16), { elim: lumpy(970, 30) });
     const cells = built.teams[0]!.rows[0]!.cells;
     for (const cell of cells) {
@@ -2204,7 +2204,7 @@ describe("the alliance selection cell's route view", () => {
     }
   });
 
-  describe("the open Playoffs cell's route view (261014-jfx)", () => {
+  describe("the open Playoffs cell's route view", () => {
     const ELIM = lumpy(970, 30);
     const elimOf = (built: ReturnType<typeof builtWith>) => {
       const cell = built.teams[0]!.rows[0]!.cells.find((candidate) => candidate.cell === "elim")!;
@@ -2248,7 +2248,7 @@ describe("the alliance selection cell's route view", () => {
 // 261014-jfx). A 40 team roster, so 16 teams are left on no alliance.
 // ---------------------------------------------------------------------------
 
-describe("the Playoffs cell tells not picked from fifth to eighth with the run's own routes (261014-jfx)", () => {
+describe("the Playoffs cell tells not picked from fifth to eighth with the run's own routes", () => {
   const EVENT = "2026wabig";
   const ROSTER = Array.from({ length: 40 }, (_unused, i) => `frc${String(2001 + i)}`);
   const RP_PMF = [0.2, 0.3, 0.3, 0.2];
@@ -2432,7 +2432,7 @@ describe("distributionsFromResult and the routes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A registered no show at a started district event (quick task 260927-vmb)
+// A registered no show at a started district event
 // ---------------------------------------------------------------------------
 
 describe("a registered team missing from a started event's schedule is priced from awards alone", () => {
@@ -2628,7 +2628,7 @@ describe("a registered team missing from a started event's schedule is priced fr
 // with `pending: true`, never a new kind.
 // ---------------------------------------------------------------------------
 
-describe("buildDistrictLedgerRows — distributionsPending (261007-4qr)", () => {
+describe("buildDistrictLedgerRows — distributionsPending", () => {
   const openState = state({ qualMatchesPlayed: 10, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false });
   const pendingCell = (cell: { readonly kind: string }): boolean => cell.kind === "unavailable" && "pending" in cell && cell.pending === true;
   const plainCell = (cell: { readonly kind: string }): boolean => cell.kind === "unavailable" && !("pending" in cell);
@@ -2835,11 +2835,11 @@ describe("a field observed backup in the DCMP bracket facts (quick task 261010-6
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-vp9: a category's NUMBER is final only once its points are
+// A category's NUMBER is final only once its points are
 // in. The rows read the number. One decision reads the field.
 // ---------------------------------------------------------------------------
 
-describe("the live stage: a row's category is final only once its points are in (quick task 261009-vp9)", () => {
+describe("the live stage: a row's category is final only once its points are in", () => {
   const EVENT = "2026walag";
   /** The field says alliances are picked. Nothing later. */
   const PICKED = state({ alliancesPicked: true, playoffsDone: false, awardsPosted: false });
@@ -3018,10 +3018,10 @@ describe("the live stage: a row's category is final only once its points are in 
 });
 
 // ---------------------------------------------------------------------------
-// The secured playoff minimum on the rows (quick task 261012-mw2)
+// The secured playoff minimum on the rows
 // ---------------------------------------------------------------------------
 
-describe("the secured playoff minimum on the rows (quick task 261012-mw2)", () => {
+describe("the secured playoff minimum on the rows", () => {
   // EVERY EXPECTED CREDIT BELOW IS WORKED BY HAND from TBA's pay rule as
   // `packages/core/districts/securedPlayoffPoints.ts` states it for 2024 on:
   // an alliance's table points (sf7 and sf8 pay 13, sf9, sf10, sf11 and sf13
@@ -3454,7 +3454,7 @@ describe("the secured playoff minimum on the rows (quick task 261012-mw2)", () =
   });
 });
 
-describe("the builder sets the season's weighted pick draft at every stage (quick task 261014-ol6)", () => {
+describe("the builder sets the season's weighted pick draft at every stage", () => {
   const roster = Array.from({ length: 24 }, (_unused, i) => `frc${String(400 + i)}`);
   const rpPmf = [0.25, 0.25, 0.25, 0.25];
   const SHIPPED = pickPositionPmfForSeason(SEASON);

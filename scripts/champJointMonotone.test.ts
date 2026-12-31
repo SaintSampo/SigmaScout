@@ -494,7 +494,7 @@ function latticeTotals(mode: RuleMode, scope: "whole" | "intoTheFinalsAwards" = 
   return { stops, tally, lostByDistrict };
 }
 
-describe("GROUP A, the awards order test: the 16 divisioned championships of 2023 to 2026, every sweep stop and the finals' Awards final, every subset of divisions read with Awards final (quick task 261010-d7r, D3)", () => {
+describe("GROUP A, the awards order test: the 16 divisioned championships of 2023 to 2026, every sweep stop and the finals' Awards final, every subset of divisions read with Awards final", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -735,7 +735,7 @@ function outOfStepTotals(districtKeys: readonly string[], everyAheadSet: boolean
   return { aheadSets, tally };
 }
 
-describe("GROUP B, divisions out of step: some divisions finished, their awards flags turning true in every order, while the others are still in their playoffs (quick task 261010-d7r, D3)", () => {
+describe("GROUP B, divisions out of step: some divisions finished, their awards flags turning true in every order, while the others are still in their playoffs", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -2395,7 +2395,7 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
 
 // No floor drops
 
-describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an edge than before it, the tick a key's playoff points land included (quick task 261012-mw2)", () => {
+describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an edge than before it, the tick a key's playoff points land included", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -2460,7 +2460,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
 
 // No bound rises, Locked or not
 
-describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher after an edge than before it, Locked or not (quick task 261010-l0s)", () => {
+describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher after an edge than before it, Locked or not", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;

@@ -1,5 +1,5 @@
 /**
- * The reveal rehearsal (quick task 261024-lfa). The committed `CURRENT_SEASON` stays on the newest
+ * The reveal rehearsal. The committed `CURRENT_SEASON` stays on the newest
  * game season until the roster-only season's artifacts are verified on the live origin. This file
  * mocks `./seasons.js` to the state that one-line reveal produces, so the reveal is proven safe
  * without being made.

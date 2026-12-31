@@ -388,8 +388,8 @@ describe("the guard rejects exactly what the merges cannot survive, and rejectio
 
 /**
  * TWO GROUPS AND FOURTEEN CASES STOOD HERE. One mirrored
- * `EventArtifactSchema.state`'s `.catch(undefined)` (260915-isq), the other
- * `LiveEventArtifactSchema.live`'s (260918-16t): each enumerated the malformed
+ * `EventArtifactSchema.state`'s `.catch(undefined)`, the other
+ * `LiveEventArtifactSchema.live`'s: each enumerated the malformed
  * shapes its guard had to tolerate, because something downstream WALKED the
  * block's rows and a non-object row threw a raw `TypeError` out through the
  * tick's blanket catch — costing the event its publish every tick, forever.

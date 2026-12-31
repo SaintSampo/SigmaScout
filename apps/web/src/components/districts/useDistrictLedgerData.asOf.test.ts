@@ -73,7 +73,7 @@ function frozenFoldPlayedElims(matches: DistrictLedgerEventInput["playedElimMatc
 }
 
 /**
- * Q-01 (quick task 261014-qje): every request carries an award slate, so the
+ * Q-01: every request carries an award slate, so the
  * frozen copy folds it exactly as the shipped signature does, a copy of
  * `foldAwardSlate`. Nothing else in the frozen copy moved.
  */
@@ -142,7 +142,7 @@ function frozenLiveAssembly(
       startMatchKey,
       conditionOnPlayedElims: startMatchKeyByEvent === undefined,
       tier: tierByEvent?.get(eventKey) ?? "district",
-      // Q-01 (quick task 261014-qje): every request carries its award slate at the position.
+      // Q-01: every request carries its award slate at the position.
       ...awardSlateMember(artifact, stageByEvent, tierByEvent?.get(eventKey) ?? "district", { eventKey }),
     });
     if (!built.ok) continue;
@@ -289,7 +289,7 @@ describe("a rewound stop's requests", () => {
     expect(told.status === "ready" && told.events.get("2026wazzz")?.status).toBe("ready");
   });
 
-  it("discloses a REAL event whose as-of playoff row cannot be resolved to one alliance (261007-3g2)", async () => {
+  it("discloses a REAL event whose as-of playoff row cannot be resolved to one alliance", async () => {
     const { result } = await rewoundAt("2026wabbb:m:2026wabbb_qm2");
     if (result.status !== "ready") throw new Error("expected a ready plan");
     const bbb = result.events.get("2026wabbb")!;
@@ -317,7 +317,7 @@ describe("a rewound stop's requests", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The Champ Locks DCMP bake (quick task 261007-mxf)
+// The Champ Locks DCMP bake
 // ---------------------------------------------------------------------------
 
 /** The stop with 2026wazzz planned over EVERY fixture district team, as the Champ Locks tab plans its unstarted championship. */

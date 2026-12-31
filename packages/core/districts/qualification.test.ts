@@ -126,7 +126,7 @@ describe("specialAllocationNote", () => {
   });
 });
 
-describe("eventTierByKey (quick task 261007-jvz)", () => {
+describe("eventTierByKey", () => {
   type Row = { eventKey: string; tier: "district" | "dcmp" };
   function teamOf(eventPoints: Row[], remainingEvents: Row[] = []) {
     return { eventPoints, remainingEvents };

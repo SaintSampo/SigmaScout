@@ -1,5 +1,5 @@
 /**
- * `measureChampCutoff.ts`' coverage (quick task 260927-6bf).
+ * `measureChampCutoff.ts`' coverage.
  *
  * THREE JOBS:
  *
@@ -177,7 +177,7 @@ describe("selectSetting", () => {
   });
 });
 
-describe("--dir (quick task 261014-qje)", () => {
+describe("--dir", () => {
   it("reads the district artifacts from the directory --dir names, and the default directory without it", () => {
     expect(districtDirFromArgv([])).toBe(LOCAL_DISTRICT_DIR);
     expect(districtDirFromArgv(["--check-history"])).toBe(LOCAL_DISTRICT_DIR);

@@ -1,5 +1,5 @@
 /**
- * `useAsOfRewind` (quick task 261005-5g0): Live fetches nothing, a rewound stop
+ * `useAsOfRewind`: Live fetches nothing, a rewound stop
  * fetches through the query cache until resolved, and a refused fetch reads as
  * failed rather than as an unpublished object.
  */
@@ -153,7 +153,7 @@ function nowOptions(eventArtifacts: UseAsOfRewindOptions["eventArtifacts"] = new
   };
 }
 
-describe("useAsOfRewind: the Now championship mode (quick task 261014-j4i)", () => {
+describe("useAsOfRewind: the Now championship mode", () => {
   const originalFetch = global.fetch;
   afterEach(() => {
     global.fetch = originalFetch;

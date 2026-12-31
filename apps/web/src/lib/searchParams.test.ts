@@ -74,7 +74,7 @@ describe("TeamSearchSchema", () => {
   });
 });
 
-/** Retired event tab ids, which existed once and now resolve to the default tab through `.catch()`: `insights` was renamed to `teams`, `breakdown` was removed (quick task 261024-jvv). */
+/** Retired event tab ids, which existed once and now resolve to the default tab through `.catch()`: `insights` was renamed to `teams`, `breakdown` was removed. */
 const RETIRED_EVENT_TAB_IDS = ["insights", "breakdown"] as const;
 
 describe("EventSearchSchema", () => {

@@ -1,5 +1,5 @@
 /**
- * The Simulation tab's SPR rewind (quick task 261005-5g0, Part 4), driven
+ * The Simulation tab's SPR rewind, driven
  * through the assembled tab: which starts take the as-of path, what the
  * Worker is sent on each path, and that nothing is fetched until Run.
  *

@@ -1,5 +1,5 @@
 /**
- * `applyOfficialRankings` and `hasOfficialStandings` (quick task 261004-uyc), and
+ * `applyOfficialRankings` and `hasOfficialStandings`, and
  * the parity test that holds this module's small mirror of the offline
  * publisher's rank, record and rp rule to the publisher itself.
  *

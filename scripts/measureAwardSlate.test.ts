@@ -1,5 +1,5 @@
 /**
- * The award slate measurement (quick task 261014-qje): the pure functions on
+ * The award slate measurement: the pure functions on
  * hand built fixtures, the leak tests, and a corpus guarded re measure of every
  * committed literal in `packages/core/districts/awardSlate.ts`.
  */

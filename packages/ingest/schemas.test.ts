@@ -1,5 +1,5 @@
 /**
- * tbaTeamSchema / tbaTeamListSchema tests (quick task 260912-7bp T1).
+ * tbaTeamSchema / tbaTeamListSchema tests.
  *
  * The point of these is the `rookie_year` field the schema gained: zod
  * strips unknown keys, so before this task TBA was already sending

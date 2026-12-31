@@ -291,7 +291,7 @@ describe("handleTbaWebhook — messages that start a one-event tick", () => {
   });
 });
 
-describe("the default export's fetch entry (quick task 261019-ooj)", () => {
+describe("the default export's fetch entry", () => {
   it("answers 404 off the webhook path and 200 to a signed ping, starting no tick", async () => {
     setup();
     const { ctx, promises } = makeContext();

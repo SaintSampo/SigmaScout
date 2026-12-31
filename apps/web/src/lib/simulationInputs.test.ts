@@ -299,7 +299,7 @@ describe("baseline rule 3 — zero played qualification matches before the start
   });
 });
 
-describe("the simulated roster — teams[] rows on no qualification row are not ranked (quick task 261006-2t0)", () => {
+describe("the simulated roster — teams[] rows on no qualification row are not ranked", () => {
   // 2026txmca's shape: nine demo robots in the playoff rows and in teams[], on no qm row.
   const withPlayoffOnlyDemo = artifact({
     matches: [
@@ -505,7 +505,7 @@ describe("purity", () => {
 });
 
 /**
- * THE SCHEDULE-ONLY SHAPE IS GONE (quick task 260923-3w7): two cases stood here,
+ * THE SCHEDULE-ONLY SHAPE IS GONE: two cases stood here,
  * for an upcoming row with no prediction at all — the live Worker's shape between
  * 260915-isq and 260923-3w6, when the browser priced the schedule from a `state`
  * block and could fail to. Both source schemas require the four prediction fields
@@ -518,7 +518,7 @@ describe("purity", () => {
  * That is the case below, and it is the reason the simulation can still say which
  * matches it left out.
  */
-describe("a priced row with no pmf pair is still excluded and disclosed (quick task 260923-3w7)", () => {
+describe("a priced row with no pmf pair is still excluded and disclosed", () => {
   it("a fully priced upcoming row carrying no redRpPmf/blueRpPmf is excluded and named, while one carrying the pair is simulated", () => {
     const { redRpPmf: _red, blueRpPmf: _blue, ...noPmf } = upcomingRow("2024test_qm3", 3);
     const a = {

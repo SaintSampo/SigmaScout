@@ -1,5 +1,5 @@
 /**
- * Quick task 260909-tgf, Task 1: coverage for the DECLARED per-metric
+ * Coverage for the DECLARED per-metric
  * direction table — the strict/lenient accessor split, the equality-pinned
  * lower-is-better key set, and derived coverage over every registered
  * season's component map. See `metricDirection.ts`'s file header for why the

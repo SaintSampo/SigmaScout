@@ -1,5 +1,5 @@
 /**
- * The late score breakdown backfill's pure parts (quick task 261017-doy): which
+ * The late score breakdown backfill's pure parts: which
  * published rows have a gap, what a raw match can now supply, and how a row is
  * patched: a null is filled, a number is never overwritten, and a row the
  * facts cannot improve is the same object it was.

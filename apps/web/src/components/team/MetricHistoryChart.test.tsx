@@ -216,7 +216,7 @@ describe("MetricHistoryChart", () => {
     // total alongside a small positive one, the exact domain shape that
     // surfaced Recharts' own floating-point interval-arithmetic noise
     // (e.g. "-1349.99999997") before this fix's `tickFormatter`. Sigma
-    // (quick task 260913-m45) now stands in for the retired spread-based
+    // now stands in for the retired spread-based
     // band fixture, since band edges are what stretched this domain.
     const rows = [
       row({ matchKey: "m1", eventKey: "2024casj", matchIndex: 0, value: -1354.13, sigma: 155.53 }),

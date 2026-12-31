@@ -623,7 +623,7 @@ function expectNoTakeBack(walk: Walk): void {
   expectEndState(walk, baseline);
 }
 
-describe("the staged replay: every district tier event of the fixture, with its points lagging its matches (quick task 261009-vp9)", () => {
+describe("the staged replay: every district tier event of the fixture, with its points lagging its matches", () => {
   it("premise: the derived event list has eight entries, the baseline's district status equals the published file's for all 126 teams, and exactly one event has no row at the winner's value", () => {
     expect(districtEvents).toHaveLength(8);
     expect(districtEvents).toContain("2026orore");
@@ -950,7 +950,7 @@ function walkChampionship(source: DistrictArtifact, order: TickOrder): Walk {
   );
 }
 
-describe("the staged replay: a single championship, the Winner listed before and after its playoff points (quick task 261009-vp9)", () => {
+describe("the staged replay: a single championship, the Winner listed before and after its playoff points", () => {
   it("premise: both synthetic championships are thirty teams at one dcmp tier event with 21 Championship slots, and their baselines hold places", () => {
     for (const source of [S1, S2]) {
       expect(source.teams).toHaveLength(30);
@@ -1093,7 +1093,7 @@ function expectNoHeldPlaceLost(walk: Walk, what: string): void {
 const LATE_MINUTES = [0, 60, 120, 179, 180] as const;
 const LATE_AT = 120;
 
-describe("the staged replay: a consuming award listed two hours after the rest of its list (quick task 261009-vp9, D6)", () => {
+describe("the staged replay: a consuming award listed two hours after the rest of its list", () => {
   /** The flag turns true at minute 180, sixty minutes after the late award. */
   const expectFlagWaits = (walk: LateWalk, what: string): void => {
     expect({ what, flags: walk.steps.slice(1).map((step, index) => [walk.minutes[index], step.flag]) }).toEqual({
@@ -1339,7 +1339,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
 
 const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
 
-describe("the staged replay: the field conditioned walks of the real 2026pncmp, with its corpus bracket (quick task 261009-vp9)", () => {
+describe("the staged replay: the field conditioned walks of the real 2026pncmp, with its corpus bracket", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -1505,7 +1505,7 @@ const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
 /** Detail files only: the per year index carries no teams. */
 const DISTRICT_DETAIL_FILE = /^v1__district__\d{4}[a-z0-9]+\.json$/;
 
-describe("the Now census: on every finished event the rule's reading is the state's own (quick task 261009-vp9, D4)", () => {
+describe("the Now census: on every finished event the rule's reading is the state's own", () => {
   const files = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((file) => DISTRICT_DETAIL_FILE.test(file)).sort() : [];
   if (files.length === 0) {
     localDataAbsent(`no district artifact under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);

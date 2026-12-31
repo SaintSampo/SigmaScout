@@ -294,7 +294,7 @@ test.describe("District Locks, 1440x900", () => {
     await expect(page.getByTestId(TEST_IDS.pickerSeasonStart)).toHaveAttribute("aria-pressed", "true");
 
     const message =
-      "the shipped floor read 2 Locked here on the committed fixture because it counted District Championship points (quick task 261005-04t); a failure is a finding to triage against the artifact, never a number to soften";
+      "the shipped floor read 2 Locked here on the committed fixture because it counted District Championship points; a failure is a finding to triage against the artifact, never a number to soften";
     await expect.poll(() => groupCount(page, "Locked"), { message: `Locked at Season start: ${message}`, timeout: 30_000 }).toBe(0);
     await expect.poll(() => groupCount(page, "Out"), { message: `Out at Season start: ${message}`, timeout: 30_000 }).toBe(0);
     await expect(page.getByTestId(TEST_IDS.countLocked)).toHaveText("0");

@@ -1470,7 +1470,7 @@ describe("the RP population league passenger (shape 17)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Passenger-only team rows (quick task 260918-wfc). SPR keys every demo robot
+// Passenger-only team rows. SPR keys every demo robot
 // as DEMO_PSEUDO_TEAM_KEY at level 1, while the Sigma and RP accumulators keep
 // a belief under each RAW demo key, so such a belief has no level-1 row to ride
 // in. It used to be dropped silently: 13 Sigma and 6 RP beliefs on 2026auwarp.

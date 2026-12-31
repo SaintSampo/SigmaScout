@@ -866,7 +866,7 @@ function breakdown2024JsonMissingFields(fieldsToOmit: readonly string[]): string
 }
 
 describe("epa.update — a malformed self-reported breakdown degrades to the breakdown-less fallback, never a throw", () => {
-  it("the missing-adjustPoints (2024cafb_qm1) payload now parses through the REAL component path (260920-qgg): does not throw, breakdownParseFailureCount and fallbackSkipped both stay 0, team components move off cold start, adjust stays pinned at 0", () => {
+  it("the missing-adjustPoints (2024cafb_qm1) payload now parses through the REAL component path: does not throw, breakdownParseFailureCount and fallbackSkipped both stay 0, team components move off cold start, adjust stays pinned at 0", () => {
     const state = epa.initState(["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"]);
     // Cold start: every team's teamComponents entry is genuinely EMPTY (no
     // keys at all) before its first observation — see epa.ts's initState.
@@ -2313,7 +2313,7 @@ describe("epa.predict — the foul term is a post-win-probability scalar (l2k)",
 });
 
 // ---------------------------------------------------------------------------
-// 14.0.0: ranking points by Statbotics' method (quick task 260929-mat)
+// 14.0.0: ranking points by Statbotics' method
 // ---------------------------------------------------------------------------
 
 interface Side2026Fixture {

@@ -154,7 +154,7 @@ if (!CORPUS_AVAILABLE) {
       const over = events.filter(([, totals]) => totals.elim > PLAYOFF_POOL).map(([key, totals]) => `${key}: ${String(totals.elim)}`);
       expect(over).toEqual([]);
       expect(Math.max(...events.map(([, totals]) => totals.elim))).toBe(MEASURED_MAX_PLAYOFF_TOTAL);
-      // The pool is proven from the pay rule (quick task 261013-lve), so it is above anything seen.
+      // The pool is proven from the pay rule, so it is above anything seen.
       expect(PLAYOFF_POOL).toBeGreaterThan(MEASURED_MAX_PLAYOFF_TOTAL);
       // The totals by value, for the record. 210 is the placement table times three; every point above it is a
       // share rounded up for an alliance that fielded a fourth robot.

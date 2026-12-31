@@ -143,7 +143,7 @@ describe("published payload budget", () => {
     }
   });
 
-  it("an asOf section, once a run has written one, carries every family it holds consistently and mirrors AS_OF_BUDGET_MAX_BYTES (quick task 261005-5g0)", () => {
+  it("an asOf section, once a run has written one, carries every family it holds consistently and mirrors AS_OF_BUDGET_MAX_BYTES", () => {
     // Absent until the first publish after the as-of capture landed. A run whose seasons have no played match
     // writes no INDEX or LOG, so a family may be absent; every family present must be consistent.
     if (budget.asOf === undefined) return;

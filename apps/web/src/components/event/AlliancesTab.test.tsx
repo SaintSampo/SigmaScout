@@ -382,7 +382,7 @@ describe("AlliancesTab — seven-column anatomy", () => {
   });
 });
 
-describe("AlliancesTab — Combined Total tier from the season cut points (260927-wnh)", () => {
+describe("AlliancesTab — Combined Total tier from the season cut points", () => {
   it("a live folded roster (no team publishes a percentile) still tiers the Combined Total from tierCuts", async () => {
     // FOUR_TEAMS carries values only, no percentile anywhere — exactly what a live fold leaves
     // behind. Combined 30 (frc1..frc3), per team 10, sits exactly on the Epic cut below.

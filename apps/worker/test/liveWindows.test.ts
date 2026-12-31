@@ -2,7 +2,7 @@
  * Fake `Env` whose R2 handle returns canned JSON — asserts binding-call counts,
  * the schema-failure path, and live-set filtering (including the empty case).
  *
- * THE KV FAKE IS GONE (quick task 260923-3w4), and with it the two cases that
+ * THE KV FAKE IS GONE, and with it the two cases that
  * pinned "one KV call in the common KV-hit case" and "falls back to R2 when KV
  * has no value yet". Nothing ever wrote to the KV namespace, so the fallback was
  * the only leg that ran in production; `readManifestText` is one R2 `get` now.
@@ -298,7 +298,7 @@ describe("loadLiveEventsAt", () => {
 });
 
 // ---------------------------------------------------------------------------
-// `loadTickWindowsAt` (quick task 261009-tx6): the same single read, returning
+// `loadTickWindowsAt`: the same single read, returning
 // the live windows AND the district windows that ended recently. The district
 // pass watches an event for a day after its window, and `loadLiveEventsAt`
 // drops every window that is not live.

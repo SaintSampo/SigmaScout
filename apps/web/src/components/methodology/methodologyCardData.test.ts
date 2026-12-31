@@ -90,7 +90,7 @@ describe("METHODOLOGY_CARDS", () => {
     }
   });
 
-  it("keeps the alliance picks card's own copy free of all three dash characters, under the page's own title (quick task 261014-ol7)", () => {
+  it("keeps the alliance picks card's own copy free of all three dash characters, under the page's own title", () => {
     const alliancePicksCard = METHODOLOGY_CARDS.find((card) => card.to === "/methodology/alliance-picks");
     expect(alliancePicksCard, "the alliance picks card is gone from the hub").toBeDefined();
     expect(alliancePicksCard?.title).toBe("Predicting alliance picks");

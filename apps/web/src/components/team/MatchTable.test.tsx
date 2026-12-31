@@ -885,7 +885,7 @@ describe("MatchTable", () => {
   });
 });
 
-describe("Header and body column order (260917-jaf)", () => {
+describe("Header and body column order", () => {
   it("the column headers read Match, Result, Actual, Prediction, Confidence, axis, Call in that order", () => {
     const { container: axisContainer } = render(<AxisHeader domain={DOMAIN} />);
     const axisText = axisContainer.textContent ?? "";
@@ -923,7 +923,7 @@ describe("Header and body column order (260917-jaf)", () => {
   });
 });
 
-describe("Shared row grid (260917-jaf)", () => {
+describe("Shared row grid", () => {
   it("the table element carries the two CSS custom properties, built from MATCH_ROW_GRID", () => {
     const { container } = renderWithRouter(
       <MatchTable matches={[makeMatch({ matchKey: "m1" })]} domain={DOMAIN} teamKey="frc118" season={2024} algorithm="spr" />,
@@ -998,7 +998,7 @@ describe("Match-column label links to /match/{matchKey}", () => {
   });
 });
 
-describe("Unpriced and one-sided team rows (260915-m4j)", () => {
+describe("Unpriced and one-sided team rows", () => {
   function unpriced(matchKey: string): TeamSeasonMatch {
     return { matchKey, season: 2026, eventKey: "2026test", compLevel: "qm", algorithmId: "spr", algorithmVersion: "4.0.0+test", setNumber: 1, matchNumber: 4, sortTime: 1_757_937_600_000, redTeams: ["frc118", "frc254", "frc971"], blueTeams: ["frc604", "frc1678", "frc2056"] };
   }

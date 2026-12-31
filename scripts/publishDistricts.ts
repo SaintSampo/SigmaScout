@@ -512,7 +512,7 @@ export function composeYear(db: Corpus, season: number, generation: string, comp
   if (awardContext.publishesProfiles) {
     // The methodology page quotes these numbers.
     console.log(
-      `publishDistricts: season ${season} award profiles — ${profiled} team(s) profiled, ${unprofiled} without one (no TBA rookie_year); decoration count priorDecorationCount (quick task 261014-qje, Q-09)`
+      `publishDistricts: season ${season} award profiles — ${profiled} team(s) profiled, ${unprofiled} without one (no TBA rookie_year); decoration count priorDecorationCount `
     );
   }
 
@@ -740,7 +740,7 @@ export function buildSeasonAwardContext(db: Corpus, season: number): SeasonAward
     );
   } else if (!publishesProfiles) {
     console.log(
-      `publishDistricts: season ${season} has ${priorAwardSeasons} award season(s) before it in the corpus, fewer than ${MIN_PRIOR_DISTRICT_SEASONS} — publishing no team award profile (quick task 261014-qje, Q-12)`
+      `publishDistricts: season ${season} has ${priorAwardSeasons} award season(s) before it in the corpus, fewer than ${MIN_PRIOR_DISTRICT_SEASONS} — publishing no team award profile `
     );
   }
 

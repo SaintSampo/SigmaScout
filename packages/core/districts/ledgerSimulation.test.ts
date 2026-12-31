@@ -167,7 +167,7 @@ function inputFor(
  */
 const NO_ELIGIBLE_DCMP_SLATE: DcmpAwardSlateInput = {
   role: "single",
-  // Q-08 (quick task 261014-qje): five slot counts; no rookie only 5 point award here.
+  // Q-08: five slot counts; no rookie only 5 point award here.
   expected: { impact: 0, engineeringInspiration: 0, rookieAllStar: 0, judgedRookie: 0, judged: 12 },
   sources: { counts: "previousSeason", judged: "role" },
   eligibility: [],
@@ -838,7 +838,7 @@ describe("simulateDistrictEvent — alliances announced", () => {
       ["5"],
     ],
     [
-      // A NON-DEMO absent key (quick task 261007-4qr): this case used frc9999,
+      // A NON-DEMO absent key: this case used frc9999,
       // which is a demo key and is now filler by design, not an error. The
       // demo-key case is pinned in the short-roster block below.
       "a pick naming a team absent from the roster",
@@ -1374,7 +1374,7 @@ describe("simulateDistrictEvent — a known-stage value is a histogram index, so
 });
 
 // ---------------------------------------------------------------------------
-// The award ORDERING layer (quick task 260925-qhh)
+// The award ORDERING layer
 // ---------------------------------------------------------------------------
 
 /**
@@ -1398,7 +1398,7 @@ function profilesWithCounts(teamCount: number, rookieState: "rookie" | "veteran"
   return out;
 }
 
-describe("the award slate draw — dispositions, completeness and the stream (quick task 261014-qje)", () => {
+describe("the award slate draw — dispositions, completeness and the stream", () => {
   const draws = 2000;
 
   it("reports which pricing it used rather than leaving a caller to infer it from the numbers", () => {
@@ -1472,7 +1472,7 @@ describe("the award slate draw — dispositions, completeness and the stream (qu
 });
 
 // ---------------------------------------------------------------------------
-// The partially-played bracket (quick task 260925-uf8)
+// The partially-played bracket
 // ---------------------------------------------------------------------------
 
 describe("simulateDistrictEvent — the playoffs already under way", () => {
@@ -1572,7 +1572,7 @@ describe("simulateDistrictEvent — the playoffs already under way", () => {
     for (const key of rosterOf(1)) expect(withEmpty.playoffMilestones.get(key)).toEqual({ kind: "alive" });
   });
 
-  it("reads a final whose first match was tied through the replay rows, so both finalists are a point mass (quick task 261009-tx8, B4)", () => {
+  it("reads a final whose first match was tied through the replay rows, so both finalists are a point mass", () => {
     // The whole bracket by the higher seed, so the final is alliance 1 against
     // alliance 2: sf11 to alliance 1, and alliance 2 back through sf13.
     const sfWinners: readonly number[] = [1, 4, 2, 3, 5, 6, 1, 2, 4, 3, 1, 3, 2];
@@ -1614,7 +1614,7 @@ describe("simulateDistrictEvent — the playoffs already under way", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The selection ROUTES (quick task 260925-w4y)
+// The selection ROUTES
 // ---------------------------------------------------------------------------
 
 describe("simulateDistrictEvent — which route each team took", () => {
@@ -1836,7 +1836,7 @@ describe("simulateDistrictEvent — which route each team took", () => {
 
 // ---------------------------------------------------------------------------
 // Award only teams: a registered team missing from the posted schedule
-// (quick task 260927-vmb)
+//
 // ---------------------------------------------------------------------------
 
 describe("simulateDistrictEvent — award only teams", () => {
@@ -1888,7 +1888,7 @@ describe("simulateDistrictEvent — award only teams", () => {
     expect(result.eventTotal.get(AWARD_ONLY)![8]).toBe(draws);
   });
 
-  it("prices the most decorated award only team's Impact from the slate, in the same field as the roster (quick task 261014-qje)", () => {
+  it("prices the most decorated award only team's Impact from the slate, in the same field as the roster", () => {
     const awardProfiles = profilesWithCounts(30);
     awardProfiles.set(AWARD_ONLY, { bucket: "three-or-more", rookieState: "veteran", priorJudgedAwards: 1000, priorImpactWins: 3 });
     const draws = 4000;
@@ -1938,13 +1938,13 @@ describe("simulateDistrictEvent — award only teams", () => {
 });
 
 // ---------------------------------------------------------------------------
-// SHORT ROSTERS (quick task 261007-4qr): an eight-alliance event under 24 real
+// SHORT ROSTERS: an eight-alliance event under 24 real
 // teams seats WHOLE real alliances at the top seeds and leaves the bottom seeds
 // as filler alliances that forfeit, the convention every such 2023-plus
 // district event in the corpus follows.
 // ---------------------------------------------------------------------------
 
-describe("simulateDistrictEvent — short rosters (quick task 261007-4qr)", () => {
+describe("simulateDistrictEvent — short rosters", () => {
   const OUTPUT_MAPS = ["qualPoints", "selectionPoints", "elimPoints", "awardPoints", "eventTotal", "selectionRoutes"] as const;
   /** The four paying placements, each to a three-team alliance, read from the exported table. */
   const fourPayingPlacementsElimSum =
@@ -2095,7 +2095,7 @@ describe("simulateDistrictEvent — short rosters (quick task 261007-4qr)", () =
 });
 
 // ---------------------------------------------------------------------------
-// eventAwardOutcomeOdds: the exact odds twin of the award draw (261014-i8i)
+// eventAwardOutcomeOdds: the exact odds twin of the award draw
 // ---------------------------------------------------------------------------
 
 describe("eventAwardOutcomeOdds — the exact law of the shipped award draw (quick tasks 261014-i8i and 261014-qje)", () => {
@@ -2154,10 +2154,10 @@ describe("eventAwardOutcomeOdds — the exact law of the shipped award draw (qui
 });
 
 // ---------------------------------------------------------------------------
-// The DCMP award slate draw path (261014-i8i)
+// The DCMP award slate draw path
 // ---------------------------------------------------------------------------
 
-describe("simulateDistrictEvent — the DCMP award slate (quick task 261014-i8i)", () => {
+describe("simulateDistrictEvent — the DCMP award slate", () => {
   /** Thirty teams with both counts; teams 25 to 30 are rookies. */
   function slateProfiles(): Map<string, DistrictAwardProfile> {
     const out = profilesWithCounts(30);
@@ -2167,7 +2167,7 @@ describe("simulateDistrictEvent — the DCMP award slate (quick task 261014-i8i)
   /** Teams 1 to 4 eligible for Impact, 2 to 6 for EI, 25 and 26 for RAS; team 3 only half eligible for Impact. Everyone else ineligible. */
   const SLATE: DcmpAwardSlateInput = {
     role: "single",
-    // Q-08 (quick task 261014-qje): five slot counts; no rookie only 5 point award here.
+    // Q-08: five slot counts; no rookie only 5 point award here.
     expected: { impact: 1.8, engineeringInspiration: 1.6, rookieAllStar: 1, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [
@@ -2282,7 +2282,7 @@ describe("simulateDistrictEvent — the DCMP award slate (quick task 261014-i8i)
 });
 
 // ---------------------------------------------------------------------------
-// THE CANDIDATE RANDOM PICK DRAFT (quick task 261014-mji): an optional input,
+// THE CANDIDATE RANDOM PICK DRAFT: an optional input,
 // inert at default. Every existing test above runs unedited without it; that
 // is the inert proof. This block pins what the option does when present.
 // ---------------------------------------------------------------------------
@@ -2483,10 +2483,10 @@ describe("simulateDistrictEvent — the candidate random pick draft (pickPositio
 });
 
 // ---------------------------------------------------------------------------
-// The district award slate draw path (quick task 261014-qje)
+// The district award slate draw path
 // ---------------------------------------------------------------------------
 
-describe("simulateDistrictEvent — the district award slate (quick task 261014-qje)", () => {
+describe("simulateDistrictEvent — the district award slate", () => {
   /** Thirty teams with both counts; teams 25 to 30 are rookies. */
   function slateProfiles(): Map<string, DistrictAwardProfile> {
     const out = profilesWithCounts(30);

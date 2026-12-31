@@ -1,5 +1,5 @@
 /**
- * Offline coverage for the post-deploy asset check (quick task 260917-hul).
+ * Offline coverage for the post-deploy asset check.
  *
  * NO NETWORK: `checkDeployedAssets` takes its `fetch` as an argument, so every
  * verdict here is driven by a fake edge that can serve one thing bare and a

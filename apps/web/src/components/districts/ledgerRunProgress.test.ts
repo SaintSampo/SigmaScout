@@ -1,5 +1,5 @@
 /**
- * The Locks run progress derivation's full matrix (quick task 261007-481):
+ * The Locks run progress derivation's full matrix:
  * which waits read determinate, which read indeterminate, and which render
  * nothing at all.
  */

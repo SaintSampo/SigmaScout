@@ -783,7 +783,7 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
     expect(checked).toBeGreaterThanOrEqual(EXPECTED_PLAYOFF_CHECKED);
   });
 
-  it("pays a losing finalist the base second place value, never more, and every row at base 25 sits on the winning alliance (quick task 261009-tx8)", () => {
+  it("pays a losing finalist the base second place value, never more, and every row at base 25 sits on the winning alliance", () => {
     // The 2026 manual (11.1.3) pays 5 per Finals match won, which would let a
     // losing finalist that won one reach 25 (75 at DCMP). TBA does not pay that.
     // `PLAYOFF_PLACEMENT_MAX_POINTS` keeps 25 as a lock ceiling (the safe

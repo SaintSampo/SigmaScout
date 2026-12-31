@@ -328,7 +328,7 @@ describe("buildPricedSyntheticSchedules (the ONE priced-synthetic-schedule build
   });
 });
 
-describe("buildPreScheduleArtifact under EPA's own predict (quick task 260929-mat)", () => {
+describe("buildPreScheduleArtifact under EPA's own predict", () => {
   it("an EPA predict closure, emitting its own pmfs and decomposition, yields a non-null sidecar whose every simInput carries the decomposition", () => {
     const teams = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"];
     const state = epa.initState(teams);

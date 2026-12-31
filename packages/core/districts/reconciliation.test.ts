@@ -1,5 +1,5 @@
 /**
- * Corpus-wide district-points reconciliation (quick task 260905-lic Task 2)
+ * Corpus-wide district-points reconciliation
  * -- the test that makes the word "guaranteed" true. Mirrors
  * `packages/core/rankingPoints/reconciliation.test.ts`'s shape
  * (`existsSync` corpus guard, `openCorpusReadOnly` with `try/finally` close,

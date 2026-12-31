@@ -101,7 +101,7 @@ function inputFor(eventKey: string, teamCount = 24, overrides: Partial<DistrictL
     awardProfiles: profilesFor(teamCount),
     ...overrides,
   };
-  // Q-01 (quick task 261014-qje): every district tier request carries a
+  // Q-01: every district tier request carries a
   // district slate over its award field unless the caller set one.
   if (input.tier !== "district" || "awardSlate" in overrides) return input;
   const field = [...input.baselines.map((baseline) => ({ teamKey: baseline.teamKey })), ...(input.awardOnlyTeams ?? []).map((teamKey) => ({ teamKey }))];
@@ -169,7 +169,7 @@ describe("runDistrictSimulationJob", () => {
     // core's result, so the only thing this boundary can get wrong is carrying a
     // value a structured clone drops. `undefined` inside a plain object is
     // cloneable; a `Map` of them is; so the assertion is equality AFTER a clone,
-    // not merely that the clone did not throw (quick task 260925-w4y).
+    // not merely that the clone did not throw.
     const request = requestFor([eventRequest("2026waone")]);
     const direct = simulateDistrictEvent(request.events[0]!.input, DRAWS, SEED);
     const entry = resultOf(collect(request)).events[0]!;
@@ -347,13 +347,13 @@ describe("isDistrictSimulationRequest rejections", () => {
     expect(isDistrictSimulationRequest(base)).toBe(true);
   });
 
-  it("accepts a valid award only list (quick task 260927-vmb)", () => {
+  it("accepts a valid award only list", () => {
     const withAwardOnly = requestFor([eventRequest("2026waone", { awardOnlyTeams: ["frc9001", "frc9002"] })]);
     expect(isDistrictSimulationRequest(withAwardOnly)).toBe(true);
   });
 });
 
-describe("the pick position pmf at the Worker boundary (quick task 261014-ol6)", () => {
+describe("the pick position pmf at the Worker boundary", () => {
   const SHIPPED = pickPositionPmfForSeason(SEASON)!;
 
   /** A request whose one event carries `pmf` as its input's pick position pmf, whatever its shape. */
@@ -398,7 +398,7 @@ describe("the pick position pmf at the Worker boundary (quick task 261014-ol6)",
 });
 
 // ---------------------------------------------------------------------------
-// The advancement chance (quick task 260925-rpj)
+// The advancement chance
 // ---------------------------------------------------------------------------
 
 /** A point mass at `value`, in the one distribution representation. */
@@ -520,7 +520,7 @@ describe("runDistrictAdvancementChanceJob", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Champ mode (quick task 260927-6bf)
+// Champ mode
 // ---------------------------------------------------------------------------
 
 describe("runDistrictAdvancementChanceJob — champ mode", () => {
@@ -615,10 +615,10 @@ describe("MAX_DISTRICT_SIMULATION_EVENTS covers the largest real district", () =
 });
 
 // ---------------------------------------------------------------------------
-// The joint draw at the Worker boundary (quick task 261014-qv2)
+// The joint draw at the Worker boundary
 // ---------------------------------------------------------------------------
 
-describe("the per run record and the joint events at the Worker boundary (quick task 261014-qv2)", () => {
+describe("the per run record and the joint events at the Worker boundary", () => {
   function withFlag(flag: unknown): unknown {
     return { ...requestFor([eventRequest("2026waone")]), events: [{ eventKey: "2026waone", input: { ...inputFor("2026waone"), recordEventTotalByRun: flag } }] };
   }
