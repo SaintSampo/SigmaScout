@@ -1166,7 +1166,7 @@ describe("buildChampLedgerRows — a registered DCMP no show is priced from awar
     stage: ALL_OPEN,
     startMatchKey: `${DCMP}_qm7`,
     tier: "dcmp",
-    // A dcmp tier run needs its DCMP award slate since quick task 261014-i8i, built as the Live assembly builds it (one slate field since 261014-qje).
+    // A dcmp tier run needs its DCMP award slate, built as the Live assembly builds it (one slate field).
     awardSlate: dcmpAwardSlateAt(artifact, undefined, { eventKey: DCMP }),
   });
   if (!built.ok) throw new Error("fixture: the DCMP input did not build");
@@ -1219,8 +1219,8 @@ describe("buildChampLedgerRows — a registered DCMP no show is priced from awar
 });
 
 // ---------------------------------------------------------------------------
-// LOADING CELLS READ PENDING (todo locks-loading-cells-read-not-available,
-// quick task 261007-4qr): the champ fold and grand total carry the district
+// LOADING CELLS READ PENDING:
+// the champ fold and grand total carry the district
 // passes' pending flag through, and only through pending parts.
 // ---------------------------------------------------------------------------
 
@@ -1438,7 +1438,7 @@ describe("buildChampLedgerRows — a divisioned championship's DCMP row is the d
     expect(JSON.stringify(entry)).not.toContain("shiftedByFinals");
   });
 
-  describe("a settled Playoffs value that is not exact (quick task 261010-66y, D6 and reading R16)", () => {
+  describe("a settled Playoffs value that is not exact", () => {
     const OPEN_PLAYOFFS: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
     /** One event priced for TEAM (its open Awards and its event total), with TEAM's alliance decided at `placement` there. */
     const decidedAt = (eventKey: string, placement: number): ReadonlyMap<string, DistrictEventDistributions> =>
@@ -1648,7 +1648,7 @@ describe("buildChampLedgerRows — a divisioned championship's DCMP row is the d
       const valuesOf = (teamKey: string): number[] => dcmpValues(rows.teams.find((entry) => entry.teamKey === teamKey)!);
       expect(valuesOf("frc27")).toEqual([66, 48, 150, 30, 294]);
       expect(valuesOf("frc11387")).toEqual([0, 0, 0, 24, 24]);
-      console.log(`[261009-tx8 2026fim] frc27 ${valuesOf("frc27").join(", ")}; frc11387 ${valuesOf("frc11387").join(", ")}`);
+      console.log(`[champ ledger rows 2026fim] frc27 ${valuesOf("frc27").join(", ")}; frc11387 ${valuesOf("frc11387").join(", ")}`);
     });
   });
 });
@@ -1849,7 +1849,7 @@ describe("buildChampLedgerRows: a team with no championship row reads out only o
     expect(byKey(buildChampLedgerRows({ artifact: ONE_POSTED, distributions: new Map(), atLivePosition: false, startedDcmpEventKeys: new Set([D1]), nowYear: NOW_YEAR })).get("frc3")!.membership).toBe("out");
   });
 
-  describe("fieldRowOpen: a team with no row at a field fixing key, while the field is still open (quick task 261010-66y, reading R23)", () => {
+  describe("fieldRowOpen: a team with no row at a field fixing key, while the field is still open", () => {
     const FINALS = "2026necmp";
     /** BOTH_POSTED with frc5 given an award at the finals alone: its only championship row is at the finals key. */
     const WITH_FINALS_ONLY = artifactOf(

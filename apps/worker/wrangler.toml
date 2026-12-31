@@ -4,7 +4,7 @@
 # (plan 04-07) and is NEVER assigned a value in this file, because this file
 # is tracked in git.
 #
-# Since quick task 261019-ooj the Worker also has a fetch() entry: it answers
+# The Worker also has a fetch() entry: it answers
 # TBA webhooks at /tba-webhook (see src/tbaWebhook.ts). Its signing secret is
 # set with `wrangler secret put TBA_WEBHOOK_SECRET`, never assigned here.
 name = "sigmascout-worker"
@@ -15,14 +15,10 @@ name = "sigmascout-worker"
 main = "src/scheduled.ts"
 
 compatibility_date = "2026-08-22"
-# [Rule 2 fix, plan 04-05 Task 2] Added when `stateStore.ts`'s import of
-# `deserializeState` from `packages/harness/stateSnapshot.ts` also pulled in
-# that file's Node-only seed emitter (`emitSeedSql`, which imports
-# `node:fs`/`node:path` at module top level; ESM imports are file-scoped, so
-# the Worker bundle graph carried them even though it never calls it).
-# Quick task 260915-4p9 moved that emitter to `packages/harness/seedSql.ts`,
-# and `stateSnapshot.ts` no longer imports Node, so that reason no longer
-# applies. The flag stays because removing it has not been verified with a
+# The Node-only seed emitter lives in `packages/harness/seedSql.ts`, and
+# `packages/harness/stateSnapshot.ts` (which `stateStore.ts` imports) pulls in
+# no Node module, so the Worker bundle no longer needs this flag for it. The
+# flag stays because removing it has not been verified with a
 # real bundle and tick.
 compatibility_flags = ["nodejs_compat"]
 
@@ -44,22 +40,18 @@ workers_dev = true
 TBA_BASE_URL = "https://www.thebluealliance.com/api/v3"
 
 # Every published algorithm folds LIVE, per tick, in PUBLISHED_ALGORITHM_IDS
-# display order (quick task 260923-3w8, Jacob's decision 2026-09-23 on
-# 260923-1tu-FINDINGS.md item C6). The tier was `spr` alone from 260822-wqt
-# until then, held first by the free plan's 50-subrequest cap and then by its
-# 10 ms CPU cap; Workers Paid (2026-09-22) retired both, and opr 6.0.0 / epa
-# 13.0.0 paid for the published-numbers consequence — those two now advance
-# match by match instead of only at the manual re-baseline (D-12). Order here
+# display order. Workers Paid has no 50-subrequest cap and no 10 ms CPU cap,
+# so nothing holds the tier to `spr` alone, and `opr` and `epa` advance
+# match by match instead of only at the manual re-baseline. Order here
 # is for the reader: `parseLiveAlgorithmIds` hands this list to
 # `buildAlgorithmModules`, which filters through a Set, and fold order comes
 # from the algorithms manifest. `apps/worker/test/liveAlgorithmTier.test.ts`
 # pins this value by EQUALITY, so narrowing or widening it fails there rather
 # than silently going untested; any change needs the version bump and republish
 # that moving published numbers requires. See docs/worker-operations.md's
-# live-folding-tier section. The id was renamed twice (`vpr` by D-04/D-05 in
-# plan 07-16, then `spr` for the Sigma Power Rating cutover in 260912-ivg,
-# live 2026-09-12), recorded so an operator who remembers an old name knows it
-# was retired rather than mistyped.
+# live-folding-tier section. The id `spr` (Sigma Power Rating) has had two
+# older names, the last of them `vpr`. An operator who remembers an old name
+# should know it was retired rather than mistyped.
 LIVE_ALGORITHM_IDS = "opr,epa,spr"
 
 # D-17: fires every minute, YEAR-ROUND — never a season-scoped cron

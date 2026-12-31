@@ -191,7 +191,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     return byId;
   }
 
-  it("a bracket placeholder row with an empty side stops no tracked algorithm's other rows from publishing (quick task 261004-uyc plan 02)", async () => {
+  it("a bracket placeholder row with an empty side stops no tracked algorithm's other rows from publishing", async () => {
     const ids = trackedLiveAlgorithmIds();
     const window: WindowFixture = { eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const d1 = new FakeD1Database();

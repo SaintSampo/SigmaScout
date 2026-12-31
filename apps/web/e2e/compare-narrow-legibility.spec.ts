@@ -12,8 +12,8 @@ import { assertNoPagePan } from "./support/scrollRegions.js";
  * published R2 bytes for all five Compare years through
  * `vite.config.ts`'s `preview.proxy['/v1']` (PD-04).
  *
- * `COMPARE_URL` points at `/methodology/compare` directly (quick task
- * 260905-phf: the page moved there, and `/compare` is now a redirect) —
+ * `COMPARE_URL` points at `/methodology/compare` directly (the page lives
+ * there, and `/compare` is a redirect) —
  * exercising the route directly instead of a redirect hop.
  *
  * Every literal here is read out of shipped source: `AccuracyTable.tsx`'s

@@ -338,8 +338,8 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The empty-alliances case, second season: the other live-observed empty-alliances event, so the [] case is proven in two " +
       "seasons. Also 5 upcoming qualification rows against 120 played — the quals merge in a third " +
-      "season and a different ratio. event_type 99 (Offseason) is a base tier RP event (quick task " +
-      "261004-uyc), so isRpEligibleEventType holds and it expects pmfs on its 120 played qm rows, " +
+      "season and a different ratio. event_type 99 (Offseason) is a base tier RP event, " +
+      "so isRpEligibleEventType holds and it expects pmfs on its 120 played qm rows, " +
       "partial under SPR, while still carrying actual-RP.",
     expectMatches: 120,
     expectUpcoming: 5,

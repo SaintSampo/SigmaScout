@@ -1,8 +1,6 @@
 /**
- * Coverage for `teamsBubbleModel.ts` (Task 1, 260909-tom-PLAN.md and Task 1,
- * 260909-v5v-PLAN.md) — the nine original behaviors plus the twelve hit-test
- * / tooltip-anchor behaviors listed in 260909-v5v-PLAN.md's `<behavior>`
- * block, one test each.
+ * Coverage for `teamsBubbleModel.ts`: the nine model behaviors plus the twelve hit-test
+ * / tooltip-anchor behaviors, one test each.
  */
 import { describe, expect, it } from "vitest";
 import { TOTAL_KEY } from "../../lib/metricKeys.js";

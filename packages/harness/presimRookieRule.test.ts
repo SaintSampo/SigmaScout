@@ -1,5 +1,5 @@
 /**
- * The presim rookie rule (SPR 9.0.0, quick task 260928-p8i): a presim sidecar rates a roster team with
+ * The presim rookie rule (SPR 9.0.0): a presim sidecar rates a roster team with
  * no Sigma belief with SPR's unseen-team total and the prior-only Sigma at that total, read at the same
  * instant as the sidecar's SPR state. The pre-event arm freezes that map at snapshot time. It rides the
  * `sigmaCarry` switch, so `sigmaCarry: false` rebuilds the pre-9.0.0 refusal.

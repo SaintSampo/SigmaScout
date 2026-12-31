@@ -16,9 +16,7 @@ import {
 } from "./replayRig.js";
 import { PUBLISHED_ALGORITHM_IDS } from "../packages/harness/publishedAlgorithms.js";
 
-// Test 5 (plan 07-16 Task 2, rewritten by plan 07-18 Task 1 after the
-// two-tier collapse; rewritten twice more by quick task 260912-ivg — Stage 1
-// Task 4 reopened the split, Stage 5 collapsed it again): `replayRig.ts`'s
+// `replayRig.ts`'s
 // default `--algorithm` list (`values.algorithm ?? PUBLISHED_ALGORITHM_IDS.join(",")`,
 // in `parseOptions`, not itself exported/unit-testable without a CLI-args
 // harness) is built directly from `PUBLISHED_ALGORITHM_IDS` — asserted here

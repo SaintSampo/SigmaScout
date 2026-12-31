@@ -1,6 +1,6 @@
 /**
- * The DCMP award slate (quick task 261014-i8i, generalised by 261014-qje onto
- * the one award model in `awardSlate.ts`). Pure, synthetic, no corpus: the
+ * The DCMP award slate, built on
+ * the one award model in `awardSlate.ts`. Pure, synthetic, no corpus: the
  * corpus re measure of the literals lives in `scripts/measureAwardSlate.test.ts`.
  */
 import { readFileSync } from "node:fs";

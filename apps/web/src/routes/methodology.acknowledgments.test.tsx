@@ -1,6 +1,6 @@
 /**
- * Route-level coverage for `/methodology/acknowledgments` (quick task
- * 260905-tor). Builds a small, self-contained route tree the same way
+ * Route-level coverage for `/methodology/acknowledgments`.
+ * Builds a small, self-contained route tree the same way
  * `methodology.vpr.test.tsx`/`methodology.index.test.tsx` do — the REAL
  * exported `Route` object from `methodology.acknowledgments.tsx` is under
  * test.

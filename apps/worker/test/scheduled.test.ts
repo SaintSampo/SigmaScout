@@ -133,19 +133,11 @@ describe("runTick — one live event, one new match", () => {
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     expect(d1.batchCallCount).toBe(1); // one algorithm (opr) -> one batched state write
-    // Since 260918-16t the EVENT half of Phase B is ONE put: the event artifact
-    // alone, with the live rows inside it. It was TWO (event + a separate metric
-    // sidecar) after 260917-jr4, and `1 + ALL_TEAMS.length` -- a whole
-    // team-season artifact rewritten per touched team -- before that. Removing
-    // those puts is the whole change, in two steps.
-    // Since quick task 260921-5qw a FIRST fold also writes the event's live roster, the tiny object a
-    // robot page finds a promoted event through. It is one object per EVENT, not per algorithm, and it
-    // is written only when the roster grew, so never on an ordinary tick.
-    // Since quick task 260923-3w4 the teams-of-the-year rebuild also runs on
-    // every tick that touched a team rather than on a ten-minute interval, so it
-    // is subtracted here too. Since quick task 260923-3w6 each touched team gets
-    // its own artifact back, so those are subtracted as well and asserted by name
-    // below — what this test still pins is that there is exactly ONE EVENT put.
+    // The EVENT half of Phase B is ONE put: the event artifact alone.
+    // The teams-of-the-year rebuild runs on every tick that touched a team, and
+    // each touched team gets its own artifact, so both are set aside here and
+    // asserted by name below. What this test pins is that there is exactly ONE
+    // EVENT put.
     const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const isTeamPut = (key: string) => key.startsWith("v1/team/");
     expect(r2.puts.filter((p) => p.key !== teamsPutKey && !isTeamPut(p.key))).toHaveLength(1);
@@ -155,9 +147,7 @@ describe("runTick — one live event, one new match", () => {
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
     const teamPutKeys = ALL_TEAMS.map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "opr", version: opr.version }));
     expect(new Set(r2.puts.filter((p) => isTeamPut(p.key)).map((p) => p.key))).toEqual(new Set(teamPutKeys));
-    // ONE object keyed by this EVENT. 260918-16t's live rows rode inside the body
-    // and 260921-5qw's live roster was a second object; quick task 260923-3w6
-    // deleted both, and a team artifact is keyed by team and season so it is
+    // ONE object keyed by this EVENT. A team artifact is keyed by team and season so it is
     // outside this filter by construction. Asserted by equality, so any second
     // per-event object fails here by name.
     expect(new Set(r2.puts.map((p) => p.key).filter((key) => key.includes("2026casj")))).toEqual(new Set([eventPutKey]));
@@ -287,18 +277,11 @@ describe("runTick — per-event error confinement", () => {
 });
 
 /**
- * WAS "no-starvation under a restrictive budget" until quick task 260923-3w4.
- * That test drove two concurrent live events with `subrequestCap: 17,
- * subrequestReserve: 2`, sized so exactly one event fitted and the second
- * deferred, then asserted the union of two ticks covered both. There is no cap
- * to restrict and no deferral to observe any more, so the fixture cannot be
- * rebuilt — and the rotation property it was standing in for is proved directly,
- * over an abstract early stop, by `subrequestCounter.test.ts`'s "no-starvation
- * property" describe (including its counterfactual that a pinned offset
- * permanently omits the tail).
- *
- * What replaces it here is the BEHAVIOUR CHANGE that made it unbuildable: two
- * concurrent live events now both fold in ONE tick.
+ * There is no subrequest cap and no deferral, so two concurrent live events
+ * both fold in ONE tick. The rotation's no-starvation property is proved
+ * directly, over an abstract early stop, by `subrequestCounter.test.ts`'s
+ * "no-starvation property" describe (including its counterfactual that a
+ * pinned offset permanently omits the tail).
  */
 describe("runTick — two concurrent live events", () => {
   it("folds and publishes BOTH in a single tick, with no second tick needed", async () => {
@@ -429,7 +412,7 @@ describe("runTick — overlapping invocations", () => {
   const stateJsonByRow = (d1: FakeD1Database): Record<string, string> =>
     Object.fromEntries([...d1.algorithmState].map(([key, row]) => [key, row.state_json]).sort(([a], [b]) => a!.localeCompare(b!)));
   const iso = (ms: number): string => new Date(ms).toISOString();
-  /** Holds every `algorithm_state` write for 300 ms, as the 261018-3ju test does. */
+  /** Holds every `algorithm_state` write for 300 ms. */
   const holdStateWrites = (d1: FakeD1Database): void => {
     const realBatch = d1.batch.bind(d1);
     d1.batch = async (statements) => {
@@ -851,10 +834,7 @@ describe("runTick — off-season demo team exclusion", () => {
 
     // The real teammate AND the real opposing alliance's teams DO get their own
     // team artifacts: an exclusion of the demo key, not an accidental drop of the
-    // whole match's real teammates. Asserted against the team artifacts again since
-    // quick task 260923-3w6 — it was the event artifact's `live` rows between
-    // 260918-16t and that, and a sidecar object before, each time because no team
-    // artifact existed to read. The property under test is unchanged.
+    // whole match's real teammates. Asserted against the team artifacts.
     const teamsWritten = new Set(
       r2.puts.filter((p) => p.key.startsWith("v1/team/")).map((p) => (JSON.parse(p.body) as { teamKey: string }).teamKey)
     );
@@ -1046,17 +1026,6 @@ describe("runTick — global rebuild", () => {
     expect(result.globalRebuildRan).toBe(true);
     expect(r2.putCallCount).toBe(0);
   });
-
-  /**
-   * DELETED by quick task 260923-3w4: "is skipped when the budget is exhausted
-   * by per-event work". It sized `subrequestCap`/`subrequestReserve` so that
-   * exactly one subrequest was left after the event's own processing — enough
-   * for the rebuild's read but not its write — and asserted
-   * `globalRebuildRan: false`. Both the cap and `writeArtifactObject`'s
-   * `{ deferred: true }` return are gone; the rebuild now reports `false` only
-   * for a genuine read/parse/write FAILURE, which the throwing-put cases in this
-   * file already cover.
-   */
 
   it("reads an object-form (pre-republish) teams artifact, merges touched teams, and writes it back POSITIONALLY — an untouched row's metrics survive the decode/re-encode round trip exactly", async () => {
     const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
@@ -1464,8 +1433,7 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
     const eventPutKey = artifactKey({ page: "event", eventKey: "2026off", algorithmId: "opr", version: opr.version });
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
     // The event write is UNCONDITIONAL on event type; only the `teams/{year}` feed
-    // below is gated on officialness. It used to also assert the `live` block's rows
-    // were non-empty, which quick task 260923-3w6 deleted along with the block.
+    // below is gated on officialness.
     expect(EventArtifactSchema.parse(JSON.parse(r2.puts.filter((p) => p.key === eventPutKey).at(-1)!.body)).matches).toHaveLength(1);
     // The per-team artifact write is unconditional too:
     // an offseason event is fully visible on its own pages and only stops moving
@@ -1497,19 +1465,19 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
     const eventPutKey = artifactKey({ page: "event", eventKey: "2026prez", algorithmId: "opr", version: opr.version });
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
     // The event write is UNCONDITIONAL on event type. What differs from an
-    // offseason event since quick task 260919-368: a Week 0 match is predicted
+    // offseason event: a Week 0 match is predicted
     // and never folded (`foldsIntoRatings`). OPR is event-scoped and starts each
     // season empty, so at a preseason event it holds a rating for nobody.
     const written = EventArtifactSchema.parse(JSON.parse(r2.puts.filter((p) => p.key === eventPutKey).at(-1)!.body));
     expect(written.matches.map((m) => m.matchKey)).toEqual(["2026prez_qm1"]);
-    // No `live` block, here or anywhere: nothing emits one since 260923-3w6 and
-    // the schema stopped declaring the key in 260923-3w7.
+    // No `live` block, here or anywhere: nothing emits one and
+    // the schema does not declare the key.
     expect(written).not.toHaveProperty("live");
     // No OPR team state was created by the Week 0 match.
     expect([...d1.algorithmState.keys()].filter((k) => k.startsWith("opr::team::"))).toEqual([]);
     // The team ARTIFACT is still written (the match is predicted and published,
     // just never folded), which is the same unconditional rule the event write
-    // follows. Quick task 260923-3w6.
+    // follows.
     expect(r2.puts.filter((p) => p.key.startsWith("v1/team/"))).toHaveLength(ALL_TEAMS.length);
 
     const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
@@ -1662,13 +1630,8 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
     expect(eventRow!.actualRedBonusRp).toBeNull();
     expect(eventRow!.actualBlueBonusRp).toBeNull();
 
-    // THE TEAM-ROW HALF OF THIS CLAIM IS BACK HERE (quick task 260923-3w6,
-    // reversing 260917-jr4's D-07). Between those tasks the tick wrote no team
-    // artifact, so the same fields reached the robot page through the browser
-    // deriving a team-shaped row from this very event row; that derivation goes
-    // away in 260923-3w7. The tick writes the row itself again, so the claim is
-    // asserted directly on the published bytes — which is what it always wanted
-    // to assert.
+    // THE TEAM-ROW HALF OF THIS CLAIM. The tick writes the team row itself, so
+    // the claim is asserted directly on the published bytes.
     const teamPutKey = artifactKey({ page: "team", teamKey: "frc1", year: SEASON, algorithmId: "opr", version: opr.version });
     const teamPut = r2.puts.filter((p) => p.key === teamPutKey).at(-1);
     expect(teamPut, "the tick wrote no team artifact for frc1").toBeDefined();
@@ -1693,7 +1656,7 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * WHY THESE TESTS EXIST. Since 260915-t7o's fix F2 the tick reads artifacts
+ * WHY THESE TESTS EXIST. The tick reads artifacts
  * through `artifactShapeCheck.ts`'s O(1) structural guard instead of a full
  * `zod` parse. The guard checks only what the merges dereference, so a
  * corruption INSIDE a well-shaped artifact — a `teamNumber` that is a string, a
@@ -1703,10 +1666,10 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
  * That failure lands inside `runPhaseBAndReport`'s blanket `catch {}`.
  * `TeamSeasonArtifactSchema` has no `.catch` anywhere in it, so without a retry
  * that team would read the SAME corrupt object back and fail identically on
- * every subsequent tick — it would stop publishing permanently. Before F2 the
- * read-side parse rejected the object and the tick bootstrapped over it, which
- * self-heals on the very next tick. `writeArtifactWithBootstrapRetry` moves
- * that same degradation to the new detection point.
+ * every subsequent tick — it would stop publishing permanently. A full
+ * read-side parse would reject the object and the tick would bootstrap over it, which
+ * self-heals on the very next tick. `writeArtifactWithBootstrapRetry` gives
+ * that same degradation at the write, where the corruption is detected.
  *
  * Each fixture below is chosen to PASS the guard and FAIL the write schema, and
  * each test asserts both halves of that rather than assuming them — if a future
@@ -1777,14 +1740,9 @@ const EVENT_PUT_KEY = artifactKey({ page: "event", eventKey: "2026casj", algorit
 
 describe("runTick — a corrupt published artifact retries as a bootstrap instead of blocking forever", () => {
   /**
-   * THE TEAM HALF SELF-HEALS AGAIN (quick task 260923-3w6, reversing
-   * 260917-jr4's accepted loss). Between those tasks the tick read and wrote no
-   * team artifact, so a corrupt team-season artifact stayed corrupt until the next
-   * offline republish — a real regression Jacob accepted at the time because it
-   * was worth less than 7.6 ms of a 10 ms CPU budget. The per-team write is back,
-   * and with it the bootstrap retry: a corrupt body that passes the structural
+   * THE TEAM HALF SELF-HEALS. A corrupt body that passes the structural
    * read guard and fails the write schema is republished from scratch on the next
-   * tick, exactly as the event artifact already is in the two tests below.
+   * tick, exactly as the event artifact is in the two tests below.
    */
   it("team: a corrupt team artifact is republished as a bootstrap, in one put, with one warn line", async () => {
     const seeded = JSON.parse(guardPassingCorruptTeamArtifact("frc1")) as unknown;
@@ -1832,9 +1790,8 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
   });
 
   it("a `live` block left in R2 by an earlier tick is DROPPED, malformed or not, in one put", async () => {
-    // Both halves of the old pair, in one case. Quick task 260923-3w6 stopped
-    // emitting a `live` block, so the question is no longer "is a corrupt block
-    // republished fresh" but "does a block found in R2 ride the spread forward" —
+    // Nothing emits a `live` block, so the question is
+    // "does a block found in R2 ride the spread forward" —
     // and the answer must be no, whatever shape the block is in: the merge
     // destructures the key out and the write-side parse no longer declares it
     //. Otherwise every event that ever had one would carry it
@@ -2034,18 +1991,16 @@ describe("runTick — the tick probes a probe window", () => {
     expect(result.eventsProbed).toBe(1);
     expect(result.eventsPromoted).toBe(1);
     // THREE: the probe's own matches poll (never repeated by `processEvent`), the
-    // roster pass's one conditional poll for this window, a 304 here (quick task
-    // 260925-uy5), and the live event pass's rankings poll, which this played
-    // match's phase (quals in progress) wants (quick task 261004-uyc plan 02,
-    // moved from 2 on purpose). A 304 costs a request, so it counts.
+    // roster pass's one conditional poll for this window, a 304 here,
+    // and the live event pass's rankings poll, which this played
+    // match's phase (quals in progress) wants.
+    // A 304 costs a request, so it counts.
     expect(result.tbaRequests).toBe(3);
     const eventPutKey = artifactKey({ page: "event", eventKey: "2026probe", algorithmId: "opr", version: opr.version });
     const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    // Since quick task 260921-5qw a FIRST fold also writes the event's live roster, the tiny object a
-    // robot page finds a promoted event through. It is one object per EVENT, not per algorithm, and it
-    // Since 260923-3w4 a tick that touched a team also rebuilds `teams/{year}`,
-    // and since 260923-3w6 each touched team gets its own artifact and the event's
-    // live roster is no longer written at all.
+    // A tick that touched a team also rebuilds `teams/{year}`,
+    // and each touched team gets its own artifact. No live roster
+    // object is written.
     const probeTeamPutKeys = ALL_TEAMS.map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "opr", version: opr.version }));
     expect(r2.puts.map((p) => p.key).sort()).toEqual([eventPutKey, teamsPutKey, ...probeTeamPutKeys].sort());
   });
@@ -2080,13 +2035,9 @@ describe("runTick — the tick probes a probe window", () => {
   });
 
   /**
-   * REPLACES "BOUND: probes at most MAX_PROBES_PER_TICK, and a tick one cron
-   * minute later covers a different rotated slice" (deleted by quick task
-   * 260923-3w4 with the cap itself). The old test asserted `eventsProbed` equal
-   * to 6 on two consecutive cron minutes over 8 windows, with disjoint slices.
-   * The property that matters now is the opposite one, and it is what the cap
-   * cost: EVERY open window is answered on EVERY tick, so a just-started event
-   * waits one cron minute rather than up to `ceil(n/6)` of them.
+   * There is no per-tick probe cap.
+   * EVERY open window is answered on EVERY tick, so a just-started event
+   * waits one cron minute at most.
    */
   it("UNBOUNDED: probes every open probe window in a single tick, one conditional request each", async () => {
     const probeKeys = Array.from({ length: 40 }, (_, i) => `2026probe${String(i).padStart(2, "0")}`);
@@ -2198,12 +2149,11 @@ describe("runTick - the ingest log", () => {
     expect(d1.ingestLog.rows).toHaveLength(rowsAfterFirst);
     expect(d1.ingestLog.statementCount).toBe(statementsAfterFirst);
     // 1 live windows + 1 roster cursors + 1 roster poll + 1 cursor + 1 poll (304)
-    // + 1 algorithms manifest + 1 tick state + 1 tick meta: the figure this tick
-    // spent before the log existed, plus 1 for the live event pass's rankings poll
-    // (quick task 261004-uyc plan 02, moved from 8 on purpose). The stub answers
+    // + 1 algorithms manifest + 1 tick state + 1 tick meta,
+    // plus 1 for the live event pass's rankings poll. The stub answers
     // that poll with an empty body, so it writes nothing and logs nothing.
-    // MOVED FROM 9 to 11 on purpose by quick task 261019-oim: + 1 lease acquire
-    // (one batch over the open window) + 1 lease release. A 304 tick never enters
+    // Plus 1 lease acquire
+    // (one batch over the open window) and 1 lease release. A 304 tick never enters
     // Phase A, so it takes no fold lease.
     expect(second.subrequestsUsed).toBe(11);
   });
@@ -2323,7 +2273,7 @@ describe("runTick - the phase model", () => {
 });
 
 // ---------------------------------------------------------------------------
-// TBA's own rankings through a real tick (quick task 261004-uyc plan 02): they
+// TBA's own rankings through a real tick: they
 // land on the artifact the fold just wrote, and a LATER fold never counts over
 // them.
 // ---------------------------------------------------------------------------
@@ -2442,9 +2392,9 @@ describe("runTick - TBA's rankings survive the next fold", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A bracket row TBA created before its teams are known (quick task 261004-uyc
-// plan 02). It must not stop the event's other rows from publishing. A regression
-// pin: written first, it PASSED against the unchanged code, so no source moved.
+// A bracket row TBA created before its teams are known.
+// It must not stop the event's other rows from publishing. A regression
+// pin.
 // ---------------------------------------------------------------------------
 
 describe("runTick - an unplayed playoff row with an empty side", () => {

@@ -1,6 +1,6 @@
 /**
- * The live districts guard of the offline district publisher (quick task
- * 261010-jyn): which district events are live at a clock, the clock check's
+ * The live districts guard of the offline district publisher:
+ * which district events are live at a clock, the clock check's
  * mode table, what a season uploads once the skipped districts are known, and
  * the index that keeps a skipped district's published row.
  *
@@ -306,7 +306,7 @@ function threeLiveEvents(): RunDistrict[] {
   ];
 }
 
-describe("checkLiveDistricts: a run that uploads skips a live district (261010-jyn D2 as revised)", () => {
+describe("checkLiveDistricts: a run that uploads skips a live district", () => {
   it("one live event: one event line and one skip line, no throw, and the district key comes back", () => {
     districtRow("pnw");
     measured("2026wabon");
@@ -559,7 +559,7 @@ describe("liveDistrictEventsAt: an event the builder can give no window", () => 
   });
 });
 
-describe("checkLiveDistricts: the override, the notice and the check that cannot run (261010-jyn D2 as revised, R7 to R9)", () => {
+describe("checkLiveDistricts: the override, the notice and the check that cannot run", () => {
   /** A corpus handle whose every query throws. */
   const BROKEN_CORPUS = {
     prepare: () => {
@@ -882,7 +882,7 @@ describe("compareForLiveEvidence, rule (i): this run would raise an awards flag 
     expect(compareForLiveEvidence(published, threeTeams(POSTED), ONLY_EVENT)).toEqual([]);
   });
 
-  it("is the 261009-ul3 module's own fold, read from the other side: what that module calls a lost flag, this one calls a raised one", () => {
+  it("is the live facts guard's own fold, read from the other side: what that module calls a lost flag, this one calls a raised one", () => {
     // A: one row of several carries the flag true. B: no row does.
     const a = artifact([
       { teamKey: "frc1", points: [[EVENT, NOT_POSTED]] },
@@ -985,7 +985,7 @@ describe("compareForLiveEvidence: only the events handed in, in a fixed order", 
   });
 });
 
-describe("checkLiveEvidence: a district is also skipped on evidence while an event's calendar window is open (261010-jyn R18 to R27)", () => {
+describe("checkLiveEvidence: a district is also skipped on evidence while an event's calendar window is open", () => {
   /** EVENT's start date puts every clock from PROBE.startMs to CALENDAR_UNTIL minus 1 inside its calendar window plus 24 hours. */
   const PROBE = probeWindowFor("2026-03-05", 0)!;
   const CALENDAR_UNTIL = PROBE.endMs + WATCH;

@@ -1,6 +1,6 @@
 /**
- * THE CORPUS HALF of the playoff pay rule and the secured minimum (quick task
- * 261012-mw2, CONTEXT D1, D2 and D5): the rule against every playoff value
+ * THE CORPUS HALF of the playoff pay rule and the secured minimum:
+ * the rule against every playoff value
  * TBA has paid, and the secured minimum at every position of every bracket.
  *
  *   "It is mission critical that no team is told they are locked at any stop,
@@ -292,7 +292,7 @@ function everyRobot(event: LoadedEvent): Set<string> {
 }
 
 /**
- * The playoff pool's bound against the corpus, measured 2026-10-13 (quick task 261013-lve, pinned as the run
+ * The playoff pool's bound against the corpus, measured 2026-10-13 (pinned as the run
  * showed): the pay rule's total over every robot of every eight alliance event in base points, by value; how many
  * robots a decisive row credits; how many robots of an alliance hold a win; how many an alliance list names.
  */

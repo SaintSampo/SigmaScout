@@ -1,6 +1,6 @@
 /**
- * The live facts guard of the offline district publisher (quick task
- * 261009-ul3): the comparison's decision table and the guard's mode table.
+ * The live facts guard of the offline district publisher:
+ * the comparison's decision table and the guard's mode table.
  * No corpus and no network. Every fixture is a schema valid artifact built
  * with `DistrictArtifactSchema.parse`, so a broken fixture fails loudly and
  * can never pass as a "shape change".
@@ -483,7 +483,7 @@ describe("guardLivePublish — enforce", () => {
   });
 });
 
-describe("guardLivePublish — report (261009-ul3 D2, a dry run with --check-live)", () => {
+describe("guardLivePublish — report (a dry run with --check-live)", () => {
   it("a regression resolves and the fact lines are logged", async () => {
     const { outcome, error, log } = await guard({ answers: { "v1/district/2026two.json": regressedLiveBody() }, mode: "report" });
 

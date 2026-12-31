@@ -188,7 +188,7 @@ const PLAYED_EVENT_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, allian
  * passing by accident.
  *
  * TWO DCMP SLOTS AND THREE TEAMS, because `2026wayak` is live and its Impact
- * award is not posted: 260925-ms7 holds one points slot back for it, so a
+ * award is not posted: one points slot is held back for it, so a
  * one-slot district could guarantee nobody at all and the recomputed-verdict
  * assertions below would pass for the wrong reason.
  */
@@ -829,8 +829,7 @@ describe("runTick — the awards flag waits for a judged award and its points, t
     // TICK 3, 12:03. The rankings now carry frc3's award points. The list
     // itself is unchanged, so the ask before the gate is a 304 and the pass
     // asks once more, with no ETag, so the rule has the list. Two facts hold
-    // and the third does not: the list changed one minute ago. The flag WAITS
-    // (before quick task 261009-tx6 it turned true on this tick).
+    // and the third does not: the list changed one minute ago. The flag WAITS.
     h.districts.set(DISTRICT_KEY, { rankings: rankingsWithAwardPoints(), etag: "rank-etag-2" });
     const t3 = await h.tickAt(NOW_MS + 2 * MINUTE_MS);
     expect(t3.awardsCalls).toEqual([
@@ -1011,7 +1010,7 @@ describe("runTick — the awards flag waits for a judged award and its points, t
   });
 });
 
-describe("runTick — an awards request that fails is not fatal to the district (261009-r9x, R-B and D8)", () => {
+describe("runTick — an awards request that fails is not fatal to the district", () => {
   it("(f) a failed ask before the gate: the new points are written, the flag is unchanged, one warn names the event, and the row is left as a retry marker", async () => {
     const h = makeHarness();
     seedCursor(h.d1, AWARDS_CURSOR_KEY, "awards-etag-0", null);
@@ -1462,7 +1461,7 @@ describe("runTick — the awards fetch", () => {
     expect(await flagAfter(JUDGED_LIST, rankingsWithAwardPoints())).toEqual({ calls: twoAsks, posted: true });
   });
 
-  it("publishes ONE MORE points slot once the live event's Impact award is posted — the 260925-ms7 reservation, end to end through the Worker", async () => {
+  it("publishes ONE MORE points slot once the live event's Impact award is posted — the held slot, end to end through the Worker", async () => {
     /** The same tick, run against a published state that differs only in `awardsPosted`. */
     async function statuses(awardsPosted: boolean): Promise<string[]> {
       const d1 = new FakeD1Database();
@@ -2216,9 +2215,9 @@ describe("runTick — the district pass watches an event for a day after its win
 // the second highest playoff points at the event.
 //
 // WHY THE BASELINE IS BUILT HERE and not read from the file. The fixture has
-// no state blocks, and its verdict fields were published before quick task
-// 261007-il9 moved the district pass onto the district tier total (its cut
-// line reads 82 where the pass now says 60). So the baseline is the fixture
+// no state blocks, and its verdict fields predate the district pass's
+// use of the district tier total (its cut
+// line reads 82 where the pass says 60). So the baseline is the fixture
 // with a finished state block on every row, run through the verdict pass. Its
 // `districtLock.status` equals the file's for all 126 teams, which is pinned
 // first: the replay is measured against what was published.
@@ -2235,12 +2234,12 @@ describe("runTick — the district pass watches an event for a day after its win
 // replayed event is already final at the first tick. The same gap one
 // category earlier (qualification done, alliances picked, playoffs done, each
 // while TBA's district rankings have not caught up with the match results) is
-// the subject of quick task 261009-vp9, "a category counts as finished only
+// covered by the rule "a category counts as finished only
 // when its points are in", and is not asserted here.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-vp9 (D6): the flag waits for every consuming award an
+// The flag waits for every consuming award an
 // event gives. A list that lacks one is read as "the event gave none" only
 // after 12 unchanged hours. The Worker only MEASURES: it hands the merge the
 // events whose list has stood for 60 minutes and for 12 hours.
@@ -2555,15 +2554,15 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
   }
 
   // -------------------------------------------------------------------------
-  // Quick task 261009-vp9 (D6): a consuming award listed LATE.
+  // A consuming award listed LATE.
   //
-  // Before that task the flag turned true an hour after the list last
-  // changed, whatever the list held. A list that sat for an hour WITHOUT its
-  // Impact award therefore released the slot held for it, and the Impact
-  // listed after that took a held place: frc5920 went from held to
-  // eliminated at 2026wasam and 2026wasno, and at 2026pncmp a late Impact,
-  // Engineering Inspiration or Rookie All Star took held places too. The
-  // flag now waits for every consuming award the event gives.
+  // A flag that turned true an hour after the list last changed, whatever
+  // the list held, would release the slot held for an Impact award the list
+  // still lacked, and the Impact listed after that would take a held place:
+  // frc5920 would go from held to eliminated at 2026wasam and 2026wasno, and
+  // at 2026pncmp a late Impact, Engineering Inspiration or Rookie All Star
+  // would take held places too. So the flag waits for every consuming award
+  // the event gives.
   // -------------------------------------------------------------------------
 
   const PNCMP = "2026pncmp";

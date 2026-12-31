@@ -297,7 +297,7 @@ describe("TeamsTab — column set", () => {
 
     await waitFor(() => expect(screen.getAllByRole("columnheader")).toHaveLength(9));
     const headers = screen.getAllByRole("columnheader").map((el) => el.textContent);
-    // Quick task 260913-jkp: SPR's Total header reads "Total ± Sigma".
+    // SPR's Total header reads "Total ± Sigma".
     expect(headers).toEqual(["Rank", "Team #", "Team Name", "Record", "RP", "Total ± Sigma", "Auto", "Teleop", "Endgame"]);
   });
 
@@ -566,7 +566,7 @@ describe("teamsNoticeFor — which sentence the event Teams tab shows", () => {
   });
 });
 
-describe("TeamsTab — order source 'live' (260921-q2s, re-sourced 260923-3w7)", () => {
+describe("TeamsTab — order source 'live'", () => {
   /** A team-ranked-by-`rank` artifact plus the `standings` marker the live tick publishes, spread on top of the real parsed shape. */
   function liveDerivedArtifact(teams: { teamKey: string; teamNumber: number; rank: number }[], ranked = true): EventArtifact {
     const base = EventArtifactSchema.parse({
@@ -1178,7 +1178,7 @@ describe("TeamsTabSkeleton", () => {
   });
 });
 
-describe("TeamsTab — column sorting (quick 261024-jvv)", () => {
+describe("TeamsTab — column sorting", () => {
   const AUTO_KEY = METRIC_GROUPS[0]!.metricKey;
   const TELEOP_KEY = METRIC_GROUPS[1]!.metricKey;
   const ENDGAME_KEY = METRIC_GROUPS[2]!.metricKey;

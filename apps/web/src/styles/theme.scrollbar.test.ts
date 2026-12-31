@@ -1,5 +1,5 @@
 /**
- * Regression guard for 260902-sbr-filter-dropdown-scrollbar-artifact.
+ * Regression guard for the filter dropdown scrollbar artifact.
  *
  * The strongest available check would be: render the Events page in jsdom,
  * open the Week dropdown, and assert `body`'s computed `padding-right` (or,

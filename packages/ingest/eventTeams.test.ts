@@ -1,6 +1,6 @@
 /**
- * `selectOfficialEventKeysForYear` / `eventTeamsUrlFor` tests (quick task
- * 260905-tll Task 3, C-16). Mirrors `packages/corpus/districts.test.ts`'s
+ * `selectOfficialEventKeysForYear` / `eventTeamsUrlFor` tests.
+ * Mirrors `packages/corpus/districts.test.ts`'s
  * temp-corpus fixture shape — a fresh `openCorpus` per test, cleaned up in
  * `afterEach`. Needs no real corpus; always runs.
  */

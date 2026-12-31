@@ -34,13 +34,10 @@ describe("metricGroups display adapter", () => {
 });
 
 /**
- * `withDerivedGroupMetrics` (2026-09-04, quick task 260904-5zg). Originally
- * fixed EPA's teams artifact never publishing group metrics at all — every
- * surface reading `phaseAuto`/`phaseTeleop`/`phaseEndgame` rendered blank
- * for EPA. As of 260904-7id, the pipeline now publishes EPA's groups too
- * (with a season-wide percentile/tier), so this derivation's role narrowed:
- * it is the STALE-ARTIFACT FALLBACK — a browser holding a cached
- * pre-260904-7id EPA artifact has published components but no published
+ * `withDerivedGroupMetrics`. The pipeline publishes EPA's groups
+ * (with a season-wide percentile/tier), so this derivation
+ * is the STALE-ARTIFACT FALLBACK — a browser holding a cached
+ * older EPA artifact has published components but no published
  * group entry yet, and needs an honest, value-only number rather than
  * nothing. It still applies unconditionally to any input whose `metrics`
  * carries components but no published group entry, regardless of which

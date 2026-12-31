@@ -1,6 +1,5 @@
 /**
- * Tests for the District Locks settled playoffs sweep (quick task 261009-txb,
- * CONTEXT D2).
+ * Tests for the District Locks settled playoffs sweep.
  *
  * Three groups need no local data: the stop builder on an invented timeline
  * and bracket, the skip reasons, and the no take back helper (tenet D).
@@ -21,17 +20,15 @@
  * and never change a rule to meet a pin.
  *
  * The last group calls `main` on the real data (the four season run) and
- * expects exit code 0: zero tenet A, B, C and D violations. It was added by
- * this plan's Task 2 once quick task 261009-uhb had landed, and is gated on the
+ * expects exit code 0: zero tenet A, B, C and D violations. It is gated on the
  * corpus and the local district directory.
  *
- * QUICK TASK 261012-mw2 moved one pin, to the value the run showed: at
- * 2026waahs Round 3 the settled run locks 32 on points where it locked 31,
- * gaining frc4512 beside frc1983 and frc2926. frc4512's alliance is still in
- * the bracket there, and the playoff points it has secured are now in its
- * floor. That task also added tenets E and F to the sweep; one more group
+ * At 2026waahs Round 3 the settled run locks 32 on points,
+ * gaining frc1983, frc2926 and frc4512. frc4512's alliance is still in
+ * the bracket there, and the playoff points it has secured are in its
+ * floor. The sweep also holds tenets E and F; one more group
  * below, gated on the 2026ne artifact and the corpus, shows each of them
- * failing on a copy of the artifact doctored in memory, and `main` now
+ * failing on a copy of the artifact doctored in memory, and `main`
  * holds A to F at zero.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -273,7 +270,7 @@ describe("measureLedgerSettledTenets: the 2026waahs pin (D2)", () => {
     expect(sweep.stops.map((record) => record.label)).toEqual(stops.map((stop) => stop.label));
   });
 
-  // QUICK TASK 261012-mw2: 31 settled, gaining frc1983 and frc2926, until then. frc4512 joins: its alliance is still
+  // frc4512 is among the gains: its alliance is still
   // in the bracket at Round 3 and the playoff points it has secured are in its floor.
   it("Round 3: Locked on points 29 blunt and 32 settled, gaining exactly frc1983, frc2926 and frc4512 and losing nobody", () => {
     const record = recordNamed("Round 3");

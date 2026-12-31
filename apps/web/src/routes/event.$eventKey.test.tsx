@@ -554,7 +554,7 @@ describe("/event/$eventKey route — the Simulation tab, gated on ranking-point 
   });
 });
 
-describe("/event/$eventKey route — the event Teams tab column sort (quick 261024-jvv)", () => {
+describe("/event/$eventKey route — the event Teams tab column sort", () => {
   it("clicking a sortable header re-sorts the rows while the URL search keeps tab teams and gains no sort key", async () => {
     stubFetch(() =>
       eventArtifactResponse({

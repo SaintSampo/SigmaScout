@@ -1,6 +1,5 @@
 /**
- * The district run's request assembly at Live and at a rewound stop (quick
- * task 261005-5g0).
+ * The district run's request assembly at Live and at a rewound stop.
  *
  * LIVE IS PINNED AGAINST A FROZEN COPY of the assembly and the signature as
  * they stood before the as-of path existed (`frozenLiveAssembly` below, the old
@@ -39,7 +38,7 @@ import {
 } from "./useDistrictLedgerData.js";
 
 // ---------------------------------------------------------------------------
-// The frozen pre 261005-5g0 assembly
+// The frozen Live assembly from before the as-of path
 // ---------------------------------------------------------------------------
 
 const FROZEN_SIGNATURE_ABSENT = "-";

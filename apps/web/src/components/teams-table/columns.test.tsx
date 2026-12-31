@@ -211,7 +211,7 @@ describe("buildColumns — narrow-mode rank header text", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 260913-nvn — every algorithm now shares one wide-viewport non-Total metric
+// Every algorithm shares one wide-viewport non-Total metric
 // column width (the VPR-era spread-carrying/spread-less split is gone); a
 // later edit cannot silently reintroduce a per-algorithm difference.
 // ---------------------------------------------------------------------------

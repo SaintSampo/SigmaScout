@@ -75,8 +75,8 @@ function inputFor(teamCount: number, overrides: Partial<DistrictLedgerEventInput
     awardProfiles: profilesFor(teamCount),
     ...overrides,
   };
-  // Every district tier event whose awards are open carries an award slate
-  // since quick task 261014-qje (Q-01): the season's counts over the award
+  // Every district tier event whose awards are open carries an award slate:
+  // the season's counts over the award
   // field, every team allowed every award.
   if ("awardSlate" in overrides) return input;
   const field = [...input.baselines.map((baseline) => baseline.teamKey), ...(input.awardOnlyTeams ?? [])].map((teamKey) => ({ teamKey }));

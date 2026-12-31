@@ -100,8 +100,7 @@ describe("shouldPollTeamArtifact", () => {
    * rows from one. The tick writes the team artifact again, so the page reads
    * one file and the only remaining question is how often to re-read it.
    *
-   * The schedule-currency conjunct 260917-jr4 deliberately removed is back,
-   * and the case it was removed for cannot recur: currency gates POLLING here,
+   * The schedule-currency conjunct is safe: currency gates POLLING here,
    * never a fetch, and the published team artifact carries every result whether
    * or not this returns true.
    */
@@ -158,11 +157,11 @@ describe("the district artifact's own poll gate (phase 10)", () => {
     expect(districtEventStateFinished(finished)).toBe(true);
     expect(districtEventStateFinished(noSchedule)).toBe(false);
     // The divisioned DCMP parent shape: no schedule of its own, every later
-    // fact true. Quick task 261007-jvz's cascade reads it finished.
+    // fact true. The cascade reads it finished.
     expect(districtEventStateFinished({ ...noSchedule, alliancesPicked: true, playoffsDone: true, awardsPosted: true })).toBe(true);
   });
 
-  it("stops polling for a curtailed event once its later stages close (2023nhgrs, 52 of 78, 261007-jvz)", () => {
+  it("stops polling for a curtailed event once its later stages close (2023nhgrs, 52 of 78)", () => {
     const curtailed = { qualMatchesPlayed: 52, qualMatchesTotal: 78, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
     expect(shouldPollDistrictArtifact(district([{ tier: "district", state: curtailed }]))).toBe(false);
   });

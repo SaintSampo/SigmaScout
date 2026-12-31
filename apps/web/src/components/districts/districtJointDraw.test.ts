@@ -379,7 +379,7 @@ function asOfBlock(mode: "real" | "generated"): DistrictAsOfBlock {
 function generatedInput(tier: "district" | "dcmp"): DistrictLedgerEventInput {
   const slate: DcmpAwardSlateInput = {
     role: "single",
-    // Five slot counts since quick task 261014-qje (Q-08).
+    // Five slot counts.
     expected: { impact: 0, engineeringInspiration: 0, rookieAllStar: 0, judgedRookie: 0, judged: 12 },
     sources: { counts: "previousSeason", judged: "role" },
     eligibility: [],
@@ -394,7 +394,7 @@ function generatedInput(tier: "district" | "dcmp"): DistrictLedgerEventInput {
     baselines: ROSTER.map((teamKey) => ({ teamKey, earnedRpSum: 0, matchesPlayed: 0 })),
     ratings: new Map(),
     awardProfiles: new Map(ROSTER.map((teamKey) => [teamKey, { bucket: "none", rookieState: "veteran" }] as const)),
-    // Every request carries an award slate since quick task 261014-qje (Q-01).
+    // Every request carries an award slate.
     ...(tier === "dcmp"
       ? { awardSlate: slate }
       : { recordEventTotalByRun: true as const, awardSlate: buildDistrictAwardSlate({ season: SEASON, awardField: ROSTER.map((teamKey) => ({ teamKey })), eligibility: [] }) }),
@@ -447,7 +447,7 @@ describe("the joint draw on the as of rewind", () => {
       stage: { qual: false, alliance: false, elim: false, award: false },
       startMatchKey: null,
       asOfBaselines: ROSTER.map((teamKey, i) => ({ teamKey, earnedRpSum: 24 - i, matchesPlayed: 4 })),
-      // Every request carries an award slate since quick task 261014-qje (Q-01).
+      // Every request carries an award slate.
       awardSlate: buildDistrictAwardSlate({ season: SEASON, awardField: ROSTER.map((teamKey) => ({ teamKey })), eligibility: [] }),
     });
     if (!built.ok) throw new Error("expected an input");

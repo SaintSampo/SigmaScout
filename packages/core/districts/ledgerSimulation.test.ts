@@ -127,8 +127,8 @@ function remainingMatches(): SimMatchInput[] {
 }
 
 /**
- * The district slate a district tier fixture carries by default (quick task
- * 261014-qje, Q-01): the season's measured counts over the award field (the
+ * The district slate a district tier fixture carries by default:
+ * the season's measured counts over the award field (the
  * baselines, then any award only teams), every team allowed every award. A
  * district tier event whose awards are open refuses to run without a slate
  * (`MissingAwardSlateError`), so every district tier fixture carries one.
@@ -163,7 +163,7 @@ function inputFor(
  * A DCMP award slate with no eligible team and the 2026 single judged anchor,
  * for the dcmp tier tests that are about the bracket, the draft or the
  * ceilings rather than awards: a dcmp tier run with open awards refuses to
- * run without a slate since quick task 261014-i8i (`MissingAwardSlateError` since 261014-qje).
+ * run without a slate (`MissingAwardSlateError`).
  */
 const NO_ELIGIBLE_DCMP_SLATE: DcmpAwardSlateInput = {
   role: "single",
@@ -382,7 +382,7 @@ describe("simulateDistrictEvent — every histogram is a marginal of the same ru
 describe("simulateDistrictEvent — every histogram length traces to maxEventPoints", () => {
   it.each(["district", "dcmp"] as const)("%s tier: every length is that component's ceiling plus one", (tier) => {
     const teamCount = 24;
-    // A dcmp tier run needs a DCMP award slate since 261014-i8i; the district run is unchanged.
+    // A dcmp tier run needs a DCMP award slate; the district run is unchanged.
     const input = inputFor(teamCount, { tier, ...(tier === "dcmp" ? { awardSlate: NO_ELIGIBLE_DCMP_SLATE } : {}) });
     const result = simulateDistrictEvent(input, 50, 5);
     const ceilings = maxEventPoints(SEASON, tier);
@@ -519,7 +519,7 @@ describe("simulateDistrictEvent — the bracket", () => {
 // Awards
 // ---------------------------------------------------------------------------
 
-describe("simulateDistrictEvent — the award draw (the one award slate, quick task 261014-qje)", () => {
+describe("simulateDistrictEvent — the award draw (the one award slate)", () => {
   it("the tallied award histogram matches the slate's exact odds within 4 standard errors at 20,000 draws", () => {
     const input = inputFor(24, { remainingMatches: [] });
     const draws = 20_000;
@@ -620,7 +620,7 @@ describe("simulateDistrictEvent — validation before any draw, naming EVERY off
     expect(() => simulateDistrictEvent(inputFor(24, { fieldSize: 24.5 }), 10, 1)).toThrow(InvalidFieldSizeError);
   });
 
-  // Rewritten by quick task 261007-4qr: a 23-team roster now prices under the
+  // A 23-team roster prices under the
   // short-roster rule (whole filler alliances at the bottom seeds), so the two
   // refusals that remain are fewer teams than alliances, and a short roster at
   // an alliance count the eight-alliance bracket does not route.
@@ -986,7 +986,7 @@ describe("simulateDistrictEvent — the non-eight-alliance fallback never routes
   it.each([2, 4])(
     "an alliance count of %i draws every allianced team's elim points from the measured divisioned-dcmp table and calls routeBracket exactly zero times",
     (allianceCount) => {
-      // A dcmp tier run needs a DCMP award slate since 261014-i8i; this test is about the bracket.
+      // A dcmp tier run needs a DCMP award slate; this test is about the bracket.
       const input = inputFor(24, { allianceCount, tier: "dcmp", remainingMatches: [], awardSlate: NO_ELIGIBLE_DCMP_SLATE });
       const draws = 4_000;
       let deciderCalls = 0;
@@ -1022,7 +1022,7 @@ describe("simulateDistrictEvent — the non-eight-alliance fallback never routes
   );
 
   it("an alliance count of 4 still runs the draft: four three-team alliances, round one 1 through 4 and round two 4 down to 1", () => {
-    // A dcmp tier run needs a DCMP award slate since 261014-i8i; this test is about the draft.
+    // A dcmp tier run needs a DCMP award slate; this test is about the draft.
     const input = inputFor(24, { allianceCount: 4, tier: "dcmp", remainingMatches: [], awardSlate: NO_ELIGIBLE_DCMP_SLATE });
     let seen: string[][] | undefined;
     simulateDistrictEvent(input, 1, 5, (observation) => {
@@ -1605,7 +1605,7 @@ describe("simulateDistrictEvent — the playoffs already under way", () => {
       tier: "dcmp",
       remainingMatches: [],
       playedElimMatches: throughUpperRoundTwo,
-      // A dcmp tier run needs a DCMP award slate since 261014-i8i; this test is about the bracket.
+      // A dcmp tier run needs a DCMP award slate; this test is about the bracket.
       awardSlate: NO_ELIGIBLE_DCMP_SLATE,
     });
     const result = simulateDistrictEvent(input, 10, 1);
@@ -1712,7 +1712,7 @@ describe("simulateDistrictEvent — which route each team took", () => {
   });
 
   it("carries the district championship weight into the possible range, from the single weight source", () => {
-    // A dcmp tier run needs a DCMP award slate since 261014-i8i; this test is about selection points.
+    // A dcmp tier run needs a DCMP award slate; this test is about selection points.
     const routes = simulateDistrictEvent(inputFor(30, { tier: "dcmp", awardSlate: NO_ELIGIBLE_DCMP_SLATE }), 20, 5).selectionRoutes.get(teamKey(1))!;
     expect(routes.bySlot[CAPTAIN]!.possibleMaxPoints).toBe(districtSelectionPoints(SEASON, "dcmp", 0, 1));
     expect(routes.bySlot[CAPTAIN]!.possibleMaxPoints).toBe(16 * 3);
@@ -2098,7 +2098,7 @@ describe("simulateDistrictEvent — short rosters", () => {
 // eventAwardOutcomeOdds: the exact odds twin of the award draw
 // ---------------------------------------------------------------------------
 
-describe("eventAwardOutcomeOdds — the exact law of the shipped award draw (quick tasks 261014-i8i and 261014-qje)", () => {
+describe("eventAwardOutcomeOdds — the exact law of the shipped award draw", () => {
   /** Thirty teams with both counts; teams 25 to 30 are rookies. */
   function mixedProfiles(): Map<string, DistrictAwardProfile> {
     const out = profilesWithCounts(30);

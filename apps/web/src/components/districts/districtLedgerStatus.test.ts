@@ -201,7 +201,7 @@ describe("the award-qualified set is filtered three ways", () => {
   });
 
   /**
-   * The exposed sets, added by quick task 260925-rpj so the advancement chance
+   * The exposed sets, there so the advancement chance
    * ranks the SAME narrowed race the verdicts did. Asserted against the
    * `byAward` verdicts rather than against a hand typed list, so the two can
    * only agree by actually agreeing.
@@ -240,7 +240,7 @@ describe("the award-qualified set is filtered three ways", () => {
  * already consumed that slot; the tab did not, because it read an award's tier
  * from the team's OWN district tier rows only. FIRST's district rules qualify
  * a district event Impact winner for the DCMP whichever of its events it won
- * at. Since quick task 261007-jvz the tab resolves the tier from one artifact
+ * at. The tab resolves the tier from one artifact
  * derived map shared with the publisher (`eventTierByKey`) and reads the
  * award's finality from the same district wide map the reservation reads.
  * Engineering Inspiration and Rookie All Star stay award only invites here.
@@ -831,7 +831,7 @@ describe("a decided playoff placement settles that team's playoff points", () =>
     // Fourth place pays at most 7 at the district tier: TBA prorates a team
     // that sat out part of the playoffs, so 7 is a ceiling, never a floor.
     //
-    // PIN MOVED by quick task 261009-vp9, from `award + 7`. The state says
+    // The pin is more than `award + 7`. The state says
     // alliances are picked, and no row at the event carries a point at all,
     // so nothing proves Qualification or Alliance selection are in: both read
     // open, and their two ceilings stay on top of the settled placement and
@@ -953,7 +953,7 @@ describe("a decided playoff placement settles that team's playoff points", () =>
       expect(model.pooledRemainingPoints).toBe(PLAYOFF_POOL + awardPool(2));
     });
 
-    // BEFORE quick task 261009-uhb this stop read In range: verdict
+    // With the pool not netted this stop read In range: verdict
     // `contending`, `lockedBy` null, with the pool still 304. Eight rivals
     // must pass frc1. The eight cheapest cost 3 x 29 + 5 x 42 = 297, which an
     // unreduced 304 covers, and the eight undecided rivals' ceilings

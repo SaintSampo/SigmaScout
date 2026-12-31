@@ -1,6 +1,5 @@
 /**
- * `locks.ts`'s behavior contract (quick task 260905-lic Task 2, written
- * first per this task's TDD marker). `floor(T) = T.pointTotal`,
+ * `locks.ts`'s behavior contract. `floor(T) = T.pointTotal`,
  * `ceiling(R) = R.pointTotal + R.maxRemaining`. `threatCount(T)` counts every
  * OTHER team `R` with `ceiling(R) >= floor(T)` (the `>=` rule: a tie is
  * settled by a tiebreaker this model does not carry, so a tie must count as
@@ -230,8 +229,8 @@ describe("reservedSlots — one points slot held back per award still to come", 
     // reservation. What must NOT happen is `b` being told the slot is already
     // gone: the pending award's winner is still in this pool competing, so
     // withholding the slot AND counting the rival would price one award twice.
-    // Measured: reserving on the elimination side too turned quick task
-    // 260925-ma5's sweep from 0 tenet-B violations into 551.
+    // Measured: reserving on the elimination side too turned a sweep of
+    // real districts from 0 wrong eliminations into 551.
     for (const reserved of [0, 1, 2, 5]) {
       expect(resultFor(computeLocksWithQualifiers(teams, 2, noQualifiers, reserved), "c").status).toBe("eliminated");
     }

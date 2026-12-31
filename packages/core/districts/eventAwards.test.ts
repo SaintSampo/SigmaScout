@@ -3,7 +3,7 @@
  * "awards posted" rule at both vantages, the judged award test, the award
  * points test, and the one qualifying award record builder at both tiers.
  *
- * Since quick task 261009-vp9 the live rule also waits for every consuming
+ * The live rule also waits for every consuming
  * award the event gives, and for 12 unchanged hours where one is not listed.
  */
 import { describe, expect, it } from "vitest";
@@ -78,7 +78,7 @@ describe("awardsPostedRule", () => {
     }
   });
 
-  it("live: only all the facts read true: judged, points, every expected award listed, and the list settled for 60 minutes (quick tasks 261009-tx6 and 261009-vp9)", () => {
+  it("live: only all the facts read true: judged, points, every expected award listed, and the list settled for 60 minutes", () => {
     expect(cells.map((facts) => awardsPostedRule({ ...facts, expectedAwardsListed: true, listSettled: true }, "live"))).toEqual([false, false, false, true]);
     expect(cells.map((facts) => awardsPostedRule({ ...facts, expectedAwardsListed: true, listSettled: false }, "live"))).toEqual([false, false, false, false]);
   });

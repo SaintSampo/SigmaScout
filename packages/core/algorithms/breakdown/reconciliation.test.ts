@@ -557,7 +557,7 @@ describe("2026 offseason: absent adjustPoints defaults to 0, present-but-invalid
  * Pins the malformed count over every offseason match. A rise means something newly stopped
  * parsing. A fall means the table is stale: measure again.
  */
-describe("260920-qgg: per-season still-malformed offseason counts (anti-masking guard)", () => {
+describe("per-season still-malformed offseason counts (anti-masking guard)", () => {
   if (!CORPUS_AVAILABLE) {
     it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest) first`, () => {});
     return;
@@ -611,7 +611,7 @@ describe("260920-qgg: per-season still-malformed offseason counts (anti-masking 
 
 // A zeroed scoring field still reconciles when the alliance scored nothing there, so only a source
 // scan can catch a season module that defaults one.
-describe("260920-qgg: anti-masking source gate — only ADJUST_POINTS_SCHEMA may default a field", () => {
+describe("anti-masking source gate — only ADJUST_POINTS_SCHEMA may default a field", () => {
   it("no season module under packages/core/algorithms/breakdown spells `.default(` itself, and every one imports ADJUST_POINTS_SCHEMA by name from ./constants.js", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");

@@ -273,8 +273,8 @@ describe("MetricHistoryChart", () => {
 
   it("Y axis includes zero for an all-positive series — the baseline is 0, not the data minimum", () => {
     // Values nowhere near zero: pre-change the domain floor was 114 (the
-    // lowest band edge), so 0 was nowhere on the axis. Sigma (quick task
-    // 260913-m45) is what now stretches the domain past the data — the top
+    // lowest band edge), so 0 was nowhere on the axis. Sigma
+    // is what stretches the domain past the data — the top
     // tick must be at or above the band's own upper edge (124 + 5 = 129).
     const rows = [
       row({ matchKey: "m1", eventKey: "2024casj", matchIndex: 0, value: 118, sigma: 4 }),

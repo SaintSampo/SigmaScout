@@ -155,18 +155,16 @@ describe("buildLiveWindowsManifest — corpus-derived windows", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // A zero-match event's window used to be a pure guess from `start_date`,
-  // silently arming a four-day span the deployed Worker treated as fully
-  // live and burning its whole CPU budget on it (outage cause B). The two
-  // regressions that used to live here asserted "zero matches -> no window
-  // at all" — exactly the premise quick task 260920-lny reverses: a
-  // zero-match event now DOES get a window (a PROBE window, `inferred:
+  // A zero-match event's window is a guess from `start_date`. A Worker that
+  // treated that four-day span as fully live would burn its whole CPU budget
+  // on it. A
+  // zero-match event still DOES get a window (a PROBE window, `inferred:
   // true`), because TBA does not always publish an offseason event's
-  // schedule before it starts (Chezy Champs 2026). What still holds from the
-  // outage is that the Worker must never treat that window as fully live on
-  // its own — it now proves matches exist with one cheap conditional request
+  // schedule before it starts (Chezy Champs 2026). The Worker must never
+  // treat that window as fully live on
+  // its own: it proves matches exist with one cheap conditional request
   // first (`apps/worker/src/scheduled.ts`'s `runProbes`), which is what makes
-  // reintroducing the window safe. See the "probe windows for zero-match
+  // the window safe. See the "probe windows for zero-match
   // events" describe block below (beside the retention block) for the
   // current contract and its coverage.
   // ---------------------------------------------------------------------------
@@ -697,9 +695,7 @@ describe("buildAlgorithmsManifest — the published set", () => {
     expect(manifest.algorithms.find((a) => a.id === "opr")!.version).toBe(opr.version);
     expect(manifest.algorithms.find((a) => a.id === "epa")!.version).toBe(epa.version);
     // The premier entry's id and version are read straight from the `spr`
-    // module — no override, since 260912-ivg Stage 5 deleted the transitional
-    // id-substitution mapping that existed while `PUBLISHED_ALGORITHM_IDS`
-    // still named the pre-rename premier id.
+    // module, with no override and no id-substitution mapping.
     expect(manifest.algorithms.find((a) => a.id === "spr")!.version).toBe(spr.version);
   });
 
@@ -724,11 +720,8 @@ describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
   // the ONLY algorithm-id constant this module exports, and its members are
   // the renamed triple in the shipped order.
   it("is the module's only algorithm-id constant, and its members are the published triple in the shipped order", async () => {
-    // vpr removed 2026-09-09 on its retirement from the site.
-    // 260912-ivg Stage 1 reopened the two-tier split (mirroring 07-16/07-18)
-    // for the bpr -> spr identifier rename; Stage 5 (this test) collapses it
-    // back — `PIPELINE_ALGORITHM_IDS` is gone from `publishedAlgorithms.js`
-    // entirely, and `PUBLISHED_ALGORITHM_IDS` itself now names the renamed id.
+    // There is one tier: `publishedAlgorithms.js` exports no second
+    // algorithm-id list, and `PUBLISHED_ALGORITHM_IDS` names the ids the site ships.
     expect(PUBLISHED_ALGORITHM_IDS).toEqual(["opr", "epa", "spr"]);
     expect(Object.keys(await import("./publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
   });
@@ -737,8 +730,7 @@ describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
   // one tier): the published algorithm sits THIRD — the position the
   // shipped ribbon renders it in (D-03's ordering, re-pinned through the
   // rename).
-  // BPR (renamed to SPR by quick task 260912-ivg) replaced VPR as
-  // SigmaScout's premier algorithm on 2026-09-09 and holds the same third
+  // SPR is SigmaScout's premier algorithm and holds the third
   // position the ribbon renders it in.
   it("places the premier algorithm third", () => {
     expect(PUBLISHED_ALGORITHM_IDS[2]).not.toBe(PUBLISHED_ALGORITHM_IDS[0]);

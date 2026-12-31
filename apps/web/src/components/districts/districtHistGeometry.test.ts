@@ -81,7 +81,7 @@ describe("the two denominators agree", () => {
   });
 });
 
-describe("the verdict chart's geometry (sketch 025 variant A, quick task 261006-lxp)", () => {
+describe("the verdict chart's geometry (sketch 025 variant A)", () => {
   const GRAND_MAX = 425;
   const GRAND_SLOTS = GRAND_MAX + 1;
 

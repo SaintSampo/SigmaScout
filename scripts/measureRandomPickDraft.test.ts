@@ -1,6 +1,6 @@
 /**
- * Pure, corpus free tests for `measureRandomPickDraft.ts` (quick task
- * 261014-mji): the walk forward tables and their leak boundary, the quals done
+ * Pure, corpus free tests for `measureRandomPickDraft.ts`:
+ * the walk forward tables and their leak boundary, the quals done
  * baselines, the rank draft's ratings, the real outcomes, every score, the
  * calibration table, the playoff buckets and the real placements.
  */

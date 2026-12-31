@@ -1,6 +1,6 @@
 /**
- * THE SIMULATION TAB'S SPR REWIND ON REAL PUBLISHED OBJECTS (quick task
- * 261005-5g0, Part 4). The fixture corpus (`asOfFixtureCorpus.ts`) is
+ * THE SIMULATION TAB'S SPR REWIND ON REAL PUBLISHED OBJECTS.
+ * The fixture corpus (`asOfFixtureCorpus.ts`) is
  * published through the REAL publisher (uploads intercepted), and the tab's
  * own loader (`simulationAsOf.ts`) and the Worker's own pricing
  * (`simulationAsOfJob.ts`) run over what it wrote.

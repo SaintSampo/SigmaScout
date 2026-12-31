@@ -66,9 +66,7 @@ describe("metricDirectionOrDefault (lenient accessor)", () => {
 
 describe("lowerIsBetterMetricKeys (equality pin -- iteration-list-trap antidote)", () => {
   it("is exactly {sigma} -- a future addition must fail this test loudly rather than sliding in", () => {
-    // `sigma` joined on 2026-09-10 when Sigma Score shipped for BPR. The other
-    // lower-is-better key, the retired per-robot consistency accumulator's, was
-    // removed by quick task 260913-it4.
+    // `sigma` is the only lower-is-better key.
     expect(lowerIsBetterMetricKeys()).toEqual(new Set([SIGMA_METRIC_KEY]));
   });
 });

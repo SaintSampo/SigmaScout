@@ -1,6 +1,6 @@
 /**
- * Route-level coverage for `/methodology/epa-vs-statbotics` (quick task
- * 260912-tib, a from-scratch rewrite of the page body). Builds a small,
+ * Route-level coverage for `/methodology/epa-vs-statbotics`.
+ * Builds a small,
  * self-contained route tree the same way `methodology.compare.test.tsx`/
  * `methodology.index.test.tsx` do — the REAL exported `Route` object is
  * under test, with `fetch` mocked.

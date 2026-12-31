@@ -899,7 +899,7 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
 
   it("the committed data/baselines/rp-calibration-2026-09h.json parses, carries the shipped rpLayer label, names spr 9.0.0 and epa 14.0.0, and its spr records equal -09g's exactly", () => {
     // Superseded by -10a and byte-untouched. It was the file
-    // RP_CALIBRATION_MEASUREMENT_PATH pointed at since quick task 260929-mat: -09g's SPR
+    // RP_CALIBRATION_MEASUREMENT_PATH pointed at: -09g's SPR
     // measurement re-run unchanged, plus EPA's own Statbotics-method RP odds (L-02 lifted 2026-09-29).
     // The rpLayer label describes SPR's layer only; EPA's odds do not come from that layer.
     const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09h.json", import.meta.url), "utf8"));
@@ -925,8 +925,8 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
   });
 
   it("the committed data/baselines/rp-calibration-2026-09g.json parses, carries the shipped rpLayer label, names spr 9.0.0, and every spr record has non-empty totalRp/outcome blocks", () => {
-    // Superseded by -09h (quick task 260929-mat, which added EPA) and byte-untouched. The first file
-    // measured with the RP cold-team prior (quick 260928-p8i); when the label next changes, re-pin
+    // Superseded by -09h (which added EPA) and byte-untouched. The first file
+    // measured with the RP cold-team prior; when the label next changes, re-pin
     // this to its own frozen literal.
     const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09g.json", import.meta.url), "utf8"));
     const parsed = RpCalibrationMeasurementSchema.parse(raw);

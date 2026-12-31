@@ -152,7 +152,7 @@ describe("tryParseBreakdownPair", () => {
     expect(Object.keys(outcome.blue)).toHaveLength(breakdown2024.components.length);
   });
 
-  it('yields kind "parsed" with adjust === 0 on both sides for a payload missing adjustPoints on both sides (the real 2024cafb_qm1 shape — an absent scorekeeper correction defaults to 0 rather than failing the schema, 260920-qgg)', () => {
+  it('yields kind "parsed" with adjust === 0 on both sides for a payload missing adjustPoints on both sides (the real 2024cafb_qm1 shape — an absent scorekeeper correction defaults to 0 rather than failing the schema)', () => {
     const outcome = tryParseBreakdownPair(2024, breakdown2024JsonMissingFields(["adjustPoints"]));
     expect(outcome.kind).toBe("parsed");
     if (outcome.kind !== "parsed") throw new Error("unreachable");

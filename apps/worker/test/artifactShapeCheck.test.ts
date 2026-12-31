@@ -1,6 +1,6 @@
 /**
- * The narrow structural read guard that replaced the tick's two read-side zod
- * parses (quick task 260915-t7o, fix F2).
+ * The narrow structural read guard the tick uses in place of two read-side zod
+ * parses.
  *
  * WHAT THIS FILE HAS TO PROVE, and why each part of it exists:
  *
@@ -17,12 +17,11 @@
  *   2. REJECTION PARITY. Everything the guard rejects must degrade to a
  *      bootstrap merge exactly as a failed read-side zod parse does today.
  *
- *   3. STALE BLOCKS ARE INERT. An event artifact published before quick task
- *      260923-3w6 carries a `state` block and one an earlier tick wrote carries
+ *   3. STALE BLOCKS ARE INERT. An old event artifact in R2 can carry
+ *      a `state` block, and one an earlier tick wrote can carry
  *      a `live` block; neither key is declared on any schema and nothing walks
  *      either, so whatever shape one is in, the guard passes the artifact and the
- *      merge emits neither key. Both had a `.catch(undefined)`-shaped guard here
- *      until 260923-3w7 deleted the code that walked their rows.
+ *      merge emits neither key.
  *
  * WHY THE PUBLISHER IS LOADED BY RUNTIME `import()` ONLY: a static or even a
  * type-only import of `packages/harness/publish.ts` adds it to the Worker's
@@ -208,7 +207,7 @@ function offlineTeamSeasonArtifact(): TeamSeasonArtifact {
 // The two merges, driven identically whatever produced `existing`
 // ---------------------------------------------------------------------------
 
-/** One priced upcoming row, as Phase B supplies them since quick task 260923-3w6, through the publisher's own builder. */
+/** One priced upcoming row, as Phase B supplies them, through the publisher's own builder. */
 function pricedUpcoming(match: UpcomingMatch, sortTime: number): EventUpcomingMatch[] {
   return [
     EventUpcomingMatchSchema.parse(
@@ -227,7 +226,7 @@ function mergeEvent(existing: EventArtifact | undefined): unknown {
     eventType: 0,
     newlyFolded: [TICK_QM2],
     newPredictions: new Map([[TICK_QM2.matchKey, { winner: "blue", pRedWin: 0.4, redScore: 95, blueScore: 99 } satisfies Prediction]]),
-    // The remaining schedule, ALREADY PRICED: since quick task 260923-3w6 the
+    // The remaining schedule, ALREADY PRICED: the
     // tick prices its own upcoming rows and the merge only places them, so the
     // fixture supplies the published row shape rather than a corpus match.
     upcoming: pricedUpcoming(UPCOMING_QM3, QM3_SORT_TIME),
@@ -383,7 +382,6 @@ describe("the guard rejects exactly what the merges cannot survive, and rejectio
 
 // ---------------------------------------------------------------------------
 // Group 4 — a stale `state` or `live` key is INERT, whatever shape it is in
-// (quick task 260923-3w7, replacing two `.catch(undefined)` mirrors)
 // ---------------------------------------------------------------------------
 
 /**

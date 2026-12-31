@@ -309,7 +309,7 @@ describe("browser-safe schema import graph", () => {
     }
   });
 
-  it("never reaches a Node built-in import from packages/core/districts/pickDraft.ts (the web bundle and both Web Workers reach it, quick task 261014-ol6)", () => {
+  it("never reaches a Node built-in import from packages/core/districts/pickDraft.ts (the web bundle and both Web Workers reach it)", () => {
     const { nodeBuiltinViolations, visited } = scan([PICK_DRAFT_ENTRY_POINT]);
     expect(visited.has(PICK_DRAFT_ENTRY_POINT)).toBe(true);
     // Sanity check the scan is not vacuous: it must visit the generated tables it divides.

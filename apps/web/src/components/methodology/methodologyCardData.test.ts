@@ -1,6 +1,5 @@
 /**
- * Order and shape coverage for `METHODOLOGY_CARDS` (quick task 260909-3fj,
- * added alongside the hub's fourth card).
+ * Order and shape coverage for `METHODOLOGY_CARDS`.
  *
  * WHY THIS FILE EXISTS. `MethodologyCards.tsx` destructures the descriptor
  * array POSITIONALLY, because each `<Link>`'s `to` prop needs its own literal

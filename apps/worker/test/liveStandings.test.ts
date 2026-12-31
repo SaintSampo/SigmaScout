@@ -1,17 +1,12 @@
 /**
- * The counted live standings, moved into the tick by quick task 260923-3w7.
+ * The counted live standings, which the tick computes.
  *
- * This file is `apps/web/src/lib/liveStandings.test.ts` carried
- * over: the same cases, the same hand-computed expectations, against the same
- * arithmetic in its new home. Two things changed with the move and nothing
- * else did:
+ * The cases carry hand-computed expectations. Two things shape them:
  *
- *   - the `artifact.live !== undefined` trigger is gone (nothing emits a `live`
- *     block since 260923-3w6), so the cases that pinned it are replaced by the
- *     structural trigger this module actually has: a played qualification row;
- *   - the browser fixtures parsed through `EventArtifactSchema`; here the
- *     inputs are plain objects, because this module takes the narrow row shapes
- *     it reads and never a whole artifact.
+ *   - the trigger is structural: a played qualification row. Nothing emits a
+ *     `live` block to key on;
+ *   - the inputs are plain objects, because this module takes the narrow row
+ *     shapes it reads and never a whole artifact.
  *
  * The final describe pins the wiring in `mergeEventArtifact`, which is the only
  * caller.
@@ -42,8 +37,8 @@ function team(teamKey: string, overrides: Partial<StandingsTeamRow> = {}): Stand
 describe("deriveEventStandings — the counted tally", () => {
   // A played row's `actualRedRp` / `actualBlueRp` are TBA's reported ranking
   // points for the match, the alliance's TOTAL (win or tie points and bonuses
-  // included). The tally credits that value once and adds nothing to it (quick
-  // task 261004-uyc; before it the season's win points were added on top).
+  // included). The tally credits that value once and adds nothing to it:
+  // adding the season's win points on top would count them twice.
 
   it("three played qualification rows yield exact win/loss/tie counts and rp averages, ranked descending, unaffected by a playoff row", () => {
     const result = deriveEventStandings({

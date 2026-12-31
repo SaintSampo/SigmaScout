@@ -5,9 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { MetricValue } from "./MetricValue.js";
 
-// D-07: the metric display primitive. Quick task 260913-g66 removed its
-// optional per-cell plus-minus prop, so every case below renders the value
-// alone; the formatting and tier contracts are unchanged.
+// The metric display primitive. It has no per-cell plus-minus prop, so every
+// case below renders the value alone.
 
 describe("MetricValue", () => {
   it("renders the value inside its own type-role element, within the outer numeric cell", () => {

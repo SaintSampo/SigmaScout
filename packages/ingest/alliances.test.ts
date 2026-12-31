@@ -204,7 +204,7 @@ describe("normalizeEventAlliances", () => {
   });
 });
 
-describe("parseAllianceRecord (moved here from the corpus module, quick task 261004-uyc)", () => {
+describe("parseAllianceRecord", () => {
   it("is null for a null status", () => {
     expect(parseAllianceRecord(null)).toBeNull();
   });

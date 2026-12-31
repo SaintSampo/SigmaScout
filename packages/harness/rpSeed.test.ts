@@ -193,9 +193,8 @@ describe("the D1 seed carries the RP mean shift (shape 16)", () => {
   });
 
   it("publish.ts collects the final season's shift and chains withRpMeanShift into the seed block (structural)", () => {
-    // Retargeted in 260915-isq: the chain moved out of the seed loop into `seedStateRows`, the one
-    // helper both the D1 seed and every SPR event `state` block are built from. The shift is still read
-    // off the season's layer at the same instant, and still rides the LEAGUE row.
+    // The chain lives in `seedStateRows`, the helper the D1 seed is built from. The shift is read
+    // off the season's layer at the same instant, and rides the LEAGUE row.
     // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
     // structural regexes below are written for LF.
     const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -214,7 +213,7 @@ describe("the D1 seed carries the RP mean shift (shape 16)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Shape 17 (quick task 260928-p8i, SPR 9.0.0): the seed carries the RP cold-team
+// Shape 17 (SPR 9.0.0): the seed carries the RP cold-team
 // prior's population summary on the LEAGUE row, and the Worker resumes it with
 // the prior on, so a cold or thin team prices live exactly as offline.
 // ---------------------------------------------------------------------------

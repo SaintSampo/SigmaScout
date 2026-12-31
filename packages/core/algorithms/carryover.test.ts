@@ -274,11 +274,10 @@ describe("epa.carrySeason — end-to-end state carry", () => {
     expect(next.allianceScoreStats.mean).toBe(90);
 
     // ...but the count is replaced by the seed strength, which is the whole
-    // point: a seed has to be outvotable by the new season's own data. This
-    // test previously asserted the accumulator came through UNCHANGED, which
-    // pinned the defect quick task 260910-4x0 measured — the prior seasons'
-    // observation count rode along, so the pool could never be outvoted and
-    // 2024's win-probability denominator read 106.4 against its own 27.2.
+    // point: a seed has to be outvotable by the new season's own data. If
+    // the prior seasons' observation count rode along, the pool could never
+    // be outvoted: 2024's win-probability denominator would read 106.4
+    // against its own 27.2.
     expect(next.allianceScoreStats.count).toBe(EPA_SCORE_SD_SEED_COUNT);
     expect(next.allianceScoreStats).not.toEqual(state.allianceScoreStats);
   });

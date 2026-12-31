@@ -378,8 +378,8 @@ describe("TeamsTable", () => {
   });
 
   // -------------------------------------------------------------------------
-  // 260902-rax Task 1 — the visible header text and the accessible name are
-  // DELIBERATELY different below the breakpoint (G-2's width stands, D-20's
+  // The visible header text and the accessible name are
+  // DELIBERATELY different below the breakpoint (the narrow width stands, and the
   // provenance is preserved as the `<th>`'s aria-label). A test asserting
   // only one of the two would miss the entire point of the fix, so both are
   // asserted here, separately, in the same test.

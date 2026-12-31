@@ -879,7 +879,7 @@ describe("champRangeState — the simulated DCMP in place of the estimate", () =
 
 describe("buildChampAwardDraws over the core eligibility helper", () => {
   /**
-   * buildChampAwardDraws as it stood BEFORE 261014-i8i moved the rule into
+   * buildChampAwardDraws as it stood before the rule moved into
    * core, copied verbatim apart from its name, so the refactor is pinned
    * against the old body rather than against itself.
    */

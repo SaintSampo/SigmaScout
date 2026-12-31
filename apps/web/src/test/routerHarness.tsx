@@ -36,7 +36,7 @@ function buildRouter() {
   // links there resolves a real route in the tree rather than an unknown
   // path.
   const teamsRoute = createRoute({ path: "/teams", getParentRoute: () => rootRoute, validateSearch: TeamsSearchSchema, component: () => null });
-  // 260909-tiq-PLAN.md Task 3: the Match-column label's own `<Link
+  // The Match-column label's own `<Link
   // to="/match/$matchKey">` target, registered for the same reason the
   // `/teams` route above is — without it, every table test rendering the
   // new link fails to resolve a route.

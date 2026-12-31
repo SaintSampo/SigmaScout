@@ -98,9 +98,9 @@ describe("softCredit", () => {
   it("is enabled in the shipped live port, and the version reflects it", () => {
     expect(SPR_PARAMS.softCredit).toBe(true);
     // predict()'s observable output changed (adjust drop + softCredit), so
-    // D-13 required a MAJOR bump past 2.0.0. 4.0.0 is the later demo-team
-    // exclusion, which leaves softCredit enabled. 5.0.0 (quick task
-    // 260917-jzh) is a published-display change to the Sigma rarity tier
+    // it took a MAJOR bump past 2.0.0. 4.0.0 is the later demo-team
+    // exclusion, which leaves softCredit enabled. 5.0.0
+    // is a published-display change to the Sigma rarity tier
     // only -- predict() and softCredit are both untouched by it.
     // 6.0.0: a preseason Week 0 match is predicted and
     // never folded. softCredit is untouched by it.

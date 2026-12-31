@@ -1895,7 +1895,7 @@ describe("raw-numbers-only — no schema declares a comparison-shaped field", ()
   }
 
   it("no top-level field on any of the five schemas matches the comparison pattern", () => {
-    // 260902-pbe: TeamsArtifactSchema itself is a ZodPipe (the `.transform()`
+    // TeamsArtifactSchema itself is a ZodPipe (the `.transform()`
     // that decodes positional metrics back to record-form) and has no
     // `.shape` — TeamsArtifactWireSchema is the underlying ZodObject with the
     // SAME top-level field set (plus `metricKeys`, itself not comparison-shaped),
@@ -1941,7 +1941,7 @@ describe("raw-numbers-only — no schema declares a comparison-shaped field", ()
 });
 
 // ---------------------------------------------------------------------------
-// Pre-schedule sidecar (quick task 260905-tll Task 1, PD-01)
+// Pre-schedule sidecar
 // ---------------------------------------------------------------------------
 
 /**
@@ -2129,18 +2129,12 @@ describe("retired and unknown keys are stripped on parse", () => {
 });
 
 /**
- * SEVEN CASES STOOD HERE and are deleted with what they described:
- * `EventArtifactSchema.state`, the strict `EventScheduledMatchSchema` and
- * `LiveEventArtifactSchema`'s two-shape `upcoming` union. The Worker wrote
- * schedule-only upcoming rows for three weeks so the browser could price them
- * from a `state` block; quick task 260923-3w6 put the tick's own pricing back and
- * 260923-3w7 deleted the shapes. One event schema remains, with one `upcoming`
- * shape, and the union's whole subtlety — a priced row that fails its pmf refine
- * must FAIL rather than be stripped down to schedule-only — has nothing left to
- * be stripped to.
+ * There is one event schema, with one `upcoming` shape. It has no `state`
+ * block and no schedule-only row, because the tick prices every upcoming row
+ * itself.
  *
- * The two claims worth carrying forward are below: a priced row that breaks a
- * refine still fails outright, and a SCHEDULE-ONLY row is now rejected rather
+ * Two claims are pinned below: a priced row that breaks a
+ * refine fails outright, and a SCHEDULE-ONLY row is rejected rather
  * than accepted, which is the invariant that says the tick's pricing is not
  * optional.
  */
@@ -2173,19 +2167,11 @@ describe("EventArtifactSchema.upcoming is priced or nothing", () => {
 });
 
 /**
- * THE EPHEMERALITY ASYMMETRY IS GONE: five cases stood
- * here and are deleted with the key they described. 260918-16t declared `live`
- * on `EventArtifactSchema` and nowhere else, so the Worker wrote it, the web
- * read it, and the offline publisher's parse through `EventArtifactSchema`
- * silently stripped it — an ephemerality mechanism with no delete call anywhere.
- * Nothing emits the block since 260923-3w6 and nothing reads it since the web's
- * overlay was deleted, so the key, `EventLiveBlockSchema`, `EventLiveRowSchema`
- * and both `EVENT_LIVE_BLOCK_TRIM_*` constants are gone. What survives of the
- * claim is the case below, and it covers `state` the same way now that its own key
- * has left `EventArtifactSchema`: a stale block in R2 must still PARSE, and be
- * dropped. That is the compatibility direction that matters — every event artifact
- * published before 260923-3w6 carries a `state` block, and every one an earlier
- * tick wrote carries a `live` block, until that event's next republish.
+ * `EventArtifactSchema` declares neither a `live` key nor a `state` key, and
+ * nothing emits or reads either block. A stale block in R2 must still PARSE,
+ * and be dropped: an event artifact from an older publish can carry a `state`
+ * block, and one an older tick wrote can carry a `live` block, until that
+ * event's next republish.
  */
 describe("a stale `live` or `state` block still parses and is dropped", () => {
   const STALE_LIVE = {

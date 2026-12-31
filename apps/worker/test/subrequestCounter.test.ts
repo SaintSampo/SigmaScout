@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { rotate, sortEventKeys, SubrequestCounter } from "../src/subrequestCounter.js";
 
 /**
- * The cap, the reserve, `usableCap`, `tryConsume` and the throwing `consume`
- * were deleted by quick task 260923-3w4 along with every deferral path they
- * gated, so the describes that pinned their boundary behaviour went with them.
- * What is left is the counter's one remaining job (feeding the tick log's
+ * The counter has no cap and no reserve, and nothing defers on it.
+ * These tests cover its one job (feeding the tick log's
  * `subrequestsUsed`) and the rotation's no-starvation property, which is a
  * property of the ordering rather than of any cap — see `subrequestCounter.ts`'s
  * header.

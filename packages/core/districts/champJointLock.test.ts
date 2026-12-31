@@ -1,6 +1,6 @@
 /**
- * The joint worst case lock proof's soundness, TESTED rather than asserted
- * (quick task 261009-2tr, CONTEXT D5). Every test here builds futures the
+ * The joint worst case lock proof's soundness, TESTED rather than asserted.
+ * Every test here builds futures the
  * bracket, the backup robots and the award budget allow, counts the rivals
  * that really take a Championship slot from a team T in each, and checks that
  * count never exceeds `jointLockBound`.
@@ -696,20 +696,19 @@ describe("champJointLock: edges", () => {
 interface ReferenceCoverOptions {
   /** True for a rival that already holds a posted award: it takes no judged award. */
   readonly awarded?: readonly boolean[];
-  /** Each rival's deficit where it takes a SEAT, never below its deficit alone (quick task 261010-d7r, finding F-D). */
+  /** Each rival's deficit where it takes a SEAT, never below its deficit alone. */
   readonly seatDeficits?: readonly number[];
 }
 
 /**
  * THE REFERENCE THE MATCHING IS TESTED AGAINST: the exact dynamic program
- * that WAS the proof's seat and judged award cover of one seat group until
- * quick task 261010-l0s (`unpickedCover` in `champJointLock.ts`), moved here
- * unchanged but for its name. For the rivals of one seat group (their
+ * for the seat and judged award cover of one seat group, kept here as a
+ * second way to reach the same number. For the rivals of one seat group (their
  * deficits fixed for one T), the most of them the seats can cover together
  * with at most `j` judged awards, for every `j` from 0 to `budget`: a table
  * over (seats used per seat value, judged awards spent). It knows nothing of
  * fill ins, of a second seat group or of a listed pick's alliance, which is
- * why the proof no longer uses it; on ONE group with none of those the
+ * why the proof does not use it; on ONE group with none of those the
  * matching must agree with it cell for cell.
  */
 function referenceCover(
@@ -792,13 +791,9 @@ function matchingOfOneGroup(deficits: readonly number[], seatValues: readonly nu
 // ---------------------------------------------------------------------------
 
 /**
- * THE BOUND AS THE PROOF COUNTED IT UNTIL QUICK TASK 261010-l0s
- * (`jointLockBoundAt` in `champJointLock.ts` as that task found it), moved
- * here unchanged but for three things, none of which moves a value upward:
- * its name; the early stop and the cheap ceiling left out (both only skipped
- * work); and its cover always the exact program (`referenceCover`, where the
- * module fell back to an upper bound above 250,000 table cells, which only
- * raised it).
+ * THE BOUND COUNTED THE LOOSE WAY: an earlier form of `jointLockBoundAt`
+ * (`champJointLock.ts`) with no early stop, no cheap ceiling, and its cover
+ * always the exact program (`referenceCover`).
  *
  * WHAT IT IS FOR. It counted one rival more than once in three places: once
  * per seat group that could seat it, in the winner's fill in pool beside the
@@ -1028,7 +1023,7 @@ function boundBeforeTheMatchingOver(inputs: readonly JointLockInput[], teamKey: 
   return sum;
 }
 
-describe("champJointLock: frames, the observer and the guards (261009-kt3, 261009-tx9)", () => {
+describe("champJointLock: frames, the observer and the guards", () => {
   it("jointLockBound equals jointLockBoundAt at the team's own floor, and the single frames are the shipped scenarios with four fields and no more", () => {
     const { pool, alliances } = exhaustiveField();
     const input: JointLockInput = {
@@ -1047,7 +1042,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     const frames = singleChampionshipFrames(input);
     expect(frames.map((frame) => frame.winner)).toEqual([1, 2, 3, 4, 5, 6]);
     for (const frame of frames) {
-      // Quick task 261009-tx9 (reading P7): a frame holds a winner, the enumerated alliances, the fixed values and the winner's fill ins.
+      // A frame holds a winner, the enumerated alliances, the fixed values and the winner's fill ins.
       expect(Object.keys(frame).sort()).toEqual(["enumerated", "fillIns", "fixed", "winner"]);
       expect(frame.fillIns).toBe(1);
       expect(frame.fixed.size).toBe(0);
@@ -1058,7 +1053,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     }
   });
 
-  it("seat groups absent equal ONE explicit group of every alliance and every rival on no alliance (261009-tx9, reading P1)", () => {
+  it("seat groups absent equal ONE explicit group of every alliance and every rival on no alliance", () => {
     const { pool, alliances, unpicked } = exhaustiveField();
     const input: JointLockInput = {
       pool,
@@ -1104,7 +1099,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(() => assertOneAwardPerRival(2)).toThrow(/MAX_POINT_PAYING_AWARDS_PER_TEAM/);
   });
 
-  it("the matching equals the exact dynamic program of before quick task 261010-l0s on 20,000 seeded random instances of one seat group, for every judged budget", () => {
+  it("the matching equals the exact reference dynamic program on 20,000 seeded random instances of one seat group, for every judged budget", () => {
     const random = mulberry32(26100903);
     const integer = (lo: number, hi: number): number => lo + Math.floor(random() * (hi - lo + 1));
     const valuePalette = [120, 90, 75, 60, 45, 39, 30, 21];
@@ -1274,7 +1269,7 @@ describe("champJointLock: frames, the observer and the guards (261009-kt3, 26100
     expect(jointLockBound(input([]), "T")).toBe(0);
   });
 
-  it("the backup robot rule (261009-tx9, D2; replaces the 261009-kt3 guard G3 test): a fill in never counts a CONFIRMED pick, since a team already on an alliance is never a backup", () => {
+  it("the backup robot rule: a fill in never counts a CONFIRMED pick, since a team already on an alliance is never a backup", () => {
     const input = minimalInput({
       pool: [
         { teamKey: "T", floor: 100, extra: 0 },
@@ -1355,7 +1350,7 @@ function structureSeatGroups(structure: DivisionedJointStructure, eligible: (div
   return structure.divisions.map((division, divisionIndex) => ({ alliances: [...division.alliances], eligible: [...eligible(divisionIndex)] }));
 }
 
-describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup robot rule)", () => {
+describe("divisionedJointFrames (the backup robot rule)", () => {
   it("a round stop: two divisions decided, two undecided, one frame per candidate with the other division values fixed, and NO second seat set", () => {
     const base = frameStructure();
     const divisions = base.divisions.map((division, index) =>
@@ -1375,7 +1370,7 @@ describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup 
     ]);
     expect(frame.fillIns).toBe(1);
     // An alliance has ONE backup for the whole championship: the frame holds its four fields and no extra seat,
-    // no seat bonus and no seat open to any rival (the 261009-kt3 reading R5, D9 and step 6 terms are gone).
+    // no seat bonus and no seat open to any rival.
     for (const entry of result.frames) expect(Object.keys(entry).sort()).toEqual(["enumerated", "fillIns", "fixed", "winner"]);
   });
 
@@ -1430,7 +1425,7 @@ describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup 
     expect(divisionedJointFrames(frameStructure({ finalsElimFinal: true }))).toEqual({ refused: "winnerNotPosted" });
   });
 
-  it("the backup robot rule (261009-tx9, D3; replaces the 261009-kt3 D9 test): a seat on an alive alliance in W's own division pays its division value and nothing more, since that alliance does not reach the finals", () => {
+  it("the backup robot rule: a seat on an alive alliance in W's own division pays its division value and nothing more, since that alliance does not reach the finals", () => {
     const base = frameStructure();
     const spareByAlliance = new Map(base.spareByAlliance);
     for (const id of [11, 21, 31, 41]) spareByAlliance.set(id, 0);
@@ -1461,13 +1456,13 @@ describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup 
       // u has a row in W's division.
       seatGroups: structureSeatGroups(structure, (divisionIndex) => (divisionIndex === 0 ? ["u"] : [])),
     });
-    // 51 short: the seat on alliance 12 pays 21. The 261009-kt3 seat bonus of F_nw 30 on top is gone.
+    // 51 short: the seat on alliance 12 pays 21. No seat bonus of F_nw 30 goes on top.
     expect(jointLockBound(input(149), "T")).toBe(0);
     // 21 short: the seat at 21 covers it.
     expect(jointLockBound(input(179), "T")).toBe(1);
   });
 
-  it("the backup robot rule (261009-tx9, D2; replaces the 261009-kt3 header step 6 test): a confirmed pick of an eliminated alliance takes no seat, and a seat is taken only by a team of the alliance's own division", () => {
+  it("the backup robot rule: a confirmed pick of an eliminated alliance takes no seat, and a seat is taken only by a team of the alliance's own division", () => {
     const base = frameStructure();
     const result = divisionedJointFrames(base);
     if ("refused" in result) throw new Error("refused");
@@ -1500,10 +1495,10 @@ describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup 
     expect(jointLockBound(input("w", (divisionIndex) => (divisionIndex === 2 ? ["w"] : []), 0), "T")).toBe(0);
   });
 
-  it("the backup robot rule (261009-tx9, D1; replaces the 261009-kt3 reading R5 (a) future): two backups on one alliance is not a rule legal future, so the bound is 1", () => {
+  it("the backup robot rule: two backups on one alliance is not a rule legal future, so the bound is 1", () => {
     // Two divisions, 11 and 12 alive in division 1, 21 and 22 in division 2, finals paying 60 and 30, no award.
-    // u (110) and v (0) both have a row in division 1 and alliance 11 has ONE spare seat. The 261009-kt3 future
-    // put u on 11's division roster (paid 90) and v on its finals roster. One backup for the whole championship
+    // u (110) and v (0) both have a row in division 1 and alliance 11 has ONE spare seat. An illegal future
+    // would put u on 11's division roster (paid 90) and v on its finals roster. One backup for the whole championship
     // leaves one of them: as 11's backup it qualifies with the champion, and the other gains nothing.
     const divisions = [1, 2].map((d) => ({
       alliances: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => divisionAllianceId(d, n)),
@@ -1551,7 +1546,7 @@ describe("divisionedJointFrames (261009-kt3 D4, 261009-tx9 D1 to D3: the backup 
 
 // ---------------------------------------------------------------------------
 // Divisioned soundness over RULE LEGAL futures: E3 (exhaustive, two divisions)
-// and S2 (sampled, four). Quick task 261009-tx9, CONTEXT D4.
+// and S2 (sampled, four).
 // ---------------------------------------------------------------------------
 //
 // THE BACKUP ROBOT RULE every future below obeys. An alliance has at most ONE
@@ -1962,8 +1957,8 @@ function forEachE3Future(setup: E3Setup, teamKey: string, visit: (future: Record
  * (a team with no row wins no division award), capped by N. That is
  * `min(|N|, C + min(K, |J|))`, the maximum distinct assignment of those roles
  * (Hall), cross checked against explicit enumeration on every 1,999th future.
- * The champion's backup is explicit in the future, so the 261009-kt3 closed
- * form's fill in term is gone.
+ * The champion's backup is explicit in the future, so the closed
+ * form needs no fill in term.
  */
 function e3MostTakers(setup: E3Setup, teamKey: string, counters: { checks: number; futures: number }): number {
   const { input, field } = setup;
@@ -2007,7 +2002,7 @@ function e3MostTakers(setup: E3Setup, teamKey: string, counters: { checks: numbe
   return most;
 }
 
-describe("champJointLock: divisioned exhaustive soundness E3 over rule legal futures (261009-kt3 D7, 261009-tx9 D4)", () => {
+describe("champJointLock: divisioned exhaustive soundness E3 over rule legal futures", () => {
   for (const variant of E3_VARIANTS) {
     it(`E3 ${variant.label}: no rule legal future's real takers exceed the bound`, () => {
       const setup = e3Setup(variant);
@@ -2025,8 +2020,7 @@ describe("champJointLock: divisioned exhaustive soundness E3 over rule legal fut
   }
 
   /**
-   * The same exhaustive check over SEEDED RANDOM FLOORS (executor addition,
-   * quick task 261009-tx9). The four general variants above share one floor
+   * The same exhaustive check over SEEDED RANDOM FLOORS. The four general variants above share one floor
    * function and leave slack against most of the bound's terms. Random floors
    * in a narrow, a middle and a wide spread, with the finals values, C, K and
    * the decided division drawn per seed, put many teams exactly ON their bound
@@ -2055,8 +2049,8 @@ describe("champJointLock: divisioned exhaustive soundness E3 over rule legal fut
       }
     }
     expect(counters.futures).toBeGreaterThan(1_000_000);
-    // Measured at these seeds: 5,697,088 futures and 143 teams on their bound (106 until quick task 261010-l0s made
-    // every rival count once: the bound is lower where a rival had been counted twice, so more teams reach it).
+    // Measured at these seeds: 5,697,088 futures and 143 teams on their bound. Every rival counts
+    // once: a bound that counted a rival twice would sit higher, and fewer teams would reach it.
     expect(onTheBound).toBeGreaterThan(50);
   }, 120_000);
 });
@@ -2288,7 +2282,7 @@ function sampleS2Future(setup: S2Setup): SampledDivisionedFuture {
   return { championRoster, paid, consuming, judged, champion, divisionWinners: winners, backups, allianceValue, extraPaidScale };
 }
 
-describe("champJointLock: divisioned sampled soundness S2 over rule legal futures (261009-kt3 D7, 261009-tx9 D4)", () => {
+describe("champJointLock: divisioned sampled soundness S2 over rule legal futures", () => {
   for (const sampled of S2_CASES) {
     it(`S2 ${sampled.label}: four divisions, 20,000 rule legal futures, C=5, K=56, 2026 values, never above the bound`, () => {
       const setup = s2Setup(sampled.stop);
@@ -2323,7 +2317,7 @@ describe("champJointLock: divisioned sampled soundness S2 over rule legal future
   }
 });
 
-describe("champJointLock: multiple championships sampled soundness S3 (261009-kt3, D5 and R9)", () => {
+describe("champJointLock: multiple championships sampled soundness S3", () => {
   it("S3: two championships, no row rivals in both inputs, 20,000 joint futures, never above jointLockBoundMultiple", () => {
     const random = mulberry32(2610094);
     const build = (prefix: string) => {
@@ -2433,13 +2427,13 @@ describe("champJointLock: multiple championships sampled soundness S3 (261009-kt
   }, 120_000);
 });
 
-describe("divisionedJointFrames: specific real futures the frames must cover (261009-kt3 and 261009-tx9 mutation guards)", () => {
+describe("divisionedJointFrames: specific real futures the frames must cover (mutation guards)", () => {
   /**
    * Two divisions, alliances 11 and 12 alive in division 1 (or division 1
    * decided with winner 11), 21 and 22 alive in division 2; finals pay 60 and
    * 30; no award. Every future below is rule legal: one backup per alliance for
    * the whole championship, from its own division's teams with a row that no
-   * alliance confirmed (the backup robot rule, quick task 261009-tx9).
+   * alliance confirmed (the backup robot rule).
    */
   interface TargetedCase {
     readonly spare: (id: number) => number;
@@ -2552,7 +2546,7 @@ describe("divisionedJointFrames: specific real futures the frames must cover (26
 });
 
 // ---------------------------------------------------------------------------
-// The samplers themselves are rule legal (quick task 261009-tx9, CONTEXT D4)
+// The samplers themselves are rule legal
 // ---------------------------------------------------------------------------
 
 /**
@@ -2712,7 +2706,7 @@ describe("champJointLock: the divisioned samplers obey the backup robot rule", (
 
     const illegal: readonly { readonly label: string; readonly future: RecordedFuture; readonly message: RegExp }[] = [
       {
-        // The 261009-kt3 reading R5 future: u1 on 11's division roster and q2 on its finals roster.
+        // Two backups on one alliance: u1 on 11's division roster and q2 on its finals roster.
         label: "a second backup on one alliance",
         future: built(
           [
@@ -2733,7 +2727,7 @@ describe("champJointLock: the divisioned samplers obey the backup robot rule", (
         message: /^L2: a backup on alliance 12 with no row in its division$/,
       },
       {
-        // The 261009-kt3 seat open to any rival: a pick of eliminated alliance 25 on the losing finals alliance.
+        // A seat open to any rival: a pick of eliminated alliance 25 on the losing finals alliance.
         label: "a confirmed pick of an eliminated alliance as a backup",
         future: built([{ team: "d2a5m1", alliance: 21, finalsOnly: true }], [["d2a5m1", 30]]),
         message: /^d2a5m1: a confirmed pick of alliance 25 is a backup on alliance 21$/,
@@ -3014,13 +3008,12 @@ describe("champJointLock: divisioned exhaustive soundness E3 with AWARDED rivals
       }
     }
     console.log(
-      `[261010-d7r E3 awarded] fields 8 | teams ${String(teams)} | awarded rivals ${String(awardedTotal)} | futures ${String(counters.futures)} | teams on their bound ${String(onTheBound)} | bound with the rule below the bound without it ${String(ruleTighter)} | above it ${String(withoutBelowWith)}`
+      `[E3 awarded] fields 8 | teams ${String(teams)} | awarded rivals ${String(awardedTotal)} | futures ${String(counters.futures)} | teams on their bound ${String(onTheBound)} | bound with the rule below the bound without it ${String(ruleTighter)} | above it ${String(withoutBelowWith)}`
     );
     expect(withoutBelowWith).toBe(0);
-    // Pinned as the run shows (the planner's prototype read the same): the fields, the awarded rivals and the futures.
+    // Pinned as the run shows: the fields, the awarded rivals and the futures.
     expect({ teams, awardedTotal, futures: counters.futures }).toEqual({ teams: 256, awardedTotal: 69, futures: 3_821_696 });
-    // Since quick task 261010-l0s (every rival counted once) 74 teams are on their bound, where 52 were, and the
-    // rule tightens the bound for 16, where it was 17: the bound without the rule came down onto it for one team.
+    // With every rival counted once, 74 teams are on their bound and the rule tightens the bound for 16.
     expect({ onTheBound, ruleTighter }).toEqual({ onTheBound: 74, ruleTighter: 16 });
   }, 600_000);
 });
@@ -3196,24 +3189,22 @@ describe("champJointLock: brute force soundness on small instances with awarded 
       expect(most, failures.at(-1) ?? `seed ${String(seed)}`).toBeLessThanOrEqual(bound);
     }
     console.log(
-      `[261010-d7r brute force] instances ${String(INSTANCES)} | with a listed only pick ${String(withListedOnly)} | with an awarded rival ${String(withAwarded)} | the bound is reached at ${String(onBound)} | the bound is below a legal future at ${String(failures.length)} | mean slack ${(slackTotal / INSTANCES).toFixed(3)}`
+      `[brute force] instances ${String(INSTANCES)} | with a listed only pick ${String(withListedOnly)} | with an awarded rival ${String(withAwarded)} | the bound is reached at ${String(onBound)} | the bound is below a legal future at ${String(failures.length)} | mean slack ${(slackTotal / INSTANCES).toFixed(3)}`
     );
     expect(failures).toEqual([]);
-    // The instances are not vacuous. Pinned as the run shows. Until the listed only picks joined the draw (two more
-    // kinds of rival after the free ones, which moves the seeded stream) these read 14,577 with an awarded rival.
-    // THE BOUND IS REACHED AT EVERY INSTANCE since quick task 261010-l0s: it is the exact maximum of what it models.
-    // Until then it was reached at 19,693; at the other 307 a rival was counted once on a seat and once more as the
-    // winner's backup.
+    // The instances are not vacuous. Pinned as the run shows.
+    // THE BOUND IS REACHED AT EVERY INSTANCE: it is the exact maximum of what it models. A bound that counted a
+    // rival once on a seat and once more as the winner's backup would miss it at 307 of them.
     expect({ withListedOnly, withAwarded, onBound }).toEqual({ withListedOnly: 16_657, withAwarded: 16_641, onBound: INSTANCES });
   }, 120_000);
 });
 
 // ===========================================================================
-// Quick task 261010-d7r, finding F-D: a listed pick that is not confirmed is
+// A listed pick that is not confirmed is
 // paid its decided alliance's value or takes another seat, never both
 // ===========================================================================
 
-describe("champJointLock: a listed pick that is not confirmed is read at its placed alliance's settled value OR on another seat, never both (261010-d7r, F-D)", () => {
+describe("champJointLock: a listed pick that is not confirmed is read at its placed alliance's settled value OR on another seat, never both", () => {
   /** Alliance 1 wins with four members (no fill in). Alliance 2 is paid 75 and has one seat. u is on no alliance. */
   const placedInput = (floor: number, listed: boolean, overrides: Partial<JointLockInput> = {}): JointLockInput =>
     minimalInput({
@@ -3392,7 +3383,7 @@ describe("champJointLock: a listed pick that is not confirmed is read at its pla
     expect(onWinnerInstances).toBeGreaterThan(100);
     // The placed alliance's reading is not vacuous on these instances: it lowers some bounds.
     expect(lower).toBeGreaterThan(0);
-    // A requirement since quick task 261010-l0s. It read 10 until then.
+    // A requirement: the winner reading never raises a bound.
     expect(raisedByTheWinnerReading).toBe(0);
   }, 60_000);
 
@@ -3428,7 +3419,7 @@ describe("champJointLock: a listed pick that is not confirmed is read at its pla
   }, 120_000);
 });
 
-describe("champJointLock: when the proof stops (261010-d7r, findings F-B and F-C)", () => {
+describe("champJointLock: when the proof stops", () => {
   it("jointProofStillRuns: true while the championship's own Awards are open, true while another key's are, false only once every key's Awards are final", () => {
     // Its own Awards open: it runs whatever the other keys read.
     expect(jointProofStillRuns(false, false)).toBe(true);
@@ -3860,7 +3851,7 @@ describe("champJointLock: every rival is counted once", () => {
   /** T and what the hand built instances share. */
   const onceInput = (overrides: Partial<JointLockInput> & Pick<JointLockInput, "pool" | "alliances">): JointLockInput => minimalInput({ pointsSlots: 99, ...overrides });
 
-  it("the winner's fill in beside a seat (warning W1 of quick task 261010-d7r): T passes a free rival, which then counts once, not once on a seat and once as the winner's backup", () => {
+  it("the winner's fill in beside a seat: T passes a free rival, which then counts once, not once on a seat and once as the winner's backup", () => {
     // w is the one candidate winner's member, with two spare seats. Alliance 2 is paid 75 and has one spare seat; its
     // members p1 and p2 are far below T. f is free and five points ahead of T, then ten short once T gains fifteen.
     const at = (floor: number): JointLockInput =>
@@ -3990,7 +3981,7 @@ describe("champJointLock: every rival is counted once", () => {
         }
       }
     }
-    console.log(`[261010-l0s the model enumerated] single: teams ${String(tally.single.checked)}, left out as too large ${String(tally.single.tooLarge)} | divisioned: teams ${String(tally.divisioned.checked)}, left out ${String(tally.divisioned.tooLarge)}`);
+    console.log(`[the model enumerated] single: teams ${String(tally.single.checked)}, left out as too large ${String(tally.single.tooLarge)} | divisioned: teams ${String(tally.divisioned.checked)}, left out ${String(tally.divisioned.tooLarge)}`);
     // Pinned as the run shows.
     expect(tally).toEqual({ single: { checked: 13_899, tooLarge: 2_378 }, divisioned: { checked: 17_628, tooLarge: 10_913 } });
   }, 120_000);
@@ -4018,11 +4009,11 @@ describe("champJointLock: every rival is counted once", () => {
         }
       }
     }
-    console.log(`[261010-l0s against the proof of before the matching] ${ONCE_SHAPES.map((shape) => `${shape}: ${String(tally[shape].compared)} compared, ${String(tally[shape].lower)} lower, by up to ${String(tally[shape].largestDrop)}`).join(" | ")}`);
+    console.log(`[against the bound before the matching] ${ONCE_SHAPES.map((shape) => `${shape}: ${String(tally[shape].compared)} compared, ${String(tally[shape].lower)} lower, by up to ${String(tally[shape].largestDrop)}`).join(" | ")}`);
     // THE REQUIREMENT. A bound ABOVE the oracle is a LOOSENED proof: a finding, never a pin to move.
     expect(above).toEqual([]);
-    // Not vacuous: the oracle is strictly above the bound somewhere in every shape, which is the defect that task
-    // closed. Pinned as the run shows.
+    // Not vacuous: the oracle is strictly above the bound somewhere in every shape, which is the double
+    // count the matching removes. Pinned as the run shows.
     expect(tally).toEqual({
       single: { compared: 16_277, lower: 714, largestDrop: 2 },
       divisioned: { compared: 28_541, lower: 6_722, largestDrop: 6 },
@@ -4123,7 +4114,7 @@ describe("champJointLock: every rival is counted once", () => {
       }
     }
     const lines = [...tallies].sort(([a], [b]) => a.localeCompare(b)).map(([key, tally]) => `${key}: ${String(tally.checks)} compared, ${String(tally.rises)} rises, ${String(tally.falls)} falls`);
-    console.log(`[261010-l0s the two properties] ${lines.join(" | ")}`);
+    console.log(`[the two properties] ${lines.join(" | ")}`);
     // THE REQUIREMENT: no bound rises, in any shape, over any of the three kinds of transition.
     expect({ rises: [...tallies].filter(([, tally]) => tally.rises > 0).map(([key, tally]) => `${key}: ${String(tally.rises)}`), firstRises }).toEqual({ rises: [], firstRises: [] });
     // Not vacuous, and at least 300,000 comparisons for each property. The counts are pinned as the run shows.
@@ -4146,16 +4137,16 @@ describe("champJointLock: every rival is counted once", () => {
 });
 
 // ===========================================================================
-// A pick TBA has paid for an alliance's playoffs is on that alliance (quick task 261010-l0s, finding F2)
+// A pick TBA has paid for an alliance's playoffs is on that alliance
 // ===========================================================================
 
-describe("champJointLock: a pick TBA has paid for an alliance's playoffs is on that alliance (261010-l0s, finding F2)", () => {
+describe("champJointLock: a pick TBA has paid for an alliance's playoffs is on that alliance", () => {
   it("confirmedPicks: a listed team is confirmed by its alliance selection points or by TBA's payment for that alliance's playoffs, either one, in the list's own order", () => {
     const holds = new Set(["a", "b", "c"]);
     const paid = new Set(["d", "b"]);
     const of = (set: ReadonlySet<string>) => (teamKey: string) => set.has(teamKey);
     expect(confirmedPicks(["a", "b", "c", "d"], of(holds), of(paid))).toEqual(["a", "b", "c", "d"]);
-    // Nobody paid: the rule of before quick task 261010-l0s, alliance selection points alone.
+    // Nobody paid: alliance selection points alone confirm.
     expect(confirmedPicks(["a", "b", "c", "d"], of(holds), () => false)).toEqual(["a", "b", "c"]);
     // A backup holds no alliance selection points: the payment alone confirms it, and a listed team TBA paid nothing stays out.
     expect(confirmedPicks(["d", "e"], () => false, of(paid))).toEqual(["d"]);
@@ -4235,17 +4226,17 @@ describe("champJointLock: a pick TBA has paid for an alliance's playoffs is on t
 });
 
 // ===========================================================================
-// Quick task 261010-l0s, CONTEXT D5 (the plan check's addendum): a brute force
+// A brute force
 // over RULE LEGAL FUTURES with TWO SEAT GROUPS
 // ===========================================================================
 
-describe("champJointLock: brute force soundness over rule legal futures with TWO seat groups (261010-l0s, CONTEXT D5)", () => {
+describe("champJointLock: brute force soundness over rule legal futures with TWO seat groups", () => {
   /**
    * WHY THIS TEST EXISTS. `modelMostTakers` above enumerates the same
    * ALLOCATION reading the matching solves, so the bound being equal to it
    * says the matching is exact and nothing about the rules. The brute force
-   * of quick task 261010-d7r enumerates futures, but with one seat group.
-   * Two of the three double counts quick task 261010-l0s closed need two
+   * above enumerates futures, but with one seat group.
+   * Two of the three double counts the matching rules out need two
    * groups to show (a rival no group names, a listed pick on an alliance
    * still in its bracket). So this test enumerates FUTURES, never
    * allocations, on small instances that always have two seat groups, and
@@ -4298,7 +4289,7 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
    * here), which is never fewer than the one the backup robot rule allows, so
    * every rule legal seating is among those enumerated. On top of each
    * seating the awards are added in closed form, exactly as the brute force
-   * of quick task 261010-d7r adds them: `min(non takers, C + min(K, non
+   * with one seat group adds them: `min(non takers, C + min(K, non
    * takers that are not awarded and are within one judged award of T))`. That
    * closed form is itself checked against every hand out of the awards
    * enumerated, at the first seating of every order and at every 257th
@@ -4318,8 +4309,8 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
    *     away, which only raises its count. Every rule legal future is one of
    *     these too. Under this reading the bound is not only never below a
    *     future, it is REACHED at every instance: it is the exact maximum over
-   *     the futures it reads, so no rival is counted twice. That is the claim
-   *     of quick task 261010-l0s, held here from futures and not from
+   *     the futures it reads, so no rival is counted twice. That claim
+   *     is held here from futures and not from
    *     allocations.
    *
    * WHERE T ONLY LISTS ON THE WINNER the futures counted are those where T
@@ -4694,7 +4685,7 @@ describe("champJointLock: brute force soundness over rule legal futures with TWO
     const lineOf = (tally: ReadingTally): string =>
       `futures ${String(tally.futures)}, award hand outs enumerated at ${String(tally.handOutChecks)} seatings, the bound reached at ${String(tally.onBound)}, mean slack ${(tally.slack / Math.max(1, seen.run)).toFixed(3)}`;
     console.log(
-      `[261010-l0s two seat groups] instances ${String(seen.run)} (left out as too large ${String(seen.tooLarge)}) | two frames ${String(seen.twoFrames)} | an enumerated alliance ${String(seen.enumerated)} | a listed pick that is not confirmed ${String(seen.listed)} | a team no group names ${String(seen.unnamed)} | a listed only pick ${String(seen.listedOnly)} | an awarded rival ${String(seen.awarded)} | a slot only rival ${String(seen.slotOnly)} | T only listed by a candidate winner ${String(seen.tOnlyListed)} | no frame against T ${String(seen.noFrameAgainstT)} | RULE LEGAL: ${lineOf(ruleLegal)} | THE PROOF'S OWN READING OF A LISTED PICK'S SEAT: ${lineOf(proofsOwn)} | the bound is below a future at ${String(failures.length)} | award hand outs differing from the closed form ${String(handOutMismatches)}`
+      `[two seat groups] instances ${String(seen.run)} (left out as too large ${String(seen.tooLarge)}) | two frames ${String(seen.twoFrames)} | an enumerated alliance ${String(seen.enumerated)} | a listed pick that is not confirmed ${String(seen.listed)} | a team no group names ${String(seen.unnamed)} | a listed only pick ${String(seen.listedOnly)} | an awarded rival ${String(seen.awarded)} | a slot only rival ${String(seen.slotOnly)} | T only listed by a candidate winner ${String(seen.tOnlyListed)} | no frame against T ${String(seen.noFrameAgainstT)} | RULE LEGAL: ${lineOf(ruleLegal)} | THE PROOF'S OWN READING OF A LISTED PICK'S SEAT: ${lineOf(proofsOwn)} | the bound is below a future at ${String(failures.length)} | award hand outs differing from the closed form ${String(handOutMismatches)}`
     );
     // THE REQUIREMENT: no legal future above the bound, in either reading.
     expect(failures).toEqual([]);

@@ -305,16 +305,12 @@ describe("live played rows equal the offline publisher's rows", () => {
   });
 
   /**
-   * THIS HALF NOW DESCRIBES WHAT THE *PUBLISHER* WRITES, not what a live tick
-   * writes, and quick task 260923-3w6 reinstated them, so
-   * this is once again a claim about what the live tick actually writes: the
+   * A claim about what the live tick writes: the
    * played row a live team-season write produces equals the publisher's own,
    * field for field, minus an exception list expressed as data.
    *
-   * The BROWSER half of this claim is gone with the derivation it measured
-   * (`apps/web/src/lib/liveTeamSeason.test.ts`, deleted by quick task
-   * 260923-3w7): the page reads the published row rather than rebuilding it, so
-   * there is no second implementation left to hold to this definition.
+   * The page reads the published row rather than rebuilding it, so
+   * there is no second implementation to hold to this definition.
    */
   it("team-season (the PUBLISHER's row, the definition the browser derivation is measured against): every played row has the offline key list minus coldStart, and the same values", () => {
     const offline = offlineTeamSeason(fold, lookups).events[0]!.matches;
@@ -335,8 +331,8 @@ describe("live played rows equal the offline publisher's rows", () => {
 });
 
 /**
- * Offseason (TBA event type 99) became a base tier RP event in quick task
- * 261004-uyc, so the played row a tick writes for an offseason match must again
+ * Offseason (TBA event type 99) is a base tier RP event,
+ * so the played row a tick writes for an offseason match must
  * equal the publisher's, and carry the same per bonus flags a regional's would.
  * The control above is the Regional; this block changes the event type and nothing
  * else.
@@ -398,8 +394,8 @@ describe("a match TBA reports no time for", () => {
       season: SEASON,
       matches: [],
       // A fully PRICED prior row, because that is the only upcoming shape the
-      // schema admits since quick task 260923-3w7 — the schedule-only shape this
-      // fixture used to carry is unrepresentable. Only its `sortTime` matters here.
+      // schema admits. A schedule-only row
+      // is unrepresentable. Only its `sortTime` matters here.
       upcoming: [
         {
           matchKey: QM.key,

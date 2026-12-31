@@ -1,12 +1,11 @@
 /**
- * A district event under 24 real teams prices at every stage (quick task
- * 261007-4qr).
+ * A district event under 24 real teams prices at every stage.
  *
- * Since 261006-2t0 the simulated roster is the teams on a qualification row,
- * so a small event (2023gaalb, 2024vapor, 2025ncash, 2026mefal, 2026txmca) no
- * longer counts its playoff-only demo robots, and the core refused it outright
- * with `InsufficientRosterError`. That cost the whole district its range call
- * on both Locks tabs. The core now seats whole real alliances at the top seeds
+ * The simulated roster is the teams on a qualification row,
+ * so a small event (2023gaalb, 2024vapor, 2025ncash, 2026mefal, 2026txmca) does
+ * not count its playoff-only demo robots. Refusing it outright
+ * with `InsufficientRosterError` would cost the whole district its range call
+ * on both Locks tabs. The core seats whole real alliances at the top seeds
  * and leaves the bottom seeds as filler that forfeits, which is what those
  * events actually did, and a demo key on a published alliance is filler too.
  *

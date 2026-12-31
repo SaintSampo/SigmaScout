@@ -1,6 +1,6 @@
 /**
  * The verdict drawer's three components (sketch 025 variant
- * A, quick task 261006-lxp), rendered directly over synthetic data: a two lump
+ * A), rendered directly over synthetic data: a two lump
  * grand total on 0..425, a qualification lump at the 22 point cap, and a five
  * row playoff list with a zero row.
  */

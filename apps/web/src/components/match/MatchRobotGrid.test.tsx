@@ -1,6 +1,5 @@
 /**
- * `MatchRobotGrid` coverage (260909-tiq-PLAN.md Task 2's `<behavior>`
- * contract) — a PURE function of its props, so this test needs no query
+ * `MatchRobotGrid` coverage — a PURE function of its props, so this test needs no query
  * client, only the shared router harness for the team-number `Link`.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -200,7 +199,7 @@ describe("MatchRobotGrid", () => {
   });
 
   /**
-   * Quick task 260917-2f4: "for SPR, Sigma should be stored and displayed
+   * The rule: "for SPR, Sigma should be stored and displayed
    * anywhere Total is". The per-robot Total cell reads its Sigma from the SAME
    * `metricHistory` row the Total itself came from (`preMatch.metrics`), so
    * both halves of the pill share one as-of instant — never the season-final

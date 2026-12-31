@@ -1,7 +1,7 @@
 /**
  * Preseason Week 0 play (TBA `event_type` 100) is PREDICTED and never FOLDED
- * (`foldsIntoRatings`, quick task 260919-368). Until then every season's 11 to
- * 52 Week 0 matches moved the ratings official week 1 was predicted from.
+ * (`foldsIntoRatings`). Folded, every season's 11 to
+ * 52 Week 0 matches would move the ratings official week 1 is predicted from.
  *
  * What is pinned here, at every level a fold happens:
  *   - each algorithm's `update` returns the SAME state object for a type 100

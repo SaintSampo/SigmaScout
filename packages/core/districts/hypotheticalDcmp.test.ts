@@ -282,7 +282,7 @@ describe("the tuning grid and the walk-forward tuning", () => {
   });
 });
 
-describe("the judged award ceiling (quick task 261009-2tr, CONTEXT D3)", () => {
+describe("the judged award ceiling", () => {
   it("counts FNC 2026's twelve judged awards from its 306 award points", () => {
     expect(dcmpJudgedAwardPoints(2026)).toBe(15);
     expect(dcmpJudgedAwardCount({ season: 2026, awardPointsTotal: 306, impact: 1, engineeringInspiration: 2, rookieAllStar: 2 })).toBe(12);

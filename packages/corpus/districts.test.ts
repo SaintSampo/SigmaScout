@@ -1,6 +1,6 @@
 /**
- * Corpus accessor tests for the three district tables (quick task 260905-lic
- * Task 1): `upsertDistrict`/`selectDistrictsForYear`,
+ * Corpus accessor tests for the three district tables:
+ * `upsertDistrict`/`selectDistrictsForYear`,
  * `upsertDistrictRanking`/`selectDistrictRankings`,
  * `upsertEventTeam`/`selectEventTeamsForEvents`. Mirrors
  * `integrity.test.ts`'s temp-corpus fixture shape — a fresh `openCorpus` per

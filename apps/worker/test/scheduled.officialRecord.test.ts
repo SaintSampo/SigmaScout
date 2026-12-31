@@ -344,7 +344,7 @@ describe("mergeTeamSeasonArtifact — Sigma on appended history rows", () => {
 
 /**
  * A newly played match REPLACES the publisher's unplayed row for that match
- * in place (260915-isq DD-3), so a live tick never leaves a team's event with
+ * in place, so a live tick never leaves a team's event with
  * a duplicate row, and the played row keeps the offline chronological
  * position. Every other row, unplayed ones included, is left as published.
  */

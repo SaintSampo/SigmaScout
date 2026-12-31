@@ -281,8 +281,8 @@ describe("bakeDistrictEvent — the all-or-nothing roster decision, one reason a
     expect(outcome.reason).toBe("roster-out-of-generator-range");
   });
 
-  // Quick task 261007-il9 retired the old 20 team refusal: an eight alliance
-  // roster under 24 teams now bakes under the core's short roster rule, and
+  // There is no 20 team refusal: an eight alliance
+  // roster under 24 teams bakes under the core's short roster rule, and
   // the bake refuses only what `insufficientRosterReason` refuses.
   it("a roster smaller than its eight alliances is refused with the simulation's own reason", () => {
     const tiny = ROSTER.slice(0, 7);

@@ -65,8 +65,7 @@ describe("Ribbon", () => {
     // GitHub repo link (no text content, aria-label only) is the sixth link
     // overall. 2026-09-05: slot three (then
     // Districts' predecessor slot) was renamed Compare -> Methodology, now a
-    // guide hub rather than a direct link to the accuracy tables. Revision R2
-    // (quick task 260905-lic Task R2b, user decision) then moved Districts
+    // guide hub rather than a direct link to the accuracy tables. Districts sits
     // ahead of Methodology: the fixed order is Teams, Events, Locks (the Districts route, renamed 2026-09-10),
     // Methodology.
     const links = screen.getAllByRole("link");

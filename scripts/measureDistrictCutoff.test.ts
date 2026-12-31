@@ -1,7 +1,5 @@
 /**
- * `measureDistrictCutoff.ts`' coverage (fast task 261006, todo
- * `district-cutoff-line-backtest`; rebuilt on the as-of path by quick task
- * 261014-hx6).
+ * `measureDistrictCutoff.ts`' coverage. The backtest runs on the as-of path.
  *
  * JOBS:
  *
@@ -120,7 +118,7 @@ const eventFixturesPresent = existsSync(`${FIXTURE_DIR}/event-2026wabon.json`);
  * the midpoint rule, which reads each team's median predicted total, moved
  * from [59, 58, 57, 57].
  *
- * Re-recorded 2026-10-15 for the one award slate (261014-qje, approved by
+ * Re-recorded 2026-10-15 for the one award slate (approved by
  * Jacob): district event awards now draw from the slate, so simulated moved
  * from [62, 62, 62, 60] and midpoint from [59, 57, 56, 56].
  *

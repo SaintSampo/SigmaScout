@@ -127,9 +127,8 @@ describe("withPercentiles", () => {
     expect(Number.isInteger(pct! * 10)).toBe(true);
   });
 
-  // Quick task 260909-tgf, Task 1: `withPercentiles` gains direction
-  // awareness (D2). These two tests pin the higher-is-better regression and
-  // add the first lower-is-better assertion.
+  // `withPercentiles` is direction aware. These two tests pin the
+  // higher-is-better case and the lower-is-better case.
   it("REGRESSION PIN: a two-team record on TOTAL_METRIC_KEY still produces exactly the percentiles it produced before direction-awareness -- higher value -> higher percentile", () => {
     const metrics: TeamMetrics = {
       frc1: { [TOTAL_METRIC_KEY]: { value: 10 } },

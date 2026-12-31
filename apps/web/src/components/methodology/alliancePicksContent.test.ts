@@ -11,7 +11,7 @@
  * and every tooltip the charts can show included.
  *
  * NUMBERS come in two kinds. The measured scores are pinned by equality
- * against the 261014-mji SUMMARY's pooled rows. The pick table is NOT pinned:
+ * against the pick draft measurement's pooled rows. The pick table is NOT pinned:
  * it is read from `PICK_POSITION_COUNTS`, so the test recomputes the caption's
  * figures from that module independently and checks the page states them.
  */
@@ -53,14 +53,14 @@ const EM_DASH = "—";
 
 const EXPECTED_SECTION_IDS = ["the-pick-table", "how-it-scores", "what-it-leaves-out"];
 
-/** The 261014-mji SUMMARY's POOLED rows for arms (a), (b) and (c), hand typed. */
+/** The pick draft measurement's POOLED rows for arms (a), (b) and (c), hand typed. */
 const EXPECTED_RESULTS_ROWS = [
   ["Best SPR left, every time", "0.1327", "0.6197", "86.73%"],
   ["Weighted draft", "0.0917", "0.2886", "86.95%"],
   ["Best qualification rank left, every time", "0.1865", "0.8672", "81.35%"],
 ];
 
-/** The 261014-mji SUMMARY's "Calibration, pooled" block, hand typed: said, happened, teams. */
+/** The pick draft measurement's "Calibration, pooled" block, hand typed: said, happened, teams. */
 const EXPECTED_FIXED_ORDER = [
   [0, 20.0, 5772],
   [100, 90.1, 11640],

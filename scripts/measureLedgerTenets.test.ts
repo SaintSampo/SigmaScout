@@ -383,7 +383,7 @@ if (!CORPUS_PRESENT) {
       expect(sweeps.flatMap((s) => s.violations)).toEqual([]);
     });
 
-    it("locks teams on the POOLED argument alone, so 260925-pl6's gain is measured rather than assumed", () => {
+    it("locks teams on the POOLED argument alone, so the pooled argument's gain is measured rather than assumed", () => {
       expect(census.lockedByPooledOnly).toBeGreaterThanOrEqual(MEASURED_LOCKED_BY_POOLED_ONLY);
       expect(census.positionsWithPooledOnlyLock).toBeGreaterThanOrEqual(MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK);
       // A zero pool would mean every pooled lock came from the unreachable cost branch.

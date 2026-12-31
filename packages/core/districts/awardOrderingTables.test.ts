@@ -1,8 +1,6 @@
 /**
  * The award point constants and the stack fold: pure, synthetic, no corpus.
- * The ordering tables, their lookups and their tests were deleted in quick
- * task 261014-qje (replaced by the one award slate, `awardSlate.ts`); these
- * tests cover the exports that remain.
+ * The award odds themselves come from the one award slate, `awardSlate.ts`.
  */
 import { describe, expect, it } from "vitest";
 import { AWARD_POINT_SUPPORT, DISTRICT_POINT_AWARD_VALUES } from "./awardBaseRates.js";

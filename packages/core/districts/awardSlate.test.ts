@@ -332,8 +332,8 @@ describe("slateAssignments", () => {
 });
 
 /**
- * HEAD's 261014-i8i `dcmpSlateAssignments`, restated with lift 1 everywhere:
- * the reference the Q-08 room rule changes only where an 8 point candidate
+ * The earlier `dcmpSlateAssignments`, restated with lift 1 everywhere:
+ * the reference the room rule changes only where an 8 point candidate
  * also has an Impact chance.
  */
 function legacyDcmpAssignmentsAtLiftOne(field: readonly { teamKey: string }[], rookies: ReadonlySet<string>, slate: AwardSlateInput): { impact: number; eight: number; judged: number }[] {

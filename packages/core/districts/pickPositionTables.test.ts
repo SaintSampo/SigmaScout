@@ -11,8 +11,8 @@ describe("PICK_POSITION_COUNTS, the weighted pick draft's tables", () => {
     }
   });
 
-  it("holds the turns quick task 261014-mji scored, season by season", () => {
-    // Turn counts and position 1 shares as printed by the measurement (261014-mji-SUMMARY.md).
+  it("holds the turns the measurement scored, season by season", () => {
+    // Turn counts and position 1 shares as printed by the measurement.
     const measured: Record<number, [number, number, number]> = {
       2023: [4016, 29.5, 23.0],
       2024: [4896, 31.3, 23.6],

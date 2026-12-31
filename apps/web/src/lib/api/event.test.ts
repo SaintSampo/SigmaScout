@@ -87,13 +87,9 @@ describe("fetchEventArtifact", () => {
   });
 
   /**
-   * THE INVERSE OF THE CASE THAT STOOD HERE. 260915-m4j's DD-1 case asserted that
-   * a Worker-written artifact with SCHEDULE-ONLY upcoming rows fetched and parsed,
-   * unpriced, with one `event-upcoming-pricing-failed` warning — because the tick
-   * wrote rows with no prediction and the browser priced them from a `state`
-   * block. The tick prices its own rows again and there is one event
-   * schema, so the honest claim is the opposite one: such an artifact
-   * must NOT parse, because it could only be produced by a regression in the tick.
+   * An artifact with SCHEDULE-ONLY upcoming rows must NOT parse. The tick
+   * prices its own rows and there is one event schema, so such an artifact
+   * could only be produced by a regression in the tick.
    */
   it("an artifact with schedule-only upcoming rows FAILS validation: the tick's pricing is not optional", async () => {
     const artifact = {
@@ -105,7 +101,7 @@ describe("fetchEventArtifact", () => {
   });
 
   it("a STALE `state` block on a pre-reversal artifact parses and is dropped, with no warning of any kind", async () => {
-    // Every event artifact published before 260923-3w6 still carries one in R2
+    // An event artifact from before the tick priced its own rows still carries one in R2
     // until its next republish, so this is the compatibility path, not a corner.
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const artifact = {

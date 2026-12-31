@@ -528,7 +528,7 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
     () => {
       const { stops, tally } = latticeTotals("on");
       console.log(
-        `[261010-d7r group A, rules on] championships ${String(DIVISIONED.length)} | stops ${String(stops)} | readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)} | applied then refused ${String(tally.appliedThenRefused)}`
+        `[joint monotone group A, rules on] championships ${String(DIVISIONED.length)} | stops ${String(stops)} | readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)} | applied then refused ${String(tally.appliedThenRefused)}`
       );
       expectMonotone("every divisioned championship", tally);
       // `stops` counts the added reading. The proof goes from applied to refused only over the edges into the
@@ -555,7 +555,7 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
     () => {
       const { tally, lostByDistrict } = latticeTotals("awardedRuleOff");
       console.log(
-        `[261010-d7r group A, awarded rule OFF] readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | flag edges with a margin drop ${String(tally.edgesWithADrop.flag)}, stop edges ${String(tally.edgesWithADrop.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group A, awarded rule OFF] readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | flag edges with a margin drop ${String(tally.edgesWithADrop.flag)}, stop edges ${String(tally.edgesWithADrop.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`
       );
       // The mutation is caught.
       expect(tally.lost.flag).toBeGreaterThan(0);
@@ -609,7 +609,7 @@ describe("GROUP A, the awards order test: the 16 divisioned championships of 202
       const on = latticeTotals("on", "intoTheFinalsAwards");
       const { tally, lostByDistrict } = latticeTotals("stopRuleOff", "intoTheFinalsAwards");
       console.log(
-        `[261010-d7r group A, stop rule OFF] readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group A, stop rule OFF] readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | distinct district and team pairs lost ${String(tally.lostTeams.size)} | by district ${JSON.stringify(lostByDistrict)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
       expectMonotone("every divisioned championship, into the finals' Awards final", on.tally);
       // The mutation is caught.
@@ -775,7 +775,7 @@ describe("GROUP B, divisions out of step: some divisions finished, their awards 
       const two = outOfStepTotals(TWO_DIVISION, true, "on");
       const four = outOfStepTotals(FOUR_DIVISION, false, "on");
       console.log(
-        `[261010-d7r group B, rules on] two division championships ${String(TWO_DIVISION.length)}: readings ${String(two.tally.readings)}, flag edges ${String(two.tally.edges.flag)}, stop edges ${String(two.tally.edges.stop)}, Locked lost ${String(two.tally.lost.flag + two.tally.lost.stop)}, margin drops ${String(two.tally.marginDrops)} | FIM seasons ${String(FOUR_DIVISION.length)}, one division ahead: readings ${String(four.tally.readings)}, flag edges ${String(four.tally.edges.flag)}, stop edges ${String(four.tally.edges.stop)}, Locked lost ${String(four.tally.lost.flag + four.tally.lost.stop)}, margin drops ${String(four.tally.marginDrops)}`
+        `[joint monotone group B, rules on] two division championships ${String(TWO_DIVISION.length)}: readings ${String(two.tally.readings)}, flag edges ${String(two.tally.edges.flag)}, stop edges ${String(two.tally.edges.stop)}, Locked lost ${String(two.tally.lost.flag + two.tally.lost.stop)}, margin drops ${String(two.tally.marginDrops)} | FIM seasons ${String(FOUR_DIVISION.length)}, one division ahead: readings ${String(four.tally.readings)}, flag edges ${String(four.tally.edges.flag)}, stop edges ${String(four.tally.edges.stop)}, Locked lost ${String(four.tally.lost.flag + four.tally.lost.stop)}, margin drops ${String(four.tally.marginDrops)}`
       );
       expectMonotone("the two division championships", two.tally);
       expectMonotone("the FIM seasons", four.tally);
@@ -795,7 +795,7 @@ describe("GROUP B, divisions out of step: some divisions finished, their awards 
     () => {
       const { tally } = outOfStepTotals(TWO_DIVISION, true, "awardedRuleOff");
       console.log(
-        `[261010-d7r group B, awarded rule OFF] two division championships: readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group B, awarded rule OFF] two division championships: readings ${String(tally.readings)} | Locked lost over flag edges ${String(tally.lost.flag)}, over stop edges ${String(tally.lost.stop)} | team margins dropped ${String(tally.marginDrops)}, the largest by ${String(tally.largestDrop)}\n${tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
       // The mutation is caught.
       expect(tally.lost.flag + tally.lost.stop).toBeGreaterThan(0);
@@ -960,7 +960,7 @@ function twoChampionshipLattice(mode: RuleMode): TwoChampionshipResult {
   return result;
 }
 
-describe("GROUP C, two championships with one finishing first: 2026 California, one championship's Awards final while the other is still playing (quick task 261010-d7r, finding F-C)", () => {
+describe("GROUP C, two championships with one finishing first: 2026 California, one championship's Awards final while the other is still playing", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -986,7 +986,7 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
     "one championship finished while the other stands at each sweep stop: the proof is applied on both sides of every edge, no held team is lost and no margin drops",
     () => {
       const { stops, tally, lines } = oneFinishingFirst("on");
-      console.log(`[261010-d7r group C, rules on] one championship finishing first\n${lines.map((line) => `  ${line}`).join("\n")}\n  flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)}`);
+      console.log(`[joint monotone group C, rules on] one championship finishing first\n${lines.map((line) => `  ${line}`).join("\n")}\n  flag edges ${String(tally.edges.flag)} | stop edges ${String(tally.edges.stop)} | Locked lost ${String(tally.lost.flag + tally.lost.stop)} | margin drops ${String(tally.marginDrops)}`);
       expectMonotone("2026 California, one championship finishing first", tally);
       // Applied everywhere: the finished championship needs no bracket facts once its Awards are final.
       expect(tally.joint).toEqual({ applied: tally.readings });
@@ -1006,7 +1006,7 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
     "the awards lattice at \"Playoffs final, awards open\": every subset of the two championships read with Awards final, no held team is lost and no margin drops",
     () => {
       const { tally, lines } = twoChampionshipLattice("on");
-      console.log(`[261010-d7r group C, rules on] the awards lattice of the two championships\n${lines.map((line) => `  ${line}`).join("\n")}`);
+      console.log(`[joint monotone group C, rules on] the awards lattice of the two championships\n${lines.map((line) => `  ${line}`).join("\n")}`);
       expectMonotone("2026 California, the awards lattice", tally);
       // With both final the proof stops: no facts are built for a championship whose Awards are final.
       expect(tally.joint).toEqual({ applied: 3, noBracketFacts: 1 });
@@ -1021,7 +1021,7 @@ describe("GROUP C, two championships with one finishing first: 2026 California, 
       const finishing = oneFinishingFirst("stopRuleOff");
       const lattice = twoChampionshipLattice("stopRuleOff");
       console.log(
-        `[261010-d7r group C, stop rule OFF] one finishing first: readings ${String(finishing.tally.readings)} (${JSON.stringify(finishing.tally.joint)}) | Locked lost over flag edges ${String(finishing.tally.lost.flag)}, over stop edges ${String(finishing.tally.lost.stop)} | applied then refused ${String(finishing.tally.appliedThenRefused)}\n${finishing.lines.map((line) => `  ${line}`).join("\n")}\n  the lattice: ${JSON.stringify(lattice.tally.joint)} | Locked lost ${String(lattice.tally.lost.flag)}\n${finishing.tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group C, stop rule OFF] one finishing first: readings ${String(finishing.tally.readings)} (${JSON.stringify(finishing.tally.joint)}) | Locked lost over flag edges ${String(finishing.tally.lost.flag)}, over stop edges ${String(finishing.tally.lost.stop)} | applied then refused ${String(finishing.tally.appliedThenRefused)}\n${finishing.lines.map((line) => `  ${line}`).join("\n")}\n  the lattice: ${JSON.stringify(lattice.tally.joint)} | Locked lost ${String(lattice.tally.lost.flag)}\n${finishing.tally.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
       // The mutation is caught.
       expect(finishing.tally.lost.flag).toBeGreaterThan(0);
@@ -1923,7 +1923,7 @@ const tallyLine = (tally: EdgeTally): string =>
   `readings ${String(tally.readings)} (${JSON.stringify(tally.joint)}) | step edges ${String(tally.edges.step)}, flag edges ${String(tally.edges.flag)} | Locked lost ${String(tally.lost.step + tally.lost.flag)} | margin drops ${String(tally.marginDrops)} | bounds higher ${String(tally.boundRises)} of ${String(tally.boundComparisons)} | floors lower ${String(tally.floorDrops)} of ${String(tally.floorComparisons)} | applied then refused ${String(tally.appliedThenRefused)}`;
 const microPin = (tally: EdgeTally) => ({ readings: tally.readings, edges: tally.edges.step + tally.edges.flag });
 
-describe("GROUP D, the micro step live walks: a championship walked live one fact at a time through the merge's two entry points and the tab's own status code (quick task 261010-d7r, D3 second half, finding F-D, CONTEXT D7)", () => {
+describe("GROUP D, the micro step live walks: a championship walked live one fact at a time through the merge's two entry points and the tab's own status code", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -1972,7 +1972,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const fimNoRow = microTotals([[MICRO_FIM, "finalsOnNoRow"]], "on");
       const fimRegistered = microTotals([[MICRO_FIM, "finalsRegistered"]], "on");
       console.log(
-        `[261010-d7r group D, rules on, the walk]\n  the 31 single championships and California: ${tallyLine(oneEvent.walk)}\n  the 12 two division championships, finals on no row: ${tallyLine(twoNoRow.walk)}\n  the 12 two division championships, finals registered: ${tallyLine(twoRegistered.walk)}\n  2026 FIM, finals on no row: ${tallyLine(fimNoRow.walk)}\n  2026 FIM, finals registered: ${tallyLine(fimRegistered.walk)}`
+        `[joint monotone group D, rules on, the walk]\n  the 31 single championships and California: ${tallyLine(oneEvent.walk)}\n  the 12 two division championships, finals on no row: ${tallyLine(twoNoRow.walk)}\n  the 12 two division championships, finals registered: ${tallyLine(twoRegistered.walk)}\n  2026 FIM, finals on no row: ${tallyLine(fimNoRow.walk)}\n  2026 FIM, finals registered: ${tallyLine(fimRegistered.walk)}`
       );
       for (const [label, totals] of [
         ["the single championships and California", oneEvent],
@@ -2030,7 +2030,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
     () => {
       const all = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
       console.log(
-        `[261010-d7r group D, rules on, the further edges]\n  the Winner before the playoff points: ${tallyLine(all.winnerFirst)}\n  a division's award points before its playoff points: ${tallyLine(all.awardsFirst)} | divisions walked ${String(all.divisionsWalkedAwardsFirst)}, flag held false with no playoff point ${String(all.flagHeldWithoutPlayoffPoints)}, flag raised once they landed ${String(all.flagRaisedWithPlayoffPoints)}\n  the last key's rows arriving mid playoffs: ${tallyLine(all.lateRows)} | the field proof turned true at ${String(all.fieldProofTurnedTrue)} walks, did not at ${JSON.stringify(all.fieldProofDidNotTurnTrue)}`
+        `[joint monotone group D, rules on, the further edges]\n  the Winner before the playoff points: ${tallyLine(all.winnerFirst)}\n  a division's award points before its playoff points: ${tallyLine(all.awardsFirst)} | divisions walked ${String(all.divisionsWalkedAwardsFirst)}, flag held false with no playoff point ${String(all.flagHeldWithoutPlayoffPoints)}, flag raised once they landed ${String(all.flagRaisedWithPlayoffPoints)}\n  the last key's rows arriving mid playoffs: ${tallyLine(all.lateRows)} | the field proof turned true at ${String(all.fieldProofTurnedTrue)} walks, did not at ${JSON.stringify(all.fieldProofDidNotTurnTrue)}`
       );
       expectMonotone("the Winner before the playoff points", all.winnerFirst);
       expectMonotone("a division's award points before its playoff points", all.awardsFirst);
@@ -2065,7 +2065,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
     () => {
       const noRow = microTotals(twoDivisionWalks("finalsOnNoRow"), "awardedRuleOff");
       const registered = microTotals(twoDivisionWalks("finalsRegistered"), "awardedRuleOff");
-      console.log(`[261010-d7r group D, awarded rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
+      console.log(`[joint monotone group D, awarded rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
       // The mutation is caught.
       expect(registered.walk.lost.step + registered.walk.lost.flag).toBeGreaterThan(0);
       expect(registered.walk.marginDrops).toBeGreaterThan(0);
@@ -2084,7 +2084,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
     () => {
       const noRow = microTotals(twoDivisionWalks("finalsOnNoRow"), "stopRuleOff");
       const registered = microTotals(twoDivisionWalks("finalsRegistered"), "stopRuleOff");
-      console.log(`[261010-d7r group D, stop rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
+      console.log(`[joint monotone group D, stop rule OFF] finals on no row: ${tallyLine(noRow.walk)} | by district ${JSON.stringify(noRow.lostByDistrict)}\n  finals registered: ${tallyLine(registered.walk)} | by district ${JSON.stringify(registered.lostByDistrict)}\n${registered.walk.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`);
       // The mutation is caught.
       expect(noRow.walk.lost.step + noRow.walk.lost.flag).toBeGreaterThan(0);
       expect(registered.walk.lost.step + registered.walk.lost.flag).toBeGreaterThan(0);
@@ -2108,7 +2108,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const twoRegistered = microTotals(twoDivisionWalks("finalsRegistered"), "listedRuleOff");
       const fim = microTotals([[MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "listedRuleOff");
       console.log(
-        `[261010-d7r group D, listed rule OFF] the 31 single championships: ${tallyLine(single.walk)} | margins dropped by district ${JSON.stringify(single.dropsByDistrict)}, the largest by ${String(single.walk.largestDrop)}\n  California: ${tallyLine(california.walk)}\n  two division, finals on no row: ${tallyLine(twoNoRow.walk)}\n  two division, finals registered: ${tallyLine(twoRegistered.walk)}\n  2026 FIM, both finals variants: ${tallyLine(fim.walk)}\n${single.walk.dropLines.slice(0, 30).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group D, listed rule OFF] the 31 single championships: ${tallyLine(single.walk)} | margins dropped by district ${JSON.stringify(single.dropsByDistrict)}, the largest by ${String(single.walk.largestDrop)}\n  California: ${tallyLine(california.walk)}\n  two division, finals on no row: ${tallyLine(twoNoRow.walk)}\n  two division, finals registered: ${tallyLine(twoRegistered.walk)}\n  2026 FIM, both finals variants: ${tallyLine(fim.walk)}\n${single.walk.dropLines.slice(0, 30).map((line) => `  ${line}`).join("\n")}`
       );
       // The mutation is caught: a margin drops. No Locked team is lost.
       expect(single.walk.marginDrops).toBeGreaterThan(0);
@@ -2129,14 +2129,14 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
   );
 
   it(
-    "FORCED, MEASURED AND NOT REQUIRED: a division's awards flag written true by hand before its playoff points (the merge's flag rule never does this: it waits for a playoff point, and `eventAwards.ts` states why) LOSES NO LOCKED TEAM AND DROPS NO MARGIN AND NO FLOOR, where it lost 28 before quick task 261012-mw2, because the floor of a final Playoffs category is the larger of TBA's number and the secured minimum; with the credit switched off it loses the 28 again",
+    "FORCED, MEASURED AND NOT REQUIRED: a division's awards flag written true by hand before its playoff points (the merge's flag rule never does this: it waits for a playoff point, and `eventAwards.ts` states why) LOSES NO LOCKED TEAM AND DROPS NO MARGIN AND NO FLOOR, because the floor of a final Playoffs category is the larger of TBA's number and the secured minimum; with the credit switched off it loses 28",
     () => {
       const noRowWalks: readonly MicroWalkId[] = [...twoDivisionWalks("finalsOnNoRow"), [MICRO_FIM, "finalsOnNoRow"]];
       const registeredWalks: readonly MicroWalkId[] = [...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsRegistered"]];
       const noRow = microTotals(noRowWalks, "on");
       const registered = microTotals(registeredWalks, "on");
       console.log(
-        `[261010-d7r group D, FORCED awards flag before the playoff points] finals on no row: ${tallyLine(noRow.forcedFlag)} | distinct district and team pairs lost ${String(noRow.forcedFlag.lostTeams.size)}\n  finals registered: ${tallyLine(registered.forcedFlag)} | distinct district and team pairs lost ${String(registered.forcedFlag.lostTeams.size)}\n${[...registered.forcedFlag.lostLines, ...registered.forcedFlag.floorLines].slice(0, 12).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group D, FORCED awards flag before the playoff points] finals on no row: ${tallyLine(noRow.forcedFlag)} | distinct district and team pairs lost ${String(noRow.forcedFlag.lostTeams.size)}\n  finals registered: ${tallyLine(registered.forcedFlag)} | distinct district and team pairs lost ${String(registered.forcedFlag.lostTeams.size)}\n${[...registered.forcedFlag.lostLines, ...registered.forcedFlag.floorLines].slice(0, 12).map((line) => `  ${line}`).join("\n")}`
       );
       // The merge's own rule kept the flag false at every division, which excludes this edge.
       expect(noRow.flagHeldWithoutPlayoffPoints).toBe(noRow.divisionsWalkedAwardsFirst);
@@ -2161,7 +2161,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
       const noRowOff = microTotals(noRowWalks, "creditOff");
       const registeredOff = microTotals(registeredWalks, "creditOff");
       console.log(
-        `[261012-mw2 group D, FORCED awards flag before the playoff points, the credit OFF] finals on no row: ${tallyLine(noRowOff.forcedFlag)} | distinct district and team pairs lost ${String(noRowOff.forcedFlag.lostTeams.size)}\n  finals registered: ${tallyLine(registeredOff.forcedFlag)} | distinct district and team pairs lost ${String(registeredOff.forcedFlag.lostTeams.size)}\n  the walks themselves, the credit OFF: finals on no row ${tallyLine(noRowOff.walk)}\n  finals registered ${tallyLine(registeredOff.walk)}\n  teams shown Locked, summed over the readings of the walks: finals on no row ${String(noRow.walkShownLocked)} with the credit and ${String(noRowOff.walkShownLocked)} without, finals registered ${String(registered.walkShownLocked)} and ${String(registeredOff.walkShownLocked)}\n${registeredOff.forcedFlag.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+        `[joint monotone group D, FORCED awards flag before the playoff points, the credit OFF] finals on no row: ${tallyLine(noRowOff.forcedFlag)} | distinct district and team pairs lost ${String(noRowOff.forcedFlag.lostTeams.size)}\n  finals registered: ${tallyLine(registeredOff.forcedFlag)} | distinct district and team pairs lost ${String(registeredOff.forcedFlag.lostTeams.size)}\n  the walks themselves, the credit OFF: finals on no row ${tallyLine(noRowOff.walk)}\n  finals registered ${tallyLine(registeredOff.walk)}\n  teams shown Locked, summed over the readings of the walks: finals on no row ${String(noRow.walkShownLocked)} with the credit and ${String(noRowOff.walkShownLocked)} without, finals registered ${String(registered.walkShownLocked)} and ${String(registeredOff.walkShownLocked)}\n${registeredOff.forcedFlag.lostLines.slice(0, 8).map((line) => `  ${line}`).join("\n")}`
       );
       for (const [label, totals] of [
         ["the credit off, finals on no row", noRowOff],
@@ -2193,7 +2193,7 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
     "FORCED, MEASURED AND NOT REQUIRED: a proven field read not proven again, by doubling the published capacity under the same rows (the field proof never goes from proven to not proven on any walked path, asserted above), pinned as the run shows",
     () => {
       const all = microTotals([...ONE_EVENT_WALKS, ...twoDivisionWalks("finalsOnNoRow"), ...twoDivisionWalks("finalsRegistered"), [MICRO_FIM, "finalsOnNoRow"], [MICRO_FIM, "finalsRegistered"]], "on");
-      console.log(`[261010-d7r group D, FORCED field proof not proven again] ${tallyLine(all.unprovenAgain)} | distinct district and team pairs lost ${String(all.unprovenAgain.lostTeams.size)}\n${all.unprovenAgain.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`);
+      console.log(`[joint monotone group D, FORCED field proof not proven again] ${tallyLine(all.unprovenAgain)} | distinct district and team pairs lost ${String(all.unprovenAgain.lostTeams.size)}\n${all.unprovenAgain.lostLines.slice(0, 12).map((line) => `  ${line}`).join("\n")}`);
       expect(all.fieldProofTakenBack).toEqual([]);
       // The main line's end of each walk, and the tick the field proof turned true. The proof refuses at every one, so
       // what it alone held is lost. No floor moves: capacity moves none. Pinned as the run shows.
@@ -2231,7 +2231,7 @@ const EXACT = Infinity;
 /** The one event walks where the tick raises a bound without the rule. */
 const PAID_PICK_DISTRICTS = ["2024fnc", "2025fin", "2026ca", "2026fnc"] as const;
 
-describe("GROUP E, the paid pick rule on the live walks: the tick a key's playoff points land, with EVERY bound read exactly (quick task 261010-l0s, finding F2)", () => {
+describe("GROUP E, the paid pick rule on the live walks: the tick a key's playoff points land, with EVERY bound read exactly", () => {
   if (!existsSync(CORPUS_ABSOLUTE)) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
@@ -2250,7 +2250,7 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
         const result = microWalk(districtKey, variant, "on", EXACT);
         for (const part of [result.walk, result.winnerFirst, result.awardsFirst, result.lateRows]) addTally(tally, part);
       }
-      console.log(`[261010-l0s group E, one event walks read exactly] ${tallyLine(tally)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
+      console.log(`[joint monotone group E, one event walks read exactly] ${tallyLine(tally)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
       // The requirement: a bound that rose with the rules on is a finding.
       expectMonotone("the 32 one event walks read exactly", tally);
       // Not vacuous. Pinned as the run shows.
@@ -2282,7 +2282,7 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
         }
         lines.push(...result.walk.riseLines.slice(0, 2));
       }
-      console.log(`[261010-l0s group E, paid pick rule OFF] bounds higher ${JSON.stringify(rises)}, of them on the walk itself ${JSON.stringify(onTheWalkItself)} | edges ${String(edgesWithARise)} | Locked lost ${String(lost)}\n${lines.map((line) => `  ${line}`).join("\n")}`);
+      console.log(`[joint monotone group E, paid pick rule OFF] bounds higher ${JSON.stringify(rises)}, of them on the walk itself ${JSON.stringify(onTheWalkItself)} | edges ${String(edgesWithARise)} | Locked lost ${String(lost)}\n${lines.map((line) => `  ${line}`).join("\n")}`);
       // Mutation check: with the rule off the bounds rise (pinned as the run shows).
       const total = Object.values(rises).reduce((sum, count) => sum + count, 0);
       expect(total).toBeGreaterThan(0);
@@ -2304,7 +2304,7 @@ describe("GROUP E, the paid pick rule on the live walks: the tick a key's playof
 /** A committed finished single championship, so the group below needs no local data. */
 const PNW_FIXTURE_FILE = join(REPO_ROOT, "data", "fixtures", "phase10", "district-2026pnw.json");
 
-describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a Locked back with the paid pick rule off, and keeps it with the rule on (quick task 261010-l0s, finding F2)", () => {
+describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a Locked back with the paid pick rule off, and keeps it with the rule on", () => {
   const DCMP_KEY = "2026pncmp";
   /** A pool team no alliance picked, listed here as the winner's fourth and paid 60 by TBA. */
   const FOURTH = "frc492";
@@ -2429,7 +2429,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
       const all = { ...rulesOn, ...forced };
       const compared = Object.fromEntries(Object.entries(all).map(([label, tally]) => [label, tally.floorComparisons]));
       const total = Object.values(compared).reduce((sum, count) => sum + count, 0);
-      console.log(`[261012-mw2 no floor drops] ${Object.entries(all).map(([label, tally]) => `${label}: ${String(tally.floorComparisons)} compared, ${String(tally.floorDrops)} lower`).join(" | ")} | in all ${String(total)}`);
+      console.log(`[joint monotone no floor drops] ${Object.entries(all).map(([label, tally]) => `${label}: ${String(tally.floorComparisons)} compared, ${String(tally.floorDrops)} lower`).join(" | ")} | in all ${String(total)}`);
       // The requirement.
       expect(Object.fromEntries(Object.entries(rulesOn).map(([label, tally]) => [label, { lower: tally.floorDrops, lines: tally.floorLines }]))).toEqual(
         Object.fromEntries(Object.keys(rulesOn).map((label) => [label, { lower: 0, lines: [] }]))
@@ -2489,7 +2489,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher
       };
       const compared = Object.fromEntries(Object.entries(tallies).map(([label, tally]) => [label, tally.boundComparisons]));
       const total = Object.values(compared).reduce((sum, count) => sum + count, 0);
-      console.log(`[261010-l0s no bound rises] ${Object.entries(tallies).map(([label, tally]) => `${label}: ${String(tally.boundComparisons)} compared, ${String(tally.boundRises)} higher`).join(" | ")} | in all ${String(total)}`);
+      console.log(`[joint monotone no bound rises] ${Object.entries(tallies).map(([label, tally]) => `${label}: ${String(tally.boundComparisons)} compared, ${String(tally.boundRises)} higher`).join(" | ")} | in all ${String(total)}`);
       // The requirement.
       expect(Object.fromEntries(Object.entries(tallies).map(([label, tally]) => [label, { higher: tally.boundRises, lines: tally.riseLines }]))).toEqual(
         Object.fromEntries(Object.keys(tallies).map((label) => [label, { higher: 0, lines: [] }]))
@@ -2512,12 +2512,12 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher
   );
 
   it(
-    "2024 NE, the awards order lattice with EVERY bound read exactly: a team's own division award no longer raises its own bound (frc9710, at nine edges before quick task 261010-l0s), and no bound is higher over any edge",
+    "2024 NE, the awards order lattice with EVERY bound read exactly: a team's own division award does not raise its own bound (frc9710), and no bound is higher over any edge",
     () => {
       // frc9710 sits far above its points slots, so only the exact reading sees it: its own award lifts its floor past
       // rivals that must be counted once, or its bound rises.
       const { tally } = awardsOrderLattice("2024ne", "on", "whole", Infinity);
-      console.log(`[261010-l0s 2024 NE read exactly] readings ${String(tally.readings)} | flag edges ${String(tally.edges.flag)}, stop edges ${String(tally.edges.stop)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
+      console.log(`[joint monotone 2024 NE read exactly] readings ${String(tally.readings)} | flag edges ${String(tally.edges.flag)}, stop edges ${String(tally.edges.stop)} | team bounds compared ${String(tally.boundComparisons)}, higher ${String(tally.boundRises)}`);
       expect({ higher: tally.boundRises, lines: tally.riseLines }).toEqual({ higher: 0, lines: [] });
       // Pinned as the run shows.
       expect({ readings: tally.readings, flagEdges: tally.edges.flag, stopEdges: tally.edges.stop, compared: tally.boundComparisons }).toEqual({ readings: 36, flagEdges: 36, stopEdges: 32, compared: 11_761 });

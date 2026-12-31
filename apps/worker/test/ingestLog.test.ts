@@ -1,6 +1,6 @@
 /**
- * The ingest log's buffer, its one INSERT, and its never throwing flush (quick
- * task 261004-uyc). The SQL half runs on a REAL SQLite engine (`better-sqlite3`,
+ * The ingest log's buffer, its one INSERT, and its never throwing flush.
+ * The SQL half runs on a REAL SQLite engine (`better-sqlite3`,
  * D1's own engine) for the same reason `readScopedStateSql.test.ts` does: a bug
  * in the statement text (a json_each expansion, a JSON null that must stay SQL
  * NULL, a migration that must apply twice) is invisible to a JS fake.

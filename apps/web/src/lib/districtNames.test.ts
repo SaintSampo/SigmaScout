@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { districtDisplayName, sameDistrictKey } from "./districtNames.js";
 
 // The 2019/2020 district keys observed in the corpus, queried directly
-// (quick task 260904-nt4, 2026-09-04):
+// (2026-09-04):
 //   SELECT DISTINCT district_key FROM events WHERE year IN (2019, 2020)
 // -> chs, fim, fma, fnc, in, isr, ne, ont, pch, pnw, tx
 // A browser-side test cannot open the corpus, so this list is hardcoded from
@@ -11,7 +11,7 @@ import { districtDisplayName, sameDistrictKey } from "./districtNames.js";
 const OBSERVED_2019_2020_DISTRICT_KEYS = ["chs", "fim", "fma", "fnc", "in", "isr", "ne", "ont", "pch", "pnw", "tx"] as const;
 
 // The 2018 district keys observed in the corpus, queried directly
-// (quick task 260907-12k, 2026-09-07):
+// (2026-09-07):
 //   SELECT DISTINCT district_key FROM events WHERE year = 2018
 // -> chs, fim, in, isr, mar, nc, ne, ont, pch, pnw
 // A browser-side test cannot open the corpus, so this list is hardcoded from
@@ -20,7 +20,7 @@ const OBSERVED_2019_2020_DISTRICT_KEYS = ["chs", "fim", "fma", "fnc", "in", "isr
 const OBSERVED_2018_DISTRICT_KEYS = ["chs", "fim", "in", "isr", "mar", "nc", "ne", "ont", "pch", "pnw"] as const;
 
 // The 2017 and 2016 district keys observed in the corpus, queried directly
-// (quick task 260907-203, 2026-09-07):
+// (2026-09-07):
 //   SELECT DISTINCT district_key FROM events WHERE year = 2017
 //   -> chs, fim, in, isr, mar, nc, ne, ont, pch, pnw   (10, identical to 2018's)
 //   SELECT DISTINCT district_key FROM events WHERE year = 2016

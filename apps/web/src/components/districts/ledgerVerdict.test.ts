@@ -1,5 +1,5 @@
 /**
- * The verdict drawer's model (sketch 025 variant A, quick task 261006-lxp).
+ * The verdict drawer's model (sketch 025 variant A).
  *
  * Open cells are built with the shipped `pointCellSummary` over a hand-written
  * distribution, and every ceiling comes from `maxEventPoints`, so a cell here is
@@ -292,7 +292,7 @@ describe("buildVerdictModel on an outcome cell", () => {
     const award = buildVerdictModel(baseInput(openCell("award", counts, CEILINGS.award)));
     expect(award.headline).toBe("No award in 78 of 100 runs.");
     expect(award.tiles[1]!.value).toBe("22%");
-    // A veteran lists Engineering Inspiration at 8 since 261014-i8i.
+    // A veteran lists Engineering Inspiration at 8.
     expect(award.chart.kind === "outcomes" ? award.chart.rows.map((row) => row.key) : []).toEqual(["impact", "engineeringInspiration", "judged"]);
 
     const elimCounts = sparse(CEILINGS.elim * 2, [

@@ -50,7 +50,7 @@ const WAK_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked
 
 /**
  * `2026ncpem`: played out, Impact award NOT posted yet. This is the exact
- * shape that made quick task 260925-ma5's thirteen tenet-A violations, so the
+ * shape that produced thirteen wrong locks in a sweep of real districts, so the
  * fixture carries it deliberately: one points slot is held back here.
  */
 const PEM_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: false } as const;
@@ -62,7 +62,7 @@ const PEM_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked
  * loudly rather than passing by accident.
  *
  * TWO DCMP SLOTS, not one, because `2026ncpem`'s Impact award is not posted
- * and 260925-ms7 holds one slot back for it: with a single slot there would be
+ * and the merge holds one slot back for it: with a single slot there would be
  * no points slot left for anybody to lock into, and the recomputed-verdict
  * assertion below would pass for the wrong reason.
  */
@@ -127,7 +127,7 @@ function twoTeamFixture(): DistrictArtifact {
 /**
  * One rankings entry. `proof` moves part of the total out of qualification
  * and into alliance and playoff points, so the row can PROVE those two
- * categories are in (quick task 261009-vp9: a category's number is final only
+ * categories are in (a category's number is final only
  * once its points are in). The total is unchanged.
  */
 function eventPointsEntry(eventKey: string, total: number, districtCmp = false, proof: { alliance: number; elim: number } = { alliance: 0, elim: 0 }) {
@@ -422,10 +422,10 @@ describe("recomputeDistrictVerdicts — the champ tier holds back the DCMP's own
 
   it("reserves nothing once the DCMP has posted its awards, playoffs flag or not, and leaves the champ cut line on the unreserved count either way", () => {
     const base = twoTeamFixture();
-    // FIXTURE GIVEN A PROVEN FIELD by quick task 261010-66y (reading R10), the
-    // pin kept. The two teams are only REGISTERED at the championship, and a
+    // THE FIXTURE CARRIES A PROVEN FIELD.
+    // The two teams are only REGISTERED at the championship, and a
     // started championship with no posted row does not prove its field, which
-    // now holds one more championship back. This test is about the awards
+    // holds one more championship back. This test is about the awards
     // flag, not about an unposted field, so two further teams carry posted
     // championship rows: two posted against the district's two places. They
     // sit below both teams and change neither one's number.
@@ -1536,7 +1536,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
       expect(flagsAt(out, E2)).toEqual([false, false, false]);
       expect(out.teams.map((team) => team.qualifyingAwards)).toEqual([[], [], []]);
       expect(districtStatuses(out).frcB).not.toBe("locked");
-      // A read locked here before quick task 261009-tx6. 2026ncpem's awards
+      // A is not locked here. 2026ncpem's awards
       // are open and every team has a row there, so B (30) can still be given
       // the 15 award points and reach A's 40: A waits for the awards too.
       expect(districtStatuses(out)).toEqual({ frcA: "contending", frcB: "contending", frcC: "eliminated" });
@@ -1559,11 +1559,10 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
     });
 
     it("three states in order: the winner is read only once the flag is true, and no held place is lost on the way", () => {
-      // Before quick task 261009-tx6 the second state read A contending: the
-      // recorded winner consumed a slot while its event still reserved one,
-      // and the published verdict took A's Locked back until the points
-      // arrived. A record is now read only once its event says the award is
-      // given, so the second state equals the first.
+      // A record is read only once its event says the award is given, so the
+      // second state equals the first. Read earlier, the recorded winner
+      // would consume a slot while its event still reserved one, and the
+      // published verdict would take a Locked back until the points arrived.
       const fieldAwards = [award(1, "frcA", "frcB"), award(2, "frcC")];
       const winnerListed = withAwards(fixture(), lists([E2, fieldAwards]));
       const impactRecorded = withAwards(fixture(), lists([E2, [...fieldAwards, award(0, "frcC")]]));
@@ -1579,7 +1578,7 @@ describe("applyDistrictEventAwards: the awards flag waits for a judged award and
 
       // PINNED AS THE RUN SHOWS. A is not locked while the awards are open: B
       // (30) could still be given the 15 award points and reach A's 40, which
-      // the ceilings count since quick task 261009-tx6. Nobody holds a place
+      // the ceilings count. Nobody holds a place
       // in the first two states, so nothing can be taken back.
       const walk = [winnerListed, impactRecorded, flagTrue].map(districtStatuses);
       expect(walk).toEqual([
@@ -1719,8 +1718,8 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
    * Three teams with an open award category at `2026ncpem`, one event still
    * ahead for two of them, and a championship still ahead.
    *
-   * ONLY THE AWARDS ARE OPEN THERE, and the rows prove it (quick task
-   * 261009-vp9): frc1's row carries the winner's 30 playoff points and frc2's
+   * ONLY THE AWARDS ARE OPEN THERE, and the rows prove it:
+   * frc1's row carries the winner's 30 playoff points and frc2's
    * carries alliance points. The totals are what they were (30 and 20).
    */
   function openAwardDistrict(e1Award: Readonly<Record<string, number>> = {}): DistrictArtifact {
@@ -1829,8 +1828,7 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
           [
             // The same totals as ever (80 and 60). frcX's row at 2026ncpem
             // carries the winner's 30 playoff points and frcY's carries
-            // alliance points, so only the awards are open there (quick
-            // task 261009-vp9).
+            // alliance points, so only the awards are open there.
             team("frcX", [played(E0, { qual: 50 }, FINAL), played(E1, { elim: DISTRICT_ELIM_MAX }, state)]),
             team("frcY", [played(E0, { qual: 40 }, FINAL), played(E1, { qual: 10, alliance: 10 }, state)]),
             team("frcR", [played(E0, { qual: 35 }, FINAL), played(E1, { qual: 20, award: award(10) }, state)]),

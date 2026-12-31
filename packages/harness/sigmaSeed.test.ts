@@ -1,11 +1,10 @@
 /**
  * THE D1 SEED CARRIES THE SIGMA SCORE BELIEFS (shape 11).
  *
- * Quick task 260910-wg8 wired Sigma resume-and-persist on the WORKER side --
+ * The WORKER resumes and persists Sigma --
  * `readSigmaBeliefs`/`readSigmaPopulation` on the way in, `withSigmaBeliefs`/
- * `withSigmaPopulation` on the way back out -- and left the SEED half
- * unwritten. Plan 09-08 found the gap while landing the RP passenger beside
- * it and filed it rather than widening its own scope. This is that fix's test.
+ * `withSigmaPopulation` on the way back out -- so the SEED must carry the
+ * same beliefs.
  *
  * Without the link, a Worker resumed from a fresh seed cold-starts BPR's Sigma
  * Score bands from the flat prior while the artifacts it serves already carry
@@ -181,11 +180,9 @@ describe("the D1 seed carries the Sigma Score beliefs (shape 11)", () => {
 
 describe("publish.ts's seed block chains every level-2 passenger (structural)", () => {
   it("the one emitSeedSql call site is fed rows carrying Sigma, the Sigma population, and RP", () => {
-    // Retargeted in 260915-isq to cover two consumers of one memoized getter: the
-    // emitSeedSql call site and every SPR event artifact's `state` block. Quick task
-    // 260923-3w6 deleted the second consumer — the live Worker prices upcoming
-    // matches itself again, so no artifact carries a copy of the seed rows. What is
-    // left is the ONE consumer that matters: the D1 seed the live tick resumes from.
+    // The memoized getter has ONE consumer: the D1 seed the live tick resumes from.
+    // The live Worker prices upcoming matches itself, so no artifact carries a copy
+    // of the seed rows.
     // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
     // structural regexes below are written for LF.
     const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -199,19 +196,18 @@ describe("publish.ts's seed block chains every level-2 passenger (structural)", 
     expect(seedLoop![0]).toContain("const rows = stateRows();");
     expect(source).toContain("memoizedSeedStateRows(algorithm, state, layerForAlgo, stamp)");
     expect(source).toMatch(/function memoizedSeedStateRows\([\s\S]*?seedStateRows\(algorithm, state, layer, stamp\)/);
-    // And the deleted consumer stays deleted: a `state` block cut from these rows
-    // would put the same state in two places again, which is what 260923-3w6 undid
-    // and 260923-3w7 removed the schema for. Asserted on the KEY rather than on the
-    // old builder's name, which no longer exists anywhere and would pass forever.
+    // And no second consumer comes back: a `state` block cut from these rows
+    // would put the same state in two places. Asserted on the KEY rather than on
+    // a builder's name, which exists nowhere and would pass forever.
     expect(source, "publish.ts emits a `state` key on an event artifact again").not.toMatch(/state:\s/);
 
     // Each of these is a separate, silent divergence between the live Worker
     // and the artifacts it serves if it goes missing. `withSigmaPopulation` is
     // listed beside the others deliberately: it writes the LEAGUE row rather
     // than a team row, which is exactly why it is the one easy to forget.
-    // `withRpMeanShift` joined 2026-09-14 (shape 16, quick task 260914-01x):
+    // `withRpMeanShift` (shape 16) is
     // another LEAGUE-row passenger, so exactly as easy to forget. `withRpPopulation`
-    // joined 2026-09-28 (shape 17, quick task 260928-p8i): the RP cold-team prior's
+    // (shape 17) is the RP cold-team prior's
     // population summary, a third LEAGUE-row passenger.
     for (const passenger of ["withSigmaBeliefs(", "withSigmaPopulation(", "withRpBeliefs(", "withRpMeanShift(", "withRpPopulation("]) {
       expect(body, `publish.ts's seedStateRows no longer chains ${passenger}`).toContain(passenger);

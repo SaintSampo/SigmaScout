@@ -428,11 +428,11 @@ describe("spr — off-season demo team and placeholder exclusion (demoTeams.ts)"
 });
 
 /**
- * 260920-qgg: `frc4414` after `2026cc_qm69` published `total` 316.31 against
- * phases summing to 141.4, because TBA's offseason `adjustPoints` omission
- * made every offseason breakdown `kind: "malformed"`, so `foldPhases`
- * (`spr.ts`) skipped the match entirely while `update`'s `total` kept
- * folding through the lenient `correctionsOf`. Replayed here against the
+ * TBA omits `adjustPoints` from offseason breakdowns. If that omission made
+ * a breakdown `kind: "malformed"`, `foldPhases` (`spr.ts`) would skip the
+ * match while `update`'s `total` kept folding through the lenient
+ * `correctionsOf`: `frc4414` after `2026cc_qm69` would read `total` 316.31
+ * against phases summing to 141.4. Replayed here against the
  * real corpus, seeded through a NON-cold-start `carrySeason` — a state
  * straight from `initState` has a null `season`, and `foldPhases` returns
  * unchanged for a null season, so a test written without the carry would
@@ -497,7 +497,7 @@ describe("spr phase folding survives an offseason breakdown missing only adjustP
     const phaseSum = phaseAuto + phaseTeleop + phaseEndgame;
     // eslint-disable-next-line no-console
     console.log(
-      `[spr phase 260920-qgg] frc4414 @ 2026cc_qm69: total=${total.toFixed(2)} phaseSum=${phaseSum.toFixed(2)} ` +
+      `[spr phase sum] frc4414 @ 2026cc_qm69: total=${total.toFixed(2)} phaseSum=${phaseSum.toFixed(2)} ` +
         `(auto=${phaseAuto.toFixed(2)}, teleop=${phaseTeleop.toFixed(2)}, endgame=${phaseEndgame.toFixed(2)})`
     );
     // The three independently-filtered phase EWMAs need not sum to the

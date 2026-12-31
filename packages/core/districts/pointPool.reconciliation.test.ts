@@ -51,7 +51,7 @@ const MEASURED_DISTRICT_TIER_EVENTS = 951;
 /**
  * The highest award, selection and playoff totals ever handed out at one district event.
  *
- * THE PLAYOFF POOL IS NOT THE THIRD OF THESE PLUS A MARGIN ANY MORE. Since quick task 261013-lve it is the most TBA's
+ * THE PLAYOFF POOL IS NOT THE THIRD OF THESE PLUS A MARGIN. It is the most TBA's
  * playoff pay rule can pay one event, 216, proven (`pointPool.ts`). The 212 stays here as what has been SEEN, so a
  * higher total shows in a failure message. A total of 213 to 216 would be a pin to read again and not a broken
  * pool; a total above 216 would be a broken pool.

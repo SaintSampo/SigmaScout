@@ -1,16 +1,7 @@
 /**
  * PHASE B's R2 WRITE SET, end to end through the REAL `runTick`.
  *
- * WHAT THIS FILE WAS. It was `scheduled.liveRows.test.ts` (quick task
- * 260918-16t, itself `scheduled.sidecar.test.ts` retargeted), and its subject was
- * the ephemeral `live` block the tick spliced into the event artifact so the
- * browser could overlay a team page. Quick task 260923-3w6 deleted that block
- * along with its whole reason: the tick writes the team artifact itself again.
- * The eight cases that were about the block's contents, its accumulation, its
- * drift guard and its scrub are deleted with it; each deletion is recorded in
- * place rather than left as a gap.
- *
- * WHAT IT IS NOW, and why it still earns a file. Only a DRIVEN tick can settle
+ * WHY IT EARNS A FILE. Only a DRIVEN tick can settle
  * the shape of Phase B's write set:
  *  - one team-artifact read and one write per touched team per algorithm;
  *  - EXACTLY TWO R2 calls per algorithm-EVENT — the event artifact, read then
@@ -210,7 +201,7 @@ describe("the live tick's team half is one read and one write per touched team",
 
     await driveTicks(env, 3);
 
-    // Reinstated by quick task 260923-3w6: one algorithm (`LIVE_ALGORITHM_IDS`
+    // One algorithm (`LIVE_ALGORITHM_IDS`
     // is "opr" here), six teams per match, three folding ticks. Reads are
     // asserted alongside writes because a read costs a subrequest and a round
     // trip whether or not a write follows it, which is why this file's fake R2
@@ -248,9 +239,9 @@ describe("the live tick's team half is one read and one write per touched team",
     // rebuild's SEASON-wide feed, not per-event work, and it is asserted by the
     // teams-bookkeeping cases at the bottom of this file.
     expect(new Set(r2.gets.filter((key) => key.includes(EVENT_KEY)))).toEqual(new Set([eventKeyFor("opr")]));
-    // ONE per-event object, by equality. 260921-5qw's live roster was the second
-    // one and quick task 260923-3w6 deleted it: a robot page finds a promoted
-    // event through its own team file again, which the tick now writes.
+    // ONE per-event object, by equality. There is no live roster object:
+    // a robot page finds a promoted
+    // event through its own team file, which the tick writes.
     expect(new Set(r2.puts.filter((p) => p.key.includes(EVENT_KEY)).map((p) => p.key))).toEqual(new Set([eventKeyFor("opr")]));
     expect(r2.puts.filter((p) => p.key.startsWith("v1/live-roster/"))).toEqual([]);
   });
@@ -271,24 +262,12 @@ describe("the live tick's team half is one read and one write per touched team",
   });
 });
 
-// TWO DESCRIBES STOOD HERE AND ARE DELETED, eight cases
-// in all. "The live block accumulates across ticks" pinned the block's row order,
-// its per-match rosters and metrics, its position last in the body and its Sigma
-// header; "the live block's failure modes are logged, not silent" pinned that the
-// event write's secret scrub covered the rows (they sat inside the body it already
-// scrubbed) and that a drifted metric-key header was logged and self-healed.
-// Nothing emits a `live` block any more, so all eight describe a code path that no
-// longer exists. `packages/harness/liveEventRows.ts` and its unit test, which
-// survived 260923-3w6 for the WEB's decode path, are deleted by quick task
-// 260923-3w7 along with that decode path.
-
 describe("runGlobalRebuild's touched-team bookkeeping", () => {
   /**
    * WHAT THE TEAM LOOP CARRIES BESIDES ITS ARTIFACT WORK. Its `seasonMap.set`
    * feeds `touchedTeamsByAlgorithm`, which `runGlobalRebuild` turns into each
    * `teams/{year}` row's `matchCount`. A refactor that dropped that contribution
-   * — which is exactly what 260917-jr4 risked when it emptied the loop, and what
-   * 260923-3w6 risked again when it refilled it — would leave every live
+   * would leave every live
    * `matchCount` frozen at its last published value, silently and with no test
    * failing. So the delta is asserted by VALUE here, not merely by the artifact's
    * existence.
@@ -378,8 +357,8 @@ describe("schedule-only pricing: a 200 that folds nothing but leaves a schedule"
     expect(result.eventsFailed).toBe(0);
 
     // The event artifact carries PRICED upcoming rows — a real win probability
-    // and real predicted scores, never the unpriced schedule-only row shape
-    // quick task 260923-3w6 exists to retire, and never `upcoming: []`.
+    // and real predicted scores, never an unpriced schedule-only row,
+    // and never `upcoming: []`.
     const eventPuts = r2.puts.filter((put) => put.key === eventKeyFor("opr"));
     expect(eventPuts).toHaveLength(1);
     const eventArtifact = JSON.parse(eventPuts[0]!.body) as {
@@ -654,9 +633,9 @@ describe("the roster pass", () => {
 });
 
 // ---------------------------------------------------------------------------
-// LIVE SIGMA ON THE EVENT ROW (quick task 261004-uyc plan 03). An event no publish
-// has written has no Sigma entry on any team row, so the Total and Sigma pill showed
-// no Sigma at all. The tick now writes one, from the accumulator it already holds.
+// LIVE SIGMA ON THE EVENT ROW. An event no publish
+// has written has no Sigma entry on any team row, so the Total and Sigma pill would show
+// no Sigma at all. The tick writes one, from the accumulator it already holds.
 // ---------------------------------------------------------------------------
 
 describe("the live Sigma on the event row", () => {

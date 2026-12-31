@@ -78,7 +78,7 @@ function upcomingMatch(matchKey: string, matchNumber: number, redTeams: string[]
   return { matchKey, eventKey, compLevel: "qm", setNumber: 1, matchNumber, redTeams, blueTeams, redSurrogates: [], blueSurrogates: [], eventType: 0, week: 1 };
 }
 
-/** One priced upcoming row, as Phase B supplies them since quick task 260923-3w6, through the publisher's own builder. */
+/** One priced upcoming row, as Phase B supplies them, through the publisher's own builder. */
 function pricedUpcoming(match: UpcomingMatch, sortTime: number): EventUpcomingMatch {
   return EventUpcomingMatchSchema.parse(
     eventUpcomingRow({ match, prediction: { winner: "red", pRedWin: 0.55, redScore: 103, blueScore: 99 } satisfies Prediction }, sortTime)
@@ -218,8 +218,8 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
   });
 
   it("standings rows keep order; outside metrics and the three counted columns, an untouched row is unchanged", () => {
-    // `record`/`rp`/`rank` are NO LONGER preserved from the published artifact:
-    // since quick task 260923-3w7 the tick counts them from the merged
+    // `record`/`rp`/`rank` are NOT preserved from the published artifact:
+    // the tick counts them from the merged
     // qualification rows (`liveStandings.ts`), for every roster team, touched
     // or not. Everything else on an untouched row is still carried through
     // byte-for-byte, which is what this case exists to pin.
@@ -456,7 +456,7 @@ describe("mergeTeamSeasonArtifact keeps every key the tick does not own", () => 
 // block is publisher-owned, built from a season pool the Worker does not hold,
 // so the tick carries it and never invents one. What makes it worth its own
 // four cases here is that the team artifact is where the ROBOT PAGE reads it —
-// 260923-3w7 left that page fetching no event artifact at all.
+// that page fetches no event artifact at all.
 // ---------------------------------------------------------------------------
 
 function teamArtifactWithTierCuts(): TeamSeasonArtifact {

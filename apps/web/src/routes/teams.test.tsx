@@ -1,6 +1,6 @@
 /**
- * Route-level coverage for `/teams`'s bubble-chart toggle (Task 3,
- * 260909-tom-PLAN.md). Follows `routes/districts.test.tsx`'s pattern
+ * Route-level coverage for `/teams`'s bubble-chart toggle.
+ * Follows `routes/districts.test.tsx`'s pattern
  * exactly: a self-contained route tree built with `Route.update({...})`
  * (mirroring what the auto-generated `routeTree.gen.ts` does at build time),
  * a `QueryClientProvider`, and `global.fetch` stubbed with URL-matched

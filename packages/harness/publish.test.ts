@@ -5503,7 +5503,7 @@ describe("RP_CALIBRATION_MEASUREMENT_PATH — the measurement the publisher atta
     // page with no RP card.
     const rpAlgorithmIds = PUBLISHED_ALGORITHM_IDS.filter(publishesRankingPoints);
 
-    it("the ranking-point algorithms are exactly epa and spr, in PUBLISHED_ALGORITHM_IDS order (literal ids, quick task 260929-mat)", () => {
+    it("the ranking-point algorithms are exactly epa and spr, in PUBLISHED_ALGORITHM_IDS order (literal ids)", () => {
       expect(rpAlgorithmIds).toEqual(["epa", "spr"]);
     });
 
@@ -5595,8 +5595,8 @@ describe("RP calibration wire-budget cost", () => {
 });
 
 /**
- * NO EVENT ARTIFACT CARRIES A `state` BLOCK (quick task 260923-3w6, reversing 260915-isq). The live
- * Worker prices upcoming matches itself again, so the publisher stopped cutting a copy of the D1 seed
+ * NO EVENT ARTIFACT CARRIES A `state` BLOCK. The live
+ * Worker prices upcoming matches itself, so the publisher does not cut a copy of the D1 seed
  * rows into every SPR event artifact. What must NOT have changed is the D1 seed itself, which is what
  * the tick resumes from — `emitSeedSql` is mocked (hoisted at the top of this file) to capture its
  * rows, and the first test below asserts the seed is still emitted while no block is.
@@ -5895,7 +5895,7 @@ describe("publishSeasons — cancelled events", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 260929-mat tracer: EPA's own RP odds reach the published event
+// Tracer: EPA's own RP odds reach the published event
 // artifact end to end (predict -> SigmaScoutLayer -> buildEventArtifact), and
 // OPR's never do.
 // ---------------------------------------------------------------------------

@@ -506,8 +506,8 @@ describe("purity", () => {
 
 /**
  * THE SCHEDULE-ONLY SHAPE IS GONE: two cases stood here,
- * for an upcoming row with no prediction at all — the live Worker's shape between
- * 260915-isq and 260923-3w6, when the browser priced the schedule from a `state`
+ * for an upcoming row with no prediction at all — the live Worker's old shape,
+ * when the browser priced the schedule from a `state`
  * block and could fail to. Both source schemas require the four prediction fields
  * now, so the shape is unrepresentable and the gate that recognised it
  * (`isPricedUpcomingRow`) is deleted.

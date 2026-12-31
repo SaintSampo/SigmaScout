@@ -216,7 +216,7 @@ describe("asOfRewindRefetchInterval (R1): an unavailable plan does not stick whi
     expect(asOfRewindRefetchInterval(ready, ARTIFACTS, liveNow)).toBe(false);
     expect(asOfRewindRefetchInterval(undefined, ARTIFACTS, liveNow)).toBe(false);
     expect(asOfRewindRefetchInterval(oneUnavailable, ARTIFACTS, finishedLater)).toBe(false);
-    // The fixture's 2026waaa holds ONE finals win, which since quick task 261017-doy reads as a
+    // The fixture's 2026waaa holds ONE finals win, which reads as a
     // final still in progress (best of three), so it is live an hour after its last row and polls.
     // A decided final, two red wins in the set, is over and never polls.
     const aaa = ARTIFACTS.get("2026waaa")!;

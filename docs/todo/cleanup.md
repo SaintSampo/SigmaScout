@@ -17,8 +17,11 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       of tick fixtures, in `apps/worker/test/support`. Removed about 1,850 lines. The rest of
       the repo holds only about 900 lines of setup repeated word for word, so a wider kit is
       not worth it.
-- [ ] Strip planning ids and history from comments and test titles (2,241 found).
-      Done when: a grep for phase, plan and quick task ids finds none.
+- [x] Strip task ids (the `261010-66y` form) from comments, test titles and log tags.
+      1,267 removed. One lookalike is left, a data label in `publish.test.ts`.
+- [ ] Strip the other planning references from comments: plan file names
+      (`07-11-PLAN.md`), decision ids (`D-17`, `Q-01`), phase and wave numbers. About 200
+      left. Done when: a grep for those forms finds none.
 - [ ] Delete tests that guard removed things, read source files as text, or pin copy strings.
       Keep the 99% cap and no lock taken back tests. Done when: no test reads a `.ts` or `.md`.
 - [ ] Remove the last four superseded calibration baselines (`-09g`, `-09h`, and the tests

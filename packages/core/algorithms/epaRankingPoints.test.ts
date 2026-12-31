@@ -1,6 +1,6 @@
 /**
- * `epaRankingPoints.ts`: Statbotics' RP slot math for EPA (quick task
- * 260929-mat). The sigmoid pair, the cold slot, the league rate, the week 1
+ * `epaRankingPoints.ts`: Statbotics' RP slot math for EPA.
+ * The sigmoid pair, the cold slot, the league rate, the week 1
  * freeze, the slot update and the Prediction field mapping.
  */
 import { describe, expect, it } from "vitest";

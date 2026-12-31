@@ -44,7 +44,7 @@ test.describe("Simulation round-trip measurement — 2023cur, real Worker, real 
   test("a full round trip from the first qualification match prints a shape-only, real-browser measurement", async ({ page, browserName }) => {
     await page.goto(EVENT_URL);
 
-    // Since quick task 261005-kzs every season has a pre-schedule sidecar, so
+    // Every season has a pre-schedule sidecar, so
     // this tab opens on "Before schedule release" and shows no match row until
     // a start match is chosen. Choosing match 1 leaves all 130 remaining.
     await page.getByTestId(SIMULATION_TEST_IDS.stack).waitFor({ state: "visible", timeout: 15_000 });

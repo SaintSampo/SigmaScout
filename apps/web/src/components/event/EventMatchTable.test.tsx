@@ -377,8 +377,8 @@ describe("Bonus-RP dots", () => {
     expect(allStates.every((s) => s === "unknown")).toBe(true);
   });
 
-  // Quick 260905-jj8 (todo `event-per-bonus-rp-publish`): the event schemas
-  // now publish the per-bonus arrays, and the dots must map them through the
+  // The event schemas
+  // publish the per-bonus arrays, and the dots must map them through the
   // same published-data-to-dot-state functions the team page uses.
   it("a qm row WITH published per-bonus fields renders real dot states: predicted dots render their tier, actual via the flags", () => {
     renderWithRouter(
@@ -544,8 +544,8 @@ describe("Match-column label links to /match/{matchKey}", () => {
 describe("Unpriced and one-sided rows", () => {
   /**
    * A row with no prediction keys at all. Built here by hand, because nothing in
-   * the pipeline produces one since quick task 260923-3w7 deleted the live
-   * Worker's schedule-only upcoming shape. The rendering it exercises is kept
+   * the pipeline produces one.
+   * The rendering it exercises is kept
    * deliberately as a presentational guard, so the case is kept with it.
    */
   function unpricedRow(matchKey: string): EventMatchRow {

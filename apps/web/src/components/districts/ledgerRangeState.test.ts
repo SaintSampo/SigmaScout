@@ -118,7 +118,7 @@ describe("districtRangeState", () => {
   it("THE EXCLUDED TEAM FALLBACK: a run that landed but left a team out leaves the tab's shipped boundary rule standing", () => {
     // The simulated line there is taken over a smaller field, so it is not the
     // district's line; and silencing every team's chance for one unpriceable
-    // team is the regression quick task 260925-uf8 closed. `settled` is the
+    // team is a regression. `settled` is the
     // arm that changes no chip and prints the boundary view.
     const excluded = { ...OPEN_RACE, run: { ...LANDED, excludedTeams: ["frc901"] } };
     expect(districtRangeState(excluded)).toEqual({ kind: "settled" });

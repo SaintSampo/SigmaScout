@@ -70,8 +70,8 @@ type RemainingEvent = DistrictTeam["remainingEvents"][number];
 const SEASON = 2026;
 
 /**
- * Every district tier request carries an award slate since quick task
- * 261014-qje (Q-01). The builder fits a district role slate to the event's
+ * Every district tier request carries an award slate.
+ * The builder fits a district role slate to the event's
  * own award field, so one empty slate serves every fixture: the season's
  * measured counts, every team allowed every award.
  */
@@ -195,7 +195,7 @@ describe("districtTierEvents", () => {
 describe("deriveStageFromState", () => {
   it("reads all four facts from the state block and nothing else", () => {
     // Each single fact override sets its LATER facts false too, so the
-    // assertion still isolates that fact under quick task 261007-jvz's
+    // assertion still isolates that fact under the
     // cascade (a later fact closes every earlier category).
     expect(deriveStageFromState(state({ qualMatchesPlayed: 60, qualMatchesTotal: 60 })).final.qual).toBe(true);
     expect(deriveStageFromState(state({ qualMatchesPlayed: 30, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false })).final.qual).toBe(false);
@@ -920,7 +920,7 @@ describe("the per-event simulation input at three positions", () => {
       priorImpactWins: 2,
     });
 
-    // An artifact published between 10-06 and 260929-imp carries the judged
+    // An older artifact carries the judged
     // count and no Impact count. The Impact count stays absent, so the draw
     // takes the base-rate path rather than the older one-number ordering.
     expect(profileFrom({ bucket: "threeOrMore", rookie: false, priorJudgedAwards: 6 })).toEqual({
@@ -1434,7 +1434,7 @@ describe("playedBracketMatchesFor — colour onto alliance number", () => {
     expect(playedBracketMatchesFor(artifact)).toEqual({ matches: [], unresolvedMatchKeys: [] });
   });
 
-  describe("a backup seen on the field that no pick list names (quick task 261010-66y, D4 and reading R13)", () => {
+  describe("a backup seen on the field that no pick list names", () => {
     const BACKUP = "frc999";
     /** Two listed picks of the alliance and the unlisted backup, as the field shows a side. */
     const sideWithBackup = (allianceNumber: number, backup = BACKUP): string[] => [...rosterOf(allianceNumber).slice(0, 2), backup];
@@ -1881,8 +1881,8 @@ describe("the Playoffs cell's milestone", () => {
   });
 
   /**
-   * One team's row once its alliance's bracket placement is DECIDED (quick
-   * task 261008-26o). `live` puts the event at Now with its playoffs and
+   * One team's row once its alliance's bracket placement is DECIDED.
+   * `live` puts the event at Now with its playoffs and
    * awards still open, so the settled value is derived from the placement;
    * otherwise the artifact's state block is finished and the position is a
    * rewound stop that reopens the playoffs, so the value is TBA's own `elim`.
@@ -2244,8 +2244,8 @@ describe("the alliance selection cell's route view", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE PLAYOFFS CELL'S ROUTE VIEW, proven against the real simulation (quick task
-// 261014-jfx). A 40 team roster, so 16 teams are left on no alliance.
+// THE PLAYOFFS CELL'S ROUTE VIEW, proven against the real simulation.
+// A 40 team roster, so 16 teams are left on no alliance.
 // ---------------------------------------------------------------------------
 
 describe("the Playoffs cell tells not picked from fifth to eighth with the run's own routes", () => {
@@ -2622,8 +2622,8 @@ describe("a registered team missing from a started event's schedule is priced fr
 });
 
 // ---------------------------------------------------------------------------
-// LOADING CELLS READ PENDING (todo locks-loading-cells-read-not-available,
-// quick task 261007-4qr): while the tab is still loading or its run has not
+// LOADING CELLS READ PENDING:
+// while the tab is still loading or its run has not
 // landed, an open cell with no distribution yet is the unavailable variant
 // with `pending: true`, never a new kind.
 // ---------------------------------------------------------------------------
@@ -2719,7 +2719,7 @@ describe("buildDistrictLedgerRows — distributionsPending", () => {
   });
 });
 
-describe("dcmpBracketFactsFor roles and dcmpBracketFactsAtPosition (quick task 261009-kt3, reading R12)", () => {
+describe("dcmpBracketFactsFor roles and dcmpBracketFactsAtPosition", () => {
   const eight = Array.from({ length: 8 }, (_, index) => ({ allianceNumber: index + 1, picks: [`a${index}x`, `a${index}y`, `a${index}z`] }));
   const four = eight.slice(0, 4);
   const DIVISION_STAGE: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: true };
@@ -2765,7 +2765,7 @@ describe("dcmpBracketFactsFor roles and dcmpBracketFactsAtPosition (quick task 2
   });
 });
 
-describe("a field observed backup in the DCMP bracket facts (quick task 261010-66y, D4 and reading R13)", () => {
+describe("a field observed backup in the DCMP bracket facts", () => {
   const eight = Array.from({ length: 8 }, (_, index) => ({ allianceNumber: index + 1, picks: [`b${index}x`, `b${index}y`, `b${index}z`] }));
   const STAGE: DistrictStageFinality = { qual: true, alliance: true, elim: false, award: false };
   const base = { eventKey: "2026pncmp", season: 2026, tier: "dcmp" as const, stage: STAGE, alliances: eight, playedMatches: [], unresolvedMatchCount: 0 };
@@ -3563,7 +3563,7 @@ describe("the builder sets the season's weighted pick draft at every stage", () 
       tier: "dcmp",
       awardSlate: {
         role: "single",
-        // Five slot counts since quick task 261014-qje (Q-08).
+        // Five slot counts.
         expected: { impact: 0, engineeringInspiration: 0, rookieAllStar: 0, judgedRookie: 0, judged: 12 },
         sources: { counts: "previousSeason", judged: "role" },
         eligibility: [],

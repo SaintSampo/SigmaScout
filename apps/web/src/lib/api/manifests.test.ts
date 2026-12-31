@@ -85,7 +85,7 @@ describe("fetchAlgorithmsManifest", () => {
 });
 
 /**
- * Drift guard (audit E1, 260913-nvn): `vite.config.ts` cannot import
+ * Drift guard: `vite.config.ts` cannot import
  * `ALGORITHMS_MANIFEST_KEY` from this module — its own header explains why
  * (`artifactOrigin.ts` reads `import.meta.env` at module top, undefined in
  * the config's Node context) — so it hand-copies the manifest key's literal

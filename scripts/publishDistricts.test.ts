@@ -1,6 +1,6 @@
 /**
- * Unit tests for `scripts/publishDistricts.ts`'s pure composition (quick
- * task 260905-lic Task 2; widened by revision R2a) — no corpus, no network.
+ * Unit tests for `scripts/publishDistricts.ts`'s pure composition:
+ * no corpus, no network.
  * `buildDistrictArtifact` is exercised against small, hand-built corpus-row
  * fixtures covering: the regular/dcmp tier split, a remaining-event
  * ceiling, the DCMP-attendance gate on `maxRemainingChamp`, a
@@ -1480,8 +1480,8 @@ describe("the corpus-guarded state population (SC-5's offline half, on real data
 });
 
 // ---------------------------------------------------------------------------
-// 10-06 Task 3 — the per-team award profile (the award base-rate and ordering
-// blocks are no longer published since quick task 261014-qje, Q-12)
+// The per-team award profile (the award base-rate and ordering
+// blocks are not published)
 // ---------------------------------------------------------------------------
 
 /** An in-memory corpus carrying only the tables `buildSeasonAwardContext` reads. */
@@ -1529,7 +1529,7 @@ function populatedAwardFixture(
   return awardFixture({ seasons, awardsAll, teams });
 }
 
-describe("the award profile on the wire (no award base rate or ordering block since quick task 261014-qje)", () => {
+describe("the award profile on the wire (no award base rate or ordering block)", () => {
   it("maps 10-02's module vocabulary onto 10-03's wire vocabulary totally and injectively", () => {
     const mapped = DECORATION_BUCKETS.map((bucket) => toWireAwardProfile({ bucket, rookieState: "veteran" }).bucket);
     // Set equality against BOTH sides' own exported literals, never a list
@@ -1972,7 +1972,7 @@ describe("buildDistrictArtifact — the award lists come from the shared record 
 });
 
 // ---------------------------------------------------------------------------
-// 261009-ul3: the publisher reads what is live before it uploads
+// The publisher reads what is live before it uploads
 // ---------------------------------------------------------------------------
 
 describe("run() reads what is live before the first upload, over the real corpus", () => {
@@ -2016,7 +2016,7 @@ describe("run() reads what is live before the first upload, over the real corpus
       console.log = original;
     }
     const target = year.detailArtifacts.find((detail) => detail.artifact.teams.some((team) => team.eventPoints.length > 0));
-    if (target === undefined) throw new Error("261009-ul3 fixture: no 2026 district has a team with an eventPoints row");
+    if (target === undefined) throw new Error("live facts guard fixture: no 2026 district has a team with an eventPoints row");
     const teamIndex = target.artifact.teams.findIndex((team) => team.eventPoints.length > 0);
     const team = target.artifact.teams[teamIndex]!;
     const eventKey = team.eventPoints[0]!.eventKey;
@@ -2093,7 +2093,7 @@ describe("run() reads what is live before the first upload, over the real corpus
   let fetchSpy: { mockRestore: () => void } | undefined;
   beforeEach(() => {
     fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("261009-ul3: a test reached the network");
+      throw new Error("live facts guard: a test reached the network");
     });
   });
   afterEach(() => {
@@ -2304,7 +2304,7 @@ describe("parseOptions — --allow-regress and --check-live", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 261010-jyn: the publisher skips a district while one of its events is live
+// The publisher skips a district while one of its events is live
 // ---------------------------------------------------------------------------
 
 describe("run() skips a district while one of its events is live and publishes the others, over the real corpus", () => {
@@ -2372,15 +2372,15 @@ describe("run() skips a district while one of its events is live and publishes t
            LIMIT 1`
         )
         .get() as { eventKey: string; districtKey: string; startDate: string; last: number } | undefined;
-      if (latest === undefined) throw new Error("261010-jyn fixture: no 2026 district event has a match");
+      if (latest === undefined) throw new Error("live skip fixture: no 2026 district event has a match");
       const n = (db.prepare("SELECT COUNT(*) AS n FROM districts WHERE year = 2026").get() as { n: number }).n;
       const districtKeys2016 = (db.prepare("SELECT district_key AS districtKey FROM districts WHERE year = 2016 ORDER BY district_key ASC").all() as { districtKey: string }[]).map(
         (row) => row.districtKey
       );
       const year = composeYear(db, 2026, GENERATION, COMPUTED_AT);
-      if (year.detailArtifacts.length !== n) throw new Error(`261010-jyn fixture: composeYear gave ${year.detailArtifacts.length} districts for 2026 and the corpus holds ${n}`);
+      if (year.detailArtifacts.length !== n) throw new Error(`live skip fixture: composeYear gave ${year.detailArtifacts.length} districts for 2026 and the corpus holds ${n}`);
       const target = year.detailArtifacts.find((detail) => detail.artifact.districtKey === latest.districtKey);
-      if (target === undefined) throw new Error(`261010-jyn fixture: no composed district is ${latest.districtKey}`);
+      if (target === undefined) throw new Error(`live skip fixture: no composed district is ${latest.districtKey}`);
       // Through the schema, so a broken fixture fails here and not as a refused carry.
       const publishedIndex = DistrictsIndexArtifactSchema.parse({
         ...year.indexArtifact,
@@ -2487,7 +2487,7 @@ describe("run() skips a district while one of its events is live and publishes t
   let fetchSpy: { mockRestore: () => void } | undefined;
   beforeEach(() => {
     fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("261010-jyn: a test reached the network");
+      throw new Error("live skip: a test reached the network");
     });
   });
   afterEach(() => {
@@ -2519,7 +2519,7 @@ describe("run() skips a district while one of its events is live and publishes t
         // N keys: N minus 1 details and the index, never the live district's detail.
         expect(writes(calls).sort()).toEqual([...everyDetailWrite(f).filter((call) => call !== `write ${f.liveKey}`), `write ${JYN_INDEX_KEY}`].sort());
         expect(writes(calls)).toHaveLength(f.n);
-        // 2N minus 1 reads: N minus 1 details in each 261009-ul3 pass, then the index last.
+        // 2N minus 1 reads: N minus 1 details in each live facts guard pass, then the index last.
         expect(reads(calls)).toHaveLength(2 * f.n - 1);
         expect(calls).not.toContain(`read ${f.liveKey}`);
         expect(reads(calls).filter((call) => call === `read ${JYN_INDEX_KEY}`)).toHaveLength(1);
@@ -2603,7 +2603,7 @@ describe("run() skips a district while one of its events is live and publishes t
       expect(error).toBeUndefined();
       expect(writes(calls)).toHaveLength(f.n);
       expect(calls).not.toContain(`write ${f.liveKey}`);
-      // 2N reads: N details in the first 261009-ul3 pass, then N minus 1, then the index last.
+      // 2N reads: N details in the first live facts guard pass, then N minus 1, then the index last.
       const read_ = reads(calls);
       expect(read_).toHaveLength(2 * f.n);
       expect(read_.slice(0, f.n)).toContain(`read ${f.liveKey}`);
@@ -2730,10 +2730,10 @@ describe("run() skips a district while one of its events is live and publishes t
   /** An award type no producer writes, so the extra entry can only be the fixture's own. */
   const JYN_AWARD_TYPE = 9999;
 
-  /** The fixture district's own artifact with one award this run does not hold: what the 261009-ul3 guard refuses to lose. */
+  /** The fixture district's own artifact with one award this run does not hold: what the live facts guard refuses to lose. */
   function staleBody(f: JynFixture): string {
     const teamIndex = f.liveArtifact.teams.findIndex((team) => team.eventPoints.length > 0);
-    if (teamIndex === -1) throw new Error("261010-jyn fixture: the fixture district has no team with an eventPoints row");
+    if (teamIndex === -1) throw new Error("live skip fixture: the fixture district has no team with an eventPoints row");
     const eventKey = f.liveArtifact.teams[teamIndex]!.eventPoints[0]!.eventKey;
     // Through the schema, so a broken fixture fails here and not as a silent "shape change".
     return JSON.stringify(
@@ -2749,7 +2749,7 @@ describe("run() skips a district while one of its events is live and publishes t
   }
 
   it(
-    "--allow-live publishes the live district too, with this run's index, and the 261009-ul3 guard still reads it",
+    "--allow-live publishes the live district too, with this run's index, and the live facts guard still reads it",
     async () => {
       const f = fixture();
       const { calls, written, read, write } = seams(publishedIndexOnly(f));
@@ -2773,7 +2773,7 @@ describe("run() skips a district while one of its events is live and publishes t
   );
 
   it(
-    "--allow-live does not switch the 261009-ul3 guard off: a live fact the upload would lose still refuses",
+    "--allow-live does not switch the live facts guard off: a live fact the upload would lose still refuses",
     async () => {
       const f = fixture();
       const stale = staleBody(f);
@@ -2868,7 +2868,7 @@ describe("run() skips a district while one of its events is live and publishes t
     JYN_TIMEOUT_MS
   );
 
-  // ---- Task 3: the evidence skip, after the 261009-ul3 second read ----
+  // ---- the evidence skip, after the live facts guard's second read ----
 
   type JynArtifact = JynFixture["liveArtifact"];
 
@@ -2890,14 +2890,14 @@ describe("run() skips a district while one of its events is live and publishes t
       ...f.liveArtifact,
       teams: f.liveArtifact.teams.map((team) => ({ ...team, eventPoints: team.eventPoints.map(lower), remainingEvents: team.remainingEvents.map(lower) })),
     });
-    if (awardsPostedAt(variant, f.eventKey)) throw new Error("261010-jyn fixture: FLAGFALSE still holds awards posted true");
+    if (awardsPostedAt(variant, f.eventKey)) throw new Error("live skip fixture: FLAGFALSE still holds awards posted true");
     return JSON.stringify(variant);
   }
 
   /** The first team, in this run's order, with an `eventPoints` row at the fixture event. */
   function firstTeamAtEvent(f: JynFixture): string {
     const team = f.liveArtifact.teams.find((candidate) => candidate.eventPoints.some((row) => row.eventKey === f.eventKey));
-    if (team === undefined) throw new Error("261010-jyn fixture: no team holds a row at the fixture event");
+    if (team === undefined) throw new Error("live skip fixture: no team holds a row at the fixture event");
     return team.teamKey;
   }
 
@@ -2950,7 +2950,7 @@ describe("run() skips a district while one of its events is live and publishes t
         expect(error).toBeUndefined();
         expect(writes(calls)).toHaveLength(f.n);
         expect(calls).not.toContain(`write ${f.liveKey}`);
-        // 2N plus 1 reads: N details in each 261009-ul3 pass, the live key in both, then the index last.
+        // 2N plus 1 reads: N details in each live facts guard pass, the live key in both, then the index last.
         const read_ = reads(calls);
         expect(read_).toHaveLength(2 * f.n + 1);
         expect(read_.filter((call) => call === `read ${f.liveKey}`)).toHaveLength(2);
@@ -3101,7 +3101,7 @@ describe("run() skips a district while one of its events is live and publishes t
   );
 
   it(
-    "the 261009-ul3 guard is not changed by it: a live fact the upload would lose still refuses, inside the evidence window too",
+    "the live facts guard is not changed by it: a live fact the upload would lose still refuses, inside the evidence window too",
     async () => {
       const f = fixture();
       const { calls, read, write } = seams(publishedVariant(f, staleBody(f)));
@@ -3155,7 +3155,7 @@ describe("run() skips a district while one of its events is live and publishes t
     JYN_TIMEOUT_MS
   );
 
-  // (the end of the 261010-jyn run describe: later tasks add their cases above this line)
+  // (the end of the live skip run describe: new cases go above this line)
 });
 
 describe("parseOptions — --allow-live", () => {

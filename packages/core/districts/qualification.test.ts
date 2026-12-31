@@ -1,9 +1,8 @@
 /**
- * `qualification.ts`'s behavior contract (quick task 260905-lic revision
- * R2a) -- the declared consuming/award-only award-type sets, the
+ * `qualification.ts`'s behavior contract -- the declared consuming/award-only award-type sets, the
  * qualification-relevance and award-only predicates, the per-season display
- * label rule (research Q4: award_type is invariant, only the label
- * rebrands at 2023), and the 2025fsc special-allocation flag (research's
+ * label rule (award_type is invariant, only the label
+ * rebrands at 2023), and the 2025fsc special-allocation flag (a
  * documented exception).
  */
 import { describe, expect, it } from "vitest";

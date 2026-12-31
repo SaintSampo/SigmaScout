@@ -1,6 +1,6 @@
 /**
- * `dcmpFieldProof.ts`, line by line (quick task 261010-66y, D1, D7 and the
- * D11 addenda): started, posted, the three ways to be complete, the capacity
+ * `dcmpFieldProof.ts`, line by line:
+ * started, posted, the three ways to be complete, the capacity
  * tolerance on the LARGEST posted key, the count asked for never rising
  * while rows are only added, and the championships held back while the field
  * is not proven. Every year is passed in.

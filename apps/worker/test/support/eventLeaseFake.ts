@@ -1,6 +1,6 @@
 /**
- * The event lease's SQL, taught to every fake D1 the tick tests build (quick task
- * 261019-oim). Each fake's `executeWrite` THROWS on SQL it does not recognise, so
+ * The event lease's SQL, taught to every fake D1 the tick tests build.
+ * Each fake's `executeWrite` THROWS on SQL it does not recognise, so
  * the tick's lease statements need a branch in all of them; this module is that
  * branch's single implementation, modelled on `ingestLogFake.ts`.
  *

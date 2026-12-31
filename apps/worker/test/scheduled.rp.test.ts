@@ -68,114 +68,37 @@ import { FakeR2Bucket } from "./support/fakeR2.js";
  * subrequests (measured with RP forced off and on: same count). If this has
  * to be raised, the passenger design is broken.
  *
- * RE-DERIVED FOR 260917-jr4, AS ARITHMETIC OFF THE OLD OBSERVED VALUE — never
- * re-pinned to whatever the new code happened to produce. The old value was an
- * OBSERVED whole-fixture count of 64. The change removes Phase B's per-team
- * artifact read+write and adds one sidecar read+write per algorithm-event:
+ * WHAT THE 91 IS MADE OF. The final live tick folds `2026casj_qm4` (6 real
+ * touched teams) under LIVE_ALGORITHM_IDS = "opr,epa,spr" (3 algorithms), and
+ * the live-windows manifest carries TWO open windows (`PRIOR_EVENT_KEY` and
+ * `LIVE_EVENT_KEY`). None of the parts below is RP.
  *
- *   final live tick folds `2026casj_qm4` -> 6 real touched teams
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                 -> 3 algorithms
+ *   28  the fold's own state, manifest and event artifact work. The upcoming
+ *       pricing adds nothing: it is CPU, not I/O, and its state arrives in the
+ *       read Phase A already made.
+ *   36  Phase B's team artifacts: 3 algorithms x 6 teams x 2 (read + write).
+ *    3  the roster pass: 1 multi-key cursor read + 2 conditional polls, one per
+ *       open window, both 304 here. A 304 reads no state and writes no artifact.
+ *    1  the ingest log, written in ONE flush statement. A tick that folds
+ *       nothing writes no row and spends none.
+ *    4  the live event pass: a rankings poll and, because this fixture's
+ *       qualifications are all played, an alliances poll for each open event.
+ *       Each is answered with an empty body here, so nothing is written.
+ *    6  as-of: the event's INDEX and LOG and the season's object, read from R2
+ *       and written back, for SPR only (3 + 3). None is a D1 statement.
+ *    6  the late score breakdown backfill: one R2 read of each open event's
+ *       artifact per live algorithm (2 x 3). The fixture rows carry no
+ *       ranking-point facts to fill, so nothing is written.
+ *    2  the event leases: ONE D1 batch over the open windows to take them and
+ *       ONE statement to release them.
+ *    2  the fold lease: this tick folds ONE event, so Phase A takes the D1 fold
+ *       lease once (nothing else holds it) and releases it after.
+ *    3  the events list, read once per algorithm-season to patch the event's
+ *       row. These fixtures seed no list, so there is no put.
  *
- *   removed: 3 algorithms x 6 teams x 2 (read + write) = -36
- *   added:   3 algorithms x 1 sidecar x 2 (read + write) = +6
- *
- *   PREDICTED: 64 - 36 + 6 = 34
- *
- * This comment was written and committed BEFORE the suite was re-run. The
- * observed value matched the prediction exactly.
- *
- * RE-DERIVED AGAIN FOR 260918-16t, the same way — arithmetic off the CURRENT
- * OBSERVED value, never a re-pin to whatever the new code produces. The
- * current value is an OBSERVED whole-fixture count of 34. This change deletes
- * the sidecar object entirely: its rows now ride inside the event artifact the
- * tick already reads and writes, so the sidecar's read and write per
- * algorithm-event both disappear and NOTHING is added in their place.
- *
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                    -> 3 algorithms
- *   removed: 3 algorithms x 1 sidecar x 2 (read + write)  = -6
- *   added:   nothing — the block rides an existing read+write pair
- *
- *   PREDICTED: 34 - 6 = 28
- *
- * This paragraph was written and COMMITTED BEFORE the suite was re-run (see
- * commit 7d5b6d6). If the observed value had not been 28, the correct response
- * would have been to stop and report both figures — NOT to adopt the observed
- * one — because a mismatch means a subrequest is being spent somewhere this
- * arithmetic does not describe.
- *
- * OBSERVED: 28. The prediction matched exactly.
- *
- * RE-DERIVED FOR 260923-3w6, arithmetic off the observed 28. That task reinstates
- * Phase B's per-team artifact read and write — the exact pair 260917-jr4 removed,
- * so this is that subtraction run backwards:
- *
- *   final live tick folds `2026casj_qm4` -> 6 real touched teams
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                    -> 3 algorithms
- *   added: 3 algorithms x 6 teams x 2 (read + write)      = +36
- *   added by the upcoming pricing itself: nothing — it is CPU, not I/O, and its
- *     state arrives in the read Phase A already made
- *
- *   PREDICTED: 28 + 36 = 64
- *
- * OBSERVED: 64. It matched, and it is the same 64 this pin held before
- * 260917-jr4 — the two changes cancel exactly, which is the strongest evidence
- * available that the reinstated loop is the same loop and not a new cost.
- *
- * Unlike the two paragraphs above, this one was written AFTER the suite was run:
- * the arithmetic and the observation are both recorded, and the claim is only
- * that they agree.
- *
- * RE-DERIVED AGAIN FOR 260925-uy5, which adds the roster pass. This fixture's
- * live-windows manifest carries TWO windows (`PRIOR_EVENT_KEY` and
- * `LIVE_EVENT_KEY`), and the pass costs one multi-key cursor read for the tick
- * plus one conditional poll PER OPEN WINDOW:
- *
- *   added: 1 roster cursor read + 2 roster polls (both 304 here)  = +3
- *   added by the roster merge itself: nothing — a 304 reads no state and writes
- *     no artifact, which is the whole point of `event_cursor.roster_etag`
- *
- *   PREDICTED: 64 + 3 = 67
- *
- * OBSERVED: 67.
- *
- * MOVED TO 68 on purpose by quick task 261004-uyc: a tick that folds a match now
- * writes its ingest log in ONE flush statement, and that flush is one subrequest.
- * A tick that folds nothing writes no row and spends none (the 304 pins elsewhere
- * did not move).
- *
- * MOVED TO 72 on purpose by quick task 261004-uyc plan 02: the live event pass now
- * asks TBA for each open event's rankings and, because this fixture's qualifications
- * are all played, its alliances. The fixture has TWO open events (the prior event
- * and the live one), so that is four conditional polls, each one subrequest, each
- * answered with an empty body here so nothing is written (68 + 4). It stood at 70
- * after the rankings poll alone, before the alliances poll existed.
- *
- * MOVED TO 78 on purpose by quick task 261005-5g0: a tick that folds a match now
- * reads the event's as-of INDEX and LOG and the season's as-of object from R2 and
- * writes all three back, for SPR only (72 + 3 + 3). None of the six is a D1
- * statement, so this test's claim, that RP costs no D1 subrequest, is untouched.
- *
- * MOVED TO 84 on purpose by quick task 261017-doy (baseline corrected by 261018-0n8):
- * the late score breakdown backfill reads each open event's artifact once per live
- * algorithm on every full match list whose folded matches carry a breakdown, so two
- * open events times three algorithms is six R2 reads (78 + 6). The fixture rows carry
- * no ranking-point facts to fill, so nothing is written. None of the six is a D1
- * statement; RP still costs no D1 subrequest.
- *
- * MOVED TO 86 on purpose by quick task 261019-oim: every non-idle tick takes its
- * event leases in ONE D1 batch over the open windows (+1) and releases them in ONE
- * statement when it ends (+1), so 84 + 1 + 1. Both are lease statements, not RP:
- * RP still costs no D1 subrequest.
- *
- * MOVED TO 88 on purpose by the same quick task's fold lease: this tick folds ONE
- * event, and its Phase A section first takes the D1 fold lease (+1, one attempt,
- * since nothing else holds it) and releases it after (+1), so 86 + 1 + 1. Both
- * are lease statements, not RP.
- *
- * MOVED TO 91 on purpose by quick task 261024-jdz: a tick that wrote an event
- * artifact now reads the events list once per algorithm-season to patch its row,
- * and this tick folds under three algorithms (spr, opr, epa), so 88 + 3. These
- * fixtures seed no list, so the read finds nothing and there is no put. Not RP.
+ * A change that moves this count must be explained by arithmetic on these
+ * parts. A mismatch means a subrequest is being spent somewhere the list does
+ * not describe, so never re-pin to whatever the code happens to produce.
  */
 const SUBREQUESTS_PER_LIVE_TICK = 91;
 
@@ -729,8 +652,8 @@ describe("scheduled.rp — ranking points on live rows", () => {
   });
 
   it("every event type the Worker will PROCESS is RP-eligible, so the eventType gate is defence in depth rather than a live branch", () => {
-    // Offseason (99) joined `EVENT_TYPE_TIERS` in quick task 261004-uyc: it is not
-    // official, but the Worker processes live offseason events and now prices them
+    // Offseason (99) is in `EVENT_TYPE_TIERS`: it is not
+    // official, but the Worker processes live offseason events and prices them
     // like a regional (the block below drives one end to end). An unmapped type, 6
     // (Festival of Champions), is the value that still reaches the gate.
     for (const eventType of [0, 1, 2, 3, 4, 5]) {
@@ -746,7 +669,7 @@ describe("scheduled.rp — ranking points on live rows", () => {
 });
 
 // ---------------------------------------------------------------------------
-// OFFSEASON, END TO END (quick task 261004-uyc plan 03). Event type 99 is a base
+// OFFSEASON, END TO END. Event type 99 is a base
 // tier RP event: the same fixture, served as offseason, must price, fold and
 // publish exactly as the offline layer does for the same stream. The block above
 // is the Regional control; this block changes ONE thing, the event type.
@@ -1193,13 +1116,12 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
       ).toBe(msDigest(offline.shifted.slice(0, MS_LIVE_PLAYED)));
       expect(msDigest(onlinePlayed)).not.toBe(msDigest(offline.unshifted.slice(0, MS_LIVE_PLAYED)));
 
-      // UPCOMING ROWS ARE HELD TO THE SAME BAR SINCE QUICK TASK 260923-3w6. The
-      // tick prices them itself again, so the mean shift has to reach them too —
+      // UPCOMING ROWS ARE HELD TO THE SAME BAR. The
+      // tick prices them itself, so the mean shift has to reach them too —
       // and it reaches them through a DIFFERENT accessor than the played rows use
       // (`shift.apply` inside `priceUpcomingRows`, over `momentsFor` on the
       // post-fold accumulator), which is exactly why this is asserted rather than
-      // assumed. Between 260915-isq and 260923-3w6 these rows carried no pmf at
-      // all and this assertion read `toBeUndefined()`.
+      // assumed.
       const onlineUpcoming = online.slice(MS_LIVE_PLAYED);
       expect(onlineUpcoming).toHaveLength(MS_LIVE_UPCOMING);
       expect(onlineUpcoming.filter((r) => r.red !== undefined).length, "the live arm priced no upcoming pmf at all").toBe(MS_LIVE_UPCOMING);
@@ -1236,8 +1158,8 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
 });
 
 // ---------------------------------------------------------------------------
-// THE TICK'S OWN UPCOMING ROWS ARE THE OFFLINE PUBLISHER'S (quick task
-// 260923-3w6). This is the equivalence proof for the reinstated Worker-side
+// THE TICK'S OWN UPCOMING ROWS ARE THE OFFLINE PUBLISHER'S.
+// This is the equivalence proof for the Worker-side
 // pricing: published NUMBERS must not move when the pricer moves.
 //
 // A publish is emulated at k = 4 played live matches: D1 holds the offline seed
@@ -1377,9 +1299,9 @@ class CountingFakeD1Database extends FakeD1Database {
 
 interface SbHarnessOptions {
   /**
-   * A stale `state` block to seed onto the published artifact — the shape every
-   * event artifact published before quick task 260923-3w6 still carries in R2.
-   * Hand-written and UNVALIDATED since 260923-3w7: no schema declares the key,
+   * A stale `state` block to seed onto the published artifact — the shape an
+   * old event artifact can still carry in R2.
+   * Hand-written and UNVALIDATED: no schema declares the key,
    * so the fixture has to attach it after the parse, which is exactly the
    * situation production is in. Omitted by default.
    */
@@ -1596,7 +1518,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect(harness.d1.algorithmState.get("spr::league::league")!.generation).not.toBe(SB_SEED_STAMP.generation);
 
         // Fully priced rows, with the published sort time preserved rather than
-        // re-derived from TBA's `time` (260915-isq's one surviving rule).
+        // re-derived from TBA's `time`.
         const publishedSortTimes = new Map(harness.publishedUpcoming.map((r) => [r.matchKey, r.sortTime]));
         expect(afterTick1.upcoming).toHaveLength(3);
         for (const row of afterTick1.upcoming) {
@@ -1665,10 +1587,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
   it(
     "a published block is DROPPED and nothing is warned about it — even one the retired splice would have rejected",
     async () => {
-      // Until quick task 260923-3w6 this block's stale `algorithmVersion` made the
-      // splice throw, which cost the event its browser pricing and emitted an
-      // `event-state-block-invalid` line an operator had to act on by republishing
-      // and re-seeding as a matched pair. The tick reads no block at all now, so a
+      // This block's `algorithmVersion` is stale. The tick reads no block at all, so a
       // stale one is simply dropped on the next write and there is nothing to warn
       // about: the upcoming rows price from D1 regardless.
       const staleState = {
@@ -1719,7 +1638,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
 });
 
 // ---------------------------------------------------------------------------
-// The RP population, live (shape 17, quick task 260928-p8i, SPR 9.0.0).
+// The RP population, live (shape 17, SPR 9.0.0).
 //
 // The RP cold-team prior prices a team with no belief from the season's
 // population summary and a one-observation (thin) team with the population's

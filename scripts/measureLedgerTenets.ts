@@ -538,10 +538,10 @@ function reportTotals(census: LedgerTenetCensus, loaded: LoadedDistricts): void 
   console.log(`  Prequalified shown                  ${String(census.prequalifiedShown)}  (no prequalification exists at this tier)`);
   console.log(`  Capacity-unknown shown              ${String(census.capacityUnknownShown)}`);
   console.log(``);
-  console.log(`  slots held back for awards to come   ${String(census.reservedSlotsTotal)}  (summed over every position; 260925-ms7's reservation)`);
+  console.log(`  slots held back for awards to come   ${String(census.reservedSlotsTotal)}  (summed over every position; the award reservation)`);
   console.log(`  positions holding back at least one  ${String(census.positionsWithReservedSlots)} of ${String(census.positions)}`);
   console.log(``);
-  console.log(`  Locked on the POOLED argument alone  ${String(census.lockedByPooledOnly)}  (260925-pl6's gain: the ceiling test did not reach these)`);
+  console.log(`  Locked on the POOLED argument alone  ${String(census.lockedByPooledOnly)}  (the pooled argument's gain: the ceiling test did not reach these)`);
   console.log(`  positions where it fired alone       ${String(census.positionsWithPooledOnlyLock)} of ${String(census.positions)}`);
   console.log(`  district points still to hand out    ${String(census.pooledRemainingPointsTotal)}  (summed over every position; the pool the argument was asked against)`);
   console.log(``);

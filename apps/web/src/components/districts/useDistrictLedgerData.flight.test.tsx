@@ -1,6 +1,5 @@
 /**
- * A RUN IN FLIGHT TAKES NO LOCKED BACK (quick task 261012-mw2, the
- * orchestrator's decision 3), held at HOOK LEVEL: the real
+ * A RUN IN FLIGHT TAKES NO LOCKED BACK, held at HOOK LEVEL: the real
  * `useDistrictLedgerData` is rendered, and only the run hook is replaced, by a
  * state this test moves.
  *
@@ -152,7 +151,7 @@ function flightReading(tierByEvent: ReadonlyMap<string, DistrictTier> | undefine
 
   const lost = landed.filter((teamKey) => !inFlight.includes(teamKey));
   console.log(
-    `[261012-mw2 a run in flight] tier entry ${tierByEvent === undefined ? "none" : "district"} | Locked on points with the run landed ${String(landed.length)} | with a new run in flight ${String(inFlight.length)} | taken back ${JSON.stringify(lost)} | the landed entry: team records ${String(landedEntry?.byTeam.size)}, milestones ${String(landedEntry?.playoffMilestoneByTeam?.size)}, secured ${String(landedEntry?.securedElimByTeam?.size)} | the entry in flight: ${inFlightEntry === undefined ? "none" : `team records ${String(inFlightEntry.byTeam.size)}, milestones ${String(inFlightEntry.playoffMilestoneByTeam?.size)}, secured ${String(inFlightEntry.securedElimByTeam?.size)}`}`
+    `[locks a run in flight] tier entry ${tierByEvent === undefined ? "none" : "district"} | Locked on points with the run landed ${String(landed.length)} | with a new run in flight ${String(inFlight.length)} | taken back ${JSON.stringify(lost)} | the landed entry: team records ${String(landedEntry?.byTeam.size)}, milestones ${String(landedEntry?.playoffMilestoneByTeam?.size)}, secured ${String(landedEntry?.securedElimByTeam?.size)} | the entry in flight: ${inFlightEntry === undefined ? "none" : `team records ${String(inFlightEntry.byTeam.size)}, milestones ${String(inFlightEntry.playoffMilestoneByTeam?.size)}, secured ${String(inFlightEntry.securedElimByTeam?.size)}`}`
   );
   return { landed, inFlight, lost, landedEntry, inFlightEntry };
 }

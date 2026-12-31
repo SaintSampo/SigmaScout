@@ -132,14 +132,12 @@ describe("useAlgorithmOptions", () => {
       await waitFor(() => expect(result.current.find((o) => o.id === "epa")?.label).toBe("EPA 5.0"));
     });
 
-    // Quick task 260908-615. The trailing number is OUR epa version, not a
-    // Statbotics release — 260904-5px shipped it as "3.0" and updated it to
-    // "5.0" when the version moved. So the carry-instant bump to 6.0.0 must
+    // The trailing number is OUR epa version, not a
+    // Statbotics release. So the carry-instant bump to 6.0.0 must
     // make the label read 6.0. Two ways to get this wrong, both pinned below:
-    // the retired `startsWith("5.")` gate dropped the full name entirely, and
-    // the first 260908-615 attempt held it at "5.0" while serving 6.0.0 —
-    // which is 5px's own T-5px-04 spoofing threat (the UI naming a version R2
-    // is not serving) walking back in.
+    // a `startsWith("5.")` gate drops the full name entirely, and
+    // a label held at "5.0" while serving 6.0.0
+    // names a version R2 is not serving.
     it("epa at 6.0.x reads 'EPA 6.0' — the number tracks the served version, it is not frozen at 5.0", async () => {
       global.fetch = vi.fn().mockResolvedValue(manifestWithEpaVersion("6.0.0+baseline"));
       const { result } = renderHook(() => useAlgorithmOptions(), { wrapper });

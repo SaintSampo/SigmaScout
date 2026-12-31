@@ -659,7 +659,7 @@ describe("the staged replay: every district tier event of the fixture, with its 
     // With the rule off a floor that counted a stale number falls when the real one lands. Pinned as the run
     // shows. No bracket is handed here, so the credit makes no difference.
     const withoutTheCredit = withRuleOff(() => withCreditOff(() => districtEvents.map((eventKey) => walkDistrictEvent(eventKey))));
-    console.log(`[261012-mw2 floors, the rule OFF, the ten ticks of all eight events] ${JSON.stringify(floorTally(walks))} | the credit off too ${JSON.stringify(floorTally(withoutTheCredit))}\n${walks.flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
+    console.log(`[staged replay floors, the rule OFF, the ten ticks of all eight events] ${JSON.stringify(floorTally(walks))} | the credit off too ${JSON.stringify(floorTally(withoutTheCredit))}\n${walks.flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
     expect({ credit: floorTally(walks), creditOff: floorTally(withoutTheCredit) }).toEqual({
       credit: { compared: 20_160, districtLower: 118, champLower: 118 },
       creditOff: { compared: 20_160, districtLower: 118, champLower: 118 },
@@ -769,7 +769,7 @@ const countsOf = (walk: Walk) => ({
   champTab: takeBacks(walk.steps, (step) => step.champTab, champTabHeld).length,
 });
 
-describe("the staged replay: a later layer of points landing before the layer below it, on 2026orore (quick task 261009-vp9, the hardening)", () => {
+describe("the staged replay: a later layer of points landing before the layer below it, on 2026orore (the hardening)", () => {
   const EVENT = "2026orore";
 
   it("the physical order through the step machine takes no lock back and ends on the published state, hardening on or off", () => {
@@ -830,7 +830,7 @@ describe("the staged replay: a later layer of points landing before the layer be
     });
     // Pinned as the run shows. No bracket is handed, so the credit makes no difference.
     const withoutTheCredit = withHardeningOff(() => withCreditOff(reordered));
-    console.log(`[261012-mw2 floors, the hardening OFF, the three reordered walks] ${JSON.stringify(floorTally(Object.values(walks)))} | the credit off too ${JSON.stringify(floorTally(Object.values(withoutTheCredit)))}\n${Object.values(walks).flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
+    console.log(`[staged replay floors, the hardening OFF, the three reordered walks] ${JSON.stringify(floorTally(Object.values(walks)))} | the credit off too ${JSON.stringify(floorTally(Object.values(withoutTheCredit)))}\n${Object.values(walks).flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
     // 32 in all.
     expect({ credit: floorTally(Object.values(walks)), creditOff: floorTally(Object.values(withoutTheCredit)) }).toEqual({
       credit: { compared: 8_316, districtLower: 16, champLower: 16 },
@@ -1202,7 +1202,7 @@ function fieldTicks(w: EventWalker, pointsCase: PointsCase, roundLabels: readonl
 const EVENT_FIXTURE_PATHS = districtEvents.map((eventKey) => join(FIXTURE_DIR, `event-${eventKey}.json`));
 const MISSING_EVENT_FIXTURES = EVENT_FIXTURE_PATHS.filter((path) => !existsSync(path));
 
-describe("the staged replay: the field conditioned walks of every district tier event (quick task 261009-vp9, the two readings)", () => {
+describe("the staged replay: the field conditioned walks of every district tier event (the two readings)", () => {
   if (MISSING_EVENT_FIXTURES.length > 0) {
     localDataAbsent(`${String(MISSING_EVENT_FIXTURES.length)} of 8 event artifacts absent under data/fixtures/phase10/event-<key>.json (gitignored local data)`);
     return;
@@ -1273,7 +1273,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
     const credit = withRuleOff(bothCases);
     const creditOff = withRuleOff(() => withCreditOff(bothCases));
     console.log(
-      `[261012-mw2 the rule OFF, the field conditioned walks] with the credit ${JSON.stringify(credit.map(totalsOf))} floors ${JSON.stringify(credit.map(floorTally))} | the credit off too ${JSON.stringify(creditOff.map(totalsOf))} floors ${JSON.stringify(creditOff.map(floorTally))}`
+      `[staged replay the rule OFF, the field conditioned walks] with the credit ${JSON.stringify(credit.map(totalsOf))} floors ${JSON.stringify(credit.map(floorTally))} | the credit off too ${JSON.stringify(creditOff.map(totalsOf))} floors ${JSON.stringify(creditOff.map(floorTally))}`
     );
     // The mutation is caught, with the credit and without it.
     for (const totals of [...credit.map(totalsOf), ...creditOff.map(totalsOf)]) expect(totals.tab).toBeGreaterThan(0);
@@ -1326,7 +1326,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
       }
       record[pointsCase] = entry;
     }
-    console.log(`[261012-mw2 what the credit adds, the field conditioned walks of the eight events, rules on] ${JSON.stringify(record)}`);
+    console.log(`[staged replay what the credit adds, the field conditioned walks of the eight events, rules on] ${JSON.stringify(record)}`);
     // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
     // Ticks shown Locked only with the credit. Pinned as the run shows.
@@ -1439,7 +1439,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
         ])
       );
     console.log(
-      `[261012-mw2 the rule OFF, the real 2026pncmp, case B] with the credit: taken back ${JSON.stringify(lostOn(credit))}, floors ${JSON.stringify(floorTally([credit]))}, ${JSON.stringify(view(credit))} | the credit off too: taken back ${JSON.stringify(lostOn(creditOff))}, floors ${JSON.stringify(floorTally([creditOff]))}, ${JSON.stringify(view(creditOff))}\n${floorsLower(credit.steps).slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+      `[staged replay the rule OFF, the real 2026pncmp, case B] with the credit: taken back ${JSON.stringify(lostOn(credit))}, floors ${JSON.stringify(floorTally([credit]))}, ${JSON.stringify(view(credit))} | the credit off too: taken back ${JSON.stringify(lostOn(creditOff))}, floors ${JSON.stringify(floorTally([creditOff]))}, ${JSON.stringify(view(creditOff))}\n${floorsLower(credit.steps).slice(0, 8).map((line) => `  ${line}`).join("\n")}`
     );
     expect(lostOn(creditOff)).toEqual(["frc2522", "frc5937"]);
     expect(lostOn(credit)).toEqual([]);
@@ -1474,7 +1474,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       });
       record[pointsCase] = entry;
     }
-    console.log(`[261012-mw2 what the credit adds, the real 2026pncmp, rules on] ${JSON.stringify(record)}`);
+    console.log(`[staged replay what the credit adds, the real 2026pncmp, rules on] ${JSON.stringify(record)}`);
     // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
     // Teams shown Locked per tick, with and without the credit. Pinned as the run shows.

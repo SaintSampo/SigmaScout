@@ -4,11 +4,8 @@
  * five page kinds, cache-control/content-type metadata, and the secret-scrub
  * refusal.
  *
- * The two budget-exhaustion cases this file also used to pin — a write returning
- * `{ deferred: true }` with zero puts, and a read throwing
- * `ArtifactReadBudgetExhaustedError` — were deleted with the budget itself by
- * quick task 260923-3w4. Neither behaviour exists to pin any more; see
- * `subrequestCounter.ts`'s header.
+ * There is no subrequest budget, so no write is deferred and no read throws for
+ * want of one. See `subrequestCounter.ts`'s header.
  */
 import { describe, expect, it } from "vitest";
 import { artifactKey, asOfSeasonKey, districtDetailKey, type ArtifactKeyParams } from "../../../packages/harness/pageArtifacts.js";

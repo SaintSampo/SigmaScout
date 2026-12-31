@@ -1461,7 +1461,7 @@ describe("the RP population league passenger (shape 17)", () => {
     const league = leagueRowOf(rowsOut);
     expect(readRpPopulation(rowsOut)).toEqual(population);
     const bytes = Buffer.byteLength(league.stateJson);
-    // Quoted in the 260928-p8i SUMMARY.
+    // Printed so the worst case size can be read off a run.
     console.log(
       `worst-case spr league row: ${bytes} bytes of ${MAX_LEAGUE_ROW_BYTES} (${widest.thresholdVariables.length} threshold variables, season ${widest.season})`
     );
@@ -1551,7 +1551,7 @@ describe("a level-2 belief with no level-1 team row rides a passenger-only row",
   });
 });
 
-// ──────── EPA bonus RP slots (shape 18, quick task 260929-mat) ───────────
+// ──────── EPA bonus RP slots (shape 18) ───────────
 
 describe("serializeState/deserializeState — EPA's bonus RP slots and league rate state (shape 18)", () => {
   function rpEpaState(frozenRates: Record<string, number> | null): EpaState {

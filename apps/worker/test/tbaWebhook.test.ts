@@ -1,7 +1,7 @@
 /**
  * Drives `handleTbaWebhook` with a stubbed `runTick` and a fake
- * `ExecutionContext` that collects every `waitUntil` promise (quick task
- * 261019-ooj). Every signature is made with node:crypto's `createHmac`, so the
+ * `ExecutionContext` that collects every `waitUntil` promise.
+ * Every signature is made with node:crypto's `createHmac`, so the
  * expectations are independent of the handler's own WebCrypto code. Asserts
  * the status codes, that only a signed acted-on message starts a tick, that
  * the answer comes back before the tick ends, and that no log line ever

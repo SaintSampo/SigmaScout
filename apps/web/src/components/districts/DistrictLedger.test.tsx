@@ -570,7 +570,7 @@ describe("DistrictLedger — the tracer slice", () => {
     renderLedger(artifactOf(ROSTER.map((teamKey) => withLiveEvent(districtTeam(teamKey)))));
 
     // Counted by the request each instance RECEIVED rather than by the raw
-    // instance count: since quick task 260925-rpj this tab posts a second,
+    // instance count: this tab posts a second,
     // different request — the advancement chance — to a Worker of its own, and
     // a bare length check could no longer tell one run from two.
     await waitFor(() => expect(instancesReceiving(handle!, "run")).toHaveLength(1));
@@ -605,8 +605,8 @@ describe("DistrictLedger — the tracer slice", () => {
 
     await waitFor(() => expect(document.querySelectorAll('[data-cell="final"]').length).toBeGreaterThan(0));
     // While the event artifact loads and the run is pending the cell reads
-    // "pending" (todo locks-loading-cells-read-not-available, quick task
-    // 261007-4qr); once the Worker construction fails the run is not pending
+    // "pending";
+    // once the Worker construction fails the run is not pending
     // and the cell settles on the unavailable copy, which is what this case is
     // about. So wait for the settled cell, not merely for the cell to exist.
     const qual = await waitFor(() => {
@@ -1283,7 +1283,7 @@ describe("DistrictLedger — the milestone picker", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * The verdict pane's readers (sketch 025 variant A, quick task 261006-lxp).
+ * The verdict pane's readers (sketch 025 variant A).
  * The grand total headline is one of these sentences, and nothing else.
  */
 const GRAND_HEADLINE =
@@ -1464,7 +1464,7 @@ describe("DistrictLedger — the drawer", () => {
   });
 
   it("uses ONE maximum per column, shared down the column, for two different teams' plots", async () => {
-    // QUALIFICATION rather than Playoffs: since 260925-uf8 the Playoffs and
+    // QUALIFICATION rather than Playoffs: the Playoffs and
     // Awards drawers render an OUTCOME LIST instead of a plot, so they have no
     // axis to share. Qualification is one of the three that still plots, and the
     // property under test — the maximum comes from `maxEventPoints` and not from
@@ -1576,7 +1576,7 @@ describe("DistrictLedger — the drawer", () => {
     for (const value of values) expect(value).toBeLessThanOrEqual(10);
   });
 
-  // Alliance selection LEFT this list in quick task 260925-w4y: its routes have
+  // Alliance selection is not in this list: its routes have
   // names too, and its points are ambiguous between two of them, so it renders
   // the outcome list whenever the run reported its routes. The route-less case
   // (a baked event) is covered in "the alliance selection cell's routes" below.
@@ -2006,8 +2006,8 @@ describe("DistrictLedger — the advancement chance", () => {
     // The plain live district here rather than `mixedDistrict()`: at
     // season start every started event is reopened, so every team needs a
     // distribution at every one of its events, and the stand-in team frc900 is
-    // deliberately absent from the served event roster. Since quick task
-    // 260927-vmb that absence prices frc900 from awards alone rather than
+    // deliberately absent from the served event roster. That absence
+    // prices frc900 from awards alone rather than
     // refusing it; this test is about the rewind, so it uses a district whose
     // every team is on the served roster.
     renderLedgerAt(artifactOf(ROSTER.map((teamKey) => withLiveEvent(districtTeam(teamKey)))), "/districts?algorithm=spr&at=season-start");
@@ -2037,7 +2037,7 @@ describe("DistrictLedger — the advancement chance", () => {
    * was showing, at 90 teams rather than one. Now it is excluded from the
    * ranking, is named in the run, and its own row still says "not available".
    *
-   * SINCE QUICK TASK 260927-vmb this fixture's team is no longer unpriceable:
+   * This fixture's team is not unpriceable:
    * `liveEventArtifact()` posts qualification rows and frc901 is on none of
    * them, so the event's own run prices it from awards alone. The two tests
    * below now pin that reading instead of the unavailable one.
@@ -2057,7 +2057,7 @@ describe("DistrictLedger — the advancement chance", () => {
     for (const line of screen.getAllByTestId("district-ledger-chance")) {
       expect(line.textContent ?? "").toMatch(/^(<5% chance|\d{1,2}% chance)$/);
     }
-    // 260927-vmb: the registered no show is priced from awards alone, so it is
+    // The registered no show is priced from awards alone, so it is
     // POSTED to the ranking with the roster rather than left out.
     const request = instancesReceiving(handle, "chance").at(-1)!.received[0] as { inputs: { teams: { teamKey: string }[] } };
     const posted = request.inputs.teams.map((team) => team.teamKey);
@@ -2075,12 +2075,12 @@ describe("DistrictLedger — the advancement chance", () => {
     const rows = [...document.querySelectorAll('[data-testid="district-ledger-row"][data-team="frc901"]')];
     expect(rows.length).toBeGreaterThan(0);
     const text = rows.map((row) => row.textContent ?? "").join(" ");
-    // 260927-vmb: priced from awards alone, so no cell of its row is unavailable.
+    // Priced from awards alone, so no cell of its row is unavailable.
     expect(text).not.toContain(DISTRICT_LEDGER_UNAVAILABLE_CELL);
   });
 
   /**
-   * THE 260925-uf8 GUARD, RESTORED. The two tests above
+   * THE ONE UNPRICEABLE TEAM GUARD. The two tests above
    * used to reach it through a registered team missing from the served roster,
    * which is now priced from awards alone. These reach it through the two
    * single team refusals that still exist:
@@ -2609,8 +2609,8 @@ describe("DistrictLedger — the alliance selection cell names the likelier rout
     expect(chances.every((text) => /^(0%|<1%|\d+%)$/.test(text))).toBe(true);
   });
 
-  // THE DRAFT IS A FACT ONLY ONCE THE ALLIANCES ARE ANNOUNCED (quick task
-  // 261014-ol6). These four tests used to sit at Quals done, where the shipped
+  // THE DRAFT IS A FACT ONLY ONCE THE ALLIANCES ARE ANNOUNCED.
+  // These four tests used to sit at Quals done, where the shipped
   // draft was greedy by SPR and so deterministic at a settled ranking. The
   // weighted pick draft DRAWS its picks, so at Quals done a route is a chance;
   // the settled forms below now belong to the announced alliance position.

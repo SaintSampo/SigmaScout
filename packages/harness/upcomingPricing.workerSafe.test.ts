@@ -2,12 +2,11 @@
  * The live tick's pricing path is provably Node-free: a static scan of the import
  * graph from `upcomingPricing.ts`, `rulesLoader.ts` and `pageArtifacts.ts`.
  *
- * The entry was `eventStatePricing.ts` and the claim was called BROWSER-safety
- * until quick task 260923-3w7 deleted the browser pricer. The forbidden set is
- * identical either way — a Node built-in, `better-sqlite3`, `rules.ts`, a
+ * The forbidden set is the same one a browser bundle would need
+ * — a Node built-in, `better-sqlite3`, `rules.ts`, a
  * per-season RP file, `publish.ts`, `seedSql.ts`, `replay.ts`, `packages/corpus`
  * or `sigmaScoutLayer.ts` — because what it really guards is "this module is
- * bundled into a runtime that has none of that", and the Workers runtime is now
+ * bundled into a runtime that has none of that", and the Workers runtime is
  * the runtime in question. `pageArtifacts.ts` is still browser-loaded (the web
  * parses artifacts with it), so its own describe below keeps that name.
  *

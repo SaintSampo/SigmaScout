@@ -1,7 +1,7 @@
 /**
- * The finals of a divisioned District Championship and the championship shape
- * (quick task 261009-kt3, CONTEXT D1, D2, D7). Pure, no corpus: the real match
- * lists below were read from `data/corpus.sqlite` while planning and are
+ * The finals of a divisioned District Championship and the championship shape.
+ * Pure, no corpus: the real match
+ * lists below were read from `data/corpus.sqlite` and are
  * written out as alliance numbered decisions in the finals event's own
  * numbering.
  */
@@ -164,7 +164,7 @@ describe("championshipShape", () => {
     expect(championshipShape(["2026micmp"])).toEqual({ kind: "single", key: "2026micmp" });
   });
 
-  describe("the finals event not yet on the wire (quick task 261010-d7r, D2; first built as D3 of quick task 261010-66y and refused there)", () => {
+  describe("the finals event not yet on the wire", () => {
     const FIM = ["2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     const NE = ["2026necmp1", "2026necmp2"];
 

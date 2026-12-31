@@ -303,7 +303,7 @@ describe("computeChampLedgerStatuses — a district with two championships", () 
   it("reserves one championship's slots per championship still open", () => {
     const PLAYOFFS_FINAL: DistrictStageFinality = { qual: true, alliance: true, elim: true, award: false };
     expect(modelWithStages(ALL_FINAL, ALL_FINAL).status.reservedSlots).toBe(0);
-    // PIN MOVED by quick task 261009-vp9 (the winner hold), from AWARD_SLOTS.
+    // The winner hold.
     // The fixture's three Winner records all sit on teams at the FIRST
     // championship, and this fixture carries no state block, so neither
     // championship's flag is true at Now. The second championship's Playoffs
@@ -542,8 +542,7 @@ describe("computeChampLedgerStatuses — the pre-registration window", () => {
 });
 
 /**
- * THE CHIPS AND THE LINE FROM ONE STATE (quick task 260927-6bf, decision L2
- * and Jacob's 2026-09-27 chip timing decision), on the real 2026 PNW fixture
+ * THE CHIPS AND THE LINE FROM ONE STATE, on the real 2026 PNW fixture
  * reopened to just before the DCMP, where 20 odd teams are still contending.
  */
 describe("applyChampRangeState and champCutoffView", () => {
@@ -665,7 +664,7 @@ describe("applyChampRangeState and champCutoffView", () => {
       expect(view.cutoff.boundary.above).toBeGreaterThanOrEqual(view.cutoff.points);
       expect(view.cutoff.boundary.below).toBeLessThanOrEqual(view.cutoff.points);
     }
-    // Settled mode: the shipped rank rule and midpoint, which the 260926-37q
+    // Settled mode: the shipped rank rule and midpoint, which the
     // sweep in predictedCutoff.test.ts already pins; here, that the settled arm
     // hands them through untouched.
     const settled = applyChampRangeState(MODEL.status, MODEL.rows.teams, { kind: "settled" });
@@ -680,7 +679,7 @@ describe("applyChampRangeState and champCutoffView", () => {
 });
 
 /**
- * Quick task 261008-26o: Jacob, 2026-10-08, FNC 2026 at the DCMP Round 5 stop,
+ * Jacob's case, 2026-10-08: FNC 2026 at the DCMP Round 5 stop,
  * six teams at 99% and none Locked, because every team kept the whole 3x
  * Playoffs ceiling until the Finals posted.
  *
@@ -905,7 +904,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
     return computeChampLedgerStatuses({ artifact, teams: rows.teams, nowYear: 2026, ...(passDistributions ? { distributions } : {}) });
   }
 
-  /** The milestones the FNC like stop of 261008-26o reads off the finished rows: decided third, fourth and fifth. */
+  /** The milestones the FNC like stop reads off the finished rows: decided third, fourth and fifth. */
   function fncLikeMilestones(): Map<string, AllianceBracketMilestone> {
     const out = new Map<string, AllianceBracketMilestone>();
     for (const team of FIXTURE.teams) {
@@ -1163,7 +1162,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
     for (const teamKey of jointKeys(withObserved)) expect(jointKeys(without), teamKey).toContain(teamKey);
   });
 
-  it("261010-d7r F-D: on a live reading a placed alliance's listed pick at 0 alliance selection points carries listedOnly with its settled ceiling and whether the alliance placed first; a confirmed pick, an exact settled value, a settled ceiling of 0 and a pick with no settled value carry none", () => {
+  it("on a live reading a placed alliance's listed pick at 0 alliance selection points carries listedOnly with its settled ceiling and whether the alliance placed first; a confirmed pick, an exact settled value, a settled ceiling of 0 and a pick with no settled value carry none", () => {
     const stage = FNC_LIKE_STOP.get(DCMP_KEY)!;
     const FINAL_ONE_WINS: PlayedBracketMatch[] = [1, 2].map((matchNumber) => ({ compLevel: "f", setNumber: 1, matchNumber, winningAllianceNumber: 1 }));
     const inputOf = (artifact: DistrictArtifact, alliances: typeof ALLIANCES, rows: readonly PlayedBracketMatch[], milestoneAlliances = alliances): JointLockInput => {
@@ -1234,7 +1233,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
     }
   });
 
-  it("261010-d7r F-D, through the lock: a listed fourth is not counted on its placed alliance's value AND another alliance's seat, so the bound with listedOnly is never above the bound without it on this fixture", () => {
+  it("through the lock: a listed fourth is not counted on its placed alliance's value AND another alliance's seat, so the bound with listedOnly is never above the bound without it on this fixture", () => {
     const stage = FNC_LIKE_STOP.get(DCMP_KEY)!;
     const picked = new Set(ALLIANCES.flatMap((alliance) => alliance.picks));
     const base = modelAtStop(FIXTURE, FNC_LIKE_STOP, distributionsWith(dcmpBracketMilestonesByTeam(ALLIANCES, ROUND_FIVE_ROWS), factsAt(stage, ROUND_FIVE_ROWS)));
@@ -1318,7 +1317,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
     expect(control.byTeam.get("frc9001")!.lockedBy).toBe("ceiling");
   });
 
-  describe("the tick the playoff points land: a pick TBA has paid for its alliance's playoffs is on that alliance (quick task 261010-l0s, finding F2)", () => {
+  describe("the tick the playoff points land: a pick TBA has paid for its alliance's playoffs is on that alliance", () => {
     const FINAL_ONE_WINS: PlayedBracketMatch[] = [1, 2].map((matchNumber) => ({ compLevel: "f", setNumber: 1, matchNumber, winningAllianceNumber: 1 }));
     /** The whole bracket played: alliance 1 won, 5 second, 3 third, 2 fourth. */
     const DECIDED = [...ROUND_FIVE_ROWS, ...FINAL_ONE_WINS];
@@ -1367,7 +1366,7 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
       expect(inputAfter.candidateWinners).toEqual([1]);
       expect(inputAfter.pointsSlots).toBe(inputBefore.pointsSlots);
 
-      // BEFORE: the fourth is read through the winner's fill in (finding F-D of quick task 261010-d7r).
+      // BEFORE: the fourth is read through the winner's fill in.
       expect(rivalOf(inputBefore, FOURTH)).toEqual({ teamKey: FOURTH, floor: 148, extra: 90, listedOnly: { settled: 90, onWinner: true } });
       expect(allianceOf(inputBefore, 1)).toEqual({ allianceNumber: 1, members: ALLIANCES[0]!.picks, spareSeats: 1 });
       // AFTER: TBA's 60 is in its floor, it is a member of the winner, and the seat it holds is closed.
@@ -1951,14 +1950,14 @@ describe("computeChampLedgerStatuses — the joint worst case proof", () => {
 });
 
 /**
- * Quick task 261009-kt3, CONTEXT D3 and planner readings R1 to R3, on the PNW
+ * Every championship row is folded, on the PNW
  * fixture split into two divisions (`2026pncmp1` for even indices, `2026pncmp2`
  * for odd) with the parent `2026pncmp` as the finals: every DCMP award stays at
  * the parent, where a divisioned championship gives it, and frc2046 carries an
  * extra finals row (qual 0, alliance 0, elim 30, award 30) with its pointTotal
  * raised by 60.
  */
-describe("computeChampLedgerStatuses — every championship row is folded (261009-kt3, D3 and R1 to R3)", () => {
+describe("computeChampLedgerStatuses — every championship row is folded", () => {
   const PARENT = "2026pncmp";
   const DIVISIONS = ["2026pncmp1", "2026pncmp2"] as const;
   const FINALS_TEAM = "frc2046";
@@ -2002,8 +2001,8 @@ describe("computeChampLedgerStatuses — every championship row is folded (26100
   });
 
   it("D3: with both divisions final and the finals all open, the finals row's 60 leaves the floor and its 30 enters the ceiling; at Now the floor is pointTotal", () => {
-    // Quick task 261010-66y, reading R22: the finals' Awards add no points ceiling for anyone, so only the
-    // two division finals champion maximum (30) enters. Before that task this read 30 plus the 45 Awards ceiling.
+    // The finals' Awards add no points ceiling for anyone, so only the
+    // two division finals champion maximum (30) enters.
     const open = divisionedAt(ALL_FINAL, ALL_OPEN).status;
     expect(open.floorByTeam!.get(FINALS_TEAM)).toBe(finalsTeamSource.pointTotal - 60);
     expect(open.ceilingByTeam!.get(FINALS_TEAM)! - open.floorByTeam!.get(FINALS_TEAM)!).toBe(30);
@@ -2012,7 +2011,7 @@ describe("computeChampLedgerStatuses — every championship row is folded (26100
     expect(now.ceilingByTeam!.get(FINALS_TEAM)).toBe(finalsTeamSource.pointTotal);
   });
 
-  describe("the finals read the same way with and without a finals row (quick task 261010-66y, P12 reading (A), R22 and R23)", () => {
+  describe("the finals read the same way with and without a finals row", () => {
     const WHOLE_CHAMPIONSHIP = (() => {
       const ceiling = maxEventPoints(2026, "dcmp");
       return ceiling.qual + ceiling.alliance + ceiling.elim + ceiling.award;
@@ -2331,7 +2330,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(alive.spareSeats).toBe(4);
   });
 
-  describe("the tick the finals' playoff points land: the champion's backup TBA has paid is on the champion (quick task 261010-l0s, finding F2)", () => {
+  describe("the tick the finals' playoff points land: the champion's backup TBA has paid is on the champion", () => {
     /** Division 1's alliance 1 wins its division and then the finals. */
     const CHAMPION = DIV1_ALLIANCES[0]!.picks;
     const CHAMPION_ID = 11;
@@ -2533,7 +2532,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     });
   });
 
-  describe("the finals event not yet on the wire (quick task 261010-d7r, D2; first built as D3 of quick task 261010-66y and refused there)", () => {
+  describe("the finals event not yet on the wire", () => {
     /** The divisioned fixture as a live artifact holds it during the division playoffs: no row at the finals key at all. */
     const NO_PARENT: DistrictArtifact = DistrictArtifactSchema.parse({
       ...DIVISIONED,
@@ -2614,8 +2613,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
 
     // A finals alliance meeting no division winner refuses.
     expect(modelAt(DIVISIONED, stages, distributions(finalsFacts(DIV2_ALLIANCES[3]!.picks))).jointProof).toEqual({ applied: false, reason: "bracketUnroutable" });
-    // The finals' Awards final refuse ONLY ONCE EVERY DIVISION'S AWARDS ARE FINAL TOO (quick task 261010-d7r, finding
-    // F-B; until then the finals' Awards alone refused, whatever the divisions' read).
+    // The finals' Awards final refuse ONLY ONCE EVERY DIVISION'S AWARDS ARE FINAL TOO.
     const everyAwardsFinal = new Map([
       [DIV1, ALL_FINAL],
       [DIV2, ALL_FINAL],
@@ -2667,7 +2665,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(modelAt(DIVISIONED, stages, distributions(undefined, false)).jointProof).toEqual({ applied: false, reason: "noBracketFacts" });
   });
 
-  it("the joint proof's input on the divisioned fixture is the input of before quick task 261010-66y's last step (reading R22: the finals' Awards ceiling was never in a rival's extra)", () => {
+  it("the joint proof's input on the divisioned fixture is pinned by digest (the finals' Awards ceiling was never in a rival's extra)", () => {
     // The digests were taken on the tree BEFORE the finals' Awards ceiling was removed, with this same test, and
     // the test holds them after: the proof modelled the finals' Awards and Playoffs itself, so neither was in any
     // rival's `extra`. A digest that moves means the proof's input moved.
@@ -2697,8 +2695,8 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(DIVISIONED.teams.filter((team) => team.eventPoints.some((row) => row.eventKey === PARENT))).toHaveLength(3);
     expect({ roundFive: digestOf(roundFive), divisionsDone: digestOf(divisionsDone) }).toEqual({
       roundFive: "b624337b0232a7ff32b04fdaeb8d5d1a2719591b84b4e789857d540e2854a9cf",
-      // MOVED ONCE since, by quick task 261010-l0s's paid pick rule and for the one reason held just below: it read
-      // f9cbb26363900789f3d8e0d5668f95e3cefb63b5a9ff0c9571d857879d6d4a67 until then.
+      // The paid pick rule is in this digest, for the one reason held just below: without it this reads
+      // f9cbb26363900789f3d8e0d5668f95e3cefb63b5a9ff0c9571d857879d6d4a67.
       divisionsDone: "5e9642cd9f300d4c860f328f0be08c8efa4f0998434ae122799557c5d02030c7",
     });
     // THE REASON: the fixture's frc7034 carries 12 playoff points and no alliance selection points (the real backup of
@@ -2715,7 +2713,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(paidPickAt.alliances.filter((alliance) => alliance.allianceNumber > 20 && alliance.allianceNumber !== 27).every((alliance) => alliance.members.length === 0 && alliance.spareSeats === 4)).toBe(true);
   });
 
-  it("guard one at a division (quick task 261010-l0s, CONTEXT D5): a paid team that TWO alliances of its division list is confirmed on neither and stays an eligible team of the division, which is the side with the larger bound", () => {
+  it("guard one at a division: a paid team that TWO alliances of its division list is confirmed on neither and stays an eligible team of the division, which is the side with the larger bound", () => {
     /** The fixture's paid pick of the test above: 12 playoff points at division 2, no alliance selection points, listed by alliance 7. */
     const PAID = "frc7034";
     const inputWith = (divisionTwo: typeof DIV2_ALLIANCES): JointLockInput => {
@@ -2771,7 +2769,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     return ceiling.qual + ceiling.alliance + ceiling.elim + ceiling.award;
   })();
 
-  it("261009-pgq D1: a team with no championship row drops its whole hypothetical DCMP once both divisions have started, the finals not", () => {
+  it("a team with no championship row drops its whole hypothetical DCMP once both divisions have started, the finals not", () => {
     expect(HYPOTHETICAL_DCMP).toBe(249);
     const oneStarted = modelAt(DIVISIONED, ROUND_FIVE_STAGES, roundFiveDistributions(), new Set([DIV1]));
     const bothStarted = modelAt(DIVISIONED, ROUND_FIVE_STAGES, roundFiveDistributions(), new Set([DIV1, DIV2]));
@@ -2786,7 +2784,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(bothStarted.ceilingByTeam!.get(rival.teamKey)).toBe(bothStarted.floorByTeam!.get(rival.teamKey));
   });
 
-  it("261009-pgq guard (D2 withdrawn): a rowless team read as out stays a pool rival at extra 0, and one consuming award covers it", () => {
+  it("guard: a rowless team read as out stays a pool rival at extra 0, and one consuming award covers it", () => {
     const started = new Set([DIV1, DIV2]);
     const rows = rowsAt(DIVISIONED, ROUND_FIVE_STAGES, roundFiveDistributions(), started);
     const model = modelAt(DIVISIONED, ROUND_FIVE_STAGES, roundFiveDistributions(), started);
@@ -2849,7 +2847,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     });
   }
 
-  it("261009-pgq D3: the judged budget is the ceiling minus the teams already carrying award points, per division whose Awards read final", () => {
+  it("the judged budget is the ceiling minus the teams already carrying award points, per division whose Awards read final", () => {
     const finals = facts(
       PARENT,
       OPEN_PLAYOFFS,
@@ -2907,7 +2905,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(judgedAt(ALL_FINAL, 16, ALL_FINAL, 12)).toBe(2);
   });
 
-  it("261010-d7r D1: the teams carrying award points at a division whose Awards read final are handed to the proof as awardedRivals, sorted; with every division's Awards open the input carries no such key", () => {
+  it("the teams carrying award points at a division whose Awards read final are handed to the proof as awardedRivals, sorted; with every division's Awards open the input carries no such key", () => {
     const finals = facts(
       PARENT,
       OPEN_PLAYOFFS,
@@ -2981,7 +2979,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     for (const teamKey of jointLockedTeams(withoutNames)) expect(both.locked.has(teamKey), teamKey).toBe(true);
   });
 
-  it("261010-d7r F-D at a divisioned championship: the listed pick of an alliance placed below first in its division carries listedOnly, and a DIVISION WINNER's listed pick carries none (planner reading R7)", () => {
+  it("at a divisioned championship: the listed pick of an alliance placed below first in its division carries listedOnly, and a DIVISION WINNER's listed pick carries none", () => {
     // Division 1 has played its final (alliance 1 first, 5 second, 3 third, 2 fourth) and its Playoffs' points are
     // not yet in; division 2 has played no row. One confirmed pick of alliance 3 and one of alliance 1 are read at
     // 0 alliance selection points at their division key: listed, not confirmed.
@@ -3022,7 +3020,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(confirmed.jointProof.input.pool.every((rival) => rival.listedOnly === undefined)).toBe(true);
   });
 
-  it("261009-tx9 (the backup robot rule): one seat group per division in key order, eligible by division row and confirmed picks, a team with no division row named by no group", () => {
+  it("the backup robot rule: one seat group per division in key order, eligible by division row and confirmed picks, a team with no division row named by no group", () => {
     const model = modelAt(DIVISIONED, ROUND_FIVE_STAGES, roundFiveDistributions());
     if (model.jointProof?.applied !== true || model.jointProof.shape === "multiple") throw new Error("not applied");
     const { input } = model.jointProof;
@@ -3098,7 +3096,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     if (model.jointProof?.applied !== true || model.jointProof.shape !== "multiple") throw new Error(`not multiple: ${JSON.stringify(model.jointProof)}`);
     const [first, second] = model.jointProof.championships;
     expect(model.jointProof.championships).toHaveLength(2);
-    // 261009-pgq D3 leaves this shape alone: each championship keeps its own judged budget of 14.
+    // Each championship keeps its own judged budget of 14.
     expect(first!.judgedAwards).toBe(14);
     expect(second!.judgedAwards).toBe(14);
     const poolTeamWithNoRow = noRow.find((key) => key !== prequalified && first!.pool.some((rival) => rival.teamKey === key))!;
@@ -3111,14 +3109,14 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
     expect(first!.pool.some((rival) => rival.teamKey === atSecond)).toBe(false);
     // Confirmed pick membership on each championship (orchestrator decision): a pick with no points at the key is no member there.
     for (const input of [first!, second!]) for (const alliance of input.alliances) expect(alliance.spareSeats).toBe(MAX_WINNING_ALLIANCE_SIZE - alliance.members.length);
-    // Quick task 261009-tx9 leaves this shape alone: no seat groups, so each championship's bound is the shipped one.
+    // The backup robot rule leaves this shape alone: no seat groups, so each championship's bound is the shipped one.
     expect(first!.seatGroups).toBeUndefined();
     expect(second!.seatGroups).toBeUndefined();
     expect([...model.jointProof.locked].sort()).toEqual([...jointLockedTeamsMultiple(model.jointProof.championships, model.pointsSlots)].sort());
     expect(modelAt(TWO, stages, distributions(false)).jointProof).toEqual({ applied: false, reason: "noBracketFacts" });
   });
 
-  it("261010-d7r F-C: with one championship finished (its Awards final, its Winner counted) and the other still playing the proof runs; the finished one's input holds no alliance, no consuming award, its awarded teams and its remaining judged budget", () => {
+  it("with one championship finished (its Awards final, its Winner counted) and the other still playing the proof runs; the finished one's input holds no alliance, no consuming award, its awarded teams and its remaining judged budget", () => {
     const SECOND = "2026pnncmp";
     // The fixture's championship split in two by artifact order. Its three winners all land at the first key, so the
     // second championship is given a Winner of its own: its first team in artifact order with a row there.
@@ -3149,7 +3147,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
         [open, OPEN_PLAYOFFS],
       ]);
       // The facts of a championship whose Awards are final are never built (`dcmpBracketFactsFor`), so the finished
-      // one is handed none: before quick task 261010-d7r that alone refused the proof as `noBracketFacts`.
+      // one is handed none. That alone must not refuse the proof as `noBracketFacts`.
       expect(dcmpBracketFactsFor({ eventKey: finished, season: 2026, tier: "dcmp", stage: ALL_FINAL, alliances: DIV1_ALLIANCES, playedMatches: [], unresolvedMatchCount: 0, role: "championship" })).toBeUndefined();
       const distributions = new Map([entry(finished, undefined), entry(open, facts(open, OPEN_PLAYOFFS, DIV1_ALLIANCES, ROUND_FIVE, "championship"), milestones)]);
       const model = modelAt(TWO, stages, distributions);
@@ -3210,7 +3208,7 @@ describe("computeChampLedgerStatuses — divisioned and two championship joint p
       expect(alliance.members).toEqual([]);
       expect(alliance.spareSeats).toBe(4);
     }
-    // Quick task 261009-tx9 leaves the single shape alone: no seat groups.
+    // The backup robot rule leaves the single shape alone: no seat groups.
     expect(model.jointProof.input.seatGroups).toBeUndefined();
   });
 

@@ -617,7 +617,7 @@ describe("the divisioned championship's facts and Live fetch set", () => {
     expect([...refused.keys()]).toEqual(["2026pncmp2"]);
   });
 
-  it("keeps every started key of a divisioned championship fetched through the window and the finals (quick task 261010-66y, R15; the pins are unchanged by quick task 261010-d7r, which keeps them until EVERY event has finished)", () => {
+  it("keeps every started key of a divisioned championship fetched through the window and the finals", () => {
     const keys = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     const divisions = keys.slice(1);
     // THE WINDOW: every division started and finished, none in progress, the finals key on the rows and not started.
@@ -662,8 +662,8 @@ describe("the divisioned championship's facts and Live fetch set", () => {
     // One or three division keys without the parent are not a divisioned shape even with the flag.
     expect(champLiveFetchKeys([], divisions.slice(0, 3), divisions.slice(0, 3), true)).toEqual([]);
     expect(champLiveFetchKeys([], divisions.slice(0, 1), divisions.slice(0, 1), true)).toEqual([]);
-    // THE FLAG CHANGES NOTHING where the finals key is on the rows, or at another shape: the rule of quick task
-    // 261010-d7r's finding F-B (every event finished) is the one rule on both sides.
+    // THE FLAG CHANGES NOTHING where the finals key is on the rows, or at another shape: the rule
+    // (every event finished) is the one rule on both sides.
     const cases: readonly (readonly [readonly string[], readonly string[], readonly string[]])[] = [
       [[], divisions, keys],
       [[], divisions.slice(0, 2), keys],
@@ -718,12 +718,12 @@ describe("the divisioned championship's facts and Live fetch set", () => {
     expect(champLiveFetchKeys(["2026pncmp"], ["2026pncmp"], ["2026pncmp"])).toEqual(["2026pncmp"]);
   });
 
-  it("keeps every started key of a divisioned championship fetched until EVERY one of its events has finished, the finals finished before a division included (quick task 261010-d7r, finding F-B)", () => {
+  it("keeps every started key of a divisioned championship fetched until EVERY one of its events has finished, the finals finished before a division included", () => {
     const keys = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     // THE FINALS FINISHED WHILE A DIVISION HAS NOT: the finals' awards flag turned true before division 3's, so the
     // finals read finished (started, not in progress) and division 3 reads in progress. The joint proof still runs
-    // there and reads EVERY division's bracket, so every started key stays fetched. The rule of quick task
-    // 261010-66y returned division 3 alone here.
+    // there and reads EVERY division's bracket, so every started key stays fetched. Fetching only the
+    // events in progress would return division 3 alone here.
     expect(champLiveFetchKeys(["2026micmp3"], keys, keys)).toEqual(keys);
     expect(champLiveFetchKeys(["2026micmp1", "2026micmp3"], keys, keys)).toEqual(keys);
     expect(champLiveFetchKeys(["2026micmp3", "2026wabon"], [...keys, "2026wabon"], keys)).toEqual([...keys, "2026wabon"].sort());
@@ -740,8 +740,8 @@ describe("the divisioned championship's facts and Live fetch set", () => {
 });
 
 // ---------------------------------------------------------------------------
-// What the lock math reads of an event does not wait for the run (quick task
-// 261012-mw2): `attachRequestFacts` and `securedElimForRequest`.
+// What the lock math reads of an event does not wait for the run:
+// `attachRequestFacts` and `securedElimForRequest`.
 // ---------------------------------------------------------------------------
 
 describe("what the lock math reads of an event is laid on per run request, run landed or not", () => {

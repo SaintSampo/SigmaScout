@@ -57,7 +57,7 @@ const ALL_OUTCOME_KEYS = [
 /**
  * The exact set of non-outcome keys `UpcomingMatch` carries.
  *
- * `week` joined this list in quick task 260911-j2w, alongside `eventType` and
+ * `week` is on this list alongside `eventType` and
  * for the identical reason: an event's competition week is fixed when the
  * event is SCHEDULED, so it carries no information about how any match turned
  * out and belongs on the leak-proof side of the boundary rather than in

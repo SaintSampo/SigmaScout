@@ -19,11 +19,11 @@
  *   row, because `scripts/publishDistricts.ts` builds `remainingEvents` from TBA
  *   registrations and a team registers only after it qualifies. This is where
  *   "not yet priced", the labelled district-only grand total, the "to be there"
- *   line and the ABSENCE of a champ chance are pinned. Since quick task
- *   261014-j4i this is the Now window where the estimate and "not yet priced"
+ *   line and the ABSENCE of a champ chance are pinned. This is the Now
+ *   window where the estimate and "not yet priced"
  *   survive, because no championship key is on the artifact.
- * - THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS (quick task
- *   261014-j4i). One team is registered, which puts the championship key on the
+ * - THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS.
+ *   One team is registered, which puts the championship key on the
  *   artifact, so the DCMP is baked over the Locked plus In range field from a
  *   championship only as-of load, exactly as a rewound stop bakes it, while the
  *   Live district events stay on the Live assembly.
@@ -537,7 +537,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     // A non final DCMP cell proves the stop resolved off Now. Wait for the
     // SETTLED row: the championship's own Qualification cell open, which is
     // the REAL plan priced as a fact. In the instant before the stop's run
-    // lands the row can still read the estimate (the 261007-4qr pending
+    // lands the row can still read the estimate (the pending
     // window), which is not what this test pins.
     await waitFor(
       () => {
@@ -579,16 +579,16 @@ describe("ChampLocksLedger — the finished district and championship", () => {
 /**
  * THE PRE-REGISTRATION WINDOW, rendered.
  *
- * The orchestrator's own acceptance for quick task 260925-xab was a synthetic
+ * The fixture is a synthetic
  * artifact with no dcmp-tier event anywhere rendering "not yet priced" DCMP
  * cells, a "district only" grand total and a computed status for every team.
  *
- * SINCE QUICK TASK 261014-j4i this is the Now window where the estimate and
+ * This is the Now window where the estimate and
  * "not yet priced" survive: no championship key is on the artifact, so nothing
  * can be baked and no as-of object is fetched. A district with a registered team
  * bakes the championship instead (the Now window describe below).
  *
- * MOVED BY QUICK TASK 260927-6bf, deliberately. The DCMP row's Subtotal is now
+ * The DCMP row's Subtotal is
  * ESTIMATED from past District Championships by field rank, so the grand total
  * is a real champ total rather than a district only one, the champ run is no
  * longer suppressed, and the stat line prints the SIMULATED line. The four
@@ -948,7 +948,7 @@ describe("ChampLocksLedger — the drawer", () => {
   /**
    * REWOUND TO SEASON START the District Championship has not happened yet, so
    * every team's place in the field is open again even though the artifact
-   * lists the registration. Since quick task 260927-6bf the DCMP row there is
+   * lists the registration. The DCMP row there is
    * the ESTIMATE by field rank, never the real roster's prediction, and the
    * grand total weighs it by the chance of being there.
    */
@@ -993,8 +993,8 @@ describe("ChampLocksLedger — the drawer", () => {
   }, 30000);
 
   /**
-   * THE SIMULATED DCMP (quick task 261007-mxf, superseding 260927-6bf's
-   * finding 3 test). At a rewound position before the championship starts it
+   * THE SIMULATED DCMP.
+   * At a rewound position before the championship starts it
    * is baked in the Web Worker over the teams the district tier shows as
    * Locked, Prequalified or In range, and nothing is read off the real DCMP
    * roster. A team inside that field gets four real DCMP category cells; a
@@ -1329,8 +1329,8 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
   }, 40000);
 
   /**
-   * NO TOTAL OR MEDIAN IS PRINTED BELOW WHAT THE LOCK MATH COUNTS (quick task
-   * 261012-mw2). The championship's bracket is under way and every row carries
+   * NO TOTAL OR MEDIAN IS PRINTED BELOW WHAT THE LOCK MATH COUNTS.
+   * The championship's bracket is under way and every row carries
    * its Qualification and Alliance selection points. One team of alliance 5,
    * which is out of the playoffs, carries the most a championship pays for
    * Qualification, 66: more than the run draws for it, because the run ranks
@@ -1490,8 +1490,8 @@ describe("ChampLocksLedger — a championship in two divisions with one division
 // ---------------------------------------------------------------------------
 
 /**
- * THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS (quick task
- * 261014-j4i). ROSTER[0] is Locked by an award at the finished district event,
+ * THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS.
+ * ROSTER[0] is Locked by an award at the finished district event,
  * so it sits in the simulated field; with `registered` it also carries the
  * championship's dcmp tier row, which is what puts the championship key on the
  * artifact and opens the window. Every other team is open, and the live district

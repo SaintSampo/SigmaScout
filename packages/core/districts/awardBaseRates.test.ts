@@ -1,8 +1,6 @@
 /**
- * Pure, synthetic, corpus-free tests for the award vocabulary module. The per
- * team base rate tables and their lookup were deleted in quick task 261014-qje
- * (replaced by the one award slate, `awardSlate.ts`); these tests cover the
- * exports that remain.
+ * Pure, synthetic, corpus-free tests for the award vocabulary module. The
+ * award odds themselves come from the one award slate, `awardSlate.ts`.
  */
 import { describe, expect, it } from "vitest";
 import {

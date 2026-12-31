@@ -131,7 +131,7 @@ function bonusHalfDigest(rows: readonly DecomposedRow[]): string {
  * otherwise means an outcome-half change reached the bonus half.
  */
 //
-// RE-PINNED 2026-09-28 (quick task 260928-p8i, SPR 9.0.0, Jacob's decision D1: the RP cold-team prior is
+// RE-PINNED 2026-09-28 (SPR 9.0.0: the RP cold-team prior is
 // the production default, a developer-decided bonus-half model change). Old value
 // db06b44e954d6b860314a7581b4120defb47140e8adc3d361700e33893d78ca2, new
 // 9afb9640d7ceceed16df73d6ba0b13b7a937a80bbf5a5e48ff842e98cf5a439d. The default two-argument layer now

@@ -125,15 +125,15 @@ describe("runTick — state-generation marker equals the manifest generation (co
     expect(d1.batchCallCount).toBe(1);
     const eventPutKey = artifactKey({ page: "event", eventKey: EVENT_KEY, algorithmId: "spr", version: spr.version });
     const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "spr", version: spr.version });
-    // Since quick task 260923-3w4 a tick that touched a team ALSO rebuilds
-    // `teams/{year}`, every tick, instead of on a ten-minute interval — so the
-    // Teams page is a cron minute behind rather than up to ten.
+    // A tick that touched a team ALSO rebuilds
+    // `teams/{year}`, every tick, so the
+    // Teams page is a cron minute behind at most.
     //
-    // Since quick task 260923-3w6 each touched team gets its own artifact too, so
+    // Each touched team gets its own artifact too, so
     // the write set is enumerated as the three fixed keys PLUS one per team rather
     // than as a closed list.
     const teamPutKeys = [...RED_TEAMS, ...BLUE_TEAMS].map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "spr", version: spr.version }));
-    // Since quick task 261005-5g0 an SPR fold also writes the event's as-of INDEX
+    // An SPR fold also writes the event's as-of INDEX
     // and LOG and the season's as-of object, each named here.
     const asOfParams = { algorithmId: "spr", version: spr.version };
     const asOfPutKeys = [asOfIndexKey({ eventKey: EVENT_KEY, ...asOfParams }), asOfLogKey({ eventKey: EVENT_KEY, ...asOfParams }), asOfSeasonKey({ season: SEASON, ...asOfParams })];
@@ -151,8 +151,8 @@ describe("runTick — state-generation marker differs from the manifest generati
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     // "no global rebuild ran" is a genuine assertion about the mismatch return:
-    // the mismatch returns BEFORE the rebuild call, which quick task 260923-3w4
-    // made unconditional, so there is no interval left for it to hide behind.
+    // the mismatch returns BEFORE the rebuild call, which is
+    // unconditional, so there is no interval for it to hide behind.
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
     expect(result).toMatchObject({
@@ -328,10 +328,10 @@ describe("runTick — the nothing-live tick and the probe-only tick issue the sa
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
     expect(result).toMatchObject({ eventsProbed: 1, eventsPromoted: 0, stateGenerationMismatch: false });
-    // TWO reads, each named: `eventPreflight`'s own cursor read (pre-existing,
-    // unrelated to this task's `readTickState`) and the roster pass's ONE
-    // multi-key `readEventCursors` over every open window (quick task
-    // 260925-uy5). Never the tick-meta/baseline read — a probe-only tick whose
+    // TWO reads, each named: `eventPreflight`'s own cursor read
+    // (not `readTickState`'s) and the roster pass's ONE
+    // multi-key `readEventCursors` over every open window.
+    // Never the tick-meta/baseline read — a probe-only tick whose
     // roster poll 304s still returns before that, which is what keeps
     // `r2.putCallCount` at zero below.
     expect(d1.selectCallCount).toBe(2);

@@ -306,7 +306,7 @@ describe("selection survives a refetch", () => {
     const { rerender } = render(<SimulationTab artifact={artifact1} algorithmId="spr" season={2024} />);
     expect(screen.getByTestId(`${START_MATCH_ROW_TESTID_PREFIX}2024test_qm1`).getAttribute("data-selected")).toBe("true");
     // The reader's own choice. An UNCHOSEN default now follows the refetched
-    // rows (quick task 261017-doy, the test below), so this case is only
+    // rows (the test below), so this case is only
     // reachable through a deliberate selection.
     fireEvent.change(screen.getByTestId(START_MATCH_NUMBER_INPUT_TESTID), { target: { value: "2" } });
     expect(screen.getByTestId(`${START_MATCH_ROW_TESTID_PREFIX}2024test_qm2`).getAttribute("data-selected")).toBe("true");

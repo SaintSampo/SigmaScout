@@ -397,15 +397,10 @@ function registeredTeams(): DistrictTeam[] {
 const REGISTERED_KEYS = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"] as const;
 
 /**
- * PINS MOVED by quick task 261010-66y (reading R10), for one reason: this
- * fixture is a championship that has started with NO posted row at all, every
- * entry a registration. That does not prove the field, so the overlay no
- * longer applies to it and the raw verdicts stand. Before that task the
- * overlay was active here and three pins read it: the premise
- * (`fieldOverlay` true), the two raw eliminated registrants reading Locked,
- * and the counts (4 Locked, 2 Locked out). Rule 4 of
- * `isPlayingChampionship`, which those pins were about, is pinned unchanged
- * on a proven field in the next group.
+ * This fixture is a championship that has started with NO posted row at all,
+ * every entry a registration. That does not prove the field, so the overlay
+ * does not apply to it and the raw verdicts stand. Rule 4 of
+ * `isPlayingChampionship` is pinned on a proven field in the next group.
  */
 describe("O4: a started championship with no posted row does not prove the field, so the raw verdicts stand", () => {
   const artifact = artifactOf(registeredTeams(), { dcmpSlots: 2 });
@@ -497,7 +492,7 @@ describe("O4: points not yet reported for a team (no dcmp tier eventPoints entry
 });
 
 /**
- * Quick task 261010-66y, P5. The artifact learns a championship key only from
+ * The artifact learns a championship key only from
  * team rows. When TBA posts one division before the other, the one division
  * the artifact knows has started while the other division's teams are on no
  * row. The overlay used to switch on there and show every one of those teams,

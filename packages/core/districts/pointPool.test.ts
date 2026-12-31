@@ -81,8 +81,8 @@ describe("SELECTION_POOL", () => {
 
 describe("PLAYOFF_POOL", () => {
   it("is 216: the most the pay rule can pay all robots of one event together, the largest over the declared rules, and it covers every registered season", () => {
-    // 213 until quick task 261013-lve: the placement table times three plus a measured margin of three, one above
-    // the highest total ever handed out. The pool is now proven from the pay rule (`pointPool.ts`).
+    // The pool is proven from the pay rule (`pointPool.ts`), not measured: it sits above the highest total ever
+    // handed out.
     expect(PLAYOFF_POOL).toBe(216);
     expect(PLAYOFF_POOL).toBe(Math.max(...Object.values(MOST_PLAYOFF_POINTS_PAID_BY_RULE)));
     expect(PLAYOFF_POOL).toBe(PLAYOFF_PLACEMENT_POINTS.reduce((sum, points) => sum + points, 0) * 3 + 6);
@@ -553,7 +553,7 @@ describe("qualificationPool", () => {
 describe("eventRemainingPool", () => {
   it("prices a 40-team event with no rookie, one rookie and two rookies", () => {
     const pool = (rookieCount: number): number => eventRemainingPool({ fieldSize: 40, rookieCount, final: ALL_CATEGORIES_OPEN });
-    // 1060, 1068 and 1073 until quick task 261013-lve: the playoff pool was 213 and is 216.
+    // Each total includes the playoff pool of 216.
     expect(pool(0)).toBe(1063);
     expect(pool(1)).toBe(1071);
     expect(pool(2)).toBe(1076);

@@ -2,15 +2,10 @@
  * EXACT PARITY between `priceUpcomingRows` — the live Worker's own pricer — and
  * the offline publisher, over the committed 2022 digest slice.
  *
- * THIS FILE IS `eventStatePricing.parity.test.ts`, re-pointed (quick task
- * 260923-3w7). Every arm used to price a `state` block: the serialized final
- * state, cut down to a block and sent through the wire (`JSON.stringify`,
- * `JSON.parse`, `EventStateBlockSchema.parse`) because the BROWSER was the thing
- * pricing. The browser path and the block are deleted, so each arm now builds the
+ * Nothing prices from a `state` block (a wire copy of the state), so each arm builds the
  * IN-MEMORY `UpcomingPricingModel` the tick holds after Phase A — deserialized
- * state plus the four level-2 accumulators — from those same `StateRow`s, and
- * prices from that. The arms themselves, their fixtures and their hand-computed
- * expectations are unchanged.
+ * state plus the four level-2 accumulators — from the `StateRow`s, and
+ * prices from that.
  *
  * WHAT IS DELIBERATELY NOT HERE ANY MORE: the block's own error contract
  * (algorithm-version mismatch, `snapshotShapeVersion` mismatch, a missing league
@@ -597,7 +592,7 @@ describe("upcomingPricing parity: demo-key probe", () => {
     }
   });
 
-  it("the demo row matches offline EXACTLY, band and ranking points included (the KNOWN GAP this pinned until 260918-wfc is closed)", () => {
+  it("the demo row matches offline EXACTLY, band and ranking points included", () => {
     const offlineDemo = jsonNormal(publishedEvent[demoIndex]!) as Record<string, unknown>;
     // Non-vacuity: offline prices the demo alliance's band and the match's RP
     // from the raw demo key's beliefs, so equality below covers those fields.

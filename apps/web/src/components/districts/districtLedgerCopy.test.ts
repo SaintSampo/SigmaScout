@@ -210,7 +210,7 @@ describe("the UI-SPEC copy contract", () => {
     for (const text of strings) expect(text).not.toMatch(/[-‐-―−]/);
   });
 
-  // Quick task 261005-04t (D-06): once the District Championship has started,
+  // Once the District Championship has started,
   // the Live view shows its field, with a sixth status word.
   it("pins the Declined label", () => {
     expect(DISTRICT_LEDGER_DECLINED_LABEL).toBe("Declined");
@@ -485,7 +485,7 @@ describe("the alliance selection route copy", () => {
 });
 
 /**
- * THE CHAMP LOCKS TAB'S OWN COPY (sketch 022, quick task 260925-xab).
+ * THE CHAMP LOCKS TAB'S OWN COPY (sketch 022).
  *
  * Every literal is restated here rather than imported-and-compared, on the same
  * terms as the district tier's contract above: a test that asserted a constant
@@ -660,7 +660,7 @@ describe("the predicted cutoff copy", () => {
   });
 });
 
-describe("the verdict drawer copy (sketch 025 variant A, quick task 261006-lxp)", () => {
+describe("the verdict drawer copy (sketch 025 variant A)", () => {
   /** Any hyphen, en dash or em dash. */
   const ANY_DASH = /[-–—]/;
   /** An en dash between two digits, the one dash a numeric range may carry. */

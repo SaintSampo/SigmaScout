@@ -1,5 +1,5 @@
 /**
- * Route-level coverage for `/match/$matchKey` (260909-tiq-PLAN.md Task 1).
+ * Route-level coverage for `/match/$matchKey`.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/event.$eventKey.test.tsx` does — `Route.update({...})` mirrors

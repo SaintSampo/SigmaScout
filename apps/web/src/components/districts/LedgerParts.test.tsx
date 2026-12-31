@@ -1,6 +1,5 @@
 /**
- * The Locks ledger's two cell renderers on a PENDING cell (todo
- * locks-loading-cells-read-not-available, quick task 261007-4qr).
+ * The Locks ledger's two cell renderers on a PENDING cell.
  *
  * While a Locks tab is still loading or its run has not landed, an open cell
  * with no distribution yet is the unavailable variant carrying `pending: true`.
@@ -405,7 +404,7 @@ describe("openCellLines: a point range on top, one plain small line under it", (
 });
 
 // ---------------------------------------------------------------------------
-// THE LEAST A TOTAL MAY PRINT (quick task 261012-mw2, D6 and Task 6): no
+// THE LEAST A TOTAL MAY PRINT: no
 // event total, grand total or Team cell median is PRINTED below what the lock
 // math already counts for that row or team. Print only.
 // ---------------------------------------------------------------------------
@@ -540,7 +539,7 @@ function notePrint(tally: PrintTally, cell: ChampLedgerCell, least: number, targ
   return true;
 }
 
-describe("the least a total may print, over the local 2026 PNW fixture on both tabs (quick task 261012-mw2, fact 28)", () => {
+describe("the least a total may print, over the local 2026 PNW fixture on both tabs", () => {
   if (PRINT_FIXTURE_MISSING.length > 0) {
     const what = `the local fixture files are absent: ${PRINT_FIXTURE_MISSING.join(", ")}`;
     if (process.env.REQUIRE_LOCAL_DATA === "1") {
@@ -653,7 +652,7 @@ describe("the least a total may print, over the local 2026 PNW fixture on both t
       }
 
       console.log(
-        `[261012-mw2 printed totals] stops ${String(stops)}; district grand ${JSON.stringify(districtGrand)}; district event ${JSON.stringify(districtEvent)}; champ district row ${JSON.stringify(champDistrictRow)}; champ grand ${JSON.stringify(champGrand)}; champ floors ${String(champFloors)}, not the header ${String(champFloorNotTheHeader)}; district counted not the header ${String(districtCountedNotTheHeader)}`
+        `[ledger printed totals] stops ${String(stops)}; district grand ${JSON.stringify(districtGrand)}; district event ${JSON.stringify(districtEvent)}; champ district row ${JSON.stringify(champDistrictRow)}; champ grand ${JSON.stringify(champGrand)}; champ floors ${String(champFloors)}, not the header ${String(champFloorNotTheHeader)}; district counted not the header ${String(districtCountedNotTheHeader)}`
       );
       expect(stops).toBe(48);
       // Without the least: 154 low ends print below. With it: none. The same on every total.

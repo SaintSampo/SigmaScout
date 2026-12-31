@@ -1,6 +1,6 @@
 /**
- * Route level coverage for `/methodology/alliance-picks` (quick task
- * 261014-ol7). Builds a small, self contained route tree the same way
+ * Route level coverage for `/methodology/alliance-picks`.
+ * Builds a small, self contained route tree the same way
  * `methodology.awards.test.tsx` does, so the REAL exported `Route` object is
  * under test, and drives the two interactive charts: the round toggle, the
  * teams left slider, the hover tooltips and the table views.

@@ -28,13 +28,8 @@ apps/web/dist/
 apps/web/src/routeTree.gen.ts
 apps/web/test-results/
 
-# TanStack Router/Start plugin scratch space. Transient, hash-named files
-# written DURING a build or test run and removed again — the same class as
-# .wrangler/ above. Untracked-but-not-ignored, it was showing up in every
-# `git status` and, worse, was being walked by a whole-repo sweep test that
-# asserted an exact marker-exemption cap (that test is deleted; 260913-nvn).
-# Files appearing and vanishing mid-run under a test that counts lines across
-# the tree is a flake generator.
+# TanStack Router plugin scratch space. Hash named files written during a build
+# or test run and removed again, the same class as .wrangler/ above.
 apps/web/.tanstack/
 apps/web/playwright-report/
 

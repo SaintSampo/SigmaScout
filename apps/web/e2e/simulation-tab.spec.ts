@@ -154,8 +154,7 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
  * no row list to overflow: the facts worth pinning are that both controls span
  * the whole slate and that the panel never pushes the page sideways at 390px.
  * The target is the 2026 season's largest slate. It was chosen when the
- * simulation sidecars existed from 2026 on; every season has them since quick
- * task 261005-kzs.
+ * simulation sidecars existed from 2026 on; every season has them now.
  */
 const S1_EVENT_KEY = "2026mrcmp";
 const S1_MATCH_COUNT = 132;
@@ -186,9 +185,8 @@ const S1_CONTROL_EVENT_KEY = "2024wvrox";
 const SIMULATION_UNAVAILABLE_HEADING = "Rank simulation isn't available for this event";
 
 test.describe("S1 offseason — 2024wvrox, the largest qualification slate in the corpus (135 rows), renders a picker and not the unavailable state", () => {
-  // Offseason (TBA event type 99) became a base tier RP event in quick task 261004-uyc, so the RP
-  // algorithm now emits pmfs here and hasSimulatableRankInputs is true. This case was the control
-  // for the opposite claim; it is expected GREEN only after the republish that ships spr 10.0.0.
+  // Offseason (TBA event type 99) is a base tier RP event, so the RP
+  // algorithm emits pmfs here and hasSimulatableRankInputs is true.
   test("the event-type gate, made legible: TBA event type 99 is in EVENT_TYPE_TIERS, so the RP algorithm emits pmfs here, so hasSimulatableRankInputs is true and a picker renders instead of the unavailable branch", async ({ page }) => {
     await page.goto(`/event/${S1_CONTROL_EVENT_KEY}?algorithm=spr&tab=simulation`, { waitUntil: "networkidle" });
     await expect(page.getByText(SIMULATION_UNAVAILABLE_HEADING)).toHaveCount(0);

@@ -524,8 +524,8 @@ describe("routePlayedBracket — a real event's real matches", () => {
   });
 
   it("ends a set at a gap in a HAND BUILT map rather than reading past it — match 3 of a final is unreadable while match 2 is missing", () => {
-    // Played rows can no longer produce a gap (quick task 261009-tx8, B4:
-    // `bracketDecisionsFromPlayedMatches` numbers a set's decided rows 1 to n),
+    // Played rows cannot produce a gap
+    // (`bracketDecisionsFromPlayedMatches` numbers a set's decided rows 1 to n),
     // so the routing's own gap rule is pinned over a map built by hand.
     const decisions = new Map(bracketDecisionsFromPlayedMatches(ORWIL_PLAYED_ELIMS.slice(0, 13)));
     decisions.set(bracketDecisionKey("f", 1), 1);

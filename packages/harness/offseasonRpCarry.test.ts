@@ -1,6 +1,6 @@
 /**
  * No ranking point state crosses a season boundary, and offseason play is no
- * exception (quick task 261004-uyc plan 03). Offseason (TBA event type 99) became a
+ * exception. Offseason (TBA event type 99) is a
  * base tier RP event, so its matches fold into the RP beliefs, the RP population
  * summary, the RP mean shift and EPA's bonus slots exactly as they fold into
  * ratings. That is safe only because none of those four things is handed to the

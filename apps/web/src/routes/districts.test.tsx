@@ -1,7 +1,5 @@
 /**
- * Route-level coverage for `/districts` — the Locks page (quick task
- * 260905-lic Task 3; narrowed to the two locks tabs 2026-09-10, when the
- * Insights and Breakdown tabs were removed).
+ * Route-level coverage for `/districts` — the Locks page and its two locks tabs.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/event.$eventKey.test.tsx` does — `Route.update({...})` mirrors

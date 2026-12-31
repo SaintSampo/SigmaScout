@@ -1,11 +1,11 @@
 /**
- * Pure-piece coverage for `scripts/epaVsStatbotics.ts` (quick task
- * 260908-n5o, Task 1). Every test here is corpus-free and network-free —
+ * Pure-piece coverage for `scripts/epaVsStatbotics.ts`.
+ * Every test here is corpus-free and network-free —
  * `mapRecordsToHarnessPredictionInput`, `selectCombinedSlice` and
  * `currentEpaVersion` are the three exported pure pieces `main()`'s own
  * impure driver calls into, and this file is the unit coverage for those
  * pieces alone. `main()` itself (corpus read, live Statbotics fetch) is
- * exercised only by Task 5's orchestrator-run measurement, never here.
+ * exercised only by a real measurement run, never here.
  */
 import { describe, expect, it } from "vitest";
 import { epa } from "../packages/core/algorithms/epa.js";
@@ -198,7 +198,7 @@ describe("officialOnlyTeamValues", () => {
 });
 
 /**
- * Quick task 260911-r7e. The gapped form exists so a warm 2022 can be
+ * The gapped form exists so a warm 2022 can be
  * measured at all (2021 has no component map), so the 2021-skipping case is
  * pinned by equality rather than by a loop over whatever the parser returns.
  */

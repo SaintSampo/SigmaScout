@@ -5,8 +5,8 @@
  * the deployed algorithms manifest (the common case every pre-existing
  * `apps/worker/test/scheduled*.test.ts` fixture exercises). Without this, EVERY
  * test that drives `runTick` through a fresh `FakeD1Database()` would need its
- * own explicit marker-seeding call, since quick task 260920-q75 made an absent
- * marker suspend folding rather than default to "healthy".
+ * own explicit marker-seeding call, because an absent
+ * marker suspends folding rather than defaulting to "healthy".
  *
  * See `packages/harness/stateBaseline.ts` for the shared key contract this
  * mirrors on the test side.

@@ -190,8 +190,8 @@ describe("/team/$teamNumber route — states", () => {
  * per-match metrics out of an ephemeral `live` block, and discovered events its
  * own published file had never heard of through a live-windows manifest plus a
  * per-event roster object. Every one of those inputs existed because the tick
- * wrote no team artifact (260915-isq, 260917-jr4, 260918-16t, 260921-5qw), and
- * 260923-3w6 put the tick's own priced upcoming rows and per-team writes back.
+ * wrote no team artifact. The tick writes its own priced upcoming rows and
+ * per-team files now.
  *
  * So the claim worth pinning is now a NEGATIVE one, and it is the whole point of
  * the change: this page reads one file. A published row's price comes from the
@@ -285,7 +285,7 @@ describe("/team/$teamNumber route — one artifact, no overlay", () => {
   });
 
   it("reads NO live-windows manifest and NO live roster: an event the tick promoted is in this artifact's own events list", async () => {
-    // 260921-5qw's discovery pair existed because the tick wrote no team file,
+    // The discovery pair existed because the tick wrote no team file,
     // so a promoted event could not appear in one. `mergeTeamSeasonArtifact`
     // creates the event's entry on the tick that folds the team's first match
     // there, which is the same instant discovery used to fire.
@@ -311,8 +311,8 @@ describe("/team/$teamNumber route — one artifact, no overlay", () => {
   });
 
   /**
-   * The regression the describe header above recorded, now closed (quick task
-   * 260923-3x0). A row the TICK appended carries a metric VALUE and no
+   * The regression the describe header above recorded, now closed.
+   * A row the TICK appended carries a metric VALUE and no
    * `percentile`; its tier used to come from the live EVENT artifact this page no
    * longer fetches. The publisher writes the same per-(algorithm, season)
    * `tierCuts` block on the team artifact, so the tier comes back with no second

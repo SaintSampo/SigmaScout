@@ -881,9 +881,8 @@ describe("epa.update — a malformed self-reported breakdown degrades to the bre
     expect(() => {
       next = epa.update(state, formerlyMalformedMatch);
     }).not.toThrow();
-    // Before 260920-qgg this payload failed Breakdown2024Schema and
-    // incremented breakdownParseFailureCount via fallbackObserved. An absent
-    // adjustPoints is now a known scorekeeper correction (0), not a schema
+    // An absent
+    // adjustPoints is a known scorekeeper correction (0), not a schema
     // failure, so neither the ZodError-degrade counter nor the
     // has-score-breakdown=false fallback counter increments.
     expect(next.breakdownParseFailureCount).toBe(0);

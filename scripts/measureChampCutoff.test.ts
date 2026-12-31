@@ -29,7 +29,7 @@ import {
 
 const FINAL_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
 
-/** The committed fixture predates `state`; stamp an all final block on every event row, as the 260926-37q harness did. */
+/** The committed fixture predates `state`; stamp an all final block on every event row. */
 function stampedFixture(): DistrictArtifact {
   const raw = JSON.parse(readFileSync("data/fixtures/phase10/district-2026pnw.json", "utf8")) as {
     teams: { eventPoints: Record<string, unknown>[]; remainingEvents: Record<string, unknown>[] }[];
