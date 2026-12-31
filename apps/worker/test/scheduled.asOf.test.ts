@@ -41,224 +41,14 @@ import {
   type AsOfTeamTuple,
 } from "../../../packages/harness/asOfState.js";
 import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import type { Env } from "../src/env.js";
+import { FakeD1Database, type FakeAlgorithmStateRow } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 // ---------------------------------------------------------------------------
 // Fakes
 // ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    return { success: true, meta: { changes: this.db.executeWrite(this.sql, this.boundArgs) } };
-  }
-}
-
-class FakeD1Database {
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-
-  constructor() {
-    seedStateBaselineMarkers(this.eventCursors, ["spr"], "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    const cursorRow = (eventKey: string, tbaEtag: string | null, lastFoldedMatchKey: string | null, lastPolledAt: string | null, lastAdvancedAt: string | null): FakeEventCursorRow => ({
-      event_key: eventKey,
-      tba_etag: tbaEtag ?? null,
-      last_folded_match_key: lastFoldedMatchKey ?? null,
-      last_polled_at: lastPolledAt ?? null,
-      last_advanced_at: lastAdvancedAt ?? null,
-    });
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, cursorRow(eventKey!, tbaEtag!, lastFoldedMatchKey!, lastPolledAt!, lastAdvancedAt!));
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, cursorRow(eventKey!, tbaEtag!, lastFoldedMatchKey!, lastPolledAt!, lastAdvancedAt!));
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey as string, cursorRow(eventKey!, tbaEtag!, lastFoldedMatchKey!, lastPolledAt!, lastAdvancedAt!));
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(
-    private readonly value: string,
-    readonly etag: string
-  ) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-/** R2's conditional put, as far as the Worker uses it: `etagMatches`, and `etagDoesNotMatch: "*"` for "still absent". */
-interface FakeConditional {
-  readonly etagMatches?: string;
-  readonly etagDoesNotMatch?: string;
-}
-
-class FakeR2Bucket {
-  readonly puts: { key: string; body: string }[] = [];
-  readonly store = new Map<string, string>();
-  readonly etags = new Map<string, string>();
-  /** Conditional puts refused, by key. */
-  readonly refused: string[] = [];
-  /** When set, every put whose key starts with it throws, as an R2 outage would. */
-  failPutsWithPrefix: string | undefined;
-  /** When set, every put whose key starts with it throws AFTER this many such puts succeeded. */
-  failPutsAfter: { prefix: string; remaining: number } | undefined;
-  /** Called after every get, with the key: a test's overlapping invocation writes here. */
-  afterGet: ((key: string) => void) | undefined;
-  /** Awaited at the very top of `put`, BEFORE the `onlyIf` check, because R2 evaluates the condition when the write lands (quick task 261019-oim). */
-  beforePut: ((key: string) => Promise<void>) | undefined;
-  #version = 0;
-
-  async put(key: string, body: string, options?: { onlyIf?: FakeConditional }): Promise<{ key: string } | null> {
-    if (this.beforePut !== undefined) await this.beforePut(key);
-    if (this.failPutsWithPrefix !== undefined && key.startsWith(this.failPutsWithPrefix)) throw new Error(`R2 put failed: ${key}`);
-    if (this.failPutsAfter !== undefined && key.startsWith(this.failPutsAfter.prefix)) {
-      if (this.failPutsAfter.remaining === 0) throw new Error(`R2 put failed: ${key}`);
-      this.failPutsAfter.remaining -= 1;
-    }
-    const onlyIf = options?.onlyIf;
-    if (onlyIf !== undefined) {
-      const current = this.etags.get(key);
-      const ok = (onlyIf.etagMatches === undefined || onlyIf.etagMatches === current) && (onlyIf.etagDoesNotMatch !== "*" || current === undefined);
-      if (!ok) {
-        this.refused.push(key);
-        return null;
-      }
-    }
-    this.puts.push({ key, body });
-    this.seed(key, body);
-    return { key };
-  }
-  async get(key: string): Promise<FakeR2Object | null> {
-    const value = this.store.get(key);
-    const object = value === undefined ? null : new FakeR2Object(value, this.etags.get(key)!);
-    this.afterGet?.(key);
-    return object;
-  }
-  seed(key: string, body: string): void {
-    this.#version += 1;
-    this.store.set(key, body);
-    this.etags.set(key, `etag-${this.#version}`);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Fixture: two interleaved 2026 Regionals
@@ -428,7 +218,7 @@ interface Drive {
 }
 
 async function drive(options: { seedSeason?: AsOfSeason; failAsOfPuts?: boolean; seedCorruptIndex?: boolean; failIndexPutOnTick?: number } = {}): Promise<Drive> {
-  const d1 = new FakeD1Database();
+  const d1 = new FakeD1Database({ seedMarkers: ["spr"] });
   const r2 = new FakeR2Bucket();
   if (options.seedSeason !== undefined) r2.seed(asOfSeasonKey({ season: SEASON, ...KEY_PARAMS }), JSON.stringify(options.seedSeason));
   if (options.seedCorruptIndex === true) r2.seed(asOfIndexKey({ eventKey: EVENT_A, ...KEY_PARAMS }), "{ not json");
@@ -594,7 +384,7 @@ describe("scheduled.asOf — the season object's read-modify-write (C1)", () => 
 
   it("an overlapping invocation's season write between this tick's read and put: the put is refused, the tick re-reads once, and both invocations' tails survive with L0 kept", async () => {
     const r2 = new FakeR2Bucket();
-    const env = makeEnv(new FakeD1Database(), r2);
+    const env = makeEnv(new FakeD1Database({ seedMarkers: ["spr"] }), r2);
     r2.seed(SEASON_KEY, JSON.stringify(createAsOfSeason({ season: SEASON, vars: VARS, L0: L(-1), stamp: STAMP })));
     let rivals = 0;
     r2.afterGet = (key) => {
@@ -613,7 +403,7 @@ describe("scheduled.asOf — the season object's read-modify-write (C1)", () => 
 
   it("a season object created by another invocation after this tick found none is not overwritten: the tick lays its tails over it", async () => {
     const r2 = new FakeR2Bucket();
-    const env = makeEnv(new FakeD1Database(), r2);
+    const env = makeEnv(new FakeD1Database({ seedMarkers: ["spr"] }), r2);
     let rivals = 0;
     r2.afterGet = (key) => {
       if (key === SEASON_KEY && rivals === 0) {
@@ -628,7 +418,7 @@ describe("scheduled.asOf — the season object's read-modify-write (C1)", () => 
 
   it("where both invocations moved the same team's tail, the later position wins", async () => {
     const r2 = new FakeR2Bucket();
-    const env = makeEnv(new FakeD1Database(), r2);
+    const env = makeEnv(new FakeD1Database({ seedMarkers: ["spr"] }), r2);
     r2.afterGet = (key) => {
       if (key === SEASON_KEY && r2.refused.length === 0 && !r2.store.get(SEASON_KEY)?.includes("2026zzz")) rivalSeason(r2, "frc1", "2026zzz");
     };
@@ -638,7 +428,7 @@ describe("scheduled.asOf — the season object's read-modify-write (C1)", () => 
 
   it("a second conflict throws (the tick logs it) and leaves the other invocation's object as it wrote it; the next fold grows the segment from the INDEX", async () => {
     const r2 = new FakeR2Bucket();
-    const env = makeEnv(new FakeD1Database(), r2);
+    const env = makeEnv(new FakeD1Database({ seedMarkers: ["spr"] }), r2);
     r2.afterGet = (key) => {
       if (key === SEASON_KEY) rivalSeason(r2, `frc${900 + r2.refused.length}`, "2026zzz");
     };
@@ -666,7 +456,7 @@ describe("scheduled.asOf — the as-of lock (quick task 261019-oim)", () => {
       // held 300 ms here, so without the tick's as-of lock the second event would
       // read it before the first event's put landed and have its own put refused.
       const seasonKey = asOfSeasonKey({ season: SEASON, ...KEY_PARAMS });
-      const d1 = new FakeD1Database();
+      const d1 = new FakeD1Database({ seedMarkers: ["spr"] });
       const r2 = new FakeR2Bucket();
       vi.stubGlobal("fetch", makeTbaFetchStub());
       revealed = { a: 1, b: 1 };

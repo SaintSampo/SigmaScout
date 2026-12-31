@@ -24,40 +24,9 @@ import {
 } from "../src/artifactWriter.js";
 import { SubrequestCounter } from "../src/subrequestCounter.js";
 import type { Env } from "../src/env.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 const TBA_KEY = "test-tba-secret-value";
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-interface RecordedPut {
-  readonly key: string;
-  readonly body: string;
-  readonly options: { httpMetadata?: { contentType?: string; cacheControl?: string } };
-}
-
-class FakeR2Bucket {
-  putCallCount = 0;
-  getCallCount = 0;
-  puts: RecordedPut[] = [];
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string, options: { httpMetadata?: { contentType?: string; cacheControl?: string } }): Promise<void> {
-    this.putCallCount++;
-    this.puts.push({ key, body, options });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-}
 
 function makeEnv(r2: FakeR2Bucket): Env {
   return { DB: {} as unknown, ARTIFACTS: r2 as unknown, TBA_API_KEY: TBA_KEY } as Env;
@@ -129,7 +98,7 @@ describe("writeArtifactObject", () => {
 
     await writeArtifactObject(env, counter, "event", fixtures[3]!.params, fixtures[3]!.artifact);
 
-    const options = r2.puts[0]?.options;
+    const options = r2.putOptions[0];
     expect(options?.httpMetadata?.contentType).toBe("application/json");
     expect(options?.httpMetadata?.cacheControl).toBe("public, max-age=60");
   });
@@ -235,8 +204,8 @@ describe("writeDistrictArtifactObject", () => {
     expect(r2.putCallCount).toBe(1);
     expect(counter.used).toBe(1);
     expect(r2.puts[0]?.key).toBe(districtDetailKey("2026pnw"));
-    expect(r2.puts[0]?.options.httpMetadata?.contentType).toBe("application/json");
-    expect(r2.puts[0]?.options.httpMetadata?.cacheControl).toBe("public, max-age=60");
+    expect(r2.putOptions[0]?.httpMetadata?.contentType).toBe("application/json");
+    expect(r2.putOptions[0]?.httpMetadata?.cacheControl).toBe("public, max-age=60");
   });
 
   it("returns the serialized UTF-8 BYTE length of the VALIDATED object", async () => {
@@ -307,8 +276,8 @@ describe("writeAsOfObject (quick task 261005-5g0)", () => {
     expect(counter.used).toBe(1);
     expect(r2.puts[0]?.key).toBe(key);
     expect(JSON.parse(r2.puts[0]!.body)).toEqual(season());
-    expect(r2.puts[0]?.options.httpMetadata?.contentType).toBe("application/json");
-    expect(r2.puts[0]?.options.httpMetadata?.cacheControl).toBe("public, max-age=60");
+    expect(r2.putOptions[0]?.httpMetadata?.contentType).toBe("application/json");
+    expect(r2.putOptions[0]?.httpMetadata?.cacheControl).toBe("public, max-age=60");
   });
 
   it("throws on an object its family's schema refuses (an INDEX handed a season object) with ZERO puts and an untouched subrequest count", async () => {

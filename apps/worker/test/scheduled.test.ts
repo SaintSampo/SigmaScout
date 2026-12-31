@@ -24,250 +24,17 @@ import {
 // algorithms manifest below, so deriving these expectations from the module
 // tracks any future version bump instead of standing as a literal trip-wire.
 import { opr } from "../../../packages/core/algorithms/opr.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import { buildLiveReport } from "../../../scripts/liveReport.js";
 import type { Env } from "../src/env.js";
 import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { EVENT_LEASE_TTL_MS } from "../src/eventLease.js";
+import { FakeD1Database, type FakeEventCursorRow, type SharedLogEntry } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 // ---------------------------------------------------------------------------
 // Fakes
 // ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-type SharedLogEntry = { readonly type: "d1-batch" } | { readonly type: "r2-put"; readonly key: string };
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  batchCallCount = 0;
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-  rejectNextBatchWith: Error | null = null;
-
-  constructor(private readonly sharedLog: SharedLogEntry[] = []) {
-    // Every existing fixture's algorithms manifest publishes `generation:
-    // "gen-1"` (see `algorithmsManifest` below) — seeding a marker at that
-    // generation for every published algorithm id is what keeps every
-    // pre-existing test in this file folding exactly as before quick task
-    // 260920-q75 (a mismatch would otherwise suspend folding by default).
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    if (this.rejectNextBatchWith) {
-      const err = this.rejectNextBatchWith;
-      this.rejectNextBatchWith = null;
-      throw err;
-    }
-    const results = statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-    this.sharedLog.push({ type: "d1-batch" });
-    return results;
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      // A request may name more than one scope kind in one query (e.g. OPR's
-      // event key + team keys). Each `(scope_kind = ? AND scope_key IN
-      // (?,?,...))` group in the SQL text names its own placeholder count, in
-      // the SAME order the real query binds its args -- walking the SQL text
-      // is what lets this fake support an arbitrary number of selections
-      // without hardcoding shape.
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // Every bound argument is an `event_key` to match, whether the caller
-      // asked for one (`readEventCursor`) or several via an `IN (...)` list
-      // (`readEventCursors` — the tick-meta sentinel plus every live
-      // algorithm's state-baseline marker, quick task 260920-q75). Returning
-      // every hit serves both shapes with one branch.
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    // The CAS claim (scheduled.ts's claimEventAdvance): conditional UPDATE,
-    // matches only if the row's current last_folded_match_key still equals
-    // the value the caller expected when it read the cursor.
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    // claimEventAdvance's INSERT-if-absent fallback (the row didn't exist
-    // yet at all, distinct from "a row exists but the CAS condition failed").
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  getCallCount = 0;
-  /** ATTEMPTS, not successes — a rejected put still counts here, which is what makes "the retry consumed no second subrequest" assertable. */
-  putCallCount = 0;
-  puts: { key: string; body: string }[] = [];
-  /** Set to make every `put` reject, modelling an R2/network failure AFTER the subrequest has already been counted. */
-  rejectPutsWith: Error | null = null;
-  /** Awaited at the very top of `put`, before anything lands, so a test can hold a write in flight (quick task 261019-oim). */
-  beforePut: ((key: string) => Promise<void>) | undefined = undefined;
-  private readonly store = new Map<string, string>();
-
-  constructor(private readonly sharedLog: SharedLogEntry[] = []) {}
-
-  async put(key: string, body: string): Promise<void> {
-    if (this.beforePut !== undefined) await this.beforePut(key);
-    this.putCallCount++;
-    if (this.rejectPutsWith !== null) throw this.rejectPutsWith;
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-    this.sharedLog.push({ type: "r2-put", key });
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Pre-load an object as if a previous tick or an offline publish had written it — deliberately NOT counted in `putCallCount`/`puts`, which exist to count what THIS tick wrote. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-}
 
 // THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
@@ -469,7 +236,7 @@ describe("runTick — one live event, one new match", () => {
     const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const manifests = makeManifests([window]);
     const sharedLog: SharedLogEntry[] = [];
-    const d1 = new FakeD1Database(sharedLog);
+    const d1 = new FakeD1Database({ sharedLog: sharedLog });
     const r2 = new FakeR2Bucket(sharedLog);
     const tbaEvents = new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]);
     vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
@@ -2304,7 +2071,7 @@ describe("runTick — the tick probes a probe window", () => {
   it("OUTAGE GUARD: a 304 on the only live (probe) window does zero D1 batches and zero R2 puts, never reads the algorithms manifest, and never builds algorithm modules", async () => {
     const manifests = makeManifests([PROBE_WINDOW]);
     const sharedLog: SharedLogEntry[] = [];
-    const d1 = new FakeD1Database(sharedLog);
+    const d1 = new FakeD1Database({ sharedLog: sharedLog });
     const r2 = new FakeR2Bucket(sharedLog);
     const fetchMock = vi.fn(async () => ({ status: 304, ok: false, headers: new Map(), json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
@@ -2328,7 +2095,7 @@ describe("runTick — the tick probes a probe window", () => {
   it("OUTAGE GUARD: an empty match array on the only live (probe) window does zero D1 batches and zero R2 puts", async () => {
     const manifests = makeManifests([PROBE_WINDOW]);
     const sharedLog: SharedLogEntry[] = [];
-    const d1 = new FakeD1Database(sharedLog);
+    const d1 = new FakeD1Database({ sharedLog: sharedLog });
     const r2 = new FakeR2Bucket(sharedLog);
     const tbaEvents = new Map([["2026probe", { etag: "probe-etag-1", eventType: 99, season: SEASON, matches: [] as unknown[] }]]);
     vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));

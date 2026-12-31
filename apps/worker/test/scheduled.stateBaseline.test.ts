@@ -21,209 +21,13 @@ import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js"
 import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
 import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
+import { FakeD1Database } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 // ---------------------------------------------------------------------------
 // Fakes
 // ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-/**
- * Deliberately seeds NO baseline marker by default (unlike every other
- * `FakeD1Database` in this directory, which defaults to a healthy marker) —
- * this file's whole subject is the mismatch/absent-marker behavior, so
- * "healthy" is the one case each test opts INTO via `seedHealthyMarker`.
- */
-class FakeD1Database {
-  selectCallCount = 0;
-  batchCallCount = 0;
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    this.selectCallCount++;
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    // writeEventCursor's own plain upsert — used by writeTickMeta's sentinel
-    // row and the "unchanged but ETag moved" path.
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  putCallCount = 0;
-  getCallCount = 0;
-  puts: { key: string; body: string }[] = [];
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string): Promise<void> {
-    this.putCallCount++;
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Pre-load an object as if an offline publish had written it — deliberately NOT counted in `putCallCount`/`puts`, which exist to count what THIS tick wrote. Since quick task 260923-3w4 the two manifests arrive here rather than through a fake KV binding. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-}
 
 // THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
 // manifests straight from R2, so every `makeEnv` below seeds them into the R2
@@ -410,7 +214,7 @@ afterEach(() => {
 describe("runTick — state-generation marker equals the manifest generation (control arm)", () => {
   it("behaves exactly as today: folds, one D1 batch, one R2 put, stateGenerationMismatch false", async () => {
     const manifests = makeManifests([WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")]])));
@@ -442,7 +246,7 @@ describe("runTick — state-generation marker equals the manifest generation (co
 describe("runTick — state-generation marker differs from the manifest generation", () => {
   it("zero D1 batches, zero R2 puts, no cursor write, no global rebuild, no tick-meta write, stateGenerationMismatch true, one console.warn line", async () => {
     const manifests = makeManifests([WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedStateBaselineMarkers(d1.eventCursors, ["spr"], STALE_GENERATION);
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")]])));
@@ -478,7 +282,7 @@ describe("runTick — state-generation marker differs from the manifest generati
 describe("runTick — state-generation marker row absent entirely (today's live D1 bootstrap state)", () => {
   it("identical to the mismatch case: stateGenerationMismatch true, zero D1 batches, zero R2 puts", async () => {
     const manifests = makeManifests([WINDOW]);
-    const d1 = new FakeD1Database(); // no marker seeded at all
+    const d1 = new FakeD1Database({ seedMarkers: [] }); // no marker seeded at all
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")]])));
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -499,7 +303,7 @@ describe("runTick — state-generation marker row absent entirely (today's live 
 describe("runTick — probes still run under a mismatch", () => {
   it("eventsProbed above zero, eventsPromoted zero, and a promoted event is NOT folded", async () => {
     const manifests = makeManifests([PROBE_WINDOW]);
-    const d1 = new FakeD1Database(); // no marker: every tick this tick would attempt is a mismatch
+    const d1 = new FakeD1Database({ seedMarkers: [] }); // no marker: every tick this tick would attempt is a mismatch
     const r2 = new FakeR2Bucket();
     const record = twoMatchEventRecord("2026probe", "probe-etag-1");
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026probe", record]])));
@@ -519,7 +323,7 @@ describe("runTick — probes still run under a mismatch", () => {
 describe("runTick — cursor ahead of nothing (a seeded cursor at the offline run's last match)", () => {
   it("exactly the matches after the cursor reach update(), no more and no fewer", async () => {
     const manifests = makeManifests([WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     // The offline run's own last folded match was qm1; TBA now reports qm1
     // (already folded) plus two more (qm2, qm3).
@@ -544,7 +348,7 @@ describe("runTick — cursor equal to what state already contains (the incident'
     const record = threeMatchEventRecord(EVENT_KEY, "etag-1");
 
     // Arm 1: cursor already at the last match.
-    const seededD1 = new FakeD1Database();
+    const seededD1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(seededD1);
     seededD1.eventCursors.set(EVENT_KEY, { event_key: EVENT_KEY, tba_etag: null, last_folded_match_key: `${EVENT_KEY}_qm3`, last_polled_at: null, last_advanced_at: null });
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, record]])));
@@ -557,7 +361,7 @@ describe("runTick — cursor equal to what state already contains (the incident'
     seededUpdateSpy.mockRestore();
 
     // Arm 2 (contrast): the identical fixture, no cursor at all — refolds everything.
-    const nullCursorD1 = new FakeD1Database();
+    const nullCursorD1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(nullCursorD1);
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, record]])));
     const nullCursorUpdateSpy = vi.spyOn(spr, "update");
@@ -570,7 +374,7 @@ describe("runTick — cursor equal to what state already contains (the incident'
 describe("runTick — two played matches tied on sortTime", () => {
   it("the Worker's ordered match list follows the corpus ORDER BY chain (comp level, set number, match number), never TBA's array order", async () => {
     const manifests = makeManifests([WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     const r2 = new FakeR2Bucket();
     const tiedSec = NOW_SEC - 60;
@@ -605,7 +409,7 @@ describe("runTick — two played matches tied on sortTime", () => {
 describe("runTick — the nothing-live tick and the probe-only tick issue the same number of D1 statements as before this task", () => {
   it("the nothing-live tick makes zero D1 calls", async () => {
     const manifests = makeManifests([]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", vi.fn());
 
@@ -618,7 +422,7 @@ describe("runTick — the nothing-live tick and the probe-only tick issue the sa
 
   it("a probe-only tick that sees a 304 makes exactly TWO cursor reads — runProbes' own and the roster pass's — and no D1 write", async () => {
     const manifests = makeManifests([PROBE_WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     const r2 = new FakeR2Bucket();
     const fetchMock = vi.fn(async () => ({ status: 304, ok: false, headers: new Map(), json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
@@ -644,7 +448,7 @@ describe("runTick — an event of another season than the state in D1", () => {
 
   it("is refused and logged, with no state write and no put, while an event of the state's season still folds", async () => {
     const manifests = makeManifests([WINDOW, NEXT_SEASON_WINDOW]);
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     const r2 = new FakeR2Bucket();
     vi.stubGlobal(
@@ -672,7 +476,7 @@ describe("runTick — an event of another season than the state in D1", () => {
   it("folds once the manifest says the state belongs to that season", async () => {
     const manifests = makeManifests([NEXT_SEASON_WINDOW]);
     manifests.set(ALGORITHMS_MANIFEST_KEY, JSON.stringify({ ...JSON.parse(algorithmsManifest()), stateSeason: 2027 }));
-    const d1 = new FakeD1Database();
+    const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[NEXT_SEASON_KEY, twoMatchEventRecord(NEXT_SEASON_KEY, "etag-1")]])));

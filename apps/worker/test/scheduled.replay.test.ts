@@ -18,13 +18,11 @@ import { SigmaScoutLayer } from "../../../packages/harness/sigmaScoutLayer.js";
 import { usesSigmaScore } from "../../../packages/harness/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
 import type { AlgorithmModule, MatchResult, Prediction } from "../../../packages/core/algorithms/types.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
 import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
+import { FakeD1Database } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 /**
  * `replay.ts` and `predictionStreamDigest.ts` import `better-sqlite3`, whose
@@ -59,165 +57,6 @@ function computeBandStreamDigestLocal(rows: readonly { matchKey: string; red: nu
 }
 
 // Fakes match `scheduled.test.ts`, which validates them against real SQL.
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  readonly ingestLog = new IngestLogFakeStore();
-  readonly eventLease = new EventLeaseFakeStore();
-
-  constructor() {
-    // Seed a marker at the manifest's "gen-1" so ticks fold.
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The lease first: a lease batch must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // One bound key or an `IN (...)` list; return every hit.
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    // writeEventCursor's upsert.
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  private readonly store = new Map<string, string>();
-  async put(key: string, body: string): Promise<void> {
-    this.store.set(key, body);
-  }
-  async get(key: string): Promise<FakeR2Object | null> {
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-  /** Preloads an object. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-}
 
 // All three algorithms stay live so each one's equivalence is covered.
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {

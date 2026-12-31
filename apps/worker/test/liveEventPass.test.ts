@@ -17,6 +17,7 @@ import type { LivePhaseFacts } from "../src/eventPhase.js";
 import { artifactKey, EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
 import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
 import type { Env } from "../src/env.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -33,26 +34,10 @@ interface Recorded {
   readonly args: readonly unknown[];
 }
 
-/** An in memory R2 bucket: counts reads and puts, and `get`s what was `put` or seeded. */
-class FakeArtifacts {
-  readonly store = new Map<string, string>();
-  gets = 0;
-  puts: { key: string; body: string }[] = [];
-  async get(key: string): Promise<{ text(): Promise<string> } | null> {
-    this.gets++;
-    const value = this.store.get(key);
-    return value === undefined ? null : { text: async () => value };
-  }
-  async put(key: string, body: string): Promise<void> {
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-}
-
-function recordingEnv(): { env: Env; writes: Recorded[]; reject: { error: Error | null }; artifacts: FakeArtifacts } {
+function recordingEnv(): { env: Env; writes: Recorded[]; reject: { error: Error | null }; artifacts: FakeR2Bucket } {
   const writes: Recorded[] = [];
   const reject: { error: Error | null } = { error: null };
-  const artifacts = new FakeArtifacts();
+  const artifacts = new FakeR2Bucket();
   const db = {
     prepare: (sql: string) => ({
       bind: (...args: unknown[]) => ({
@@ -176,7 +161,7 @@ function keyFor(eventKey: string, algorithmId: string): string {
   return artifactKey({ page: "event", eventKey, algorithmId, version: MODULES.get(algorithmId)!.version });
 }
 
-function seedAll(artifacts: FakeArtifacts, eventKey: string, overrides: Record<string, unknown> = {}): void {
+function seedAll(artifacts: FakeR2Bucket, eventKey: string, overrides: Record<string, unknown> = {}): void {
   for (const [algorithmId, { version }] of MODULES) artifacts.store.set(keyFor(eventKey, algorithmId), JSON.stringify(eventArtifactFor(eventKey, algorithmId, version, overrides)));
 }
 
@@ -308,7 +293,7 @@ describe("runLiveEventPass", () => {
     const live = context();
     live.phaseFacts.set("2026aaaa", IN_PROGRESS);
     live.phaseFacts.set("2026bbbb", IN_PROGRESS);
-    const env = { DB: db, ARTIFACTS: new FakeArtifacts(), TBA_API_KEY: "k", TBA_BASE_URL: "https://tba.example.invalid/api/v3" } as unknown as Env;
+    const env = { DB: db, ARTIFACTS: new FakeR2Bucket(), TBA_API_KEY: "k", TBA_BASE_URL: "https://tba.example.invalid/api/v3" } as unknown as Env;
 
     await runPass(env, { windows: [windowOf("2026bbbb"), windowOf("2026aaaa")], live });
 
@@ -400,7 +385,7 @@ describe("runLiveEventPass: TBA's rankings", () => {
     const { result } = await runPass(env, { windows: [windowOf(EVENT)], live });
 
     expect(artifacts.puts).toHaveLength(0);
-    expect(artifacts.gets).toBe(0);
+    expect(artifacts.getCallCount).toBe(0);
     expect(result.officialDataWritten).toBe(0);
     expect(lastState(writes, EVENT)).toMatchObject({ rankingsEtag: "empty-1", rankingsSeen: false });
     expect(live.ingest.rows().filter((row) => row.kind === "endpoint")).toHaveLength(0);
@@ -486,7 +471,7 @@ describe("runLiveEventPass: TBA's rankings", () => {
     const { result } = await runPass(env, { windows: [windowOf(EVENT)], live, mismatch: { manifestGeneration: "g" } });
 
     expect(artifacts.puts).toHaveLength(0);
-    expect(artifacts.gets).toBe(0);
+    expect(artifacts.getCallCount).toBe(0);
     expect(result.officialDataWritten).toBe(0);
     expect(lastState(writes, EVENT).rankingsEtag).toBeNull();
   });
@@ -620,7 +605,7 @@ describe("runLiveEventPass: TBA's alliances", () => {
 
     const { result } = await runPass(env, { windows: [windowOf(EVENT)], live });
 
-    expect(artifacts.gets).toBe(MODULES.size);
+    expect(artifacts.getCallCount).toBe(MODULES.size);
     expect(artifacts.puts).toHaveLength(MODULES.size);
     expect(result.officialDataWritten).toBe(MODULES.size);
     const written = JSON.parse(artifacts.puts[0]!.body) as EventArtifact;

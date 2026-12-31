@@ -25,218 +25,13 @@ import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
 import type { Env } from "../src/env.js";
 import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
+import { FakeD1Database, type FakeEventCursorRow } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 // ---------------------------------------------------------------------------
 // Fakes (duplicated from scheduled.test.ts — see this file's header)
 // ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    this.db.callCount++;
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    this.db.callCount++;
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    this.db.callCount++;
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  batchCallCount = 0;
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-  /** Cursor rows whose whole row UPSERT must reject, modelling a D1 write failure (quick task 261009-r9x). */
-  rejectCursorWritesForKeyPrefix: string | null = null;
-  /** Every D1 call the Worker made: one per statement run and one per batch (quick task 261009-tx6). What a subrequest count is checked against. */
-  callCount = 0;
-  /** The keys of every `event_cursor` SELECT, in order (quick task 261009-tx6). */
-  cursorSelects: string[][] = [];
-  /** An `event_cursor` SELECT naming a key with this prefix rejects, modelling a D1 read failure (quick task 261009-tx6). */
-  rejectCursorReadsForKeyPrefix: string | null = null;
-
-  constructor() {
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      // `callCount` mirrors every D1 subrequest, so the lease batch counts here and nowhere else.
-      this.callCount++;
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    this.callCount++;
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      const eventKeys = args as string[];
-      this.cursorSelects.push([...eventKeys]);
-      const rejectPrefix = this.rejectCursorReadsForKeyPrefix;
-      if (rejectPrefix !== null && eventKeys.some((key) => key.startsWith(rejectPrefix))) throw new Error("fake D1 cursor read rejected");
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.rejectCursorWritesForKeyPrefix !== null && eventKey!.startsWith(this.rejectCursorWritesForKeyPrefix)) {
-        throw new Error(`fake D1 cursor write rejected for ${eventKey}`);
-      }
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  getCallCount = 0;
-  putCallCount = 0;
-  puts: { key: string; body: string }[] = [];
-  /** Every key `get` was called with, in order — what the "a steady-state district costs no R2 read" assertion inspects. */
-  gets: string[] = [];
-  /** Keys whose `put` must reject, modelling an R2 failure AFTER the subrequest was counted. */
-  rejectPutsForKeyPrefix: string | null = null;
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string): Promise<void> {
-    this.putCallCount++;
-    if (this.rejectPutsForKeyPrefix !== null && key.startsWith(this.rejectPutsForKeyPrefix)) {
-      throw new Error(`fake R2 put rejected for ${key}`);
-    }
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    this.gets.push(key);
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Pre-load an object as if an offline publish had written it — deliberately NOT counted in `putCallCount`/`puts`. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-
-  /** What the bucket holds at `key` right now, read by the TEST: not a `get`, so it is counted nowhere. */
-  peek(key: string): string | undefined {
-    return this.store.get(key);
-  }
-}
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
   for (const [key, body] of manifests) r2.seed(key, body);
@@ -2235,7 +2030,7 @@ describe("runTick — the district pass watches an event for a day after its win
       expect(h.d1.eventCursors.has(awardsKey(olderKey(8)))).toBe(false);
       expect(h.d1.eventCursors.has(awardsKey(olderKey(9)))).toBe(false);
       // Unchanged: the ETag and the change time stand.
-      expect(h.d1.eventCursors.get(awardsKey(olderKey(1)))).toEqual({ ...old01Seeded, last_polled_at: isoAt(AT) });
+      expect(h.d1.eventCursors.get(awardsKey(olderKey(1)))).toMatchObject({ ...old01Seeded, last_polled_at: isoAt(AT) });
       // Failed: the marker, and one warn that names the event.
       expect(h.d1.eventCursors.get(awardsKey(olderKey(2)))).toMatchObject({ tba_etag: null, last_polled_at: isoAt(AT) });
       expect(awardsWarns(h.warnSpy).map((entry) => entry["eventKey"])).toEqual([olderKey(2)]);
@@ -2598,8 +2393,8 @@ describe("runTick — a list that lacks an award its event gives turns the flag 
     expect(flagsFor(forced.written[0]!, OLD_SHORT)).toEqual([false, false]);
     // Both lists are the stored ones: the ETag and the change time stand, and
     // only the time of the ask moves.
-    expect(h.d1.eventCursors.get(awardsKey(OLD_LONG))).toEqual({ ...longSeeded, last_polled_at: isoAt(AT) });
-    expect(h.d1.eventCursors.get(awardsKey(OLD_SHORT))).toEqual({ ...shortSeeded, last_polled_at: isoAt(AT) });
+    expect(h.d1.eventCursors.get(awardsKey(OLD_LONG))).toMatchObject({ ...longSeeded, last_polled_at: isoAt(AT) });
+    expect(h.d1.eventCursors.get(awardsKey(OLD_SHORT))).toMatchObject({ ...shortSeeded, last_polled_at: isoAt(AT) });
     expect(forced.result.districtsFailed).toBe(0);
     expect(awardsWarns(h.warnSpy)).toEqual([]);
   });

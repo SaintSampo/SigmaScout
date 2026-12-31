@@ -24,30 +24,11 @@ import {
   ManifestValidationError,
 } from "../src/liveWindows.js";
 import type { Env } from "../src/env.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 // ---------------------------------------------------------------------------
 // Fake R2 binding — minimal surface (`get`) with a call counter.
 // ---------------------------------------------------------------------------
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  getCallCount = 0;
-  constructor(private readonly values: Map<string, string>) {}
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    const value = this.values.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-  async put(): Promise<void> {
-    throw new Error("not used by liveWindows.ts");
-  }
-}
 
 function validLiveWindowsManifest(windows: unknown[] = []): unknown {
   return {
@@ -72,7 +53,8 @@ function validAlgorithmsManifest(): unknown {
 }
 
 function makeEnv(r2Values: Map<string, string> = new Map()): { env: Env; r2: FakeR2Bucket } {
-  const r2 = new FakeR2Bucket(r2Values);
+  const r2 = new FakeR2Bucket();
+  for (const [key, body] of r2Values) r2.seed(key, body);
   const env = { DB: {} as unknown, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key" } as Env;
   return { env, r2 };
 }

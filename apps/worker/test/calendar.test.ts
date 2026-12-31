@@ -9,6 +9,7 @@ import type { CorpusEvent } from "../../../packages/ingest/normalize.js";
 import { planCalendar, refreshCalendar } from "../src/calendar.js";
 import { ALGORITHMS_MANIFEST_KEY, LIVE_WINDOWS_MANIFEST_KEY } from "../src/liveWindows.js";
 import type { Env } from "../src/env.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
 
 const NOW_MS = Date.parse("2026-03-01T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,38 +68,8 @@ describe("planCalendar", () => {
 // Whole runs
 // ---------------------------------------------------------------------------
 
-class FakeBucket {
-  readonly store = new Map<string, { body: string; etag: string }>();
-  puts: string[] = [];
-  /** Runs once, just before the next manifest put lands: models a publish in between. */
-  beforeManifestPut: (() => void) | undefined;
-  #version = 0;
-
-  seed(key: string, value: unknown): void {
-    this.store.set(key, { body: JSON.stringify(value), etag: `etag-${++this.#version}` });
-  }
-
-  json(key: string): any {
-    return JSON.parse(this.store.get(key)!.body);
-  }
-
-  async get(key: string): Promise<{ etag: string; text(): Promise<string> } | null> {
-    const object = this.store.get(key);
-    return object === undefined ? null : { etag: object.etag, text: async () => object.body };
-  }
-
-  async put(key: string, body: string, options?: { onlyIf?: { etagMatches?: string } }): Promise<object | null> {
-    if (key === LIVE_WINDOWS_MANIFEST_KEY && this.beforeManifestPut !== undefined) {
-      this.beforeManifestPut();
-      this.beforeManifestPut = undefined;
-    }
-    const wanted = options?.onlyIf?.etagMatches;
-    if (wanted !== undefined && this.store.get(key)?.etag !== wanted) return null;
-    this.store.set(key, { body, etag: `etag-${++this.#version}` });
-    this.puts.push(key);
-    return {};
-  }
-}
+const seedJson = (bucket: FakeR2Bucket, key: string, value: unknown): void => bucket.seed(key, JSON.stringify(value));
+const readJson = (bucket: FakeR2Bucket, key: string): any => JSON.parse(bucket.peek(key)!);
 
 const ALGORITHMS = [
   { id: "opr", version: "6.0.0+baseline", codeVersion: "6.0.0", paramSetName: "baseline" },
@@ -113,14 +84,14 @@ function listRow(eventKey: string, playedMatchCount: number) {
 }
 
 /** A published 2026: one played event that carries tier cuts, one event already on the calendar. */
-function publishedBucket(): FakeBucket {
-  const bucket = new FakeBucket();
-  bucket.seed(ALGORITHMS_MANIFEST_KEY, { schemaVersion: 1, generation: "gen-1", computedAt: "2026-02-01T00:00:00.000Z", algorithms: ALGORITHMS, stateSeason: 2026 });
-  bucket.seed(LIVE_WINDOWS_MANIFEST_KEY, { schemaVersion: 1, generation: "gen-1", computedAt: "2026-02-01T00:00:00.000Z", windows: [probe("2026known", "2026-03-10")] });
+function publishedBucket(): FakeR2Bucket {
+  const bucket = new FakeR2Bucket();
+  seedJson(bucket, ALGORITHMS_MANIFEST_KEY, { schemaVersion: 1, generation: "gen-1", computedAt: "2026-02-01T00:00:00.000Z", algorithms: ALGORITHMS, stateSeason: 2026 });
+  seedJson(bucket, LIVE_WINDOWS_MANIFEST_KEY, { schemaVersion: 1, generation: "gen-1", computedAt: "2026-02-01T00:00:00.000Z", windows: [probe("2026known", "2026-03-10")] });
   for (const algorithm of ALGORITHMS) {
     const preamble = { schemaVersion: 1, generation: "gen-1", computedAt: "2026-02-01T00:00:00.000Z", algorithmId: algorithm.id, algorithmVersion: algorithm.version };
-    bucket.seed(listKeyOf(algorithm), { ...preamble, season: 2026, events: [listRow("2026played", 40), listRow("2026known", 0)] });
-    bucket.seed(eventKeyOf("2026played", algorithm), { ...preamble, eventKey: "2026played", season: 2026, matches: [], upcoming: [], teams: [], tierCuts: TIER_CUTS });
+    seedJson(bucket, listKeyOf(algorithm), { ...preamble, season: 2026, events: [listRow("2026played", 40), listRow("2026known", 0)] });
+    seedJson(bucket, eventKeyOf("2026played", algorithm), { ...preamble, eventKey: "2026played", season: 2026, matches: [], upcoming: [], teams: [], tierCuts: TIER_CUTS });
   }
   return bucket;
 }
@@ -139,7 +110,7 @@ function stubTba(events: unknown, status = 200): void {
   );
 }
 
-const envOf = (bucket: FakeBucket): Env => ({ DB: undefined as unknown, ARTIFACTS: bucket as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "opr,spr" }) as Env;
+const envOf = (bucket: FakeR2Bucket): Env => ({ DB: undefined as unknown, ARTIFACTS: bucket as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "opr,spr" }) as Env;
 const LISTED = [tbaEvent("2026played", "2026-02-20"), tbaEvent("2026known", "2026-03-10"), tbaEvent("2026new", "2026-03-19")];
 
 afterEach(() => {
@@ -156,18 +127,18 @@ describe("refreshCalendar", () => {
     const result = await refreshCalendar(envOf(bucket), { nowMs: NOW_MS });
 
     expect(result).toMatchObject({ season: 2026, added: ["2026new"], moved: [], removed: [], stubsWritten: 2, listRowsAdded: 2, manifestWritten: true });
-    const manifest = bucket.json(LIVE_WINDOWS_MANIFEST_KEY);
+    const manifest = readJson(bucket, LIVE_WINDOWS_MANIFEST_KEY);
     expect(manifest.generation).toBe("gen-1");
     expect(manifest.windows).toEqual([probe("2026known", "2026-03-10"), probe("2026new", "2026-03-19")]);
     for (const algorithm of ALGORITHMS) {
-      expect(bucket.json(eventKeyOf("2026new", algorithm))).toMatchObject({ eventKey: "2026new", name: "2026new name", startDate: "2026-03-19", location: "WA, USA", week: 2, generation: "gen-1", matches: [], teams: [], tierCuts: TIER_CUTS });
-      const list = bucket.json(listKeyOf(algorithm));
+      expect(readJson(bucket, eventKeyOf("2026new", algorithm))).toMatchObject({ eventKey: "2026new", name: "2026new name", startDate: "2026-03-19", location: "WA, USA", week: 2, generation: "gen-1", matches: [], teams: [], tierCuts: TIER_CUTS });
+      const list = readJson(bucket, listKeyOf(algorithm));
       expect(list.computedAt).toBe("2026-02-01T00:00:00.000Z");
       expect(list.events.map((row: { eventKey: string }) => row.eventKey)).toEqual(["2026played", "2026known", "2026new"]);
       expect(list.events[2]).toMatchObject({ name: "2026new name", startDate: "2026-03-19", stateProv: "WA", matchCount: 0, playedMatchCount: 0 });
     }
     // Stub pages land before the manifest that makes their event watchable.
-    expect(bucket.puts.at(-1)).toBe(LIVE_WINDOWS_MANIFEST_KEY);
+    expect(bucket.puts.at(-1)?.key).toBe(LIVE_WINDOWS_MANIFEST_KEY);
   });
 
   it("adds no Events list row for an event TBA still lists but that has no window", async () => {
@@ -177,7 +148,7 @@ describe("refreshCalendar", () => {
 
     await refreshCalendar(envOf(bucket), { nowMs: NOW_MS });
 
-    const rows = bucket.json(listKeyOf(ALGORITHMS[0]!)).events.map((row: { eventKey: string }) => row.eventKey);
+    const rows = readJson(bucket, listKeyOf(ALGORITHMS[0]!)).events.map((row: { eventKey: string }) => row.eventKey);
     expect(rows).not.toContain("2026neverran");
   });
 
@@ -197,14 +168,14 @@ describe("refreshCalendar", () => {
   it("never overwrites a page that is already there", async () => {
     const bucket = publishedBucket();
     const promoted = { schemaVersion: 1, generation: "gen-1", computedAt: "x", algorithmId: "spr", algorithmVersion: ALGORITHMS[1]!.version, eventKey: "2026new", season: 2026, name: "kept", matches: [], upcoming: [], teams: [] };
-    bucket.seed(eventKeyOf("2026new", ALGORITHMS[1]!), promoted);
+    seedJson(bucket, eventKeyOf("2026new", ALGORITHMS[1]!), promoted);
     stubTba(LISTED);
     vi.spyOn(console, "log").mockImplementation(() => {});
 
     const result = await refreshCalendar(envOf(bucket), { nowMs: NOW_MS });
 
     expect(result!.stubsWritten).toBe(1);
-    expect(bucket.json(eventKeyOf("2026new", ALGORITHMS[1]!)).name).toBe("kept");
+    expect(readJson(bucket, eventKeyOf("2026new", ALGORITHMS[1]!)).name).toBe("kept");
   });
 
   it("leaves the manifest alone when a publish replaced it mid-run", async () => {
@@ -212,12 +183,18 @@ describe("refreshCalendar", () => {
     stubTba(LISTED);
     vi.spyOn(console, "log").mockImplementation(() => {});
     const republished = { schemaVersion: 1, generation: "gen-2", computedAt: "2026-03-01T12:00:00.000Z", windows: [] };
-    bucket.beforeManifestPut = () => bucket.seed(LIVE_WINDOWS_MANIFEST_KEY, republished);
+    // A publish lands just before the first manifest put.
+    let replaced = false;
+    bucket.beforePut = async (key) => {
+      if (key !== LIVE_WINDOWS_MANIFEST_KEY || replaced) return;
+      replaced = true;
+      seedJson(bucket, LIVE_WINDOWS_MANIFEST_KEY, republished);
+    };
 
     const result = await refreshCalendar(envOf(bucket), { nowMs: NOW_MS });
 
     expect(result!.manifestWritten).toBe(false);
-    expect(bucket.json(LIVE_WINDOWS_MANIFEST_KEY)).toEqual(republished);
+    expect(readJson(bucket, LIVE_WINDOWS_MANIFEST_KEY)).toEqual(republished);
   });
 
   it.each([
