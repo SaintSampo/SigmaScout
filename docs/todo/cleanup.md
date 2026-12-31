@@ -13,8 +13,10 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 - [x] Delete the skill mockups, 12 superseded baselines, `measureLocksInRange` and the four
       `recon-*` scripts. Done when: tests and typechecks pass.
-- [ ] Shared test kit. One `FakeD1Database`, one `FakeR2Bucket`, one set of TBA stubs and
-      team, match and artifact builders. Done when: no worker test file declares its own fake.
+- [x] Shared test kit for the worker tests: one `FakeD1Database`, one `FakeR2Bucket`, one set
+      of tick fixtures, in `apps/worker/test/support`. Removed about 1,850 lines. The rest of
+      the repo holds only about 900 lines of setup repeated word for word, so a wider kit is
+      not worth it.
 - [ ] Strip planning ids and history from comments and test titles (2,241 found).
       Done when: a grep for phase, plan and quick task ids finds none.
 - [ ] Delete tests that guard removed things, read source files as text, or pin copy strings.
