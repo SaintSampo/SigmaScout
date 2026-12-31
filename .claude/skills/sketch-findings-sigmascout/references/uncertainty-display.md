@@ -176,4 +176,3 @@ publish neither the own variance nor the Match Band.
 
 Synthesized from sketches: 001 (findings only — its visual direction was superseded), 003 (winner:
 variant C).
-Source files: `sources/003-alliance-axes/`

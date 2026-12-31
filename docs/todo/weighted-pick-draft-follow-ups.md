@@ -16,7 +16,7 @@ The joint draw needs each event's total per team per run. Events the browser sim
 
 ## 2. The Champ Locks champ run draws district points independently
 
-Only the Champ tab's district run (its field chances) reads the joint draw; the champ run itself still draws each team's district points on its own, and the core refuses joint input in champ mode (`packages/core/districts/advancementChance.ts`). Decide whether to extend the joint draw there, and measure with `scripts/measureChampCutoff.ts` and `measureLocksInRange.ts` first.
+Only the Champ tab's district run (its field chances) reads the joint draw; the champ run itself still draws each team's district points on its own, and the core refuses joint input in champ mode (`packages/core/districts/advancementChance.ts`). Decide whether to extend the joint draw there, and measure with `scripts/measureChampCutoff.ts` first.
 
 ## 3. The District Locks table runs wider than its container at desktop width
 

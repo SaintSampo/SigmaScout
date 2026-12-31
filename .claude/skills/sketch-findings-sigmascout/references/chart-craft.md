@@ -99,4 +99,4 @@ For a **sequential** ramp the check is different — lightness monotonicity in O
 
 ## Origin
 
-Learned across sketches 001, 003, and 004. Source files in `sources/`.
+Learned across sketches 001, 003, and 004.

@@ -358,70 +358,6 @@ describe("docs/models/rp-attribution.md cannot drift off the record it describes
 });
 
 // ---------------------------------------------------------------------------
-// The re-emitted baseline equals the attribution record's chosen arm exactly
-// ---------------------------------------------------------------------------
-
-describe("data/baselines/rp-calibration-2026-09b.json — re-emitted from the collapsed single-path code", () => {
-  const REEMITTED = RpCalibrationMeasurementSchema.parse(
-    JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09b.json", import.meta.url), "utf8"))
-  );
-
-  it("is per-bonus EXACTLY equal to the chosen arm's pre-collapse figures — `===`, never a tolerance", () => {
-    // No tolerance: a removed branch that still mattered moves a figure slightly.
-    // If one moves, find the branch; never widen this or regenerate either file.
-    const record = RpAttributionRecordSchema.parse(ATTRIBUTION_RAW);
-    const chosenArm = record.decision.acceptedFields.length === 0 ? "control" : "";
-    expect(chosenArm, "the chosen arm must be identifiable from the committed decision").not.toBe("");
-
-    const preCollapse = new Map(
-      record.reportingSlice.cells
-        .filter((c) => c.arm === chosenArm && c.count > 0)
-        .map((c) => [`${c.algorithmId}|${c.season}|${c.bonusName}`, c])
-    );
-
-    let compared = 0;
-    for (const rec of REEMITTED.records) {
-      if (!record.reportingSlice.seasons.includes(rec.season)) continue;
-      for (const bonus of rec.calibration.bonuses) {
-        const key = `${rec.algorithmId}|${rec.season}|${bonus.name}`;
-        const before = preCollapse.get(key);
-        expect(before, `no pre-collapse cell for ${key}`).toBeDefined();
-        expect(bonus.count, `count moved for ${key}`).toBe(before!.count);
-        expect(bonus.meanPredicted, `meanPredicted moved for ${key}`).toBe(before!.meanPredicted);
-        expect(bonus.observedFrequency, `observedFrequency moved for ${key}`).toBe(before!.observedFrequency);
-        expect(bonus.brierScore, `brierScore moved for ${key}`).toBe(before!.brierScore);
-        compared++;
-      }
-    }
-    // A derived census, not a hardcoded 30, so a newly registered season widens this gate.
-    const bonusTotal = record.reportingSlice.seasons.reduce((sum, s) => sum + RP_RULE_MODULES[s]!.bonusNames.length, 0);
-    expect(compared).toBe(bonusTotal * PUBLISHED_ALGORITHM_IDS.length);
-  });
-
-  it("covers the full cross product of registered seasons and published algorithms — the same equality pin, re-asserted against the new file", () => {
-    const expected = new Set<string>();
-    for (const season of Object.keys(RP_RULE_MODULES).map(Number)) {
-      for (const algorithmId of PUBLISHED_ALGORITHM_IDS) expected.add(`${season}|${algorithmId}`);
-    }
-    expect(new Set(REEMITTED.records.map((r) => `${r.season}|${liveAlgorithmId(r.algorithmId)}`))).toEqual(expected);
-  });
-
-  it("records the shipped combination as a LABEL, now that the config object that described it is gone — pinned to its OWN frozen literal, since SHIPPED_RP_LAYER_LABEL changed after this file was emitted", () => {
-    expect(REEMITTED.rpLayer).toBe("winSource=score-draw, tieModel=continuous-equality, marginal=gaussian");
-    expect(REEMITTED.rpLayer).not.toBe(SHIPPED_RP_LAYER_LABEL);
-  });
-
-  it("the frozen baseline measurement is untouched — a re-measurement gets a NEW dated filename so before/after stays a real comparison", () => {
-    const frozen = JSON.parse(
-      readFileSync(new URL("../data/baselines/rp-calibration-2026-09.json", import.meta.url), "utf8")
-    ) as { rpLayer?: string; records: unknown[] };
-    // The frozen file predates the label, which is why the schema field is optional.
-    expect(frozen.rpLayer).toBeUndefined();
-    expect(frozen.records.length).toBeGreaterThan(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // The measurement-only negative-binomial arm
 // ---------------------------------------------------------------------------
 
@@ -933,33 +869,6 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
     expect(record.outcome).toBeUndefined();
   });
 
-  it("the committed data/baselines/rp-calibration-2026-09c.json still parses under the widened schema (optional totalRp/outcome added)", () => {
-    const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09c.json", import.meta.url), "utf8"));
-    const parsed = RpCalibrationMeasurementSchema.parse(raw);
-    expect(parsed.records.length).toBeGreaterThan(0);
-    // Frozen before the total-RP and outcome blocks existed.
-    for (const r of parsed.records) {
-      expect(r.calibration.totalRp).toBeUndefined();
-      expect(r.calibration.outcome).toBeUndefined();
-    }
-  });
-
-  it("the committed data/baselines/rp-calibration-2026-09d.json parses, carries its own frozen rpLayer label, and every spr record has non-empty totalRp/outcome blocks", () => {
-    const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09d.json", import.meta.url), "utf8"));
-    const parsed = RpCalibrationMeasurementSchema.parse(raw);
-    // Pinned to -09d's own frozen literal; the shipped label changed after it was emitted.
-    expect(parsed.rpLayer).toBe("winSource=algorithm-pRedWin, tieModel=discrete-integer-margin, marginal=gaussian");
-    expect(parsed.rpLayer).not.toBe(SHIPPED_RP_LAYER_LABEL);
-    const sprRecords = parsed.records.filter((r) => liveAlgorithmId(r.algorithmId) === "spr");
-    expect(sprRecords.length).toBe(10);
-    for (const r of sprRecords) {
-      expect(r.calibration.totalRp, `season ${r.season} totalRp`).toBeDefined();
-      expect(r.calibration.totalRp!.count, `season ${r.season} totalRp.count`).toBeGreaterThan(0);
-      expect(r.calibration.outcome, `season ${r.season} outcome`).toBeDefined();
-      expect(r.calibration.outcome!.count, `season ${r.season} outcome.count`).toBeGreaterThan(0);
-    }
-  });
-
   it("the committed data/baselines/rp-calibration-2026-10a.json is the file RP_CALIBRATION_MEASUREMENT_PATH points at, names spr 10.0.0 and epa 14.0.0, and differs from -09h in 2026 only", () => {
     // Quick task 261004-uyc: offseason became a base tier RP event, so 2026 (whose official events
     // follow the 2026 Israel Team Practice offseason event) re-measured differently and no other season did.
@@ -1023,25 +932,6 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
     const parsed = RpCalibrationMeasurementSchema.parse(raw);
     expect(parsed.rpLayer).toBe(SHIPPED_RP_LAYER_LABEL);
     expect(parsed.algorithmVersions).toEqual({ spr: "9.0.0+baseline" });
-    const sprRecords = parsed.records.filter((r) => r.algorithmId === "spr");
-    expect(sprRecords.map((r) => r.season)).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026]);
-    for (const r of sprRecords) {
-      expect(r.calibration.totalRp, `season ${r.season} totalRp`).toBeDefined();
-      expect(r.calibration.totalRp!.count, `season ${r.season} totalRp.count`).toBeGreaterThan(0);
-      expect(r.calibration.outcome, `season ${r.season} outcome`).toBeDefined();
-      expect(r.calibration.outcome!.count, `season ${r.season} outcome.count`).toBeGreaterThan(0);
-    }
-  });
-
-  it("the committed data/baselines/rp-calibration-2026-09f.json parses, carries its own frozen rpLayer label, and every spr record has non-empty totalRp/outcome blocks", () => {
-    // Superseded by -09g (SPR 9.0.0) and byte-untouched, so it is pinned to the label it was emitted with.
-    const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09f.json", import.meta.url), "utf8"));
-    const parsed = RpCalibrationMeasurementSchema.parse(raw);
-    expect(parsed.rpLayer).toBe("winSource=algorithm-pRedWin, tieModel=discrete-integer-margin, marginal=lattice, meanShift=fully-warm-walk-forward");
-    expect(parsed.rpLayer).not.toBe(SHIPPED_RP_LAYER_LABEL);
-    // -09f (quick task 260919-368) is the first file measured on OFFICIAL play only and under the
-    // Week 0 no-fold rule, so it names the version that rule shipped as.
-    expect(parsed.algorithmVersions).toEqual({ spr: "6.0.0+baseline" });
     const sprRecords = parsed.records.filter((r) => r.algorithmId === "spr");
     expect(sprRecords.map((r) => r.season)).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026]);
     for (const r of sprRecords) {

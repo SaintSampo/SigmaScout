@@ -1,0 +1,105 @@
+# Cleanup
+
+One ranked list from the 2026-12-30 review. Work top to bottom. One item per branch, finished
+before the next starts: tests green, deployed if it ships, box ticked. New things found on the
+way go at the bottom of their section.
+
+Deadline: events start in March. Backend changes past section 2 land by mid February or wait
+until May.
+
+Starting size: 981 tracked files, 328k lines. Target: about 230k with no behaviour change.
+
+## 1. Size
+
+- [x] Delete the skill mockups, 12 superseded baselines, `measureLocksInRange` and the four
+      `recon-*` scripts. Done when: tests and typechecks pass.
+- [ ] Shared test kit. One `FakeD1Database`, one `FakeR2Bucket`, one set of TBA stubs and
+      team, match and artifact builders. Done when: no worker test file declares its own fake.
+- [ ] Strip planning ids and history from comments and test titles (2,241 found).
+      Done when: a grep for phase, plan and quick task ids finds none.
+- [ ] Delete tests that guard removed things, read source files as text, or pin copy strings.
+      Keep the 99% cap and no lock taken back tests. Done when: no test reads a `.ts` or `.md`.
+- [ ] Remove the last four superseded calibration baselines (`-09g`, `-09h`, and the tests
+      that chain `-10a` to them) and slim `rp-attribution-2026-09.json`.
+- [ ] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.
+- [ ] Fold the four staged walk tests in `scripts/` into one corpus command. They skip on CI.
+- [ ] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
+      whitepaper format.
+- [ ] Move the pure Locks logic out of `apps/web/src/components/districts` into
+      `packages/core/districts`, so scripts stop importing the web app.
+- [ ] Split `packages/harness` into wire schemas and the publisher. Move
+      `scripts/publishDistricts.ts` and its three helpers in. Merge `ingest` and `corpus`.
+
+Needs a decision before it is done:
+
+- [ ] Archive `docs/models`, `docs/data` and most of `docs/records` to a git tag, the way
+      `.planning` went. Keep one short decisions file. About 17k lines.
+- [ ] `packages/nova` and `packages/spr`: the result is in core as SPR 12.0. Delete, or keep
+      as one research folder.
+- [ ] The Statbotics chain (about 1.8k lines) serves a page frozen since the API went down.
+- [ ] The replay rig and fixture Worker (about 1.5k lines).
+- [ ] One shot measurement scripts whose result is on the methodology page (about 7k lines).
+- [ ] `scripts/verifyAsOfOracle.ts`: no package entry, but it measures the as-of size
+      ceilings in `docs/publish-budget.md`. Keep, or fold into the publisher's dry run.
+- [ ] `reports/` is 9.8 GB on disk and ignored by git. 11 docs cite paths inside it.
+
+## 2. Backend safety
+
+- [ ] Alerts. Post to a webhook when a tick fails, any `*-failed` line is logged, a live
+      event does not advance for N minutes, or a live day has no webhooks.
+- [ ] `rebaseline.ts` and `publish.ts` refuse to run while any event window is open, and
+      require a clean tree at a pushed commit.
+- [ ] Rewrite `docs/worker-operations.md` as a runbook of about 300 lines. Remove
+      `publish:stubs` and `publish:live-windows`, which do not exist, and fix the deploy order.
+- [ ] Measure one simulated busy Saturday (30 or more events). The only busy day numbers are
+      older than two fixes.
+
+## 3. Backend automation
+
+- [ ] Skip finished seasons whose inputs did not change. Their simulation files are about
+      92% of the 3 hour publish.
+- [ ] Skip uploads whose content did not change.
+- [ ] Publish to new keys and flip the manifest last, so folding is down for about a minute.
+- [ ] The Worker loads its own seed when it sees a new generation.
+- [ ] Nightly GitHub Action: ingest, district publish, verify. Needs the corpus in R2.
+- [ ] Derive season constants and script year ranges from the rule registries.
+- [ ] Deploy the Worker from CI, migrations first.
+
+## 4. Backend correctness and speed
+
+- [ ] One fold function, called by the Worker and the offline replay. Delete the mirrors.
+- [ ] Write a match's team files in parallel. Rebuild the season team files and events list
+      on a delay, not on every folding tick.
+- [ ] Refresh tiers and percentiles in that delayed rebuild, so no republish is needed after
+      an event.
+- [ ] Only if the busy Saturday test shows the need: one Durable Object as the single writer.
+
+## 5. Load speed
+
+- [ ] Route level code splitting. Today every page loads one 1.2 MB script. Drop `/kit`.
+- [ ] A small published search index, so search stops loading the 1 MB teams file.
+- [ ] Draw the one rating history chart by hand and remove Recharts.
+- [ ] Preload the Inter latin font.
+
+## 6. UI
+
+- [ ] Type scale as theme tokens with a named 13 px size. 16 px body text on phones.
+- [ ] One card, one table, one chip, one button, one `X ± Y` component.
+- [ ] Locks: one row per team (rank, team, status with chance, earned, likely range). Tap for
+      detail. Rewind behind a button. One line of counts. Open on the teams near the cutoff.
+- [ ] Locks bugs: "161 of 160 places" for FIRST Michigan, the blue number key on a finished
+      season, timeline labels cut short on phones, the key hidden on phones.
+- [ ] One `useLocksModel(tier)` hook for both Locks tabs.
+- [ ] Team page on phones: names collide with the "said" text, raw `frc2073B` keys, no key
+      for the bonus circles.
+- [ ] Phone layouts for the event Teams and Alliances tabs and the match page.
+- [ ] One wording for each idea: line, cutoff and zone; slots and places; Out and Locked out.
+      Say once which range each bar and number shows.
+- [ ] Home: the Methodology button goes to the accuracy page. Plainer opening line.
+
+## 7. Methodology
+
+- [ ] Three tiers: How it works (keep), Reading the site (one card per thing on screen,
+      linked from the UI), How we check it (validation numbers, for mentors).
+- [ ] Short "What is OPR" and "What is EPA" cards.
+- [ ] Fix the 178 against 177 example in step 2 of How it works.

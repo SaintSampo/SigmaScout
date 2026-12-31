@@ -94,13 +94,8 @@ artifacts, 2026-08-30). Kept as a record so they are not re-investigated:
 
 ## Theme
 
-`sources/themes/default.css` — the sketch theme. Note it holds the *sketch* working palette plus the
-Phase 5 shipped tokens for comparison; the tier tokens in `colour-and-tiers.md` are the decided ones.
-
-## Source Files
-
-Original sketch HTML is preserved in `sources/` — open them in a browser to see the winning variants
-running against real published data.
+The tier tokens in `colour-and-tiers.md` are the decided ones. The sketch HTML and its data are in
+git history, not in the tree.
 </findings_index>
 
 <metadata>
