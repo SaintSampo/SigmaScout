@@ -9,7 +9,6 @@
  * comes from `analyticPmfFixtures.ts`, never from a `.test.ts` file, whose
  * import would re-run and duplicate its tests.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { allianceBonusRpPmf, analyticRpPmf, emptyMarginalResolutionTally, matchOutcomeDistribution } from "./analyticPmf.js";
 import { fitMarginal, probAtLeast, probAtMost } from "./marginals.js";
@@ -371,45 +370,6 @@ describe("analyticRpPmf — the remaining six mechanism classes", () => {
     expect(result.pmf[0]).toBeCloseTo(0.5, 6);
     expect(result.pmf[1]).toBeCloseTo(0.5, 6);
     expect(result.pmf[2]).toBe(0); // structurally unreachable — completeRocket can never fire
-  });
-});
-
-describe("analyticPmf.ts's exported surface is pinned", () => {
-  it("exports exactly this set of names — one set equality, so a leftover export and an accidental deletion BOTH fail with a readable diff", () => {
-    // Set equality catches both a leftover export and a missing one.
-    const source = readFileSync(new URL("./analyticPmf.ts", import.meta.url), "utf8");
-    const exported = new Set(
-      [...source.matchAll(/^export (?:function|const|interface|type|class) (\w+)/gm)].map((m) => m[1]!)
-    );
-    expect(exported).toEqual(
-      new Set([
-        "MarginalResolutionTally",
-        "emptyMarginalResolutionTally",
-        "convolvePmf",
-        "AllianceBonusRp",
-        "allianceBonusRpPmf",
-        "RpOutcomeDistribution",
-        "RpOutcomeInput",
-        "matchOutcomeDistribution",
-        "AnalyticRpPmfInput",
-        "AnalyticRpPmfResult",
-        "pmfMean",
-        "analyticRpPmf",
-      ])
-    );
-  });
-
-  it("carries no code line naming the deleted config surface — comments quoting a dead name are fine, a reference is not", () => {
-    const source = readFileSync(new URL("./analyticPmf.ts", import.meta.url), "utf8");
-    const codeOnly = source
-      .split("\n")
-      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-      .join("\n");
-    // The proportional outcome split is inlined in `matchOutcomeDistribution`, so
-    // `splitOutcomeProbabilities` names nothing; the config surface stays deleted.
-    for (const dead of ["RpLayerConfig", "RP_LAYER_CONFIG_DEFAULT", "assertSupportedRpLayerConfig", "resolveDeclaredFamily", "describeRpLayerConfig", "splitOutcomeProbabilities"]) {
-      expect(codeOnly, `deleted symbol "${dead}" still appears on a code line`).not.toContain(dead);
-    }
   });
 });
 

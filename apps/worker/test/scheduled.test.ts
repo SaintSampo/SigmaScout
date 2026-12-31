@@ -1712,22 +1712,6 @@ function guardPassingCorruptEventArtifact(eventKey: string): string {
   });
 }
 
-/** The same published body `guardPassingCorruptEventArtifact` starts from, but VALID — a prior tick's own output, for seeding a bad `live` key onto. */
-function guardPassingBaseEventArtifact(eventKey: string): string {
-  return JSON.stringify({
-    schemaVersion: PAGE_ARTIFACT_SCHEMA_VERSION,
-    generation: SEED_STAMP.generation,
-    computedAt: SEED_STAMP.computedAt,
-    algorithmId: "opr",
-    algorithmVersion: opr.version,
-    eventKey,
-    season: SEASON,
-    matches: [],
-    upcoming: [],
-    teams: [],
-  });
-}
-
 function stubOneLiveEvent(): void {
   vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])));
 }
@@ -1786,47 +1770,6 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
 
     expect(retryLines).toHaveLength(1);
     expect(retryLines[0]!.key).toBe(TEAM_PUT_KEY);
-  });
-
-  it("a `live` block left in R2 by an earlier tick is DROPPED, malformed or not, in one put", async () => {
-    // Nothing emits a `live` block, so the question is
-    // "does a block found in R2 ride the spread forward" —
-    // and the answer must be no, whatever shape the block is in: the merge
-    // destructures the key out and the write-side parse no longer declares it
-    //. Otherwise every event that ever had one would carry it
-    // until its next offline republish.
-    stubOneLiveEvent();
-    const r2 = new FakeR2Bucket();
-    r2.seed(EVENT_PUT_KEY, JSON.stringify({ ...(JSON.parse(guardPassingBaseEventArtifact("2026casj")) as object), live: { metricKeys: ["total"], rows: "not an array" } }));
-    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), new FakeD1Database(), r2), { nowMs: NOW_MS });
-
-    expect(result.eventsAdvanced).toBe(1);
-    expect(result.eventsFailed).toBe(0);
-
-    const eventPuts = r2.puts.filter((p) => p.key === EVENT_PUT_KEY);
-    expect(eventPuts).toHaveLength(1);
-    const published = JSON.parse(eventPuts[0]!.body) as Record<string, unknown>;
-    expect(published).not.toHaveProperty("live");
-    // Non-vacuity: the tick really did publish this event's fold.
-    expect(EventArtifactSchema.parse(published).matches.map((m) => m.matchKey)).toEqual(["2026casj_qm1"]);
-  });
-
-  it("a well-formed `live` block is dropped just the same, and so is a `state` block", async () => {
-    stubOneLiveEvent();
-    const r2 = new FakeR2Bucket();
-    r2.seed(
-      EVENT_PUT_KEY,
-      JSON.stringify({
-        ...(JSON.parse(guardPassingBaseEventArtifact("2026casj")) as object),
-        live: { metricKeys: ["total"], rows: [{ m: "2026casj_qm0", t: ["frc1"], v: [[40]] }] },
-      })
-    );
-    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), new FakeD1Database(), r2), { nowMs: NOW_MS });
-
-    expect(result.eventsAdvanced).toBe(1);
-    const published = JSON.parse(r2.puts.filter((p) => p.key === EVENT_PUT_KEY)[0]!.body) as Record<string, unknown>;
-    expect(published).not.toHaveProperty("live");
-    expect(published).not.toHaveProperty("state");
   });
 
   it("unparseable event bytes bootstrap the whole artifact rather than failing the event", async () => {

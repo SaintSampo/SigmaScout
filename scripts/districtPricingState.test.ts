@@ -13,7 +13,6 @@ import { existsSync } from "node:fs";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { openCorpusReadOnly, type Corpus } from "../packages/corpus/db.js";
-import { readFileSync } from "node:fs";
 import {
   buildDistrictPricingState,
   finishedEventKeysAsOf,
@@ -262,18 +261,6 @@ describe("finishedEventKeysAsOf — which events had played their last match by 
     } finally {
       db.close();
     }
-  });
-});
-
-describe("districtPricingState.ts reads no credential", () => {
-  it("never mentions .env, process.env or a credential in its source", () => {
-    const source = readFileSync(new URL("./districtPricingState.ts", import.meta.url), "utf8");
-    const code = source
-      .split("\n")
-      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-      .join("\n");
-    expect(code).not.toContain("process.env");
-    expect(code).not.toContain("putObject");
   });
 });
 

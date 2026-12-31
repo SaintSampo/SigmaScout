@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 /**
  * Drift guard for the ribbon-sigma favicon.
  *
- * All three files below are resolved relative to THIS module (not the
+ * Both files below are resolved relative to THIS module (not the
  * process cwd) with `fileURLToPath` + `import.meta.url`, since a bare
  * `vitest run` at the repo root picks up a different file set than
  * `vitest run` invoked from `apps/web` -- cwd-relative paths are exactly how
@@ -23,40 +23,10 @@ import { describe, expect, it } from "vitest";
 const testDir = dirname(fileURLToPath(import.meta.url));
 const faviconPath = resolve(testDir, "../public/favicon.svg");
 const indexHtmlPath = resolve(testDir, "../index.html");
-const themeCssPath = resolve(testDir, "./styles/theme.css");
 const publicDir = resolve(testDir, "../public");
 
 const faviconSvg = readFileSync(faviconPath, "utf-8");
 const indexHtml = readFileSync(indexHtmlPath, "utf-8");
-const themeCss = readFileSync(themeCssPath, "utf-8");
-
-function extractToken(css: string, tokenName: string): string {
-  const match = css.match(new RegExp(`--${tokenName}:\\s*([^;]+);`));
-  const captured = match?.[1];
-  if (captured === undefined) {
-    throw new Error(`expected to find --${tokenName} in theme.css`);
-  }
-  return captured.trim();
-}
-
-describe("favicon color drift guard", () => {
-  it("favicon contains theme.css's --ribbon-bg value", () => {
-    const ribbonBg = extractToken(themeCss, "ribbon-bg");
-    expect(faviconSvg.toLowerCase()).toContain(ribbonBg.toLowerCase());
-  });
-
-  it("favicon contains theme.css's --ribbon-accent value", () => {
-    const ribbonAccent = extractToken(themeCss, "ribbon-accent");
-    expect(faviconSvg.toLowerCase()).toContain(ribbonAccent.toLowerCase());
-  });
-});
-
-describe("shell ribbon color drift guard", () => {
-  it("index.html's static shell ribbon contains theme.css's --ribbon-bg value", () => {
-    const ribbonBg = extractToken(themeCss, "ribbon-bg");
-    expect(indexHtml.toLowerCase()).toContain(ribbonBg.toLowerCase());
-  });
-});
 
 describe("favicon wiring", () => {
   it("index.html declares an icon link whose href resolves to an existing public/ file", () => {

@@ -39,13 +39,6 @@ describe("MethodologyNote — rendering", () => {
     expect(text).not.toMatch(/mcnemar/);
   });
 
-  it("renders no reference to the retired tune/holdout categories, and no cold-start paragraph", () => {
-    const text = HIGHLIGHT_NOTE.toLowerCase();
-    expect(text).not.toMatch(/\btune\b/);
-    expect(text).not.toMatch(/\bholdout\b/);
-    expect(text).not.toMatch(/first.ever|first match|nothing to predict/);
-  });
-
   it("carries no hyphen minus, en dash or em dash", () => {
     expect(HIGHLIGHT_NOTE).not.toMatch(/[-–—]/);
   });

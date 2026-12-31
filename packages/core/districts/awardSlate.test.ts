@@ -3,7 +3,6 @@
  * the corpus re measure of the literals lives in
  * `scripts/measureAwardSlate.test.ts`.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DISTRICT_POINT_AWARD_VALUES } from "./awardBaseRates.js";
 import type { DcmpEligibilityTeam } from "./dcmpAwardEligibility.js";
@@ -458,14 +457,5 @@ describe("slateEntrantWeight and the class keys", () => {
   it("keys Impact by prior Impact wins then decorations, every other slot by decorations and rookie state", () => {
     expect(slateClassKeys("impact", { priorJudgedAwards: 5, priorImpactWins: 1, rookieState: "veteran" })).toEqual({ cell: "one-or-two|three-or-more", primary: "one-or-two" });
     expect(slateClassKeys("judged", { priorJudgedAwards: 0, priorImpactWins: 0, rookieState: "rookie" })).toEqual({ cell: "none|rookie", primary: "none" });
-  });
-});
-
-describe("awardSlate.ts imports", () => {
-  it("imports nothing from locks.js: no award prediction may reach a Locked verdict", () => {
-    const source = readFileSync(new URL("./awardSlate.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const specifiers = [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!);
-    expect(specifiers.length).toBeGreaterThan(0);
-    expect(specifiers.filter((specifier) => specifier.endsWith("locks.js"))).toEqual([]);
   });
 });

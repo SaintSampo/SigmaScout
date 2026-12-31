@@ -7,7 +7,6 @@
  *  - EXACTLY TWO R2 calls per algorithm-EVENT — the event artifact, read then
  *    written — and nothing under any other per-event key, asserted by equality so
  *    a third per-event object fails by name;
- *  - nothing at all under the deleted live-object prefix;
  *  - `runGlobalRebuild`'s touched-team bookkeeping reaching `teams/{year}` with
  *    the right per-team match delta, and staying gated on officialness.
  *
@@ -240,21 +239,6 @@ describe("the live tick's team half is one read and one write per touched team",
     // event through its own team file, which the tick writes.
     expect(new Set(r2.puts.filter((p) => p.key.includes(EVENT_KEY)).map((p) => p.key))).toEqual(new Set([eventKeyFor("opr")]));
     expect(r2.puts.filter((p) => p.key.startsWith("v1/live-roster/"))).toEqual([]);
-  });
-
-  it("issues no R2 call whatsoever under the DELETED live-object prefix", async () => {
-    const r2 = new FakeR2Bucket();
-    const env = makeEnv(makeManifests(), new FakeD1Database(), r2);
-    vi.stubGlobal("fetch", makeTbaFetchStub());
-
-    await driveTicks(env, 3);
-
-    // Spelled as a concatenation on purpose. The module that built this prefix
-    // is deleted, so nothing imports it and nothing can re-derive it — and the
-    // repo-wide grep gate forbids the literal appearing in source at all.
-    const deletedPrefix = "v1/" + "live" + "/";
-    expect(r2.gets.filter((key) => key.startsWith(deletedPrefix))).toEqual([]);
-    expect(r2.puts.filter((p) => p.key.startsWith(deletedPrefix))).toEqual([]);
   });
 });
 

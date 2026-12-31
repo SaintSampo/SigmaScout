@@ -470,15 +470,6 @@ describe("AccuracyTable — plain weight, no tiering, and row emphasis", () => {
     const emphasis = buildRowEmphasis(row);
     expect(emphasis.winnerAccuracyLeaders).toEqual([]);
   });
-
-  it("neither the string tune nor holdout appears anywhere in the rendered output, and no element carries a class/data attribute derived from headlineEligible, even though the field is present on every slice (seasonLabel itself is deleted from the schema)", () => {
-    const artifactsByYear = fullArtifactsByYear();
-    const { container } = render(<AccuracyTable artifactsByYear={artifactsByYear} compLevelView="combined" />);
-    const html = container.innerHTML;
-    expect(html.toLowerCase()).not.toMatch(/\btune\b/);
-    expect(html.toLowerCase()).not.toMatch(/\bholdout\b/);
-    expect(html).not.toMatch(/headline-eligible|headlineEligible/);
-  });
 });
 
 describe("AccuracyTable — scroll region", () => {

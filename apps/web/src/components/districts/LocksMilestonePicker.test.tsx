@@ -352,15 +352,3 @@ describe("LocksMilestonePicker — the thirteen column stepper", () => {
     expect(screen.getByTestId("locks-picker-live").getAttribute("aria-pressed")).toBe("true");
   });
 });
-
-describe("LocksMilestonePicker — no rewind note", () => {
-  // A rewound view is an as-of forecast, so the
-  // note that said its predictions knew later results is gone at every stop.
-  for (const at of ["a:awards", DISTRICT_TIMELINE_SEASON_START_ID, undefined]) {
-    it(`prints no rewind note at ${at ?? "Live"}, and the arrows row stays last`, () => {
-      renderPicker(at === undefined ? {} : { at });
-      expect(screen.queryByTestId("locks-picker-rewind-note")).toBeNull();
-      expect(screen.getByTestId("district-ledger-rewind").lastElementChild?.classList.contains("locks-picker-row--nav")).toBe(true);
-    });
-  }
-});

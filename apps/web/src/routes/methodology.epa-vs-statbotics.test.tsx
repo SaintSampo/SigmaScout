@@ -131,13 +131,6 @@ describe("/methodology/epa-vs-statbotics route", () => {
       expect(rows).toHaveLength(SEASONS.length);
     });
 
-    it("renders no (dated) marker, even for a season whose Statbotics figures were not live-fetched", async () => {
-      mockFetch();
-      renderEpaComparisonRoute();
-      const table = await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(table.textContent).not.toContain("dated");
-    });
-
     it("renders the exact Statbotics pull date, from the fixture's statboticsCapturedAt, directly under the table", async () => {
       mockFetch();
       renderEpaComparisonRoute();
@@ -195,17 +188,6 @@ describe("/methodology/epa-vs-statbotics route", () => {
       await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
       const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
       expect(headings).toEqual(["How much it matters", "Same on both sites", "Where they differ"]);
-    });
-
-    it("renders no agreement table and no agreement/slope/pearson text anywhere on the page", async () => {
-      mockFetch();
-      renderEpaComparisonRoute();
-      await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(screen.queryByTestId("epa-comparison-agreement-table")).toBeNull();
-      const bodyText = document.body.textContent ?? "";
-      expect(bodyText).not.toMatch(/agreement/i);
-      expect(bodyText).not.toMatch(/\bslope\b/i);
-      expect(bodyText).not.toMatch(/pearson/i);
     });
 
     it("the whole rendered page carries no hyphen minus, no em dash and no en dash", async () => {

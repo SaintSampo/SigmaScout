@@ -335,13 +335,6 @@ describe("AlliancesTab — seven-column anatomy", () => {
     expect(screen.queryByTestId("tier-key-row")).toBeNull();
   });
 
-  it("no independence-caveat element renders anywhere on the tab (the caveat is retired)", async () => {
-    renderAlliances(makeArtifact(FOUR_TEAMS, [alliance()]));
-    await screen.findByTestId("alliances-table-scroll");
-    expect(screen.queryByTestId("alliances-independence-caveat")).toBeNull();
-    expect(screen.queryByText(/independent of its alliance partners/i)).toBeNull();
-  });
-
   it("a pick's team number links to /team/{number} with year/algorithm/tab=overview, matching the sibling tables", async () => {
     renderAlliances(makeArtifact(FOUR_TEAMS, [alliance({ picks: ["frc1", "frc2", "frc3"] })]), "spr", 2024);
     const cell = await screen.findByTestId("alliances-cell-pick0");

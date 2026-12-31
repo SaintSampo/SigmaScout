@@ -662,12 +662,6 @@ describe("liveAlgorithmTier — the three decided misconfiguration behaviors", (
     expect(() => parseLiveAlgorithmIds("opr,sigma7")).toThrow(/sigma7/);
   });
 
-  it("accepts the current premier id (spr) and rejects the retired premier id (bpr)", () => {
-    expect(parseLiveAlgorithmIds("spr")).toEqual(["spr"]);
-    expect(() => parseLiveAlgorithmIds("bpr")).toThrow(UnknownLiveAlgorithmIdError);
-    expect(() => parseLiveAlgorithmIds("bpr")).toThrow(/bpr/);
-  });
-
   it("the accepted-ids message lists all three published ids, joined from the imported constant", () => {
     let message = "";
     try {
@@ -676,10 +670,6 @@ describe("liveAlgorithmTier — the three decided misconfiguration behaviors", (
       message = (err as Error).message;
     }
     expect(message).toContain("accepted: opr, epa, spr");
-  });
-
-  it("the retired pre-rename id (sigma1) is still rejected, not silently folded", () => {
-    expect(() => parseLiveAlgorithmIds("sigma1")).toThrow(UnknownLiveAlgorithmIdError);
   });
 
   it("a live id absent from the algorithms manifest, leaving the filtered module map empty, throws EmptyLiveAlgorithmTierError", () => {
@@ -709,10 +699,6 @@ describe("buildAlgorithmModules — no silent Sigma1 fallthrough", () => {
 
   it("throws on an id it does not recognise rather than constructing something plausible", () => {
     expect(() => buildAlgorithmModules(manifestOf(["mystery"]), ["mystery"])).toThrow(UnknownLiveAlgorithmIdError);
-  });
-
-  it("throws on the retired vpr id rather than building any module for it", () => {
-    expect(() => buildAlgorithmModules(manifestOf(["vpr"]), ["vpr"])).toThrow(UnknownLiveAlgorithmIdError);
   });
 
   it("still builds opr, epa and spr as their own modules", () => {

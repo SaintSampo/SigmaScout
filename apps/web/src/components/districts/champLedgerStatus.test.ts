@@ -458,14 +458,6 @@ describe("computeChampLedgerStatuses — the winner hold", () => {
     }
     expect(reservedAt(everywhere, both(everywhere))).toBe(recordedAt.length === 2 ? 2 * AWARD_SLOTS : AWARD_SLOTS + HELD);
   });
-
-  it("takes divisionCountOf and finalsChampionMaximum from the core rule module and declares neither itself", () => {
-    const source = readFileSync(repoFile("apps/web/src/components/districts/champLedgerStatus.ts"), "utf8").replace(/\r\n/g, "\n");
-    expect(source).not.toMatch(/function divisionCountOf\(/);
-    expect(source).not.toMatch(/function finalsChampionMaximum\(/);
-    expect(source).toMatch(/import \{[^}]*\bdivisionCountOf\b[^}]*\} from "[^"]*categoryCorroboration\.js"/);
-    expect(source).toMatch(/import \{[^}]*\bfinalsChampionMaximum\b[^}]*\} from "[^"]*categoryCorroboration\.js"/);
-  });
 });
 
 describe("computeChampLedgerStatuses — the pre-registration window", () => {

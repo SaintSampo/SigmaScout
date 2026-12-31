@@ -1,19 +1,13 @@
 /**
  * The Locks run progress bar: every progress
- * value it can draw, the exact plain class strings (the project rule that no
+ * value it can draw and the exact plain class strings (the project rule that no
  * class here passes through `cn()` or sits beside a Tailwind colour utility,
- * made executable), and the CSS contract the `.locks-progress*` classes bind to.
+ * made executable).
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { LedgerRunProgressBar } from "./LedgerParts.js";
 import type { LedgerRunProgress } from "./ledgerRunProgress.js";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const THEME_CSS_PATH = resolve(HERE, "..", "..", "styles", "theme.css");
 
 function renderCard(progress: LedgerRunProgress | undefined) {
   render(<>{progress !== undefined && <LedgerRunProgressBar progress={progress} />}</>);
@@ -66,34 +60,5 @@ describe("LedgerRunProgressBar", () => {
     const fill = bar.firstElementChild as HTMLElement;
     expect(fill.className).toBe("locks-progress-fill");
     expect(fill.hasAttribute("style")).toBe(false);
-  });
-});
-
-describe("the run progress bar's CSS contract", () => {
-  // CRLF normalised: core.autocrlf is true on this machine.
-  const css = readFileSync(THEME_CSS_PATH, "utf8").replace(/\r\n/g, "\n");
-  const start = css.lastIndexOf("/*", css.indexOf("The Locks milestone picker (sketch 024 variant Q)"));
-  const end = css.indexOf("end of the Locks milestone picker block");
-  const block = css.slice(start, end);
-
-  it("lives inside the picker block, on theme tokens", () => {
-    expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
-    expect(block).toContain("--locks-progress-track: var(--color-border)");
-    expect(block).toContain("--locks-progress-fill: var(--color-accent)");
-    expect(block).toContain("@keyframes locks-progress-sweep");
-  });
-
-  it("draws a 4px track", () => {
-    const rule = block.slice(block.indexOf(".locks-progress {"));
-    expect(block).toContain(".locks-progress {");
-    expect(rule.slice(0, rule.indexOf("}"))).toContain("height: 4px");
-  });
-
-  it("stills the bar under reduced motion and swaps the sweep for a static soft bar", () => {
-    const reduced = block.slice(block.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(block).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(reduced).toContain(".locks-progress");
-    expect(reduced).toContain("var(--locks-picker-accent-soft)");
   });
 });

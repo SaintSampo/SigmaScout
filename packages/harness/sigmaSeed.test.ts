@@ -20,7 +20,6 @@
  * accumulator the Worker rebuilds. Break any link and a live band still
  * appears, still parses, and is simply wrong.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import {
@@ -174,43 +173,6 @@ describe("the D1 seed carries the Sigma Score beliefs (shape 11)", () => {
       }
       expect(readSigmaBeliefs(rows).size).toBe(0);
       expect(readSigmaPopulation(rows)).toBeUndefined();
-    }
-  });
-});
-
-describe("publish.ts's seed block chains every level-2 passenger (structural)", () => {
-  it("the one emitSeedSql call site is fed rows carrying Sigma, the Sigma population, and RP", () => {
-    // The memoized getter has ONE consumer: the D1 seed the live tick resumes from.
-    // The live Worker prices upcoming matches itself, so no artifact carries a copy
-    // of the seed rows.
-    // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
-    // structural regexes below are written for LF.
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const helper = /function seedStateRows\([\s\S]*?\n}\n/.exec(source);
-    expect(helper, "expected to find publish.ts's seedStateRows helper").not.toBeNull();
-    const body = helper![0];
-    expect(body).toContain("serializeState(");
-
-    const seedLoop = /const stateRows = finalSeasonStateRows\.get\(algorithm\.id\);[\s\S]*?emitSeedSql\(rows, /.exec(source);
-    expect(seedLoop, "the emitSeedSql call site is no longer fed the helper's memoized rows").not.toBeNull();
-    expect(seedLoop![0]).toContain("const rows = stateRows();");
-    expect(source).toContain("memoizedSeedStateRows(algorithm, state, layerForAlgo, stamp)");
-    expect(source).toMatch(/function memoizedSeedStateRows\([\s\S]*?seedStateRows\(algorithm, state, layer, stamp\)/);
-    // And no second consumer comes back: a `state` block cut from these rows
-    // would put the same state in two places. Asserted on the KEY rather than on
-    // a builder's name, which exists nowhere and would pass forever.
-    expect(source, "publish.ts emits a `state` key on an event artifact again").not.toMatch(/state:\s/);
-
-    // Each of these is a separate, silent divergence between the live Worker
-    // and the artifacts it serves if it goes missing. `withSigmaPopulation` is
-    // listed beside the others deliberately: it writes the LEAGUE row rather
-    // than a team row, which is exactly why it is the one easy to forget.
-    // `withRpMeanShift` (shape 16) is
-    // another LEAGUE-row passenger, so exactly as easy to forget. `withRpPopulation`
-    // (shape 17) is the RP cold-team prior's
-    // population summary, a third LEAGUE-row passenger.
-    for (const passenger of ["withSigmaBeliefs(", "withSigmaPopulation(", "withRpBeliefs(", "withRpMeanShift(", "withRpPopulation("]) {
-      expect(body, `publish.ts's seedStateRows no longer chains ${passenger}`).toContain(passenger);
     }
   });
 });

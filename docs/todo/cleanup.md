@@ -23,8 +23,14 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       (`07-11-PLAN.md`), decision ids (`D-17`, `Q-01`), phase and wave numbers. About 600
       removed in 188 files. In-file case labels in test titles (`S1`, `C3`, `Test 7`) and
       `sketch 005` style mentions are left.
-- [ ] Delete tests that guard removed things, read source files as text, or pin copy strings.
-      Keep the 99% cap and no lock taken back tests. Done when: no test reads a `.ts` or `.md`.
+- [x] Delete tests that guard removed things, read source files as text, or pin copy strings.
+      155 tests and about 2,000 lines removed. Still reading files on purpose: the five import
+      walkers, the secrets check, the budget block in `docs/publish-budget.md`, the
+      `wrangler.toml` check and the favicon wiring test.
+- [ ] `scripts/measureDistrictCutoff.ts` restates logic from `useDistrictLedgerData.ts`, and
+      nothing flags drift between them now. Make the script import the shared code.
+- [ ] `buildRpAttributionDigest` in `scripts/measureRpCalibration.ts` is unused. Remove it with
+      the JSON block in `docs/models/rp-attribution.md`.
 - [ ] Remove the last four superseded calibration baselines (`-09g`, `-09h`, and the tests
       that chain `-10a` to them) and slim `rp-attribution-2026-09.json`.
 - [ ] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.

@@ -19,17 +19,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mergeEventArtifact, mergeTeamSeasonArtifact, touchedEventTeamMetrics } from "../src/scheduled.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { opr } from "../../../packages/core/algorithms/opr.js";
 import type { MatchResult, Prediction, TeamMetric, UpcomingMatch } from "../../../packages/core/algorithms/types.js";
 import {
-  EventUpcomingMatchSchema,
   EventArtifactSchema,
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type EventUpcomingMatch,
   type TeamSeasonArtifact,
 } from "../../../packages/harness/pageArtifacts.js";
-import { eventUpcomingRow } from "../../../packages/harness/publishedRows.js";
 
 /** The slice of `publish.ts` these tests drive, typed locally (see the header for why). */
 interface OfflinePublisher {
@@ -76,13 +73,6 @@ function matchResult(overrides: Partial<MatchResult> & Pick<MatchResult, "matchK
 
 function upcomingMatch(matchKey: string, matchNumber: number, redTeams: string[], blueTeams: string[], eventKey = EVENT_KEY): UpcomingMatch {
   return { matchKey, eventKey, compLevel: "qm", setNumber: 1, matchNumber, redTeams, blueTeams, redSurrogates: [], blueSurrogates: [], eventType: 0, week: 1 };
-}
-
-/** One priced upcoming row, as Phase B supplies them, through the publisher's own builder. */
-function pricedUpcoming(match: UpcomingMatch, sortTime: number): EventUpcomingMatch {
-  return EventUpcomingMatchSchema.parse(
-    eventUpcomingRow({ match, prediction: { winner: "red", pRedWin: 0.55, redScore: 103, blueScore: 99 } satisfies Prediction }, sortTime)
-  );
 }
 
 
@@ -253,19 +243,6 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
     const written = mergeEventRaw({ existing: existingEvent() }) as { teams: EventArtifact["teams"] };
     expect(written).not.toHaveProperty("standings");
     expect(written.teams.map((row) => [row.teamKey, row.rank, row.record, row.rp])).toEqual(offline.teams.map((row) => [row.teamKey, row.rank, row.record, row.rp]));
-  });
-
-  it("writes no stale state block for a non-SPR artifact with upcoming matches", () => {
-    const existing = { ...existingEvent(), state: { stale: true } } as unknown as EventArtifact;
-    const qm3 = pricedUpcoming(upcomingMatch(`${EVENT_KEY}_qm3`, 3, ["frc7", "frc8", "frc1"], ["frc2", "frc3", "frc4"]), QM2_SORT_TIME + 420_000);
-    const written = mergeEventRaw({ existing, algorithmId: opr.id, algorithmVersion: opr.version, upcoming: [qm3] });
-    expect(written).not.toHaveProperty("state");
-  });
-
-  it("writes no stale state block for an SPR artifact with no upcoming match left", () => {
-    const existing = { ...existingEvent(), state: { stale: true } } as unknown as EventArtifact;
-    const written = mergeEventRaw({ existing });
-    expect(written).not.toHaveProperty("state");
   });
 
   it("bootstrap: with no existing artifact the written key set is exactly what it was before, plus the counted-standings marker", () => {

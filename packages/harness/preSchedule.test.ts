@@ -6,7 +6,6 @@
  * teams at 10 gives 17 matches with 2 surrogate slots, hence the 10-team roster
  * in the surrogate tests.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Prediction, UpcomingMatch } from "../core/algorithms/types.js";
 import { PreScheduleArtifactSchema } from "./pageArtifacts.js";
@@ -215,24 +214,6 @@ describe("buildPreScheduleArtifact over generated pairing structures", () => {
   it("the returned object round-trips through PreScheduleArtifactSchema.parse unchanged", () => {
     const artifact = buildPreScheduleArtifact(baseParams())!;
     expect(PreScheduleArtifactSchema.parse(artifact)).toEqual(artifact);
-  });
-});
-
-describe("preSchedule.ts's static import surface", () => {
-  /** A set-equality pin on `preSchedule.ts`'s static import specifiers, so a change to where pairing structures come from is a failing test. */
-  const EXPECTED_IMPORT_SPECIFIERS: readonly string[] = [
-    "./pageArtifacts.js",
-    "./generatedSchedules.js",
-    "./rounding.js",
-    "../core/algorithms/simulation/rankSimulation.js",
-    "../core/algorithms/types.js",
-  ];
-
-  it("imports exactly the expected set of module specifiers, no more and no fewer", () => {
-    const source = readFileSync(new URL("./preSchedule.ts", import.meta.url), "utf8");
-    const found = new Set<string>();
-    for (const match of source.matchAll(/from\s+"([^"]+)"/g)) found.add(match[1]!);
-    expect([...found].sort()).toEqual([...EXPECTED_IMPORT_SPECIFIERS].sort());
   });
 });
 

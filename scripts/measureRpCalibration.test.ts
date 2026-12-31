@@ -6,11 +6,7 @@
  *   - a bonus with zero observations is omitted, never emitted with `NaN`
  *     (which would read as "no data");
  *   - `bonuses` keep the caller's bonusNames order, never re-sorted;
- *   - the same-scorer construction is structurally true: every
- *     `SigmaScoutLayer` gets the algorithm id as its second argument, and no
- *     direct `rpPmfForMatch`/`RpMomentsAccumulator` call exists outside a
- *     comment;
- *   - the committed attribution record and its document stay in step.
+ *   - the committed attribution record stays readable.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -37,7 +33,6 @@ import {
   RpBonusArmRecordSchema,
   assertOutcomeArmAlgorithmAllowed,
   buildOutcomeSummary,
-  buildRpAttributionDigest,
   buildRpCalibrationRecord,
   buildTotalRpSummary,
   deriveMarginalArmEligibility,
@@ -57,8 +52,6 @@ import {
   type Observation,
   type TotalRpObservation,
 } from "./measureRpCalibration.js";
-
-const SOURCE = readFileSync(new URL("./measureRpCalibration.ts", import.meta.url), "utf8");
 
 /** Minimal chronologically-ordered synthetic match, same shape convention as `replay.test.ts`'s own `makeMatch`. */
 function makeMatch(overrides: Partial<MatchResult> = {}): MatchResult {
@@ -161,11 +154,6 @@ describe("buildRpCalibrationRecord", () => {
     expect(bonus.count).toBe(4);
   });
 
-  it("carries no reliabilityBins key at all — dropped as the measured byte-budget remedy", () => {
-    const record = buildRpCalibrationRecord(["a"], [[{ predicted: 0.5, actual: true }]]);
-    expect("reliabilityBins" in record).toBe(false);
-  });
-
   it("a fully empty input produces zero bonuses and scoredCount 0 — never a thrown error", () => {
     const record = buildRpCalibrationRecord(["a", "b"], [[], []]);
     expect(record.scoredCount).toBe(0);
@@ -207,42 +195,8 @@ describe("widened emitter — one runAll, disjoint per-algorithm record sets", (
   });
 });
 
-describe("same-scorer structural assertions", () => {
-  it("constructs SigmaScoutLayer exactly two times — control and the --marginal-arm layer — and EVERY one carries a resolved algorithm id as the second argument", () => {
-    const matches = [...SOURCE.matchAll(/new SigmaScoutLayer\(/g)];
-    // Two: control and the negative-binomial arm, off one walk-forward pass.
-    // A third construction must be justified here rather than appear silently.
-    expect(matches).toHaveLength(2);
-    expect(SOURCE).not.toMatch(/rpMeanShift|latticeRuleModule/);
-    // The second argument is the resolved algorithm id; the marginal arm is a
-    // variant rule module, not a config.
-    expect(SOURCE).toMatch(/new SigmaScoutLayer\(ruleModule, \w+\.id\)/);
-    expect(SOURCE).toMatch(/new SigmaScoutLayer\(armRuleModule, \w+\.id\)/);
-    // A one-argument construction once manufactured a phantom ~0.003 regression.
-    expect(SOURCE).not.toMatch(/new SigmaScoutLayer\([A-Za-z]+\)/);
-  });
-
-  it("runs exactly one WalkForwardSimulator replay per season — the arms multiply layers, never replays", () => {
-    expect([...SOURCE.matchAll(/new WalkForwardSimulator\(/g)]).toHaveLength(1);
-    expect([...SOURCE.matchAll(/buildSeasonStream\(/g)]).toHaveLength(1);
-  });
-
-  it("scores both arms with the SAME brier helper — no second scoring implementation anywhere in the file", () => {
-    expect([...SOURCE.matchAll(/function brier\(/g)]).toHaveLength(1);
-    expect([...SOURCE.matchAll(/function rate\(/g)]).toHaveLength(1);
-    expect([...SOURCE.matchAll(/function meanPredicted\(/g)]).toHaveLength(1);
-  });
-
-  it("reaches RP only through SigmaScoutLayer.foldPlayed — no direct rpPmfForMatch/RpMomentsAccumulator call outside a comment", () => {
-    const codeOnly = SOURCE.split("\n")
-      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-      .join("\n");
-    expect((codeOnly.match(/rpPmfForMatch|RpMomentsAccumulator/g) ?? []).length).toBe(0);
-  });
-});
-
 // ---------------------------------------------------------------------------
-// The committed attribution record and its document
+// The committed attribution record
 // ---------------------------------------------------------------------------
 //
 // Pure over the committed JSON; the code that produced the record is gone.
@@ -325,35 +279,6 @@ describe("data/baselines/rp-attribution-2026-09.json — the committed record ou
     // Asserts the committed outcome; the rule that produced it is deleted.
     expect(record.decision.acceptedFields).toEqual([]);
     expect([...record.decision.revertedFields].sort()).toEqual(["marginal", "tie", "win"]);
-  });
-});
-
-describe("docs/models/rp-attribution.md cannot drift off the record it describes", () => {
-  it("its machine-readable block deep-equals the digest of the committed record", () => {
-    // A CRLF checkout (core.autocrlf) must not break the `\n` anchored fence match.
-    const doc = readFileSync(new URL("../docs/models/rp-attribution.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const match = doc.match(/```json\n([\s\S]*?)\n```/);
-    expect(match, "docs/models/rp-attribution.md must carry one ```json fenced block").not.toBeNull();
-    expect(JSON.parse(match![1]!) as unknown).toEqual(buildRpAttributionDigest(RpAttributionRecordSchema.parse(ATTRIBUTION_RAW)));
-  });
-
-  it("keeps the selection and reporting slices under separate headings, with no season under the wrong one", () => {
-    // A CRLF checkout (core.autocrlf) must not break the `\n` anchored fence match.
-    const doc = readFileSync(new URL("../docs/models/rp-attribution.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const record = RpAttributionRecordSchema.parse(ATTRIBUTION_RAW);
-    const section = (heading: string): string => {
-      const start = doc.indexOf(heading);
-      expect(start, `missing heading: ${heading}`).toBeGreaterThan(-1);
-      const rest = doc.slice(start + heading.length);
-      const end = rest.search(/\n## /);
-      return end === -1 ? rest : rest.slice(0, end);
-    };
-    const selection = section("## SELECTION SLICE");
-    const reporting = section("## REPORTING SLICE");
-    // Whole tokens, not substrings: a Brier of 0.202011 contains "2020".
-    const mentionsYear = (text: string, year: number): boolean => new RegExp(`\b${year}\b`).test(text);
-    for (const s of record.reportingSlice.seasons) expect(mentionsYear(selection, s), `selection section mentions reporting season ${s}`).toBe(false);
-    for (const s of record.selectionSlice.seasons) expect(mentionsYear(reporting, s), `reporting section mentions selection season ${s}`).toBe(false);
   });
 });
 
@@ -691,13 +616,6 @@ describe("applyRpBonusArmBar (the pre-committed bonus-arm bar)", () => {
 // The bonus-arm reader half: the algorithm guard and the record schema.
 // ---------------------------------------------------------------------------
 
-describe("--bonus-arms", () => {
-  it("the --bonus-arms flag is gone from main() with the measurement it gated", () => {
-    const mainBody = SOURCE.slice(SOURCE.indexOf("async function main("));
-    expect(mainBody).not.toMatch(/--bonus-arms|--emit-bonus-arms|assertBonusArm/);
-  });
-});
-
 describe("assertBonusArmAlgorithmAllowed", () => {
   it("passes only for exactly ['spr']", () => {
     expect(() => assertBonusArmAlgorithmAllowed(["spr"])).not.toThrow();
@@ -747,15 +665,6 @@ describe("RpBonusArmRecordSchema", () => {
   it("rejects a record missing the tree identity", () => {
     const { tree: _tree, ...withoutTree } = minimal;
     expect(() => RpBonusArmRecordSchema.parse(withoutTree)).toThrow();
-  });
-});
-
-describe("the hand-written marginal-resolution merges carry the lattice counter", () => {
-  it("every tally merge in the script goes through mergeMarginalResolutionTally, which adds lattice", () => {
-    expect(SOURCE).toMatch(/into\.lattice \+= from\.lattice;/);
-    const codeOnly = SOURCE.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
-    expect(codeOnly).not.toMatch(/Tally\.negativeBinomial \+=/);
-    expect(codeOnly).not.toMatch(/armTally\.negativeBinomial \+=|marginalTally\.negativeBinomial \+=/);
   });
 });
 

@@ -79,7 +79,7 @@ export const OPEN_CELL_SMALL_CLASS = "district-ledger-cell__small";
 export const UNAVAILABLE_CELL_CLASS = "district-ledger-cell--unavailable";
 
 /** The first column. It scrolls with the table; it is not pinned. */
-export const TEAM_CELL_CLASS = "bg-[var(--color-bg-surface)] align-middle";
+const TEAM_CELL_CLASS = "bg-[var(--color-bg-surface)] align-middle";
 
 /** The status word always shows beside the colour. */
 const STATUS_CHIP_MODIFIER: Record<DistrictLedgerShownStatusKey, string> = {

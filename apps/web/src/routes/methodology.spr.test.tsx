@@ -74,23 +74,11 @@ describe("/methodology/spr", () => {
     expect(screen.getByTestId("spr-match-bands").textContent ?? "").not.toMatch(/\d/);
   });
 
-  it("never states the retired 78.05% figure or the retired display label in rendered text", async () => {
-    await renderMethodologySpr();
-    const bodyText = document.body.textContent ?? "";
-    expect(bodyText, "rendered text states the retired 78.05% figure").not.toContain("78.05");
-    expect(bodyText, "rendered text renders the retired display label").not.toContain("BPR");
-  });
-
   it("renders no hyphen minus, en dash or em dash anywhere in the page text", async () => {
     await renderMethodologySpr();
     const bodyText = document.body.textContent ?? "";
     expect(bodyText).not.toContain("-");
     expect(bodyText).not.toContain("–");
     expect(bodyText).not.toContain("—");
-  });
-
-  it("carries no link but the way back: the old Sigma page and its link are gone", async () => {
-    await renderMethodologySpr();
-    expect(screen.queryAllByRole("link").map((link) => link.textContent)).toEqual(["Back to How it works"]);
   });
 });

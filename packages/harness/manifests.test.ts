@@ -2,13 +2,11 @@
  * Coverage for the two offline-published manifests: the live-windows
  * half-open-interval contract, the corpus-derived window builder
  * (including the zero-match inferred fallback), and the algorithms
- * manifest built from each published module, and legacy manifest keys
- * stripped on parse.
+ * manifest built from each published module.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
@@ -277,11 +275,6 @@ describe("buildLiveWindowsManifest — districtKey: how the Worker finds a live 
     expect(manifest.windows[0]!.endMs).toBe(1_010_000 + 5_000);
     expect(manifest.windows[0]!.inferred).toBe(false);
     expect(manifest.windows[0]!.season).toBe(2026);
-  });
-
-  it("counts DISTINCT match keys — `match_count` decides probe-versus-measured, and a count over join rows is exactly the shape that flips a zero-match probe into a fake measured window", () => {
-    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "manifests.ts"), "utf8");
-    expect(source).toContain("COUNT(DISTINCT m.match_key)");
   });
 
   it("LiveWindowEntrySchema accepts an absent districtKey (an older manifest), a null, and a non-empty string — and rejects an empty string", () => {
@@ -620,27 +613,7 @@ describe("LiveWindowsManifestSchema — preamble required", () => {
   });
 });
 
-describe("AlgorithmsManifestSchema — legacy keys", () => {
-  function baseManifest(algorithmId: string) {
-    return {
-      schemaVersion: 1,
-      generation: "gen-1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-      algorithms: [{ id: algorithmId, version: "2.0.0+defaults-adapt", codeVersion: "2.0.0", paramSetName: "defaults-adapt" }],
-    };
-  }
-
-  // The entry schema no longer declares a tuned-parameter field.
-  // Already-published manifests may still carry that key, so it must be
-  // stripped on parse, never rejected.
-  it("strips a legacy params key from an already-published entry instead of rejecting it", () => {
-    const legacy = baseManifest("spr");
-    const withParams = { ...legacy, algorithms: [{ ...legacy.algorithms[0]!, params: { anything: 1 } }] };
-    const parsed = AlgorithmsManifestSchema.parse(withParams);
-    expect(parsed).toEqual(AlgorithmsManifestSchema.parse(legacy));
-    expect(Object.keys(parsed.algorithms[0]!)).not.toContain("params");
-  });
-
+describe("AlgorithmsManifestSchema — preamble required", () => {
   it("fails to parse when generation is absent", () => {
     const malformed = {
       schemaVersion: 1,
@@ -685,19 +658,6 @@ describe("buildAlgorithmsManifest — the published set", () => {
     // The premier entry's id and version are read straight from the `spr`
     // module, with no override and no id-substitution mapping.
     expect(manifest.algorithms.find((a) => a.id === "spr")!.version).toBe(spr.version);
-  });
-
-  it("carries no tunable params or paramsSeason on any entry, since no published algorithm is promoted-versioned any more", () => {
-    const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
-    for (const entry of manifest.algorithms) {
-      expect(Object.keys(entry), `${entry.id} must carry no params`).not.toContain("params");
-      expect(entry.paramsSeason, `${entry.id} must carry no paramsSeason`).toBeUndefined();
-    }
-  });
-
-  it("does NOT advertise the retired vpr id", () => {
-    const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
-    expect(manifest.algorithms.some((a) => a.id === "vpr")).toBe(false);
   });
 });
 

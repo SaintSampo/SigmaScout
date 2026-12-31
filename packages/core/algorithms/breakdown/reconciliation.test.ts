@@ -314,75 +314,7 @@ describe("prototype-pollution regression", () => {
   });
 });
 
-describe("2026 field-rename assertion", () => {
-  // The old foul field names may appear in 2026.ts comments but not in code.
-  it("2026.ts: no foulCount or techFoulCount field reads (only comments documenting the rename)", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const filePath = path.join(currentDir, "2026.ts");
-    const content = fs.readFileSync(filePath, "utf-8");
-
-    let stripped = content
-      .split("\n")
-      .map((line) => {
-        const commentIdx = line.indexOf("//");
-        if (commentIdx !== -1) {
-          return line.substring(0, commentIdx);
-        }
-        return line;
-      })
-      .join("\n");
-
-    stripped = stripped.replace(/\/\*[\s\S]*?\*\//g, "");
-
-    const foulCountMatches = stripped.match(/\bfoulCount\b/g);
-    const techFoulCountMatches = stripped.match(/\btechFoulCount\b/g);
-
-    expect(foulCountMatches?.length ?? 0).toBe(0);
-    expect(techFoulCountMatches?.length ?? 0).toBe(0);
-  });
-});
-
-describe("2018 Scale/Switch split source gate", () => {
-  // The fused ownership fields reconcile exactly too (see `2018.ts`), so only a source scan can
-  // catch them being used in place of the split components.
-  it("2018.ts: never reads TBA's fused ownership/roll-up fields or the teleop Force fields (only comments documenting why)", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const filePath = path.join(currentDir, "2018.ts");
-    const content = fs.readFileSync(filePath, "utf-8");
-
-    let stripped = content
-      .split("\n")
-      .map((line) => {
-        const commentIdx = line.indexOf("//");
-        return commentIdx !== -1 ? line.substring(0, commentIdx) : line;
-      })
-      .join("\n");
-    stripped = stripped.replace(/\/\*[\s\S]*?\*\//g, "");
-
-    const FORBIDDEN_FIELDS = [
-      "autoPoints",
-      "teleopPoints",
-      "totalPoints",
-      "autoOwnershipPoints",
-      "teleopOwnershipPoints",
-      "teleopSwitchForceSec",
-      "teleopScaleForceSec",
-    ];
-
-    for (const field of FORBIDDEN_FIELDS) {
-      const matches = stripped.match(new RegExp(`\\b${field}\\b`, "g"));
-      expect(matches?.length ?? 0, `2018.ts reads forbidden roll-up/Force field "${field}" outside a comment`).toBe(0);
-    }
-  });
-
+describe("2018 Scale/Switch split", () => {
   it("2018.ts: components split BOTH auto and teleop ownership into separate Scale/Switch entries", () => {
     const components = componentMapForSeason(2018).components;
     expect(components).toContain("autoSwitchOwnership");
@@ -392,35 +324,7 @@ describe("2018 Scale/Switch split source gate", () => {
   });
 });
 
-describe("2019 roll-up source gate", () => {
-  // `autoPoints` matches the sandstorm field in every observed row, so the corpus check would still
-  // pass if it were read. Only a source scan catches it.
-  it("2019.ts: never reads TBA's autoPoints/teleopPoints/totalPoints roll-ups (only comments documenting why)", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const filePath = path.join(currentDir, "2019.ts");
-    const content = fs.readFileSync(filePath, "utf-8");
-
-    let stripped = content
-      .split("\n")
-      .map((line) => {
-        const commentIdx = line.indexOf("//");
-        return commentIdx !== -1 ? line.substring(0, commentIdx) : line;
-      })
-      .join("\n");
-    stripped = stripped.replace(/\/\*[\s\S]*?\*\//g, "");
-
-    const FORBIDDEN_FIELDS = ["autoPoints", "teleopPoints", "totalPoints"];
-
-    for (const field of FORBIDDEN_FIELDS) {
-      const matches = stripped.match(new RegExp(`\\b${field}\\b`, "g"));
-      expect(matches?.length ?? 0, `2019.ts reads forbidden roll-up field "${field}" outside a comment`).toBe(0);
-    }
-  });
-
+describe("2019 roll-ups", () => {
   it("2019.ts: components carry the sandstorm bonus and the three teleop parts, not their roll-ups", () => {
     const components = componentMapForSeason(2019).components;
     expect(components).toContain("sandstormBonus");
@@ -606,40 +510,5 @@ describe("per-season still-malformed offseason counts (anti-masking guard)", () 
         `committed table says ${expected} — a RISE means a future field started silently degrading, a FALL means this ` +
         `committed number is stale and must be re-measured, not loosened`
     ).toBe(expected);
-  });
-});
-
-// A zeroed scoring field still reconciles when the alliance scored nothing there, so only a source
-// scan can catch a season module that defaults one.
-describe("anti-masking source gate — only ADJUST_POINTS_SCHEMA may default a field", () => {
-  it("no season module under packages/core/algorithms/breakdown spells `.default(` itself, and every one imports ADJUST_POINTS_SCHEMA by name from ./constants.js", async () => {
-    const fs = await import("node:fs");
-    const path = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-
-    for (const year of BREAKDOWN_REGISTERED_SEASONS) {
-      const filePath = path.join(currentDir, `${year}.ts`);
-      const content = fs.readFileSync(filePath, "utf-8");
-
-      let stripped = content
-        .split("\n")
-        .map((line) => {
-          const commentIdx = line.indexOf("//");
-          return commentIdx !== -1 ? line.substring(0, commentIdx) : line;
-        })
-        .join("\n");
-      stripped = stripped.replace(/\/\*[\s\S]*?\*\//g, "");
-
-      expect(
-        stripped.includes(".default("),
-        `${year}.ts calls .default( directly — only the shared ADJUST_POINTS_SCHEMA (constants.ts) may default a field`
-      ).toBe(false);
-      expect(
-        /\bADJUST_POINTS_SCHEMA\b/.test(stripped),
-        `${year}.ts does not import ADJUST_POINTS_SCHEMA by name from ./constants.js`
-      ).toBe(true);
-    }
   });
 });

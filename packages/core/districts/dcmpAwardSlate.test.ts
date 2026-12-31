@@ -3,7 +3,6 @@
  * the one award model in `awardSlate.ts`. Pure, synthetic, no corpus: the
  * corpus re measure of the literals lives in `scripts/measureAwardSlate.test.ts`.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { dcmpAwardEligibility, type DcmpEligibilityTeam } from "./dcmpAwardEligibility.js";
 import {
@@ -300,14 +299,5 @@ describe("slateAssignments on a DCMP slate", () => {
     const impactOf = (key: string): number => pooled.find((entry) => entry.teamKey === key)!.impact;
     expect(impactOf("frc1")).toBeCloseTo(impactOf("frc2"), 12);
     expect(impactOf("frc3")).toBeCloseTo(impactOf("frc1") / 2, 12);
-  });
-});
-
-describe("dcmpAwardSlate.ts imports", () => {
-  it("imports nothing from locks.js: no award prediction may reach a Locked verdict", () => {
-    const source = readFileSync(new URL("./dcmpAwardSlate.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const specifiers = [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!);
-    expect(specifiers.length).toBeGreaterThan(0);
-    expect(specifiers.filter((specifier) => specifier.endsWith("locks.js"))).toEqual([]);
   });
 });

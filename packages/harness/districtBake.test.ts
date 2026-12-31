@@ -9,7 +9,6 @@
  * rather than the measured fallback table.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import {
   bakeDistrictEvent,
   DISTRICT_BAKE_DRAWS_PER_SCHEDULE,
@@ -367,22 +366,6 @@ describe("bakeDistrictEvent — a simulation error is corruption, not a skip", (
     // module makes and is refused by the SIMULATION. Swallowing that into a
     // skip is how a publish silently loses a whole district's predictions.
     expect(() => bakeDistrictEvent(params({ fieldSize: 2 }))).toThrow(/fieldSize/);
-  });
-});
-
-describe("districtBake.ts reaches no grand-total encoder", () => {
-  it("imports no grand-total convolution and exports no grand-total function", () => {
-    // A season `point_total` reaches 445 in the corpus while
-    // `DistrictPointPmfSchema` caps `p` at 256 entries, and the grand total is
-    // a browser-side quantity with NO published field. The ledger simulation
-    // deliberately exports no grand-total encoder; this module must not reach for one.
-    const source = readFileSync(new URL("./districtBake.ts", import.meta.url), "utf8");
-    const code = source
-      .split("\n")
-      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-      .join("\n");
-    expect(code).not.toContain("convolveDistrictGrandTotal");
-    expect(code).not.toMatch(/export function \w*[Gg]randTotal/);
   });
 });
 

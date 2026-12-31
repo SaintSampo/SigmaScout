@@ -70,41 +70,6 @@ const EXPECTED_CHARTS: Record<string, (string | undefined)[][]> = {
   ],
 };
 
-/**
- * The award slots with their 2026 expected counts, by equality: [award,
- * points, who can win, per event]. The counts are the 2026 district block of
- * `pnpm measure:award-slate` rounded to two places: Impact 0.9709, Engineering
- * Inspiration 0.9806, Rookie All Star 0.9091 (over events with a rookie),
- * other team awards 11.7087.
- */
-const EXPECTED_SLOT_ROWS = [
-  ["Impact", "10", "Every team", "0.97"],
-  ["Engineering Inspiration", "8", "Veterans only", "0.98"],
-  ["Rookie All Star", "8", "Rookies only", "0.91"],
-  ["Other team awards", "5", "Every team", "11.71"],
-];
-
-/**
- * The 2026 district class weights, by equality: [award, earlier awards,
- * weight, team events]. Each weight is the same block's lift by cell rounded
- * to two places, and each count is that cell's n.
- */
-const EXPECTED_WEIGHT_ROWS = [
-  ["Impact", "No Impact win, no other award", "0.01", "4,301"],
-  ["Impact", "No Impact win, one or two other awards", "0.12", "4,542"],
-  ["Impact", "No Impact win, three or more other awards", "0.69", "6,172"],
-  ["Impact", "One or two Impact wins, three or more awards", "4.01", "1,331"],
-  ["Impact", "Three or more Impact wins", "7.53", "897"],
-  ["Engineering Inspiration", "None", "0.02", "3,107"],
-  ["Engineering Inspiration", "One or two", "0.29", "4,529"],
-  ["Engineering Inspiration", "Three or more", "1.76", "7,985"],
-  ["Rookie All Star", "Every rookie", "1.00", "1,013"],
-  ["Other team awards", "None, rookie", "0.31", "579"],
-  ["Other team awards", "None, veteran", "0.35", "3,069"],
-  ["Other team awards", "One or two", "0.59", "4,503"],
-  ["Other team awards", "Three or more", "1.54", "7,690"],
-];
-
 type Tagged = { where: string; text: string };
 
 function tableStrings(where: string, table: AwardsTable): Tagged[] {
@@ -186,12 +151,6 @@ describe("awardsContent voice", () => {
     }
   });
 
-  it("uses the public rating name SPR and never the retired internal name BPR", () => {
-    for (const { where, text } of allStrings()) {
-      expect(text, `${where} names BPR`).not.toMatch(/\bBPR\b/);
-    }
-  });
-
   it("never states a chance of 100%", () => {
     for (const { where, text } of allStrings()) {
       expect(text, `${where} states 100%`).not.toMatch(/\b100(\.0+)?%/);
@@ -230,40 +189,5 @@ describe("awardsContent figures", () => {
         }
       }
     }
-  });
-
-  it("says award predictions appear only on the Locks pages", () => {
-    expect(AWARDS_LEAD).toContain("Award predictions appear only on the Locks pages.");
-  });
-
-  it("describes the one award model: the four steps, the slots and the weights", () => {
-    const section = AWARDS_SECTIONS.find((entry) => entry.id === "district-award-base-rates")!;
-    expect(section.heading).toBe("How district awards are predicted");
-    expect(AWARDS_DISTRICT_STEPS.map((step) => step.title)).toEqual(["Count the awards", "Find who can win", "Weigh the award record", "One award per team"]);
-    expect(AWARDS_SLOTS_TABLE.head).toEqual(["Award", "Points", "Who can win", "Per event"]);
-    expect(AWARDS_SLOTS_TABLE.rows).toEqual(EXPECTED_SLOT_ROWS);
-    // The counts are expectations for one season, and the rookie count is conditional.
-    expect(AWARDS_SLOTS_TABLE.caption).toContain("a district event was expected to give in 2026");
-    expect(AWARDS_SLOTS_TABLE.caption).toContain("The Rookie All Star number is for an event with a rookie.");
-    expect(AWARDS_WEIGHTS_TABLE.caption).toBe("Weights for 2026 district events, measured on 2019 to 2025");
-    expect(AWARDS_WEIGHTS_TABLE.head).toEqual(["Award", "Earlier awards", "Weight", "Team events"]);
-    expect(AWARDS_WEIGHTS_TABLE.rows).toEqual(EXPECTED_WEIGHT_ROWS);
-  });
-
-  it("says a District Championship uses the same model, and ends on the guarantee", () => {
-    const text = AWARDS_DISTRICT_NOTES.join("\n");
-    expect(text).toContain("A District Championship uses the same model with its own numbers, measured on earlier championships.");
-    expect(text).toContain("Impact, Engineering Inspiration and Rookie All Star go only to teams that won the same award at a district event that season.");
-    expect(AWARDS_DISTRICT_NOTES[AWARDS_DISTRICT_NOTES.length - 1]).toBe("No award prediction moves a team's status. A Locked verdict stays a guarantee.");
-  });
-
-  it("names no part of the retired per team award model in the district section", () => {
-    const section = AWARDS_SECTIONS.find((entry) => entry.id === "district-award-base-rates")!;
-    const text = [section.heading, ...section.paragraphs, ...districtStrings().map((entry) => entry.text)].join("\n");
-    expect(text).not.toMatch(/base rate/i);
-    expect(text).not.toMatch(/judged award/i);
-    expect(text).not.toMatch(/ordering|order of/i);
-    expect(text).not.toContain("26.1%");
-    expect(text).not.toContain("38.1%");
   });
 });

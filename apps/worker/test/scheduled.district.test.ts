@@ -2989,33 +2989,3 @@ describe("liveDistrictsOf", () => {
     expect(grouped.get(DISTRICT_KEY)!).toHaveLength(1);
   });
 });
-
-describe("the two new Worker modules are provably free of the corpus and the simulation", () => {
-  /** `packages/harness/browserSafeSchemas.test.ts`'s own regex — this repo keeps one import statement per line. */
-  const IMPORT_LINE_RE = /^\s*(?:import|export)\b.*\bfrom\s*["']([^"']+)["']/;
-  const FORBIDDEN = ["packages/corpus", "better-sqlite3", "node:", "algorithms/simulation"];
-
-  function importSpecifiers(relativePath: string): string[] {
-    const filePath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", relativePath);
-    const specifiers: string[] = [];
-    for (const line of readFileSync(filePath, "utf8").split("\n")) {
-      const match = IMPORT_LINE_RE.exec(line);
-      if (match?.[1]) specifiers.push(match[1]);
-    }
-    return specifiers;
-  }
-
-  for (const file of ["districtRefresh.ts", "districtEventState.ts"]) {
-    it(`${file} imports nothing matching the corpus, better-sqlite3, a node: built-in or the rank simulation`, () => {
-      const specifiers = importSpecifiers(file);
-      // NON-VACUITY: prove the scan actually read import lines, so a renamed
-      // file or a broken regex cannot pass this test by finding nothing.
-      expect(specifiers.length).toBeGreaterThan(0);
-      for (const specifier of specifiers) {
-        for (const forbidden of FORBIDDEN) {
-          expect(specifier).not.toContain(forbidden);
-        }
-      }
-    });
-  }
-});

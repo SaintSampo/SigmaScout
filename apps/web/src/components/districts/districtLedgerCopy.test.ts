@@ -20,10 +20,7 @@ import {
   districtLedgerRookieBonusLine,
   DISTRICT_LEDGER_AWARD_OUTCOME_LABELS,
   DISTRICT_LEDGER_CHANCE_BELOW_FLOOR,
-  DISTRICT_LEDGER_COLUMN_LABELS,
   DISTRICT_LEDGER_CUTOFF_LABELS,
-  DISTRICT_LEDGER_DECLINED_LABEL,
-  DISTRICT_LEDGER_LOCKED_AWARD_LABEL,
   DISTRICT_LEDGER_PLAYOFF_FINISH_LABELS,
   DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS,
   DISTRICT_LEDGER_VERDICT_PLAYOFF_TILE_LABEL,
@@ -31,8 +28,6 @@ import {
   DISTRICT_LEDGER_OUTCOME_LIST_LABELS,
   DISTRICT_LEDGER_SELECTION_OUTCOME_LABELS,
   DISTRICT_LEDGER_SELECTION_ROUTE_WORDS,
-  DISTRICT_LEDGER_STATUS_LABELS,
-  DISTRICT_LEDGER_TAB_LABEL,
   locksTabSlotsText,
   districtLedgerCellChance,
   DISTRICT_LEDGER_NOT_PICKED_WORDS,
@@ -40,16 +35,12 @@ import {
   districtLedgerOutcomePointsRange,
   districtLedgerSelectionSettledLine,
   districtLedgerShortEventName,
-  CHAMP_LEDGER_COLUMN_LABELS,
   CHAMP_LEDGER_DISTRICT_ONLY_LINE,
-  CHAMP_LEDGER_LOCKED_WINNER_LABEL,
   CHAMP_LEDGER_NOT_IN_FIELD_CELL,
   CHAMP_LEDGER_NOT_IN_FIELD_LINE,
   CHAMP_LEDGER_NOT_YET_PRICED_CELL,
   CHAMP_LEDGER_OUT_OF_RANGE_CELL,
   CHAMP_LEDGER_OUT_OF_RANGE_LINE,
-  CHAMP_LEDGER_ROW_LABELS,
-  CHAMP_LEDGER_TAB_LABEL,
   champLedgerDcmpStageLine,
   champLedgerDistrictSourceLine,
   champLedgerFieldChanceLine,
@@ -110,11 +101,6 @@ describe("the copy contract", () => {
   it("pins the rookie bonus line character for character", () => {
     expect(districtLedgerRookieBonusLine(10)).toBe("+10 rookie bonus");
     expect(districtLedgerRookieBonusLine(5)).toBe("+5 rookie bonus");
-  });
-
-  it("pins the five status labels and the award variant", () => {
-    expect(Object.values(DISTRICT_LEDGER_STATUS_LABELS)).toEqual(["Prequalified", "Locked", "In range", "Out of range", "Out"]);
-    expect(DISTRICT_LEDGER_LOCKED_AWARD_LABEL).toBe("Locked · award");
   });
 
   it("pins the Locks milestone picker's words with thirteen stops: sketch 024 Q's own, FIRST's five rounds and the Finals", () => {
@@ -210,12 +196,6 @@ describe("the copy contract", () => {
     for (const text of strings) expect(text).not.toMatch(/[-‐-―−]/);
   });
 
-  // Once the District Championship has started,
-  // the Live view shows its field, with a sixth status word.
-  it("pins the Declined label", () => {
-    expect(DISTRICT_LEDGER_DECLINED_LABEL).toBe("Declined");
-  });
-
   it("shortens ONLY a name that matches TBA's whole district template, and prints every other name verbatim", () => {
     expect(districtLedgerShortEventName("PNW District Oregon State Fair Event")).toBe("Oregon State Fair");
     expect(districtLedgerShortEventName("FNC District Wake County Event")).toBe("Wake County");
@@ -235,21 +215,6 @@ describe("the copy contract", () => {
     expect(locksTabSlotsText(31, 50)).toBe("31 of 50 slots called");
     expect(locksTabSlotsText(0, 8)).toBe("0 of 8 slots called");
     expect(locksTabSlotsText(3, null)).toBe("3 locked");
-  });
-
-  it("pins the tab label and the column labels in render order", () => {
-    expect(DISTRICT_LEDGER_TAB_LABEL).toBe("District Locks");
-    expect([...DISTRICT_LEDGER_COLUMN_LABELS]).toEqual([
-      "Team",
-      "Status",
-      "Season total",
-      "Event",
-      "Event total",
-      "Qualification",
-      "Alliance pick",
-      "Playoffs",
-      "Awards",
-    ]);
   });
 
   /**
@@ -273,19 +238,6 @@ describe("the copy contract", () => {
     expect(districtLedgerChanceLine(0)).toBe("<5% chance");
     expect(DISTRICT_LEDGER_CHANCE_BELOW_FLOOR).toBe("<5% chance");
   });
-
-  it("prints neither of the two superseded status words anywhere in this tab's vocabulary", () => {
-    const everyString = [
-      ...Object.values(DISTRICT_LEDGER_STATUS_LABELS),
-      DISTRICT_LEDGER_LOCKED_AWARD_LABEL,
-    ].join(" ");
-    expect(everyString).not.toContain("Contending");
-    expect(everyString).not.toContain("eliminated");
-    // The chance line carries neither word either, at any value.
-    const chances = [0, 0.04, 0.3, 0.99, 1].map(districtLedgerChanceLine).join(" ");
-    expect(chances).not.toContain("Contending");
-    expect(chances).not.toContain("eliminated");
-  });
 });
 
 describe("a settled Playoffs value that is not exact", () => {
@@ -308,34 +260,6 @@ describe("a settled Playoffs value that is not exact", () => {
 });
 
 describe("the Playoffs best guess words", () => {
-  it("names the four finishes in the cell's lower case words", () => {
-    expect(DISTRICT_LEDGER_PLAYOFF_FINISH_WORDS).toEqual({
-      first: "1st",
-      second: "2nd",
-      thirdOrFourth: "3rd or 4th",
-      fifthToEighth: "5th to 8th",
-      notPicked: "not picked",
-    });
-  });
-
-  it("labels the four finishes for the drawer, reusing the list's own labels for the single ones", () => {
-    expect(DISTRICT_LEDGER_PLAYOFF_FINISH_LABELS).toEqual({
-      first: "Wins the event",
-      second: "Finalist",
-      thirdOrFourth: "Third or fourth place",
-      fifthToEighth: "Out before the top four",
-      notPicked: "Not picked",
-    });
-  });
-
-  it("labels the Playoffs drawer's tile best guess, because a picked finish can be the best guess while not picked is the largest outcome", () => {
-    expect(DISTRICT_LEDGER_VERDICT_PLAYOFF_TILE_LABEL).toBe("best guess");
-  });
-
-  it("gives a team on no alliance the not picked words", () => {
-    expect(DISTRICT_LEDGER_NOT_PICKED_WORDS).toEqual({ bold: "not picked", small: "backup call only" });
-  });
-
   it("prints an outcome chance in the three cases that mean three different things, with no tilde and never 100", () => {
     // A whole percent for a prediction.
     expect(districtLedgerOutcomeChance(0.4)).toBe("40%");
@@ -351,29 +275,6 @@ describe("the Playoffs best guess words", () => {
     for (const chance of [0, 0.004, 0.005, 0.4, 0.996, 1]) expect(districtLedgerOutcomeChance(chance)).not.toContain("~");
     // And nothing here carries the plus-minus codepoint.
     for (const chance of [0, 0.004, 0.4, 1]) expect(districtLedgerOutcomeChance(chance)).not.toContain("±");
-  });
-
-  it("names every playoff and award outcome, and nothing above Impact", () => {
-    expect(DISTRICT_LEDGER_PLAYOFF_OUTCOME_LABELS).toEqual({
-      winner: "Wins the event",
-      finalist: "Finalist",
-      third: "Third place",
-      fourth: "Fourth place",
-      none: "Out before the top four",
-      notPicked: "Not picked",
-    });
-    expect(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS).toEqual({
-      impact: "Impact",
-      rookieAllStar: "Rookie All Star",
-      engineeringInspiration: "Engineering Inspiration",
-      judged: "Other team award",
-      none: "No award",
-    });
-    // No label names two awards at once, which is the whole point of the fold.
-    for (const label of Object.values(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS)) {
-      expect(label.toLowerCase()).not.toContain(" and ");
-      expect(label.toLowerCase()).not.toContain("plus");
-    }
   });
 
   it("carries no dash character in the outcome labels or in any verdict string outside a numeric range", () => {
@@ -429,13 +330,6 @@ describe("the open cell's chance", () => {
 });
 
 describe("the alliance selection route copy", () => {
-  it("names the two headline routes, bold words only", () => {
-    expect(DISTRICT_LEDGER_SELECTION_ROUTE_WORDS).toEqual({
-      captain: { bold: "captain" },
-      picked: { bold: "picked" },
-    });
-  });
-
   it("prints the settled route and its alliance, with no tilde", () => {
     expect(districtLedgerSelectionSettledLine("captain", 5)).toBe("captain, alliance 5");
     expect(districtLedgerSelectionSettledLine("firstPick", 2)).toBe("first pick, alliance 2");
@@ -443,16 +337,6 @@ describe("the alliance selection route copy", () => {
     for (const route of ["captain", "firstPick", "secondPick", "backup"] as const) {
       expect(districtLedgerSelectionSettledLine(route, 1)).not.toContain("~");
     }
-  });
-
-  it("names every selection route", () => {
-    expect(DISTRICT_LEDGER_SELECTION_OUTCOME_LABELS).toEqual({
-      captain: "Captain",
-      firstPick: "First pick",
-      secondPick: "Second pick",
-      backup: "Backup robot",
-      notSelected: "Not selected",
-    });
   });
 
   it("prints a point range with the word `to`, and a single value where the two ends meet", () => {
@@ -465,10 +349,6 @@ describe("the alliance selection route copy", () => {
     // deviation of full predictive variance and never appears here.
     for (const dash of ["—", "–", "-", "±"]) expect(districtLedgerOutcomePointsRange(9, 16)).not.toContain(dash);
     expect(districtLedgerOutcomePointsRange(9, 16)).not.toContain("~");
-  });
-
-  it("names the selection list by its own label", () => {
-    expect(DISTRICT_LEDGER_OUTCOME_LIST_LABELS.alliance).toBe("Alliance selection outcomes");
   });
 
   it("carries no dash character in any of the route copy", () => {
@@ -492,29 +372,6 @@ describe("the alliance selection route copy", () => {
  * against itself would pin nothing.
  */
 describe("the Champ Locks copy contract", () => {
-  it("pins the tab label and the nine column labels in render order", () => {
-    expect(CHAMP_LEDGER_TAB_LABEL).toBe("Champ Locks");
-    expect([...CHAMP_LEDGER_COLUMN_LABELS]).toEqual([
-      "Team",
-      "Status",
-      "Season total",
-      "Source",
-      "Subtotal",
-      "Qualification",
-      "Alliance pick",
-      "Playoffs",
-      "Awards",
-    ]);
-  });
-
-  it("pins the two row labels and the winner variant of the Locked chip", () => {
-    expect(CHAMP_LEDGER_ROW_LABELS.district).toBe("District points");
-    expect(CHAMP_LEDGER_ROW_LABELS.dcmp).toBe("DCMP points");
-    expect(CHAMP_LEDGER_LOCKED_WINNER_LABEL).toBe("Locked · winner");
-    // The judged case stays the district tier's string, unchanged.
-    expect(DISTRICT_LEDGER_LOCKED_AWARD_LABEL).toBe("Locked · award");
-  });
-
   /**
    * FOUR ABSENCES, FOUR DIFFERENT WORDS. The em dash means the field has
    * settled and left this team out; "not yet priced" means nothing was
@@ -579,15 +436,6 @@ describe("the Champ Locks copy contract", () => {
  * two captions' own no dash rule.
  */
 describe("the predicted cutoff copy", () => {
-  it("names all four labels, with the champ tab's district only variant among them", () => {
-    expect(DISTRICT_LEDGER_CUTOFF_LABELS).toEqual({
-      predicted: "Predicted cutoff",
-      predictedDistrictOnly: "Predicted cutoff (district only)",
-      settled: "Cutoff",
-      capacityUnknown: "Capacity not published",
-    });
-  });
-
   it("puts a tilde on a predicted figure and none on a settled one", () => {
     expect(districtLedgerCutoffFigure(59, false)).toBe("~59");
     expect(districtLedgerCutoffFigure(59, true)).toBe("59");
@@ -644,20 +492,6 @@ describe("the predicted cutoff copy", () => {
       expect(label).not.toMatch(/in range|out of range/i);
     }
   });
-
-  it("never prints the retired wording in any verdict string", () => {
-    const everyString = [
-      DISTRICT_LEDGER_VERDICT_NOTE,
-      ...Object.values(DISTRICT_LEDGER_VERDICT_LEGEND),
-      ...Object.values(DISTRICT_LEDGER_VERDICT_CUTOFF_TILE_WORDS),
-      ...Object.values(CHAMP_LEDGER_VERDICT_SOURCE_WORDS),
-      ...(["chance", "qualified", "lockedOut", "declined", "pending", "noCall", "open"] as const).map((kind) =>
-        districtLedgerVerdictGrandHeadline(kind === "chance" ? { kind, chance: 0.4 } : { kind }, 3, 9)
-      ),
-      districtLedgerVerdictCutoffLabel("~59"),
-    ].join(" ");
-    expect(everyString.toLowerCase()).not.toContain("today");
-  });
 });
 
 describe("the verdict drawer copy (sketch 025 variant A)", () => {
@@ -665,63 +499,6 @@ describe("the verdict drawer copy (sketch 025 variant A)", () => {
   const ANY_DASH = /[-–—]/;
   /** An en dash between two digits, the one dash a numeric range may carry. */
   const RANGE_DASH = /(\d)–(\d)/g;
-
-  it("pins the note, the tile labels and the legend keys character for character", () => {
-    expect(DISTRICT_LEDGER_VERDICT_NOTE).toBe("A range is where 8 of 10 runs land.");
-    expect(DISTRICT_LEDGER_VERDICT_TILE_LABELS).toEqual({
-      median: "middle",
-      likely: "8 of 10 runs",
-      cutoff: "the line",
-      mostLikely: "most likely",
-      chanceOfPoints: "chance of points",
-    });
-    expect(DISTRICT_LEDGER_VERDICT_LEGEND).toEqual({
-      bars: "how often each total came up",
-      band: "8 of 10 runs land here",
-      tick: "middle",
-      cutoff: "the line",
-      zone: "where the line lands in 8 of 10 runs",
-    });
-    expect(DISTRICT_LEDGER_VERDICT_CUTOFF_TILE_WORDS).toEqual({ capacityUnknown: "not published", absent: "none" });
-  });
-
-  it("pins every cell title equal to its own column label, and the two champ subtotal titles", () => {
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.grandTotal).toBe(DISTRICT_LEDGER_COLUMN_LABELS[2]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.eventTotal).toBe(DISTRICT_LEDGER_COLUMN_LABELS[4]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.qual).toBe(DISTRICT_LEDGER_COLUMN_LABELS[5]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.alliance).toBe(DISTRICT_LEDGER_COLUMN_LABELS[6]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.elim).toBe(DISTRICT_LEDGER_COLUMN_LABELS[7]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES.award).toBe(DISTRICT_LEDGER_COLUMN_LABELS[8]);
-    expect(DISTRICT_LEDGER_VERDICT_CELL_TITLES).toEqual({
-      grandTotal: "Season total",
-      eventTotal: "Event total",
-      qual: "Qualification",
-      alliance: "Alliance pick",
-      elim: "Playoffs",
-      award: "Awards",
-    });
-    expect(CHAMP_LEDGER_VERDICT_SUBTOTAL_TITLES).toEqual({ district: "District subtotal", dcmp: "DCMP subtotal" });
-  });
-
-  it("pins the point nouns, the chip labels and the champ source words", () => {
-    expect(DISTRICT_LEDGER_VERDICT_POINT_NOUNS).toEqual({
-      grandTotal: "grand total",
-      qual: "qualification",
-      alliance: "alliance selection",
-      elim: "playoff",
-      award: "award",
-      district: "district",
-      dcmp: "DCMP",
-    });
-    expect(DISTRICT_LEDGER_VERDICT_CHIP_LABELS).toEqual({ qual: "Quals", alliance: "Alliance", elim: "Playoffs", award: "Awards" });
-    expect(CHAMP_LEDGER_VERDICT_SOURCE_WORDS).toEqual({
-      districtEarned: "earned at district events",
-      districtPredicted: "predicted at district events",
-      dcmpEarned: "earned at the DCMP",
-      dcmpPredicted: "predicted at the DCMP",
-      districtOnly: "district points only",
-    });
-  });
 
   it("clamps the runs count at the same floor and ceiling the Status cell's chance line uses", () => {
     expect(districtLedgerVerdictRuns(0.049)).toBe("fewer than 5");

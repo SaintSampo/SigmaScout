@@ -15,9 +15,7 @@
  *   3. The pre-registered gate refuses on each failing condition, including
  *      coverage one position either side of the 72% to 88% band. Its bars are
  *      unchanged.
- *   4. The hook code the script restates has not moved (a digest pin).
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -418,47 +416,6 @@ describe("result files", () => {
     writeResultFile(dir, "2026fim", { version: "11.0.0+baseline" });
     const pooled = poolResultFiles<{ version: string }>(dir, ["2026fim", "2026pnw"], "11.0.0+baseline");
     expect(pooled.status).toBe("complete");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The restated hook code has not moved
-// ---------------------------------------------------------------------------
-
-describe("the restated useDistrictLedgerData.ts code", () => {
-  // `pricedRunAtStop` and its three helpers restate the hook's rewound memos
-  // because the hook module cannot be imported in node. This digest covers
-  // exactly those spans. When it fails, re-read the hook's changed code,
-  // carry the change into `measureDistrictCutoff.ts`, then update the digest.
-  const HOOK_DIGEST = "306c9fe232669ac85f9c5ffc9bbb26b1d227d0fb5fd76453a7a879dc2b5132db";
-
-  it("matches the digest the restatement was written against", () => {
-    const src = readFileSync("apps/web/src/components/districts/useDistrictLedgerData.ts", "utf8").replace(/\r\n/g, "\n");
-    const span = (from: string, to: string): string => {
-      const a = src.indexOf(from);
-      expect(a, from).toBeGreaterThanOrEqual(0);
-      const b = src.indexOf(to, a);
-      expect(b, to).toBeGreaterThanOrEqual(0);
-      return src.slice(a, b + to.length);
-    };
-    const parts = [
-      span("export function securedElimForRequest(", "\n}\n"),
-      span("export function attachRequestFacts(", "\n}\n"),
-      span("export function divisionedDcmpBracketFacts(", "\n}\n"),
-      span("  const assembled = useMemo((): AssembledDistrictEvents => {", "}, [entries, assembled.eventsWithExcludedMatches]);"),
-      span("function openEventKeys(", "\n}\n"),
-    ];
-    expect(createHash("sha256").update(parts.join("\n---\n")).digest("hex")).toBe(HOOK_DIGEST);
-  });
-
-  it("the script carries no stored odds pricing in executable code", () => {
-    const code = readFileSync("scripts/measureDistrictCutoff.ts", "utf8")
-      .replace(/\r\n/g, "\n")
-      .split("\n")
-      .filter((line) => !/^\s*(\*|\/\/|\/\*\*)/.test(line))
-      .join("\n");
-    expect(code).not.toMatch(/startMatchKeyAtPosition/);
-    expect(code).not.toMatch(/\.metrics\b/);
   });
 });
 

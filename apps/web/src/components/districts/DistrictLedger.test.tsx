@@ -19,9 +19,6 @@
  * this component so a future second caller of the hook cannot reintroduce the
  * empty run.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -42,7 +39,6 @@ import { DistrictLedger } from "./DistrictLedger.js";
 import { buildDistrictLedgerRows, type DistrictEventDistributions } from "./districtLedgerRows.js";
 import { districtLockBounds } from "./districtLedgerStatus.js";
 import { maxEventPoints } from "../../../../../packages/core/districts/pointModel.js";
-import { TEAM_CELL_CLASS } from "./LedgerParts.js";
 import { DISTRICT_MILESTONE_KEYS } from "./districtMilestones.js";
 import { asOfBodyFor, buildAsOfTestObjects } from "./asOfTestFixtures.js";
 import {
@@ -1021,18 +1017,6 @@ describe("DistrictLedger — the championship field on the Live view", () => {
     expect(choices()).toEqual(["All 5", "Locked 3", "Still open 0", "Out 2"]);
     expect(document.querySelectorAll('[data-testid="district-ledger-status-cell"][data-status="declined"]')).toHaveLength(0);
   });
-
-  it("C4: the Declined chip is drawn by the Out of range rule itself, sharing one declaration block", () => {
-    // `core.autocrlf` is true on this machine, so a checkout can carry CRLF.
-    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "styles", "theme.css"), "utf8")
-      .replace(/\r\n/g, "\n")
-      .replace(/\/\*[\s\S]*?\*\//g, "");
-    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((match) => match[1]!.split(",").map((selector) => selector.trim()));
-    const declined = selectors.filter((list) => list.includes(".lock-status-chip--declined"));
-    expect(declined).toHaveLength(1);
-    expect(declined[0]).toContain(".lock-status-chip--out-of-range");
-    expect(selectors.filter((list) => list.some((selector) => selector.includes("lock-status-chip--declined")))).toHaveLength(1);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1703,10 +1687,6 @@ describe("DistrictLedger — the drawer", () => {
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-drawer")).toHaveLength(1));
     expect(screen.getByTestId("district-ledger-drawer").getAttribute("data-drawer-cell")).toBe("2026walive:qual");
   });
-
-  it("does not pin the Team column: it keeps the surface and the alignment and scrolls with the table (sketch 025)", () => {
-    expect(TEAM_CELL_CLASS).toBe("bg-[var(--color-bg-surface)] align-middle");
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1723,51 +1703,6 @@ describe("DistrictLedger — the old District Locks table is gone from this tier
     global.fetch = originalFetch;
     cleanup();
     vi.restoreAllMocks();
-  });
-
-  it("never prints the champ tab's word for the `contending` verdict", async () => {
-    installFetch();
-    handle = installMockWorker({ script: realRunScript });
-    renderLedger(artifactOf([districtTeam("frc100"), districtTeam("frc101")]));
-    await waitFor(() => expect(screen.getAllByTestId("district-ledger-row").length).toBe(2));
-    expect(document.body.textContent ?? "").not.toContain("Contending");
-  });
-
-  it("never uses the champ tab's word for the `eliminated` verdict to MEAN eliminated", async () => {
-    installFetch();
-    handle = installMockWorker({ script: realRunScript });
-    // 12 slots against 24 teams, so some teams really are eliminated on points.
-    renderLedger(
-      artifactOf(
-        ROSTER.map((teamKey, index) => {
-          const base = districtTeam(teamKey);
-          const total = 12 + index * 3;
-          return { ...base, pointTotal: total, eventPoints: [{ ...base.eventPoints[0]!, qual: total, alliance: 0, elim: 0, award: 0, total }] };
-        })
-      )
-    );
-    await waitFor(() => expect(screen.getAllByTestId("district-ledger-status-cell").length).toBe(ROSTER.length));
-    // The champ tab renders `eliminated` with the class
-    // `lock-status-chip--eliminated`; this tab renders that verdict as "Locked
-    // out" under its own modifier, and every element reading "Out of range"
-    // carries the OUT-OF-RANGE modifier, which means the median projection.
-    expect(document.querySelectorAll(".lock-status-chip--eliminated")).toHaveLength(0);
-    for (const element of document.querySelectorAll(".lock-status-chip")) {
-      if ((element.textContent ?? "").startsWith(DISTRICT_LEDGER_STATUS_LABELS.outOfRange)) {
-        expect(element.className).toContain("lock-status-chip--out-of-range");
-      }
-    }
-  });
-
-  it("renders none of the old District Locks test ids on this tier", async () => {
-    installFetch();
-    handle = installMockWorker({ script: realRunScript });
-    renderLedger(artifactOf([districtTeam("frc100")]));
-    await waitFor(() => expect(screen.getByTestId("district-ledger-tab")).toBeDefined());
-    expect(screen.queryByTestId("district-locks-header-stats")).toBeNull();
-    expect(screen.queryByTestId("district-district-locks-tab")).toBeNull();
-    expect(screen.queryByTestId("district-district-locks-column-toggle")).toBeNull();
-    expect(screen.queryByTestId("district-locks-schedule-strip")).toBeNull();
   });
 
   it("still renders the conservatism caveat, in this tab's own words, plus the grey-is-TBA sentence", async () => {

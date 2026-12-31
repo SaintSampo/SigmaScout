@@ -80,8 +80,6 @@ const EXPECTED_WEIGHTED_DRAFT = [
   [100, 100, 4549],
 ];
 
-const EXPECTED_LEFT_OUT_LABELS = ["The SPR gap.", "Captains and events.", "Declines.", "Backup robots."];
-
 /** No first person, singular or plural, on this page. */
 const FIRST_PERSON: readonly RegExp[] = [/\bI\b/, /\bmy\b/i, /\bwe\b/i, /\bour\b/i, /\bus\b/i];
 
@@ -146,10 +144,6 @@ describe("alliancePicksContent structure", () => {
   it("titles the page as the awards page titles itself", () => {
     expect(ALLIANCE_PICKS_PAGE_TITLE).toBe("Predicting alliance picks");
     expect(ALLIANCE_PICKS_PAGE_TITLE).not.toMatch(/[.*+?^${}()|[\]\\]/);
-  });
-
-  it("lists exactly the four things the model leaves out, by equality", () => {
-    expect(WHAT_IT_LEAVES_OUT_SECTION.items.map((item) => item.label)).toEqual(EXPECTED_LEFT_OUT_LABELS);
   });
 
   it("keeps the results table rectangular and pinned to the measured pooled rows", () => {
@@ -267,12 +261,6 @@ describe("the said versus happened data", () => {
     expect(CALIBRATION_LABELS.fixedZeroNote).toBe("1 in 5 picked");
     expect(CALIBRATION_LABELS.fixedHundredNote).toBe("1 in 10 not picked");
   });
-
-  it("says plainly that the weighted draft scored better in every season, and nothing more", () => {
-    expect(HOW_IT_SCORES_SECTION.afterTable[0]).toBe(
-      "The weighted draft scored better than best SPR left on all three measures in every season from 2023 to 2026. Lower Brier and log loss mean the chances sit closer to what happened.",
-    );
-  });
 });
 
 describe("alliancePicksContent voice", () => {
@@ -287,12 +275,6 @@ describe("alliancePicksContent voice", () => {
   it("uses no first person", () => {
     for (const { where, text } of allStrings()) {
       for (const pattern of FIRST_PERSON) expect(pattern.test(text), `${where} uses the first person`).toBe(false);
-    }
-  });
-
-  it("uses the public rating name SPR and never a retired internal name", () => {
-    for (const { where, text } of allStrings()) {
-      expect(text, `${where} names a retired rating`).not.toMatch(/\b(BPR|VPR|Sigma1)\b/);
     }
   });
 

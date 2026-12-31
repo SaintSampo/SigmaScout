@@ -213,13 +213,3 @@ describe("compareRosterSeason", () => {
     expect(missing.some((p) => p.includes("event-key"))).toBe(true);
   });
 });
-
-describe("verifyRosterSeason.ts stays credential-free", () => {
-  it("never reads an environment variable and never imports the R2 client", async () => {
-    const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("./verifyRosterSeason.ts", import.meta.url), "utf8");
-    expect(source).not.toMatch(/process\.env/);
-    expect(source).not.toMatch(/from\s+["'][^"']*r2Client/);
-    expect(source).not.toMatch(/from\s+["'][^"']*harness\/publish(\.js)?["']/);
-  });
-});

@@ -855,11 +855,6 @@ describe("parseOptions — the new flags", () => {
     }
   });
 
-  it("the pre-9.0.0 flags are gone: --sigma-carry and --rp-cold-prior are rejected as unknown options", () => {
-    expect(() => parseOptions(["--years", "2026", "--sigma-carry", "--dry-run"])).toThrow(/Unknown option '--sigma-carry'/);
-    expect(() => parseOptions(["--years", "2026", "--rp-cold-prior", "--dry-run"])).toThrow(/Unknown option '--rp-cold-prior'/);
-  });
-
   it("--no-sigma-carry is a verification opt-out: refused without --dry-run, sets sigmaCarry false only when given", () => {
     expect(() => parseOptions(["--years", "2026", "--no-sigma-carry"])).toThrow(/--no-sigma-carry .* refuses to run without --dry-run/);
     const optedOut = parseOptions(["--years", "2026", "--no-sigma-carry", "--dry-run"]);
@@ -1955,17 +1950,6 @@ describe("buildDistrictArtifact — the award lists come from the shared record 
       { eventKey: "2026cmp", awardType: 1, label: "Winner", awardOnly: false },
     ]);
     expect(awardsOf("frc3")).toEqual([]);
-  });
-
-  it("names the shared builder and the shared rule in the publisher's own source, and no longer imports the three helpers the loop used", () => {
-    const source = readFileSync("scripts/publishDistricts.ts", "utf8");
-    expect(source).toMatch(/qualifyingAwardRecord\(/);
-    expect(source).toMatch(/awardsPostedRule\(/);
-    expect(source).toContain('"hindsight"');
-    const importBlock = /import \{([^}]*)\} from "\.\.\/packages\/core\/districts\/qualification\.js";/.exec(source);
-    expect(importBlock).not.toBeNull();
-    for (const removed of ["awardDisplayName", "isAwardOnly", "isQualificationRelevantAward"]) expect(importBlock![1]).not.toContain(removed);
-    expect(importBlock![1]).toContain("AwardTier");
   });
 });
 

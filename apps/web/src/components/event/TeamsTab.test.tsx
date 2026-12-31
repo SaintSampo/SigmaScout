@@ -558,11 +558,6 @@ describe("teamsNoticeFor — which sentence the event Teams tab shows", () => {
       expect(sentence).not.toMatch(/[-‐-―]/);
     }
   });
-
-  it("the pre event sentence is exactly the agreed copy", () => {
-    expect(teamsPreEventNotice("SPR")).toBe("Official rankings appear once qualification results post. Until then teams are ordered by SPR's rank.");
-    expect(teamsAwaitingOfficialNotice("SPR")).toBe("Official rankings have not arrived yet. Teams are ordered by SPR's rank for now.");
-  });
 });
 
 describe("TeamsTab — order source 'live'", () => {

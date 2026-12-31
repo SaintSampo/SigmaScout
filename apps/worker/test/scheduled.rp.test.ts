@@ -1298,14 +1298,6 @@ class CountingFakeD1Database extends FakeD1Database {
 }
 
 interface SbHarnessOptions {
-  /**
-   * A stale `state` block to seed onto the published artifact — the shape an
-   * old event artifact can still carry in R2.
-   * Hand-written and UNVALIDATED: no schema declares the key,
-   * so the fixture has to attach it after the parse, which is exactly the
-   * situation production is in. Omitted by default.
-   */
-  readonly staleState?: unknown;
   /** The published artifact's `eventType`; `undefined` omits the key. */
   readonly publishedEventType?: number | undefined;
   /** The event-detail route's HTTP status (default 200). */
@@ -1348,7 +1340,7 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
   });
 
   const eventType = "publishedEventType" in options ? options.publishedEventType : EVENT_TYPE;
-  const parsedArtifact = EventArtifactSchema.parse({
+  const artifact = EventArtifactSchema.parse({
     schemaVersion: PAGE_ARTIFACT_SCHEMA_VERSION,
     generation: SB_SEED_STAMP.generation,
     computedAt: SB_SEED_STAMP.computedAt,
@@ -1361,10 +1353,6 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
     upcoming: published.upcoming,
     teams: [],
   });
-  // Attached AFTER the parse: `state` is no longer a declared key, so a parse
-  // would strip it. Production's stale blocks got into R2 through a schema that
-  // did declare it, which is the only way any of them exist.
-  const artifact = "staleState" in options ? { ...parsedArtifact, state: options.staleState } : parsedArtifact;
   const r2 = new FakeR2Bucket();
   await r2.put(SB_ARTIFACT_KEY, JSON.stringify(artifact));
 
@@ -1565,55 +1553,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
   );
 });
 
-describe("scheduled.rp — a published state block is dropped, and eventType", () => {
-  function warnLines(warn: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } }, msg: string): Record<string, unknown>[] {
-    return warn.mock.calls
-      .map((call: readonly unknown[]) => {
-        try {
-          return JSON.parse(String(call[0])) as Record<string, unknown>;
-        } catch {
-          return undefined;
-        }
-      })
-      .filter((line: Record<string, unknown> | undefined): line is Record<string, unknown> => line !== undefined && line.msg === msg);
-  }
-
-  /** The tick prices its own upcoming rows, so a warning path must still leave fully priced rows behind. */
-  function expectPriced(upcoming: readonly Record<string, unknown>[], played: number): void {
-    expect(upcoming.length).toBeGreaterThan(0);
-    expect(upcoming.map((row) => EventUpcomingMatchSchema.parse(row))).toEqual(sbOfflineAt(played).upcoming);
-  }
-
-  it(
-    "a published block is DROPPED and nothing is warned about it — even one the retired splice would have rejected",
-    async () => {
-      // This block's `algorithmVersion` is stale. The tick reads no block at all, so a
-      // stale one is simply dropped on the next write and there is nothing to warn
-      // about: the upcoming rows price from D1 regardless.
-      const staleState = {
-        algorithmId: "spr",
-        algorithmVersion: "0.0.0+stale",
-        snapshotShapeVersion: 1,
-        rows: [{ algorithmId: "spr", algorithmVersion: "0.0.0+stale", scopeKind: "league", scopeKey: "league", stateJson: "{}", generation: "old", computedAt: SB_SEED_STAMP.computedAt }],
-      };
-      const harness = await sbHarness({ staleState });
-      expect((await harness.readArtifact()).state, "the fixture did not publish the stale block").toBeDefined();
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        await harness.tickTo(5);
-        const artifact = await harness.readArtifact();
-        expect("state" in artifact).toBe(false);
-        expectPriced(artifact.upcoming, 5);
-        expect(warnLines(warn, "event-state-block-invalid")).toEqual([]);
-        expect(warnLines(warn, "event-state-block-missing")).toEqual([]);
-        expect(warnLines(warn, "upcoming-pricing-failed")).toEqual([]);
-      } finally {
-        warn.mockRestore();
-      }
-    },
-    120_000
-  );
-
+describe("scheduled.rp — eventType", () => {
   it(
     "a failed event-detail fetch keeps the existing artifact's eventType, and never writes the -1 sentinel when there is none",
     async () => {

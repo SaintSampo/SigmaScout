@@ -1,15 +1,11 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { continuousQuantile } from "./simQuantile.js";
 import { PLOT_W, RANK_TICK_MIN_GAP_PX, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, rankSlotWidth, x } from "./simAxis.js";
 
 /**
  * The geometry contract: continuous-input mapping, the
- * endpoint anchors, the degenerate-roster guard, the clamp proven against
- * the three sketch events' measured overflows, and the BAND_OPACITY-to-token
- * coupling assertion read from the shipped `theme.css`.
+ * endpoint anchors, the degenerate-roster guard, and the clamp proven against
+ * the three sketch events' measured overflows.
  */
 
 describe("PLOT_W", () => {
@@ -229,26 +225,6 @@ describe("histBarExtent(rank, teamCount)", () => {
     }
     // 2 + 17 + 39 + 78 = 136 positions checked across all four rosters.
     expect(checked).toBe(136);
-  });
-});
-
-describe("--sim-band-overlay token coupling — the one case that reads a file off disk", () => {
-  const HERE = dirname(fileURLToPath(import.meta.url));
-  const THEME_CSS_PATH = resolve(HERE, "..", "styles", "theme.css");
-
-  it("SIM_GEOMETRY.BAND_OPACITY * 100 equals the percentage declared inside --sim-band-overlay in the shipped theme.css", () => {
-    const css = readFileSync(THEME_CSS_PATH, "utf-8");
-    const match = css.match(/--sim-band-overlay:\s*color-mix\(in srgb, var\(--color-text-muted\) (\d+(?:\.\d+)?)%/);
-    expect(match, "expected --sim-band-overlay to declare a color-mix(... N%, transparent) percentage in theme.css").not.toBeNull();
-    const declaredPercent = Number(match![1]);
-    const expectedPercent = SIM_GEOMETRY.BAND_OPACITY * 100;
-    expect(declaredPercent, `theme.css declares ${declaredPercent}% but SIM_GEOMETRY.BAND_OPACITY * 100 is ${expectedPercent}`).toBe(expectedPercent);
-  });
-
-  it("theme.css also declares --sim-hist-bar and --sim-median-tick, so a partially-applied token change fails here rather than at a later render", () => {
-    const css = readFileSync(THEME_CSS_PATH, "utf-8");
-    expect(css).toMatch(/--sim-hist-bar:/);
-    expect(css).toMatch(/--sim-median-tick:/);
   });
 });
 

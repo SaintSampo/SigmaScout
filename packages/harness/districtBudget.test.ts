@@ -21,7 +21,6 @@ import {
   DISTRICTS_INDEX_MAX_BYTES,
   DISTRICT_PRESIM_MAX_BYTES,
   DistrictBudgetExceededError,
-  PUBLISH_BUDGET_DOC_PATH,
 } from "./publishBudget.js";
 import { roundPmf } from "./rounding.js";
 
@@ -242,10 +241,7 @@ describe("district artifact byte measurement (2026pnw)", () => {
   });
 });
 
-describe("the district ceilings and the doc cannot drift", () => {
-  // EVERY exported district ceiling is named here EXPLICITLY. A list that is
-  // iterated rather than pinned silently skips whatever was added since it was
-  // written, which is how a new constant ships with no doc row behind it.
+describe("the district ceilings", () => {
   const ceilings = {
     DISTRICT_DETAIL_MAX_BYTES_PER_TEAM,
     DISTRICT_DETAIL_MAX_BYTES,
@@ -259,24 +255,6 @@ describe("the district ceilings and the doc cannot drift", () => {
       expect(Number.isInteger(value), name).toBe(true);
       expect(value, name).toBeGreaterThan(0);
     }
-  });
-
-  it(`${PUBLISH_BUDGET_DOC_PATH} states each ceiling with comma grouping`, () => {
-    const markdown = readFileSync(PUBLISH_BUDGET_DOC_PATH, "utf8");
-    for (const [name, value] of Object.entries(ceilings)) {
-      const rendered = value.toLocaleString("en-US");
-      expect(markdown.includes(rendered), `${name} (${rendered}) is not stated in ${PUBLISH_BUDGET_DOC_PATH}`).toBe(true);
-    }
-  });
-
-  it(`${PUBLISH_BUDGET_DOC_PATH} names each ceiling constant and records the decision the measurement produced`, () => {
-    const markdown = readFileSync(PUBLISH_BUDGET_DOC_PATH, "utf8");
-    for (const name of Object.keys(ceilings)) expect(markdown.includes(name), `${name} is not named in ${PUBLISH_BUDGET_DOC_PATH}`).toBe(true);
-    // The three measured totals the branch was chosen from.
-    for (const measured of ["106,920", "151,351", "717,001", "733,050", "209,043", "2,089"]) {
-      expect(markdown.includes(measured), `measured figure ${measured} is not recorded in ${PUBLISH_BUDGET_DOC_PATH}`).toBe(true);
-    }
-    expect(markdown.includes("Outcome: SIDECAR")).toBe(true);
   });
 });
 

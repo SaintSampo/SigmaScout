@@ -39,11 +39,6 @@ const HYPHEN_MINUS = "-";
 const EN_DASH = "–";
 const EM_DASH = "—";
 
-/** The retired 78.05% figure this page must never transcribe. */
-const RETIRED_78_05_FIGURE = "78.05";
-/** The retired display label this page must never render. */
-const RETIRED_DISPLAY_LABEL = "BPR";
-
 interface StringRecord {
   readonly where: string;
   readonly text: string;
@@ -92,10 +87,6 @@ describe("SPR_SECTIONS structure", () => {
       }
     }
   });
-
-  it("titles the page as the question it answers", () => {
-    expect(SPR_PAGE_TITLE).toBe("What is SPR?");
-  });
 });
 
 describe("voice gate over every exported string value", () => {
@@ -131,20 +122,6 @@ describe("fact gate over the joined prose", () => {
 
   it.each(requiredPhrases)("states the phrase %j somewhere", (phrase) => {
     expect(joinedProse(), `the page never states "${phrase}"`).toContain(phrase);
-  });
-});
-
-describe("liability gate over every exported string value", () => {
-  it("never transcribes the retired 78.05% figure", () => {
-    for (const { where, text } of collectStrings()) {
-      expect(text, `${where} states the retired 78.05% figure`).not.toContain(RETIRED_78_05_FIGURE);
-    }
-  });
-
-  it("never renders the retired display label", () => {
-    for (const { where, text } of collectStrings()) {
-      expect(text, `${where} renders the retired display label`).not.toContain(RETIRED_DISPLAY_LABEL);
-    }
   });
 });
 

@@ -10,7 +10,6 @@ import {
   CUTOFF_COVERAGE_CHART,
   CUTOFF_MISS_CHARTS,
   DISTRICT_LEDGER_HEADINGS,
-  DISTRICT_LEDGER_LIMITS,
   DISTRICT_LEDGER_PAGE_TITLE,
   DISTRICT_LEDGER_SECTION_IDS,
   PAYOUT_AXIS_MAX,
@@ -71,17 +70,6 @@ const EXPECTED_FIGURES = [
   "184 of 205, 90%",
 ];
 
-const EXPECTED_LIMITS = ["Declines.", "Awards and the field.", "New awards.", "Small events.", "Events not yet played.", "Teams with no result yet.", "Late awards."];
-
-/** Retired names and vocabulary must never reach a public page. */
-const RETIRED_VOCABULARY: readonly { readonly label: string; readonly pattern: RegExp }[] = [
-  { label: "the retired internal rating name BPR", pattern: /\bBPR\b/ },
-  { label: "the retired internal rating name VPR", pattern: /\bVPR\b/ },
-  { label: "the retired internal rating name Sigma1", pattern: /\bSigma1\b/ },
-  { label: "the deleted Swing vocabulary", pattern: /\bSwing\b/i },
-  { label: "a spread, which must never render", pattern: /\bspread\b/i },
-];
-
 /** Every string the module exports, however deeply nested, except ids and route paths. */
 function allStrings(): { where: string; text: string }[] {
   const out: { where: string; text: string }[] = [];
@@ -125,10 +113,6 @@ describe("districtLedgerContent structure", () => {
 
   it("carries no regular expression metacharacter in the title, because the hub test builds a RegExp from card titles", () => {
     expect(DISTRICT_LEDGER_PAGE_TITLE).not.toMatch(/[.*+?^${}()|[\]\\]/);
-  });
-
-  it("states exactly the recorded limits, so none can be dropped silently", () => {
-    expect(DISTRICT_LEDGER_LIMITS.map((limit) => limit.label)).toEqual(EXPECTED_LIMITS);
   });
 
   it("names the four statuses in ledger order and marks only the two guarantees", () => {
@@ -176,12 +160,6 @@ describe("districtLedgerContent voice", () => {
   it("contains no hyphen minus, en dash, em dash or plus minus in any exported string", () => {
     for (const { where, text } of allStrings()) {
       for (const banned of ["-", "–", "—", "±"]) expect(text, `${where} contains "${banned}"`).not.toContain(banned);
-    }
-  });
-
-  it("names no retired rating and no retired vocabulary", () => {
-    for (const { where, text } of allStrings()) {
-      for (const { label, pattern } of RETIRED_VOCABULARY) expect(text, `${where} names ${label}`).not.toMatch(pattern);
     }
   });
 

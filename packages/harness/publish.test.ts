@@ -5477,21 +5477,6 @@ describe("publishSeasons — per-object ceiling gate and upload failures", () =>
   });
 });
 
-describe("buildCompareArtifact — one write path", () => {
-  it("every buildCompareArtifact({ call site in publish.ts passes an rpCalibration argument — a second call site added later cannot silently omit it", () => {
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8");
-    const callSiteCount = (source.match(/buildCompareArtifact\(\{/g) ?? []).length;
-    expect(callSiteCount, "expected at least one buildCompareArtifact({ call site").toBeGreaterThan(0);
-    // Each call site's own object literal, from its `buildCompareArtifact({`
-    // opener to its closing `});`, must contain an `rpCalibration:` key.
-    const callSites = [...source.matchAll(/buildCompareArtifact\(\{[\s\S]*?\n\s*\}\);/g)];
-    expect(callSites).toHaveLength(callSiteCount);
-    for (const callSite of callSites) {
-      expect(callSite[0]).toMatch(/rpCalibration:/);
-    }
-  });
-});
-
 describe("RP_CALIBRATION_MEASUREMENT_PATH — the measurement the publisher attaches to the Compare page", () => {
   const measurement = existsSync(RP_CALIBRATION_MEASUREMENT_PATH) ? loadRpCalibrationMeasurement(RP_CALIBRATION_MEASUREMENT_PATH) : undefined;
 

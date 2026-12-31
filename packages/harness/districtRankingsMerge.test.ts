@@ -6,9 +6,6 @@
  * with recomputed verdicts. Everything after it is a refusal, a
  * carry-forward, or a never-invent-metadata pin.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { districtEventCategoryFinality } from "../core/districts/reservedSlots.js";
 import { reservedChampSlots } from "../core/districts/champReservedSlots.js";
@@ -27,8 +24,6 @@ import {
   reservedChampSlotsAtNow,
   type DistrictEventAwardInput,
 } from "./districtRankingsMerge.js";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 const GENERATION = "gen-merge-test";
 const COMPUTED_AT = "2026-03-14T12:00:00.000Z";
@@ -2209,23 +2204,6 @@ describe("recomputeDistrictVerdicts: the ceilings and floors count what is still
       expect(teamOf(out, "frc1").districtLock.status).toBe("locked");
       // The floors: award points landing on a rival change nothing.
       expect(locks(build(12))).toEqual(locks(out));
-    });
-
-    it("districtRankingsMerge.ts calls corroboratedCategoryFinality in exactly one place, inside publishedCategoryFinality, never calls districtEventCategoryFinality, and never reads the state's playoffs flag itself", () => {
-      // Checkouts on this machine are CRLF, so the source is normalised first.
-      const source = readFileSync(resolve(HERE, "districtRankingsMerge.ts"), "utf8").replace(/\r\n/g, "\n");
-      const code = source
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .split("\n")
-        .filter((line) => !line.trim().startsWith("//"))
-        .join("\n");
-      expect(code.split("corroboratedCategoryFinality(").length - 1).toBe(1);
-      expect(code.split("districtEventCategoryFinality(").length - 1).toBe(0);
-      const helper = /export function publishedCategoryFinality\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(code);
-      expect(helper).not.toBeNull();
-      expect(helper![1]).toContain("corroboratedCategoryFinality(");
-      // The playoffs flag is read by the rule in core and nowhere here.
-      expect(code).not.toContain("playoffsDone");
     });
   });
 });

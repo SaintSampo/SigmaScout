@@ -16,7 +16,6 @@
  * Break any link and a live pmf still appears, still parses, and is simply
  * wrong.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import {
@@ -191,25 +190,6 @@ describe("the D1 seed carries the RP mean shift (shape 16)", () => {
     expect(resumed.apply(moments, true)).not.toBe(moments);
     expect(resumed.apply(moments, true)).toEqual(RpMeanShiftAccumulator.fromState(RULES_2026, state).apply(moments, true));
   });
-
-  it("publish.ts collects the final season's shift and chains withRpMeanShift into the seed block (structural)", () => {
-    // The chain lives in `seedStateRows`, the helper the D1 seed is built from. The shift is read
-    // off the season's layer at the same instant, and rides the LEAGUE row.
-    // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
-    // structural regexes below are written for LF.
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const helper = /function seedStateRows\([\s\S]*?\n}\n/.exec(source);
-    expect(helper, "expected to find publish.ts's seedStateRows helper").not.toBeNull();
-    expect(helper![0]).toContain("layer.rpMeanShiftState()");
-    expect(helper![0]).toContain("withRpMeanShift(rows, rpMeanShift)");
-    // The seed loop feeds emitSeedSql the helper's rows, through the final season's memoized getter.
-    const seedLoop = /const stateRows = finalSeasonStateRows\.get\(algorithm\.id\);[\s\S]*?emitSeedSql\(/.exec(source);
-    expect(seedLoop, "expected to find publish.ts's seed-emission block").not.toBeNull();
-    expect(seedLoop![0]).toContain("const rows = stateRows();");
-    expect(source).toMatch(/emitSeedSql\(rows, /);
-    expect(source).toContain("memoizedSeedStateRows(algorithm, state, layerForAlgo, stamp)");
-    expect(source).toContain("finalSeasonStateRows = seasonStateRows;");
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -266,16 +246,6 @@ describe("the D1 seed carries the RP population (shape 17)", () => {
     const withoutPopulation = RpMomentsAccumulator.fromBeliefs(RULES_2026, readRpBeliefs(rows));
     expect(withoutPopulation.momentsFor(COLD, 130, 400)).not.toEqual(layer.rpAccumulator!.momentsFor(COLD, 130, 400));
     expect(withoutPopulation.momentsFor(THIN, 130, 400)).not.toEqual(layer.rpAccumulator!.momentsFor(THIN, 130, 400));
-  });
-
-  it("publish.ts chains withRpPopulation into seedStateRows (structural)", () => {
-    // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
-    // structural regexes below are written for LF.
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const helper = /function seedStateRows\([\s\S]*?\n}\n/.exec(source);
-    expect(helper, "expected to find publish.ts's seedStateRows helper").not.toBeNull();
-    expect(helper![0]).toContain("layer.rpPopulationState()");
-    expect(helper![0]).toContain("withRpPopulation(rows, rpPopulation)");
   });
 });
 

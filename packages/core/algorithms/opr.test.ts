@@ -19,7 +19,6 @@ import { standardDeviation } from "../scoring/expandingStats.js";
 import { TOTAL_METRIC_KEY, type MatchResult, type UpcomingMatch } from "./types.js";
 import { WalkForwardSimulator } from "../../harness/replay.js";
 import { BASE_PUBLISH_ALGORITHMS } from "../../harness/publish.js";
-import * as oprModule from "./opr.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "./demoTeams.js";
 
 function match(overrides: Partial<MatchResult> & Pick<MatchResult, "matchKey">): MatchResult {
@@ -323,18 +322,6 @@ describe("opr — end-to-end through WalkForwardSimulator (tracer)", () => {
 });
 
 describe("opr — public export surface", () => {
-  it("exports exactly the surviving symbols — no accidental re-export of retired season-pooled machinery, no accidental loss of a symbol epa.ts depends on", () => {
-    expect(Object.keys(oprModule).sort()).toEqual([
-      // No OPR_LOGISTIC_SCALE: a fixed scale would be the defect.
-      "OPR_FALLBACK_SCORE_SD",
-      "OPR_SCALE_DIVISOR_K",
-      "allianceObservation",
-      "opr",
-      "ratingEligibleTeams",
-      "solveEventOpr",
-    ]);
-  });
-
   it("identifies itself as opr, version 6.0.0+baseline", () => {
     expect(opr.id).toBe("opr");
     expect(opr.version).toBe("6.0.0+baseline");

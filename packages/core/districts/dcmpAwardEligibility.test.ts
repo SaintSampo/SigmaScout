@@ -3,7 +3,6 @@
  * from the one award model. Pure, synthetic, no
  * corpus.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   dcmpAwardEligibility,
@@ -171,14 +170,5 @@ describe("the weights come from the one award model", () => {
         expect(eligibilityWeight(season, tier, 0, ROOKIE)).toBeGreaterThan(0);
       }
     }
-  });
-});
-
-describe("dcmpAwardEligibility.ts imports", () => {
-  it("imports nothing from locks.js: no award prediction may reach a Locked verdict", () => {
-    const source = readFileSync(new URL("./dcmpAwardEligibility.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const specifiers = [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!);
-    expect(specifiers.length).toBeGreaterThan(0);
-    expect(specifiers.filter((specifier) => specifier.endsWith("locks.js"))).toEqual([]);
   });
 });

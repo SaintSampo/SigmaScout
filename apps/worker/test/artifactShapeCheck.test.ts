@@ -17,12 +17,6 @@
  *   2. REJECTION PARITY. Everything the guard rejects must degrade to a
  *      bootstrap merge exactly as a failed read-side zod parse does today.
  *
- *   3. STALE BLOCKS ARE INERT. An old event artifact in R2 can carry
- *      a `state` block, and one an earlier tick wrote can carry
- *      a `live` block; neither key is declared on any schema and nothing walks
- *      either, so whatever shape one is in, the guard passes the artifact and the
- *      merge emits neither key.
- *
  * WHY THE PUBLISHER IS LOADED BY RUNTIME `import()` ONLY: a static or even a
  * type-only import of `packages/harness/publish.ts` adds it to the Worker's
  * tsc program, and `packages/harness/r2Client.ts` (which it reaches) fails the
@@ -377,65 +371,5 @@ describe("the guard rejects exactly what the merges cannot survive, and rejectio
     const rejected = checkTeamSeasonArtifactShape({ ...offlineTeamSeasonArtifact(), metricHistory: 0 });
     expect(rejected).toBeUndefined();
     expect(publishedTeamBytes(mergeTeam(rejected))).toBe(publishedTeamBytes(mergeTeam(undefined)));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Group 4 — a stale `state` or `live` key is INERT, whatever shape it is in
-// ---------------------------------------------------------------------------
-
-/**
- * TWO GROUPS AND FOURTEEN CASES STOOD HERE. One mirrored
- * `EventArtifactSchema.state`'s `.catch(undefined)`, the other
- * `LiveEventArtifactSchema.live`'s: each enumerated the malformed
- * shapes its guard had to tolerate, because something downstream WALKED the
- * block's rows and a non-object row threw a raw `TypeError` out through the
- * tick's blanket catch — costing the event its publish every tick, forever.
- *
- * Nothing walks either block now, and neither key is declared on the schema, so
- * there is one claim left and it covers every shape at once: the guard passes the
- * artifact, the merge emits neither key, and the published bytes match the
- * zod-parsed path. Enumerating malformed shapes against a key nobody
- * dereferences would be testing zod.
- */
-describe("a stale `state` or `live` key of any shape is dropped, and the artifact is not", () => {
-  const stale: [string, Record<string, unknown>][] = [
-    ["a string at `state`", { state: "stale" }],
-    ["null at `state`", { state: null }],
-    ["a `state` whose rows are not an array", { state: { rows: {} } }],
-    ["a `state` with a non-object row", { state: { rows: [null] } }],
-    ["a WELL-FORMED-looking `state`", { state: { algorithmId: "spr", algorithmVersion: "9.9.9", snapshotShapeVersion: 1, rows: [{ scopeKind: "league", scopeKey: "l", stateJson: "{}" }] } }],
-    ["a string at `live`", { live: "stale" }],
-    ["a `live` whose rows are not an array", { live: { metricKeys: ["total"], rows: {} } }],
-    ["a WELL-FORMED `live`", { live: { metricKeys: ["total"], rows: [{ m: `${EVENT_KEY}_qm1`, t: [TEAMS[0]!], v: [[40]] }] } }],
-    ["BOTH at once", { state: { rows: [null] }, live: "stale" }],
-  ];
-
-  for (const [name, keys] of stale) {
-    it(`${name}: the guard accepts the artifact, the merge emits neither key, and every other key survives`, () => {
-      const raw = { ...offlineEventArtifact(), ...keys };
-      const guarded = checkLiveEventArtifactShape(json(raw));
-      expect(guarded).toBeDefined();
-      const merged = mergeEvent(guarded) as Record<string, unknown>;
-      expect(merged).not.toHaveProperty("state");
-      expect(merged).not.toHaveProperty("live");
-      expect(merged.alliances).toEqual((raw as Record<string, unknown>).alliances);
-      expect(merged.matches).toBeDefined();
-      expect(merged.teams).toBeDefined();
-    });
-  }
-
-  it("the merged artifact is byte-identical to the zod-parsed path, which strips the same undeclared keys", () => {
-    const raw = { ...offlineEventArtifact(), state: { rows: [null] }, live: { metricKeys: ["total"], rows: {} } };
-    expect(publishedEventBytes(mergeEvent(checkLiveEventArtifactShape(json(raw))))).toBe(publishedEventBytes(mergeEvent(EventArtifactSchema.parse(json(raw)))));
-  });
-
-  it("an absent key stays absent — neither the guard nor the merge adds one of its own", () => {
-    const raw = offlineEventArtifact();
-    expect(raw).not.toHaveProperty("state");
-    expect(raw).not.toHaveProperty("live");
-    const merged = mergeEvent(checkLiveEventArtifactShape(json(raw))) as Record<string, unknown>;
-    expect(merged).not.toHaveProperty("state");
-    expect(merged).not.toHaveProperty("live");
   });
 });

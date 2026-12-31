@@ -5,9 +5,6 @@
  * substitutions applied by hand, so a drifting adapter fails here rather than
  * only in a screenshot.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PLOT_W, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankBandExtent, rankSlotWidth, x } from "../../lib/simAxis.js";
 import { pointPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
@@ -155,14 +152,5 @@ describe("the verdict chart's geometry (sketch 025 variant A)", () => {
       LINE_RISE: 2,
       TICK_LABEL_DROP: 13,
     });
-  });
-});
-
-describe("the histogram reaches the shared geometry only through the adapter", () => {
-  it("never names the shared rank geometry module in DistrictPointHistogram.tsx, comments stripped, and imports the adapter", () => {
-    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "DistrictPointHistogram.tsx"), "utf8").replace(/\r\n/g, "\n");
-    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    expect(code).not.toMatch(/simAxis/);
-    expect(code).toContain('"./districtHistGeometry.js"');
   });
 });

@@ -32,23 +32,6 @@ describe("RootSearchSchema's default algorithm", () => {
     expect(EventSearchSchema.parse({}).algorithm).toBe("spr");
   });
 
-  // A PERMANENT regression proof: a retired algorithm id falls back to the
-  // current default via `.catch()` rather than erroring. Built from two
-  // segments rather than one quoted literal, to avoid typing a retired id
-  // in source.
-  it("the retired pre-rename id falls back to vpr via .catch(); the renamed id parses directly", () => {
-    const retiredAlgorithmId = "sigma" + "1";
-    expect(RootSearchSchema.parse({ algorithm: retiredAlgorithmId }).algorithm).toBe("spr");
-    expect(RootSearchSchema.parse({ algorithm: "spr" }).algorithm).toBe("spr");
-  });
-
-  // Same permanent regression proof for a different retired wire id
-  // (a bookmarked link carrying it must not 404 or blank the page).
-  it("the retired previous premier wire id falls back to the current default via .catch()", () => {
-    const retiredAlgorithmId = "b" + "pr";
-    expect(RootSearchSchema.parse({ algorithm: retiredAlgorithmId }).algorithm).toBe("spr");
-  });
-
   it("a garbage algorithm value falls back to the default", () => {
     expect(RootSearchSchema.parse({ algorithm: "not-a-real-algorithm" }).algorithm).toBe("spr");
   });
