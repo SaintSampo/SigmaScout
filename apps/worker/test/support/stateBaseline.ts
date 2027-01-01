@@ -1,29 +1,15 @@
 /**
- * Test-only helper: seeds one state-baseline marker row per algorithm id into
- * a hand-rolled `FakeD1Database`'s `event_cursor` map, at a given generation —
- * so a fake behaves, by default, like a Worker whose D1 already agrees with
- * the deployed algorithms manifest (the common case every pre-existing
- * `apps/worker/test/scheduled*.test.ts` fixture exercises). Without this, EVERY
- * test that drives `runTick` through a fresh `FakeD1Database()` would need its
- * own explicit marker-seeding call, because an absent
- * marker suspends folding rather than defaulting to "healthy".
+ * Seeds one state-baseline marker row per algorithm id into the fake D1's
+ * `event_cursor` map, at a given generation. A marker that agrees with the
+ * algorithms manifest is what lets a tick fold; an absent one suspends folding.
  *
- * See `packages/harness/stateBaseline.ts` for the shared key contract this
- * mirrors on the test side.
+ * See `packages/harness/stateBaseline.ts` for the key contract this mirrors.
  */
 import { stateBaselineEventKey } from "../../../../packages/harness/stateBaseline.js";
+import type { FakeEventCursorRow } from "./fakeD1.js";
 
-/** Structurally identical to every test file's own `FakeEventCursorRow` interface — passed in as a `Map` rather than imported as a type, so no test file needs to export its private interface just to call this helper. */
-export interface FakeEventCursorRowShape {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-/** Seeds `cursorMap` with one baseline marker per `algorithmIds` entry, at `generation`. Mutates `cursorMap` in place; call it before any test-specific cursor rows are set, so an explicit per-test cursor at a different key never collides. */
-export function seedStateBaselineMarkers(cursorMap: Map<string, FakeEventCursorRowShape>, algorithmIds: readonly string[], generation: string): void {
+/** Mutates `cursorMap` in place. Call it before any test-specific cursor rows are set, so an explicit per-test cursor at a different key never collides. */
+export function seedStateBaselineMarkers(cursorMap: Map<string, FakeEventCursorRow>, algorithmIds: readonly string[], generation: string): void {
   for (const id of algorithmIds) {
     const eventKey = stateBaselineEventKey(id);
     cursorMap.set(eventKey, {

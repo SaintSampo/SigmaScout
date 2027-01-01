@@ -11,13 +11,7 @@
  * publishing it under a name that asserts corpus-global provenance would be a
  * false attribution — so live rows carry no `coldStart` key at all, which this
  * file pins rather than tolerates.
- *
- * WHY THE PUBLISHER IS LOADED BY RUNTIME `import()` ONLY: a static or
- * type-only import of `packages/harness/publish.ts` adds it to the Worker's
- * tsc program, where `packages/harness/r2Client.ts` fails under
- * workers-types. A non-literal `import()` specifier keeps it out.
  */
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mergeEventArtifact, mergeTeamSeasonArtifact, playedRowFactsFor } from "../src/scheduled.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
@@ -31,14 +25,7 @@ import {
   type TeamSeasonArtifact,
 } from "../../../packages/harness/pageArtifacts.js";
 
-interface OfflinePublisher {
-  buildEventArtifact(params: unknown): EventArtifact;
-  buildTeamSeasonArtifact(params: unknown): TeamSeasonArtifact;
-  actualBonusFlagsForSeason(stream: readonly MatchResult[], season: number): Map<string, unknown>;
-}
-
-// `.href`, not the `URL` object: this file typechecks under workers-types.
-const publisher = (await import(fileURLToPath(new URL("../../../packages/harness/publish.ts", import.meta.url).href))) as OfflinePublisher;
+import { publisher } from "./support/offlinePublisher.js";
 
 /**
  * The published fields the Worker cannot derive, and why. `coldStart` is

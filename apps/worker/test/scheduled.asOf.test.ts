@@ -12,19 +12,15 @@
  *     logs one line and leaves the event "advanced", with the D1 rows and every
  *     other R2 object byte identical to a run whose as-of write succeeded.
  *
- * Fakes are duplicated rather than shared, this directory's convention (see
- * `scheduled.replay.test.ts`'s header). The breakdowns are real 2026 ones, so
- * the RP part of each tuple and the league's RP population are exercised.
+ * The breakdowns are real 2026 ones, so the RP part of each tuple and the
+ * league's RP population are exercised.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { D1Database } from "@cloudflare/workers-types";
 import { runTick } from "../src/scheduled.js";
 import { AsOfLiveWriteError, AsOfTickCapture, withoutOrphanRows, writeAsOfFolds, type AsOfModelView } from "../src/asOfCapture.js";
 import { SubrequestCounter } from "../src/subrequestCounter.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import { spr, type SprState } from "../../../packages/core/algorithms/spr.js";
 import { toLeakProofUpcoming } from "../../../packages/core/algorithms/leakProof.js";
-import { TOTAL_METRIC_KEY, type MatchResult } from "../../../packages/core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../../../packages/core/rankingPoints/rules.js";
 import { SigmaScoutLayer } from "../../../packages/harness/sigmaScoutLayer.js";
 import { AsOfSeasonCapture, type AsOfSeasonCaptureResult } from "../../../packages/harness/asOfCapture.js";
@@ -41,42 +37,26 @@ import {
   type AsOfTeamTuple,
 } from "../../../packages/harness/asOfState.js";
 import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
-import type { Env } from "../src/env.js";
 import { FakeD1Database, type FakeAlgorithmStateRow } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
-
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
+import { NOW_MS, SEASON, makeTbaFetchStub, openWindow, tickEnv, tickManifests } from "./support/tickFixtures.js";
+import { matchKeyOf, talentOf, toMatchResult, toTbaMatch, type MatchFixture as BaseMatchFixture } from "./support/matchFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fixture: two interleaved 2026 Regionals
 // ---------------------------------------------------------------------------
 
-const SEASON = 2026;
 const EVENT_A = "2026aaa";
 const EVENT_B = "2026bbb";
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
 const NOW_SEC = Math.floor(NOW_MS / 1000);
 const RULES = RP_RULE_MODULES[SEASON]!;
 const VARS = RULES.thresholdVariables.map((v) => v.name);
-const WINDOWS = [EVENT_A, EVENT_B].map((eventKey) => ({ eventKey, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: false }));
+const WINDOWS = [openWindow(EVENT_A), openWindow(EVENT_B)];
 const KEY_PARAMS = { algorithmId: spr.id, version: spr.version };
 
-interface MatchFixture {
-  readonly eventKey: string;
-  readonly matchNumber: number;
+interface MatchFixture extends BaseMatchFixture {
   /** Seconds after `NOW_SEC`: the match's TBA `actual_time`. */
   readonly offsetSec: number;
-  readonly redTeams: readonly string[];
-  readonly blueTeams: readonly string[];
-  readonly redScore: number;
-  readonly blueScore: number;
-  readonly redHub: number;
-  readonly blueHub: number;
-  readonly redTower: number;
-  readonly blueTower: number;
 }
 
 function fixture(eventKey: string, matchNumber: number, offsetSec: number, red: readonly string[], blue: readonly string[], scores: [number, number], hub: [number, number], tower: [number, number]): MatchFixture {
@@ -109,105 +89,22 @@ const TICKS: readonly { a: number; b: number }[] = [
 /** The order the Worker folds them in, which the offline arm must reproduce. */
 const FOLD_ORDER = [A1, B1, A2, A3, B2, A4];
 
-function matchKeyOf(f: MatchFixture): string {
-  return `${f.eventKey}_qm${f.matchNumber}`;
-}
-
 function sortTimeOf(f: MatchFixture): number {
   return (NOW_SEC + f.offsetSec) * 1000;
 }
 
-function breakdownOf(f: MatchFixture): unknown {
-  const side = (hub: number, tower: number) => ({
-    autoTowerPoints: Math.round(tower / 2),
-    endGameTowerPoints: tower - Math.round(tower / 2),
-    hubScore: { totalCount: hub },
-    energizedAchieved: hub >= 100,
-    superchargedAchieved: hub >= 360,
-    traversalAchieved: tower >= 40,
-  });
-  return { red: side(f.redHub, f.redTower), blue: side(f.blueHub, f.blueTower) };
-}
-
-function toTbaMatch(f: MatchFixture): unknown {
-  return {
-    key: matchKeyOf(f),
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: null,
-    actual_time: NOW_SEC + f.offsetSec,
-    winning_alliance: f.redScore > f.blueScore ? "red" : "blue",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore },
-    },
-    score_breakdown: breakdownOf(f),
-  };
-}
-
-/** The same match as the offline arm folds it: the fields the tick's own `toMatchResult` produces for it. */
-function toMatchResult(f: MatchFixture): MatchResult {
-  return {
-    matchKey: matchKeyOf(f),
-    eventKey: f.eventKey,
-    compLevel: "qm",
-    setNumber: 1,
-    matchNumber: f.matchNumber,
-    redTeams: f.redTeams,
-    blueTeams: f.blueTeams,
-    redSurrogates: [],
-    blueSurrogates: [],
-    redDqs: [],
-    blueDqs: [],
-    eventType: 0,
-    week: null,
-    winner: f.redScore > f.blueScore ? "red" : "blue",
-    redScore: f.redScore,
-    blueScore: f.blueScore,
-    redRpEarned: null,
-    blueRpEarned: null,
-    hasScoreBreakdown: true,
-    scoreBreakdownRaw: JSON.stringify(breakdownOf(f)),
-  };
-}
-
 let revealed = { a: 0, b: 0 };
 
-function makeTbaFetchStub(): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const matchesRoute = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesRoute) {
-      const eventKey = matchesRoute[1]!;
-      const list = eventKey === EVENT_A ? A_MATCHES.slice(0, revealed.a) : B_MATCHES.slice(0, revealed.b);
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? `etag-${eventKey}-${list.length}` : null) }, json: async () => list.map(toTbaMatch) };
-    }
-    const detailRoute = /\/event\/([^/]+)$/.exec(u);
-    if (detailRoute) {
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: detailRoute[1], name: detailRoute[1], year: SEASON, event_type: 0, start_date: "2026-08-01" }) };
-    }
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
+/** Every poll is a 200, so the event that did not move this tick is still read in full. */
+function revealingTbaStub() {
+  return makeTbaFetchStub((eventKey) => {
+    const list = eventKey === EVENT_A ? A_MATCHES.slice(0, revealed.a) : B_MATCHES.slice(0, revealed.b);
+    return { matches: list.map((f) => toTbaMatch(f, NOW_SEC + f.offsetSec)), etag: `etag-${eventKey}-${list.length}`, eventType: 0, season: SEASON, alwaysFresh: true };
   });
 }
 
-function makeEnv(d1: FakeD1Database, r2: FakeR2Bucket): Env {
-  r2.seed(LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows: WINDOWS }));
-  r2.seed(
-    ALGORITHMS_MANIFEST_KEY,
-    JSON.stringify({
-      schemaVersion: 1,
-      generation: "gen-1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-      algorithms: [{ id: "spr", version: spr.version, codeVersion: spr.version.split("+")[0]!, paramSetName: spr.version.split("+")[1] ?? "baseline" }],
-    })
-  );
-  return { DB: d1 as unknown as D1Database, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "spr" } as Env;
+function makeEnv(d1: FakeD1Database, r2: FakeR2Bucket) {
+  return tickEnv(tickManifests(WINDOWS, [spr]), d1, r2, "spr");
 }
 
 interface Drive {
@@ -223,7 +120,7 @@ async function drive(options: { seedSeason?: AsOfSeason; failAsOfPuts?: boolean;
   if (options.seedSeason !== undefined) r2.seed(asOfSeasonKey({ season: SEASON, ...KEY_PARAMS }), JSON.stringify(options.seedSeason));
   if (options.seedCorruptIndex === true) r2.seed(asOfIndexKey({ eventKey: EVENT_A, ...KEY_PARAMS }), "{ not json");
   if (options.failAsOfPuts === true) r2.failPutsWithPrefix = "v1/asof";
-  vi.stubGlobal("fetch", makeTbaFetchStub());
+  vi.stubGlobal("fetch", revealingTbaStub());
   const env = makeEnv(d1, r2);
   const rowsAfterTick: { a: number; b: number }[] = [];
   for (const [i, tick] of TICKS.entries()) {
@@ -268,13 +165,7 @@ function offlineCapture(matches: readonly MatchFixture[]): AsOfSeasonCaptureResu
     const prediction = spr.predict(state, toLeakProofUpcoming(result));
     state = spr.update(state, result);
     capture.onMatchComplete(result, state);
-    const roster = [...result.redTeams, ...result.blueTeams];
-    const metrics = spr.teamMetrics(state, roster);
-    const talent = new Map<string, number>();
-    for (const teamKey of roster) {
-      const total = metrics[teamKey]?.[TOTAL_METRIC_KEY]?.value;
-      if (total !== undefined) talent.set(teamKey, total);
-    }
+    const talent = talentOf(spr, state, [...result.redTeams, ...result.blueTeams]);
     capture.foldLayer(result, () => layer.foldPlayed(result, prediction, talent));
   }
   return capture.finish();
@@ -458,7 +349,7 @@ describe("scheduled.asOf — the as-of lock", () => {
       const seasonKey = asOfSeasonKey({ season: SEASON, ...KEY_PARAMS });
       const d1 = new FakeD1Database({ seedMarkers: ["spr"] });
       const r2 = new FakeR2Bucket();
-      vi.stubGlobal("fetch", makeTbaFetchStub());
+      vi.stubGlobal("fetch", revealingTbaStub());
       revealed = { a: 1, b: 1 };
       const env = makeEnv(d1, r2);
       r2.beforePut = async (key) => {

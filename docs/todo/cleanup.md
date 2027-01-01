@@ -32,7 +32,12 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] Remove the superseded calibration baselines (`-09g`, `-09h`) and the attribution record.
       `rp-attribution-2026-09.json` is deleted whole, with its schema and tests: nothing could
       write it any more. `docs/models/rp-attribution.md` keeps the figures. About 7,900 lines.
-- [ ] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.
+- [x] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.
+      About 2,600 lines shorter, same tests. Shared pieces: `packages/harness/publishTestKit.ts`
+      and `apps/worker/test/support/`.
+- [ ] `scheduled.district.test.ts`, "publishes ONE MORE points slot once the live event's Impact
+      award is posted": the body never calls its inner function, so it asserts nothing. Fix or
+      delete. `liveAlgorithmTier.test.ts` still has its own copies of the shared tick fixtures.
 - [ ] Fold the four staged walk tests in `scripts/` into one corpus command. They skip on CI.
 - [ ] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
       whitepaper format.

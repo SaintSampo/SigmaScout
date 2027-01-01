@@ -1,17 +1,15 @@
 /**
- * The shared answer a tick test's TBA `fetch` stub gives to the two official data
- * endpoints the live event pass polls:
- * `/event/{key}/rankings` and `/event/{key}/alliances`.
+ * The answer a tick test's TBA `fetch` stub gives to the two official data
+ * endpoints the live event pass polls: `/event/{key}/rankings` and
+ * `/event/{key}/alliances`.
  *
- * Every tick test file builds its own stub, and each stub answers an unknown URL
- * with a 404 or a throw, which `tbaFetch` turns into a failed poll. Once the pass
- * asks for rankings and alliances, every fold tick in those files would log a
- * failure row and a warn line that has nothing to do with what the test is about.
- * Calling this FIRST in a stub keeps those ticks quiet: a 200 whose body is a bare
+ * A stub that answered them with a 404 or a throw would make every fold tick log
+ * a failure row and a warn line that has nothing to do with what the test is
+ * about. Calling this first keeps those ticks quiet: a 200 whose body is a bare
  * `null` (TBA's real answer for an event with no ranking structure) and no ETag,
  * so the pass parses it, finds nothing to write and stores nothing.
  *
- * A test that exercises the new behaviour builds its own records instead.
+ * A test that exercises rankings or alliances serves its own records instead.
  */
 
 /** The response shape the existing stubs return, structurally. */

@@ -2,12 +2,12 @@
  * The tick refuses to fold against stale D1 state, and
  * its match order agrees with the offline publisher's own total order.
  *
- * Drives `runTick` with injected fakes for D1/R2/KV and a stubbed `fetch` —
+ * Drives `runTick` with injected fakes for D1 and R2 and a stubbed `fetch` —
  * no network, no wrangler. The fakes come from `support/`.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
+import { ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
 import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js";
@@ -15,43 +15,19 @@ import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
-import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
-
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
-
-// THE FAKE KV BINDING IS GONE: the Worker reads both
-// manifests straight from R2, so every `makeEnv` below seeds them into the R2
-// fake instead of into a second store that production never wrote to.
+import { NOW_MS, SEASON, RED_TEAMS, BLUE_TEAMS, algorithmsManifest, makeTbaFetchStub, openWindow, tbaMatch, tickEnv, tickManifests, twoMatchEventRecord, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, liveAlgorithmIds = "spr"): Env {
   return tickEnv(manifests, d1, r2, liveAlgorithmIds);
 }
-
-// ---------------------------------------------------------------------------
-// Manifest / TBA fixtures
-// ---------------------------------------------------------------------------
 
 /** The one algorithms-manifest generation every fixture below publishes, unless a test deliberately wants a different one. */
 const MANIFEST_GENERATION = "gen-1";
 /** A generation that is deliberately NOT `MANIFEST_GENERATION` — a stale marker. */
 const STALE_GENERATION = "gen-0";
 
-function algorithmsManifest(): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: MANIFEST_GENERATION,
-    computedAt: "2026-08-22T00:00:00.000Z",
-    algorithms: [{ id: "spr", version: spr.version, codeVersion: spr.version.split("+")[0]!, paramSetName: spr.version.split("+")[1] ?? "baseline" }],
-  });
-}
-
 function makeManifests(windows: readonly WindowFixture[]): Map<string, string> {
-  return new Map([
-    [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
-    [ALGORITHMS_MANIFEST_KEY, algorithmsManifest()],
-  ]);
+  return tickManifests(windows, [spr], MANIFEST_GENERATION);
 }
 
 /** Seeds `d1` with a state-baseline marker for `spr` at `MANIFEST_GENERATION` — the healthy control-arm state every OTHER test file in this directory defaults to, opted into explicitly here. */
@@ -59,25 +35,10 @@ function seedHealthyMarker(d1: FakeD1Database): void {
   seedStateBaselineMarkers(d1.eventCursors, ["spr"], MANIFEST_GENERATION);
 }
 
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
 const NOW_SEC = Math.floor(NOW_MS / 1000);
-const SEASON = 2026;
 const EVENT_KEY = "2026casj";
-const WINDOW: WindowFixture = { eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-const PROBE_WINDOW: WindowFixture = { eventKey: "2026probe", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: true };
-
-/** One played match plus one upcoming match at a different pair of teams — mirrors `scheduled.test.ts`'s identically-named helper. */
-function twoMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
-  return {
-    etag,
-    eventType: 0,
-    season: SEASON,
-    matches: [
-      tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: NOW_SEC - 60 }),
-      tbaMatch({ key: `${eventKey}_qm2`, eventKey, matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: NOW_SEC + 3600 }),
-    ],
-  };
-}
+const WINDOW = openWindow(EVENT_KEY);
+const PROBE_WINDOW = openWindow("2026probe", { inferred: true });
 
 /** Three played matches, all before `NOW_MS`, at the SAME roster — the fixture the cursor-anchor tests fold against. */
 function threeMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
@@ -335,7 +296,7 @@ describe("runTick — the nothing-live tick and the probe-only tick issue no ext
 
 describe("runTick — an event of another season than the state in D1", () => {
   const NEXT_SEASON_KEY = "2027casj";
-  const NEXT_SEASON_WINDOW: WindowFixture = { eventKey: NEXT_SEASON_KEY, season: 2027, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+  const NEXT_SEASON_WINDOW = openWindow(NEXT_SEASON_KEY, { season: 2027 });
 
   it("is refused and logged, with no state write and no put, while an event of the state's season still folds", async () => {
     const manifests = makeManifests([WINDOW, NEXT_SEASON_WINDOW]);
@@ -366,7 +327,7 @@ describe("runTick — an event of another season than the state in D1", () => {
 
   it("folds once the manifest says the state belongs to that season", async () => {
     const manifests = makeManifests([NEXT_SEASON_WINDOW]);
-    manifests.set(ALGORITHMS_MANIFEST_KEY, JSON.stringify({ ...JSON.parse(algorithmsManifest()), stateSeason: 2027 }));
+    manifests.set(ALGORITHMS_MANIFEST_KEY, JSON.stringify({ ...JSON.parse(algorithmsManifest([spr], MANIFEST_GENERATION)), stateSeason: 2027 }));
     const d1 = new FakeD1Database({ seedMarkers: [] });
     seedHealthyMarker(d1);
     const r2 = new FakeR2Bucket();

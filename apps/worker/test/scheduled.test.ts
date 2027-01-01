@@ -1,17 +1,16 @@
 /**
- * Drives `runTick` with injected fakes for D1/R2/KV and a stubbed `fetch` —
+ * Drives `runTick` with injected fakes for D1 and R2 and a stubbed `fetch` —
  * no network, no wrangler. Covers the nothing-live early exit,
  * state-before-artifact ordering, idempotent repeats, overlapping-invocation
  * folding, per-event error confinement (rejecting write / throwing poll),
  * concurrent live events, and the global-rebuild triggers.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runTick, touchedTeamsRowMetrics, touchedEventTeamMetrics } from "../src/scheduled.js";
+import { buildAlgorithmModules, runTick, touchedTeamsRowMetrics, touchedEventTeamMetrics } from "../src/scheduled.js";
 import type { TickResult } from "../src/scheduled.js";
 import { reportTick } from "../src/tickLog.js";
 import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js";
 import { checkLiveEventArtifactShape, checkTeamSeasonArtifactShape } from "../src/artifactShapeCheck.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import {
   artifactKey,
   decodeTeamsRowMetrics,
@@ -30,61 +29,104 @@ import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { EVENT_LEASE_TTL_MS } from "../src/eventLease.js";
 import { FakeD1Database, type FakeEventCursorRow, type SharedLogEntry } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
-import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
+import { NOW_MS, SEASON, RED_TEAMS, BLUE_TEAMS, emptyResponse, makeTbaFetchStub, openWindow, tbaMatch, tickEnv, tickManifests, twoMatchEventRecord, type TbaEventRecord, type TbaFetch, type WindowFixture } from "./support/tickFixtures.js";
 
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
-
-// THE FAKE KV BINDING IS GONE: the Worker reads both
-// manifests straight from R2, so every `makeEnv` below seeds them into the R2
-// fake instead of into a second store that production never wrote to.
-
-// Every `makeManifests` call site in this file uses the default OPR-ONLY manifest,
-// so `LIVE_ALGORITHM_IDS: "opr"` keeps assertions exercising a non-empty
-// live tier -- an empty tier throws EmptyLiveAlgorithmTierError.
+// OPR alone is live, so every assertion runs against a non-empty live tier
+// (an empty one throws EmptyLiveAlgorithmTierError).
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
   return tickEnv(manifests, d1, r2, "opr");
 }
 
-// ---------------------------------------------------------------------------
-// Manifest / TBA fixtures
-// ---------------------------------------------------------------------------
-
-function algorithmsManifest(ids: readonly string[] = ["opr"]): string {
-  const algorithms = ids.map((id) => {
-    if (id === "opr") return { id: "opr", version: "3.1.0+baseline", codeVersion: "3.0.0", paramSetName: "baseline" };
-    if (id === "epa") return { id: "epa", version: "1.0.0+baseline", codeVersion: "1.0.0", paramSetName: "baseline" };
-    return { id: "vpr", version: "2.0.0+test", codeVersion: "2.0.0", paramSetName: "test" };
-  });
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
-}
-
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
-const SEASON = 2026;
-
-const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
-
-/** One played match plus one unplayed "upcoming" match at a DIFFERENT pair of teams — keeps `eventComplete` false (disables the event-boundary global-rebuild trigger) without perturbing `touchedTeams` (derived only from newly-folded matches). */
-function twoMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
-  return {
-    etag,
-    eventType: 0, // Regional — RP-eligible tier, though these opr-only manifests never model RP
-    season: SEASON,
-    matches: [
-      tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 }),
-      tbaMatch({ key: `${eventKey}_qm2`, eventKey, matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: Math.floor(NOW_MS / 1000) + 3600 }),
-    ],
-  };
-}
+/** Not the modules' own versions: `runTick` keys every artifact by the live module, never by the manifest. */
+const MANIFEST_VERSIONS: Readonly<Record<string, string>> = { opr: "3.1.0+baseline", epa: "1.0.0+baseline" };
 
 function makeManifests(windows: readonly WindowFixture[], algorithmIds: readonly string[] = ["opr"]): Map<string, string> {
+  return tickManifests(windows, algorithmIds.map((id) => ({ id, version: MANIFEST_VERSIONS[id]! })));
+}
+
+const NOW_SEC = Math.floor(NOW_MS / 1000);
+const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
+
+const WINDOW_A = openWindow("2026aaaa");
+const WINDOW_B = openWindow("2026bbbb");
+/** Open two hours past the tick, so a second tick a minute later is still inside it. */
+const LIVE_WINDOW = openWindow("2026casj", { endMs: NOW_MS + 7_200_000 });
+
+/** Two events with the same teams, each with one played and one upcoming match. */
+function twoEvents(): Map<string, TbaEventRecord> {
   return new Map([
-    [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
-    [ALGORITHMS_MANIFEST_KEY, algorithmsManifest(algorithmIds)],
+    ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
+    ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
   ]);
 }
 
+/** One played match and nothing upcoming, so the event is complete once it folds. */
+function oneMatchEventRecord(eventKey: string, eventType = 0): TbaEventRecord {
+  return { etag: "etag-1", eventType, season: SEASON, matches: [tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: NOW_SEC - 60 })] };
+}
+
+/** The TBA stub over `events`, except that a URL matching `pattern` gets a bare `status`. */
+function stubWithStatus(events: Map<string, TbaEventRecord>, pattern: RegExp, status: number) {
+  const base = makeTbaFetchStub(events);
+  return vi.fn<TbaFetch>(async (url, init) => (pattern.test(String(url)) ? emptyResponse(status) : base(url, init)));
+}
+
+const OPR_KEY = { algorithmId: "opr", version: opr.version };
+const TEAMS_KEY = artifactKey({ page: "teams", year: SEASON, ...OPR_KEY });
+const eventKeyOf = (eventKey: string): string => artifactKey({ page: "event", eventKey, ...OPR_KEY });
+const teamKeyOf = (teamKey: string): string => artifactKey({ page: "team", teamKey, year: SEASON, ...OPR_KEY });
+
+/** The stamp and identity every artifact seeded into R2 below starts with. */
+const SEEDED = { schemaVersion: 1, generation: "gen-0", computedAt: "2026-08-01T00:00:00.000Z", algorithmId: "opr", algorithmVersion: opr.version };
+
+/** The JSON log lines a console spy saw with this `msg`. */
+function linesNamed(spy: { mock: { calls: unknown[][] } }, msg: string): Record<string, unknown>[] {
+  return spy.mock.calls
+    .map((call) => {
+      try {
+        return JSON.parse(String(call[0])) as Record<string, unknown>;
+      } catch {
+        return undefined;
+      }
+    })
+    .filter((line): line is Record<string, unknown> => line !== undefined && line.msg === msg);
+}
+
+function stateJsonByRow(d1: FakeD1Database): Record<string, string> {
+  return Object.fromEntries([...d1.algorithmState].map(([key, row]) => [key, row.state_json]).sort(([a], [b]) => a!.localeCompare(b!)));
+}
+
+/** Holds every `algorithm_state` write for 300 ms, long enough for a second fold to read stale state if nothing stops it. */
+function holdStateWrites(d1: FakeD1Database): void {
+  const realBatch = d1.batch.bind(d1);
+  d1.batch = async (statements) => {
+    if (statements.some((stmt) => stmt.sql.includes("INSERT INTO algorithm_state"))) await new Promise((resolve) => setTimeout(resolve, 300));
+    return realBatch(statements);
+  };
+}
+
+/** The reference two folds must match: event A alone in one tick, then B alone in the next, on one database and one bucket. */
+async function foldOneAfterTheOther(algorithmIds: readonly string[] = ["opr"]): Promise<{ d1: FakeD1Database; r2: FakeR2Bucket }> {
+  const d1 = new FakeD1Database();
+  const r2 = new FakeR2Bucket();
+  vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
+  const tickA = await runTick(makeEnv(makeManifests([WINDOW_A], algorithmIds), d1, r2), { nowMs: NOW_MS });
+  const tickB = await runTick(makeEnv(makeManifests([WINDOW_B], algorithmIds), d1, r2), { nowMs: NOW_MS });
+  expect([tickA.eventsAdvanced, tickB.eventsAdvanced]).toEqual([1, 1]);
+  return { d1, r2 };
+}
+
+/** `buildAlgorithmModules`, counting its calls. The live tier passes through unchanged. */
+function countingModuleBuilder(): { builder: typeof buildAlgorithmModules; count: () => number } {
+  let count = 0;
+  return {
+    builder: (manifest, liveAlgorithmIds) => {
+      count++;
+      return buildAlgorithmModules(manifest, liveAlgorithmIds);
+    },
+    count: () => count,
+  };
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -120,8 +162,7 @@ describe("runTick — nothing live", () => {
 
 describe("runTick — one live event, one new match", () => {
   it("writes state before any artifact put, exactly ONE event artifact put, and zero team puts", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const sharedLog: SharedLogEntry[] = [];
     const d1 = new FakeD1Database({ sharedLog: sharedLog });
     const r2 = new FakeR2Bucket(sharedLog);
@@ -138,14 +179,13 @@ describe("runTick — one live event, one new match", () => {
     // each touched team gets its own artifact, so both are set aside here and
     // asserted by name below. What this test pins is that there is exactly ONE
     // EVENT put.
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const isTeamPut = (key: string) => key.startsWith("v1/team/");
-    expect(r2.puts.filter((p) => p.key !== teamsPutKey && !isTeamPut(p.key))).toHaveLength(1);
-    expect(r2.puts.filter((p) => p.key === teamsPutKey)).toHaveLength(1);
+    expect(r2.puts.filter((p) => p.key !== TEAMS_KEY && !isTeamPut(p.key))).toHaveLength(1);
+    expect(r2.puts.filter((p) => p.key === TEAMS_KEY)).toHaveLength(1);
 
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026casj");
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
-    const teamPutKeys = ALL_TEAMS.map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "opr", version: opr.version }));
+    const teamPutKeys = ALL_TEAMS.map((teamKey) => teamKeyOf(teamKey));
     expect(new Set(r2.puts.filter((p) => isTeamPut(p.key)).map((p) => p.key))).toEqual(new Set(teamPutKeys));
     // ONE object keyed by this EVENT. A team artifact is keyed by team and season so it is
     // outside this filter by construction. Asserted by equality, so any second
@@ -179,8 +219,7 @@ describe("runTick — one live event, one new match", () => {
 
 describe("runTick — idempotency", () => {
   it("a second identical tick against an unchanged TBA payload performs zero further state writes and zero further puts", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([LIVE_WINDOW]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     const tbaEvents = new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]);
@@ -202,7 +241,7 @@ describe("runTick — idempotency", () => {
 
 describe("runTick — overlapping invocations", () => {
   it("folds a match exactly once even when two runTick calls race against the same fakes", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+    const window = openWindow("2026casj");
 
     // Baseline: a single, non-overlapping tick's resulting state.
     const baselineManifests = makeManifests([window]);
@@ -229,16 +268,10 @@ describe("runTick — overlapping invocations", () => {
 
 describe("runTick — per-event error confinement", () => {
   it("a rejecting state write for one event yields zero artifact puts for it, while the other live event still completes", async () => {
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([windowA, windowB]);
+    const manifests = makeManifests([WINDOW_A, WINDOW_B]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const tbaEvents = new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
     d1.rejectNextBatchWith = new Error("simulated D1 batch failure"); // consumed by the FIRST batch() call (event A, rotation offset 0)
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
@@ -250,24 +283,11 @@ describe("runTick — per-event error confinement", () => {
   });
 
   it("a throwing TBA poll for one event is recorded as failed, and the other live event still completes", async () => {
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([windowA, windowB]);
+    const manifests = makeManifests([WINDOW_A, WINDOW_B]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
-    const fetchMock = vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      if (u.includes("/event/2026aaaa/matches")) {
-        return { status: 500, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      const stub = makeTbaFetchStub(new Map([["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")]]));
-      const stubFn = stub as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
-      return stubFn(url, init);
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", stubWithStatus(new Map([["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")]]), /\/event\/2026aaaa\/matches$/, 500));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
@@ -285,16 +305,10 @@ describe("runTick — per-event error confinement", () => {
  */
 describe("runTick — two concurrent live events", () => {
   it("folds and publishes BOTH in a single tick, with no second tick needed", async () => {
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([windowA, windowB]);
+    const manifests = makeManifests([WINDOW_A, WINDOW_B]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const tbaEvents = new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
     const tick = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
@@ -315,35 +329,25 @@ describe("runTick — two concurrent live events", () => {
     // roughly 300 ms before A's. 400 ms rather than 250 ms leaves the assertion
     // a margin over the TBA client's 100 ms spacing between request starts.
     const SLOW_MS = 400;
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([windowA, windowB]);
+    const manifests = makeManifests([WINDOW_A, WINDOW_B]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const tbaEvents = new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
-    const stub = makeTbaFetchStub(tbaEvents) as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
-    const slowStub = vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
+    const tbaEvents = twoEvents();
+    const stub = makeTbaFetchStub(tbaEvents);
+    const slowStub = vi.fn<TbaFetch>(async (url, init) => {
       if (/\/event\/2026aaaa\/matches$/.test(String(url))) await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
       return stub(url, init);
     });
     vi.stubGlobal("fetch", slowStub);
 
-    let constructionCount = 0;
-    const { buildAlgorithmModules: realBuildAlgorithmModules } = await import("../src/scheduled.js");
-    const countingBuilder = (manifest: Parameters<typeof realBuildAlgorithmModules>[0], liveAlgorithmIds: Parameters<typeof realBuildAlgorithmModules>[1]) => {
-      constructionCount++;
-      return realBuildAlgorithmModules(manifest, liveAlgorithmIds);
-    };
+    const modules = countingModuleBuilder();
 
-    const tick = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, ingestClock: Date.now, buildAlgorithmModules: countingBuilder });
+    const tick = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, ingestClock: Date.now, buildAlgorithmModules: modules.builder });
 
     expect(tick.eventsAdvanced).toBe(2);
     expect(tick.eventsFailed).toBe(0);
     // The memoized promise: two events asking for the algorithm context at once still build the modules once.
-    expect(constructionCount).toBe(1);
+    expect(modules.count()).toBe(1);
 
     const matchesObservedAt = (eventKey: string): number => {
       const row = d1.ingestLog.rows.find((r) => r.eventKey === eventKey && r.kind === "endpoint" && r.subject === "matches");
@@ -360,34 +364,16 @@ describe("runTick — two concurrent live events", () => {
     // fixture events share their teams too. The state write is held for 300 ms,
     // so without the tick's state lock event B would read the state before A's
     // write landed and its own write would erase A's contribution.
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const algorithmIds = ["opr", "epa"];
-    const tbaEvents = () =>
-      new Map([
-        ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-        ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-      ]);
-    const stateJsonByRow = (d1: FakeD1Database): Record<string, string> =>
-      Object.fromEntries([...d1.algorithmState].map(([key, row]) => [key, row.state_json]).sort(([a], [b]) => a!.localeCompare(b!)));
 
     // Reference: A alone in one tick, then B alone in the next, on one database.
-    const sequentialD1 = new FakeD1Database();
-    const sequentialR2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const tickA = await runTick(makeEnv(makeManifests([windowA], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    const tickB = await runTick(makeEnv(makeManifests([windowB], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    expect(tickA.eventsAdvanced + tickB.eventsAdvanced).toBe(2);
+    const { d1: sequentialD1 } = await foldOneAfterTheOther(algorithmIds);
 
     // Both in ONE tick, with every state write held for 300 ms.
     const concurrentD1 = new FakeD1Database();
-    const realBatch = concurrentD1.batch.bind(concurrentD1);
-    concurrentD1.batch = async (statements) => {
-      if (statements.some((stmt) => stmt.sql.includes("INSERT INTO algorithm_state"))) await new Promise((resolve) => setTimeout(resolve, 300));
-      return realBatch(statements);
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB], algorithmIds), concurrentD1, new FakeR2Bucket()), { nowMs: NOW_MS });
+    holdStateWrites(concurrentD1);
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B], algorithmIds), concurrentD1, new FakeR2Bucket()), { nowMs: NOW_MS });
     expect(tick.eventsAdvanced).toBe(2);
     expect(tick.eventsFailed).toBe(0);
 
@@ -402,52 +388,20 @@ describe("runTick — overlapping invocations", () => {
   // them folding the SAME event twice; the event lease stops a new tick touching
   // any window an older tick still holds, so two invocations never rewrite the
   // league row at once.
-  const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-  const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-  const tbaEvents = () =>
-    new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
-  const stateJsonByRow = (d1: FakeD1Database): Record<string, string> =>
-    Object.fromEntries([...d1.algorithmState].map(([key, row]) => [key, row.state_json]).sort(([a], [b]) => a!.localeCompare(b!)));
   const iso = (ms: number): string => new Date(ms).toISOString();
-  /** Holds every `algorithm_state` write for 300 ms. */
-  const holdStateWrites = (d1: FakeD1Database): void => {
-    const realBatch = d1.batch.bind(d1);
-    d1.batch = async (statements) => {
-      if (statements.some((stmt) => stmt.sql.includes("INSERT INTO algorithm_state"))) await new Promise((resolve) => setTimeout(resolve, 300));
-      return realBatch(statements);
-    };
-  };
-  const linesNamed = (spy: { mock: { calls: unknown[][] } }, msg: string): Record<string, unknown>[] =>
-    spy.mock.calls
-      .map((call) => {
-        try {
-          return JSON.parse(String(call[0])) as Record<string, unknown>;
-        } catch {
-          return undefined;
-        }
-      })
-      .filter((line): line is Record<string, unknown> => line !== undefined && line.msg === msg);
 
   it("a tick started while another still holds both events skips them both: no TBA request, no write, and the state equals the sequential reference", async () => {
     const algorithmIds = ["opr", "epa"];
 
     // Reference: A alone in one tick, then B alone in the next, on one database.
-    const sequentialD1 = new FakeD1Database();
-    const sequentialR2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const tickA = await runTick(makeEnv(makeManifests([windowA], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    const tickB = await runTick(makeEnv(makeManifests([windowB], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    expect(tickA.eventsAdvanced + tickB.eventsAdvanced).toBe(2);
+    const { d1: sequentialD1 } = await foldOneAfterTheOther(algorithmIds);
 
     // Two invocations on ONE database and ONE bucket, tick 1's state writes held 300 ms.
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     holdStateWrites(d1);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const env = makeEnv(makeManifests([windowA, windowB], algorithmIds), d1, r2);
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
+    const env = makeEnv(makeManifests([WINDOW_A, WINDOW_B], algorithmIds), d1, r2);
 
     const tick1 = runTick(env, { nowMs: NOW_MS, tickId: "tick-1" });
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -479,9 +433,9 @@ describe("runTick — overlapping invocations", () => {
     const leasedAtMs = NOW_MS - 30_000;
     d1.eventLease.rows.set("2026aaaa", { tickId: "other-tick", leasedAt: iso(leasedAtMs), expiresAt: iso(leasedAtMs + EVENT_LEASE_TTL_MS) });
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
 
     expect(tick.eventsAdvanced).toBe(1);
     expect(tick.eventsSkippedInFlight).toBe(1);
@@ -500,9 +454,9 @@ describe("runTick — overlapping invocations", () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     d1.eventLease.rows.set("2026aaaa", { tickId: "other-tick", leasedAt: iso(NOW_MS - EVENT_LEASE_TTL_MS - 1), expiresAt: iso(NOW_MS - 1) });
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
 
     expect(tick.eventsAdvanced).toBe(2);
     expect(tick.eventsSkippedInFlight).toBe(0);
@@ -514,9 +468,9 @@ describe("runTick — overlapping invocations", () => {
     const r2 = new FakeR2Bucket();
     d1.eventLease.rejectWith = new Error("D1_ERROR: no such table: event_lease");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
 
     expect(tick.eventsAdvanced).toBe(2);
     expect(tick.eventsSkippedInFlight).toBe(0);
@@ -528,18 +482,14 @@ describe("runTick — overlapping invocations", () => {
     // frc1 plays qm1 at both fixture events. Every frc1 team page write is held
     // 300 ms, so without the team page lock the second event would read the page
     // before the first event's write landed and its own write would drop it.
-    const frc1Key = artifactKey({ page: "team", teamKey: "frc1", year: SEASON, algorithmId: "opr", version: opr.version });
+    const frc1Key = teamKeyOf("frc1");
     const comparable = (body: string): Record<string, unknown> => {
       const { generation: _generation, computedAt: _computedAt, ...rest } = JSON.parse(body) as Record<string, unknown>;
       return rest;
     };
 
     // Reference: A alone in one tick, then B alone in the next, on one pair.
-    const sequentialD1 = new FakeD1Database();
-    const sequentialR2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    expect((await runTick(makeEnv(makeManifests([windowA]), sequentialD1, sequentialR2), { nowMs: NOW_MS })).eventsAdvanced).toBe(1);
-    expect((await runTick(makeEnv(makeManifests([windowB]), sequentialD1, sequentialR2), { nowMs: NOW_MS })).eventsAdvanced).toBe(1);
+    const { r2: sequentialR2 } = await foldOneAfterTheOther();
     const reference = await (await sequentialR2.get(frc1Key))!.text();
 
     // Both in ONE tick, every frc1 team page put held 300 ms.
@@ -548,8 +498,8 @@ describe("runTick — overlapping invocations", () => {
     r2.beforePut = async (key) => {
       if (key.startsWith("v1/team/frc1/")) await new Promise((resolve) => setTimeout(resolve, 300));
     };
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB]), d1, r2), { nowMs: NOW_MS });
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2), { nowMs: NOW_MS });
 
     expect(tick.eventsAdvanced).toBe(2);
     const body = await (await r2.get(frc1Key))!.text();
@@ -564,9 +514,9 @@ describe("runTick — overlapping invocations", () => {
     const r2 = new FakeR2Bucket();
     const heldFrom = Date.now();
     d1.eventLease.rows.set("#fold", { tickId: "other-tick", leasedAt: iso(heldFrom), expiresAt: iso(heldFrom + 600) });
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    const tick = await runTick(makeEnv(makeManifests([windowA]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1" });
 
     expect(tick.eventsAdvanced).toBe(1);
     expect(tick.eventsFailed).toBe(0);
@@ -580,9 +530,9 @@ describe("runTick — overlapping invocations", () => {
     const r2 = new FakeR2Bucket();
     d1.eventLease.rows.set("#fold", { tickId: "other-tick", leasedAt: iso(Date.now()), expiresAt: iso(Date.now() + 3_600_000) });
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    const tick = await runTick(makeEnv(makeManifests([windowA]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1", deadlineMs: Date.now() + 400 });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A]), d1, r2), { nowMs: NOW_MS, tickId: "tick-1", deadlineMs: Date.now() + 400 });
 
     expect(tick.eventsFailed).toBe(1);
     expect(tick.eventsAdvanced).toBe(0);
@@ -603,18 +553,13 @@ describe("runTick — overlapping invocations", () => {
     // fold lease makes the second invocation's Phase A wait for the first's, so
     // B's league write starts from A's instead of erasing it.
     const algorithmIds = ["opr", "epa"];
-    const sequentialD1 = new FakeD1Database();
-    const sequentialR2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const tickA = await runTick(makeEnv(makeManifests([windowA], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    const tickB = await runTick(makeEnv(makeManifests([windowB], algorithmIds), sequentialD1, sequentialR2), { nowMs: NOW_MS });
-    expect(tickA.eventsAdvanced + tickB.eventsAdvanced).toBe(2);
+    const { d1: sequentialD1 } = await foldOneAfterTheOther(algorithmIds);
 
     const d1 = new FakeD1Database();
     holdStateWrites(d1);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
-    const env1 = makeEnv(makeManifests([windowA], algorithmIds), d1, new FakeR2Bucket());
-    const env2 = makeEnv(makeManifests([windowB], algorithmIds), d1, new FakeR2Bucket());
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
+    const env1 = makeEnv(makeManifests([WINDOW_A], algorithmIds), d1, new FakeR2Bucket());
+    const env2 = makeEnv(makeManifests([WINDOW_B], algorithmIds), d1, new FakeR2Bucket());
 
     const tick1 = runTick(env1, { nowMs: NOW_MS, tickId: "tick-1" });
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -633,13 +578,6 @@ describe("runTick — overlapping invocations", () => {
 describe("runTick — one-event webhook tick", () => {
   // A TBA webhook names one event. The tick it starts folds that event only,
   // never touches another, and leaves the cron's rotation offset alone.
-  const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-  const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-  const tbaEvents = () =>
-    new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
   /** The row `writeTickMeta` writes, with a rotation offset of 1 and a fixed stamp. */
   const seededMeta = (): FakeEventCursorRow => ({
     event_key: TICK_META_EVENT_KEY,
@@ -648,25 +586,15 @@ describe("runTick — one-event webhook tick", () => {
     last_polled_at: null,
     last_advanced_at: "2026-08-22T11:00:00.000Z",
   });
-  const linesNamed = (spy: { mock: { calls: unknown[][] } }, msg: string): Record<string, unknown>[] =>
-    spy.mock.calls
-      .map((call) => {
-        try {
-          return JSON.parse(String(call[0])) as Record<string, unknown>;
-        } catch {
-          return undefined;
-        }
-      })
-      .filter((line): line is Record<string, unknown> => line !== undefined && line.msg === msg);
 
   it("folds only the named event, touches nothing of the other, and never writes the tick meta row; a following full tick folds the other and does", async () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     d1.eventCursors.set(TICK_META_EVENT_KEY, seededMeta());
     const metaBefore = structuredClone(d1.eventCursors.get(TICK_META_EVENT_KEY)!);
-    const fetchMock = makeTbaFetchStub(tbaEvents());
+    const fetchMock = makeTbaFetchStub(twoEvents());
     vi.stubGlobal("fetch", fetchMock);
-    const env = makeEnv(makeManifests([windowA, windowB]), d1, r2);
+    const env = makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2);
 
     const tick = await runTick(env, { nowMs: NOW_MS, onlyEventKeys: ["2026aaaa"], trigger: "webhook" });
 
@@ -689,11 +617,11 @@ describe("runTick — one-event webhook tick", () => {
   it("a key with no live window costs one manifest read and no TBA request, and logs webhook-event-not-live", async () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const fetchMock = makeTbaFetchStub(tbaEvents());
+    const fetchMock = makeTbaFetchStub(twoEvents());
     vi.stubGlobal("fetch", fetchMock);
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
-    const tick = await runTick(makeEnv(makeManifests([windowA, windowB]), d1, r2), { nowMs: NOW_MS, onlyEventKeys: ["2026zzzz"], trigger: "webhook" });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A, WINDOW_B]), d1, r2), { nowMs: NOW_MS, onlyEventKeys: ["2026zzzz"], trigger: "webhook" });
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(r2.getCallCount).toBe(1);
@@ -705,9 +633,9 @@ describe("runTick — one-event webhook tick", () => {
   it("a tick past its deadline takes no fold claim: nothing folds, no cursor row, one tick-deadline-skip line, and the next tick folds the same matches", async () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const env = makeEnv(makeManifests([windowA]), d1, r2);
+    const env = makeEnv(makeManifests([WINDOW_A]), d1, r2);
 
     const tick = await runTick(env, { nowMs: NOW_MS, deadlineMs: Date.now() - 1 });
 
@@ -726,13 +654,13 @@ describe("runTick — one-event webhook tick", () => {
   it("a cron tick with no deadline set still claims after its default fold lease deadline has passed, as it always has", async () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents()));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     // The first read sets the default deadline (60 s on); every later read is two minutes on, past it.
     let leaseClockReads = 0;
     const leaseClock = (): number => (leaseClockReads++ === 0 ? Date.now() : Date.now() + 120_000);
 
-    const tick = await runTick(makeEnv(makeManifests([windowA]), d1, r2), { nowMs: NOW_MS, leaseClock });
+    const tick = await runTick(makeEnv(makeManifests([WINDOW_A]), d1, r2), { nowMs: NOW_MS, leaseClock });
 
     expect(leaseClockReads).toBeGreaterThan(1);
     expect(tick.eventsAdvanced).toBe(1);
@@ -767,9 +695,7 @@ describe("reportTick — the shared tick log line", () => {
 
 describe("runTick — algorithm module construction", () => {
   it("constructs the algorithm modules exactly once per tick, not once per event", async () => {
-    const windowA: WindowFixture = { eventKey: "2026aaaa", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const windowB: WindowFixture = { eventKey: "2026bbbb", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([windowA, windowB]);
+    const manifests = makeManifests([WINDOW_A, WINDOW_B]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     // Both events are already fully folded (pre-seeded cursor with a
@@ -778,32 +704,19 @@ describe("runTick — algorithm module construction", () => {
     // construction-counter assertion needs.
     d1.eventCursors.set("2026aaaa", { event_key: "2026aaaa", tba_etag: "etag-a", last_folded_match_key: "2026aaaa_qm1", last_polled_at: null, last_advanced_at: null });
     d1.eventCursors.set("2026bbbb", { event_key: "2026bbbb", tba_etag: "etag-b", last_folded_match_key: "2026bbbb_qm1", last_polled_at: null, last_advanced_at: null });
-    const tbaEvents = new Map([
-      ["2026aaaa", twoMatchEventRecord("2026aaaa", "etag-a")],
-      ["2026bbbb", twoMatchEventRecord("2026bbbb", "etag-b")],
-    ]);
-    vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
+    vi.stubGlobal("fetch", makeTbaFetchStub(twoEvents()));
 
-    let constructionCount = 0;
-    const { buildAlgorithmModules: realBuildAlgorithmModules } = await import("../src/scheduled.js");
-    // `buildAlgorithmModules` requires a second parameter (the live tier),
-    // passed through unchanged here since this test's own concern is call
-    // COUNT, not filtering behavior.
-    const countingBuilder = (manifest: Parameters<typeof realBuildAlgorithmModules>[0], liveAlgorithmIds: Parameters<typeof realBuildAlgorithmModules>[1]) => {
-      constructionCount++;
-      return realBuildAlgorithmModules(manifest, liveAlgorithmIds);
-    };
+    const modules = countingModuleBuilder();
 
-    await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, buildAlgorithmModules: countingBuilder });
+    await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, buildAlgorithmModules: modules.builder });
 
-    expect(constructionCount).toBe(1);
+    expect(modules.count()).toBe(1);
   });
 });
 
 describe("runTick — off-season demo team exclusion", () => {
   it("a live match containing a demo team writes no team/{demoKey} artifact and acquires no D1 state for it, while real teammates ARE updated and the event page stays untouched", async () => {
-    const window: WindowFixture = { eventKey: "2026demo", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026demo")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     const record: TbaEventRecord = {
@@ -819,7 +732,7 @@ describe("runTick — off-season demo team exclusion", () => {
           blueTeams: BLUE_TEAMS,
           redScore: 120,
           blueScore: 95,
-          actualTimeSec: Math.floor(NOW_MS / 1000) - 60,
+          actualTimeSec: NOW_SEC - 60,
         }),
       ],
     };
@@ -829,7 +742,7 @@ describe("runTick — off-season demo team exclusion", () => {
     expect(result.eventsAdvanced).toBe(1);
 
     // No team/{demoKey} artifact for the demo teammate.
-    const demoTeamPutKey = artifactKey({ page: "team", teamKey: "frc9985", year: SEASON, algorithmId: "opr", version: opr.version });
+    const demoTeamPutKey = teamKeyOf("frc9985");
     expect(r2.puts.some((p) => p.key === demoTeamPutKey)).toBe(false);
 
     // The real teammate AND the real opposing alliance's teams DO get their own
@@ -852,7 +765,7 @@ describe("runTick — off-season demo team exclusion", () => {
     // exclusion — a demo robot's real historical presence in an event's own
     // match/alliance record stays visible, matching `publish.ts`'s unfiltered
     // `eventTeamKeys`.
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026demo", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026demo");
     const eventPut = r2.puts.find((p) => p.key === eventPutKey);
     expect(eventPut).toBeDefined();
     const eventArtifact = JSON.parse(eventPut!.body) as { teams: readonly { teamKey: string }[] };
@@ -869,7 +782,7 @@ describe("runTick — off-season demo team exclusion", () => {
       blueTeams: BLUE_TEAMS,
       redScore: 120,
       blueScore: 95,
-      actualTimeSec: Math.floor(NOW_MS / 1000) - 120,
+      actualTimeSec: NOW_SEC - 120,
     });
     const fullyDemoMatch = tbaMatch({
       key: "2026demo_qm2",
@@ -879,11 +792,11 @@ describe("runTick — off-season demo team exclusion", () => {
       blueTeams: ["frc9970", "frc9971", "frc9972"],
       redScore: 200,
       blueScore: 0,
-      actualTimeSec: Math.floor(NOW_MS / 1000) - 60,
+      actualTimeSec: NOW_SEC - 60,
     });
 
     // Baseline: only the real-vs-real match ever gets folded at this event.
-    const baselineWindow: WindowFixture = { eventKey: "2026demo", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+    const baselineWindow = openWindow("2026demo");
     const baselineManifests = makeManifests([baselineWindow]);
     const baselineD1 = new FakeD1Database();
     const baselineR2 = new FakeR2Bucket();
@@ -897,7 +810,7 @@ describe("runTick — off-season demo team exclusion", () => {
 
     // Test: the SAME real-vs-real match, PLUS a fully-demo forfeit at the
     // same event — should fold as a complete no-op for every real team.
-    const testWindow: WindowFixture = { eventKey: "2026demo", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+    const testWindow = openWindow("2026demo");
     const testManifests = makeManifests([testWindow]);
     const testD1 = new FakeD1Database();
     const testR2 = new FakeR2Bucket();
@@ -910,71 +823,50 @@ describe("runTick — off-season demo team exclusion", () => {
     // No D1 state row or published artifact ever acquired under a raw demo key.
     for (const demoKey of ["frc9970", "frc9971", "frc9972"]) {
       expect(testD1.algorithmState.has(`opr::team::${demoKey}`)).toBe(false);
-      const demoTeamPutKey = artifactKey({ page: "team", teamKey: demoKey, year: SEASON, algorithmId: "opr", version: opr.version });
+      const demoTeamPutKey = teamKeyOf(demoKey);
       expect(testR2.puts.some((p) => p.key === demoTeamPutKey)).toBe(false);
     }
   });
 });
 
 /**
- * NO TRIGGERS LEFT TO DISTINGUISH. The rebuild used to
- * fire on a 10-minute `GLOBAL_REBUILD_INTERVAL_MS` OR on an event completing its
- * last scheduled match, and the two cases below drove
- * `globalRebuildIntervalMs: 0` / `Number.MAX_SAFE_INTEGER` to isolate each
- * trigger. It now runs on EVERY tick that touched a team, so both cases assert
- * the same single rule — they are kept as two, rather than merged, because a
- * complete event and an in-progress one are still the two shapes a reader wants
- * to see covered.
+ * The rebuild runs on every tick that touched a team. A complete event and one
+ * still in progress are both driven because an event boundary must not matter.
  */
 describe("runTick — global rebuild", () => {
-  it("runs on a tick whose event completed its last scheduled match", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
-    const d1 = new FakeD1Database();
+  it.each([
+    ["whose event completed its last scheduled match", oneMatchEventRecord("2026casj")],
+    ["whose event is still in progress — no event boundary needed", twoMatchEventRecord("2026casj", "etag-1")],
+  ])("runs on a tick %s", async (_title, record) => {
     const r2 = new FakeR2Bucket();
-    // A SINGLE played match and nothing else -- stillUpcoming is empty, so
-    // this event is complete after folding it.
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
 
-    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([openWindow("2026casj")]), new FakeD1Database(), r2), { nowMs: NOW_MS });
 
     expect(result.globalRebuildRan).toBe(true);
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(true);
+    expect(r2.puts.some((p) => p.key === TEAMS_KEY)).toBe(true);
   });
 
   it("moves a touched team's record, match count and event count by what the tick folded, and counts the event once", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const veteran = RED_TEAMS[0]!;
     await r2.put(
-      teamsKey,
+      TEAMS_KEY,
       JSON.stringify({
-        schemaVersion: 1,
-        generation: "gen-0",
-        computedAt: "2026-08-01T00:00:00.000Z",
-        algorithmId: "opr",
-        algorithmVersion: opr.version,
+        ...SEEDED,
         season: SEASON,
         teams: [{ teamKey: veteran, teamNumber: 1, nickname: "Veteran", record: { wins: 3, losses: 1, ties: 0 }, metrics: { total: { value: 10 } }, eventCount: 1, matchCount: 4 }],
       })
     );
-    const nowSec = Math.floor(NOW_MS / 1000);
+    const nowSec = NOW_SEC;
     const qm1 = tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: nowSec - 120 });
     const qm2 = tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 80, blueScore: 90, actualTimeSec: nowSec - 60 });
     const rowsAfterTick = async (etag: string, matches: TbaEventRecord["matches"]) => {
       vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", { etag, eventType: 0, season: SEASON, matches }]])));
       await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
-      const written = JSON.parse(r2.puts.filter((p) => p.key === teamsKey).at(-1)!.body) as { teams: { teamKey: string; record: unknown; eventCount: number; matchCount: number }[] };
+      const written = JSON.parse(r2.puts.filter((p) => p.key === TEAMS_KEY).at(-1)!.body) as { teams: { teamKey: string; record: unknown; eventCount: number; matchCount: number }[] };
       const pick = (teamKey: string) => {
         const { record, eventCount, matchCount } = written.teams.find((t) => t.teamKey === teamKey)!;
         return { record, eventCount, matchCount };
@@ -992,32 +884,17 @@ describe("runTick — global rebuild", () => {
     });
   });
 
-  it("runs on a tick whose event is still in progress — no event boundary needed", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
-    const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]))); // event NOT complete (has an upcoming match)
-
-    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
-
-    expect(result.globalRebuildRan).toBe(true);
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(true);
-  });
-
   it("writes NOTHING on a tick that touched no team, while still reporting the rebuild as run", async () => {
     // A 304 from TBA: nothing newly folded, so `touchedTeamsByAlgorithm` is
     // empty and `runGlobalRebuild` is a legitimate no-op. This is what stops an
     // every-tick rebuild costing an R2 write on an idle-but-live tick.
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const r2 = new FakeR2Bucket();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: unknown) => {
         if (!/\/event\/[^/]+\/matches$/.test(String(url))) throw new Error(`unexpected URL: ${String(url)}`);
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+        return emptyResponse(304);
       })
     );
 
@@ -1028,20 +905,14 @@ describe("runTick — global rebuild", () => {
   });
 
   it("reads an object-form (pre-republish) teams artifact, merges touched teams, and writes it back POSITIONALLY — an untouched row's metrics survive the decode/re-encode round trip exactly", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
     // Seed R2 with the shape production actually serves today: object-form
     // `metrics`, no `metricKeys` preamble at all.
-    const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const legacyObjectFormArtifact = {
-      schemaVersion: 1,
-      generation: "gen-0",
-      computedAt: "2026-08-01T00:00:00.000Z",
-      algorithmId: "opr",
-      algorithmVersion: opr.version,
+      ...SEEDED,
       season: SEASON,
       teams: [
         {
@@ -1055,20 +926,14 @@ describe("runTick — global rebuild", () => {
         },
       ],
     };
-    await r2.put(teamsKey, JSON.stringify(legacyObjectFormArtifact));
+    await r2.put(TEAMS_KEY, JSON.stringify(legacyObjectFormArtifact));
 
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", oneMatchEventRecord("2026casj")]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.globalRebuildRan).toBe(true);
 
-    const teamsPut = r2.puts.filter((p) => p.key === teamsKey).at(-1);
+    const teamsPut = r2.puts.filter((p) => p.key === TEAMS_KEY).at(-1);
     expect(teamsPut).toBeDefined();
     const written = JSON.parse(teamsPut!.body) as { metricKeys?: string[]; teams: { teamKey: string; metrics: unknown }[] };
 
@@ -1102,20 +967,14 @@ describe("runTick — global rebuild", () => {
    * consistency figure until the next offline publish.
    */
   it("a TOUCHED team's row keeps its offline-published region fields, and a stale unknown per-team field does not survive", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
-    const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     await r2.put(
-      teamsKey,
+      TEAMS_KEY,
       JSON.stringify({
-        schemaVersion: 1,
-        generation: "gen-0",
-        computedAt: "2026-08-01T00:00:00.000Z",
-        algorithmId: "opr",
-        algorithmVersion: opr.version,
+        ...SEEDED,
         season: SEASON,
         teams: [
           {
@@ -1138,18 +997,12 @@ describe("runTick — global rebuild", () => {
       })
     );
 
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", oneMatchEventRecord("2026casj")]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.globalRebuildRan).toBe(true);
 
-    const teamsPut = r2.puts.filter((p) => p.key === teamsKey).at(-1);
+    const teamsPut = r2.puts.filter((p) => p.key === TEAMS_KEY).at(-1);
     const written = JSON.parse(teamsPut!.body) as {
       metricKeys: string[];
       teams: { teamKey: string; metrics: unknown; legacyPerTeamField?: number; country?: string; stateProv?: string; districtKey?: string; matchCount: number }[];
@@ -1224,21 +1077,15 @@ describe("live Teams-row tiers", () => {
   });
 
   it("runTick: every touched row with a prior tier in the WRITTEN teams artifact carries it, and untouched rows keep theirs exactly", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
-    const teamsKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
     const priorTiers: Record<string, "rare" | "epic" | "legendary"> = { frc1: "legendary", frc2: "epic", frc4: "rare" };
     await r2.put(
-      teamsKey,
+      TEAMS_KEY,
       JSON.stringify({
-        schemaVersion: 1,
-        generation: "gen-0",
-        computedAt: "2026-08-01T00:00:00.000Z",
-        algorithmId: "opr",
-        algorithmVersion: opr.version,
+        ...SEEDED,
         season: SEASON,
         teams: [
           ...Object.entries(priorTiers).map(([teamKey, tier], i) => ({
@@ -1263,18 +1110,12 @@ describe("live Teams-row tiers", () => {
       })
     );
 
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", oneMatchEventRecord("2026casj")]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.globalRebuildRan).toBe(true);
 
-    const teamsPut = r2.puts.filter((p) => p.key === teamsKey).at(-1);
+    const teamsPut = r2.puts.filter((p) => p.key === TEAMS_KEY).at(-1);
     expect(teamsPut).toBeDefined();
     const written = JSON.parse(teamsPut!.body) as { metricKeys: string[]; teams: { teamKey: string; metrics: unknown }[] };
     const decodedByTeam = new Map(written.teams.map((t) => [t.teamKey, decodeTeamsRowMetrics(t.metrics as never, written.metricKeys)]));
@@ -1344,21 +1185,16 @@ describe("live ticks keep the published Sigma entry", () => {
   });
 
   it("runTick: a touched team's seeded event and team-season Sigma entries survive one tick, on both artifacts", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
-    const eventArtifactKey = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const eventArtifactKey = eventKeyOf("2026casj");
     const seededSigma = { value: 27.8, percentile: 83.2 };
     await r2.put(
       eventArtifactKey,
       JSON.stringify({
-        schemaVersion: 1,
-        generation: "gen-0",
-        computedAt: "2026-08-01T00:00:00.000Z",
-        algorithmId: "opr",
-        algorithmVersion: opr.version,
+        ...SEEDED,
         eventKey: "2026casj",
         season: SEASON,
         matches: [],
@@ -1367,15 +1203,11 @@ describe("live ticks keep the published Sigma entry", () => {
       })
     );
 
-    const teamArtifactKey = artifactKey({ page: "team", teamKey: "frc1", year: SEASON, algorithmId: "opr", version: opr.version });
+    const teamArtifactKey = teamKeyOf("frc1");
     await r2.put(
       teamArtifactKey,
       JSON.stringify({
-        schemaVersion: 1,
-        generation: "gen-0",
-        computedAt: "2026-08-01T00:00:00.000Z",
-        algorithmId: "opr",
-        algorithmVersion: opr.version,
+        ...SEEDED,
         teamKey: "frc1",
         teamNumber: 1,
         nickname: "Touched",
@@ -1386,13 +1218,7 @@ describe("live ticks keep the published Sigma entry", () => {
       })
     );
 
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", oneMatchEventRecord("2026casj")]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
@@ -1413,23 +1239,16 @@ describe("live ticks keep the published Sigma entry", () => {
 
 describe("runTick — official-play scope on the global rebuild feed", () => {
   it("event_type 99 (offseason): the event artifact and every touched team's artifact are written, but no teams/{year} object is written at all", async () => {
-    const window: WindowFixture = { eventKey: "2026off", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026off")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 99,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026off_qm1", eventKey: "2026off", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026off", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026off", oneMatchEventRecord("2026off", 99)]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.globalRebuildRan).toBe(true); // trigger fires (event-boundary), but runs as a legitimate no-op
 
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026off", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026off");
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
     // The event write is UNCONDITIONAL on event type; only the `teams/{year}` feed
     // below is gated on officialness.
@@ -1438,30 +1257,22 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
     // an offseason event is fully visible on its own pages and only stops moving
     // the season leaderboard.
     expect(new Set(r2.puts.filter((p) => p.key.startsWith("v1/team/")).map((p) => p.key))).toEqual(
-      new Set(ALL_TEAMS.map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "opr", version: opr.version })))
+      new Set(ALL_TEAMS.map((teamKey) => teamKeyOf(teamKey)))
     );
 
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(false);
+    expect(r2.puts.some((p) => p.key === TEAMS_KEY)).toBe(false);
   });
 
   it("event_type 100 (preseason Week 0): the event artifact is written and no teams/{year} write happens, but nothing FOLDS, so OPR has no live rows to write", async () => {
-    const window: WindowFixture = { eventKey: "2026prez", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026prez")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 100,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026prez_qm1", eventKey: "2026prez", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026prez", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026prez", oneMatchEventRecord("2026prez", 100)]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
 
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026prez", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026prez");
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
     // The event write is UNCONDITIONAL on event type. What differs from an
     // offseason event: a Week 0 match is predicted
@@ -1479,29 +1290,20 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
     // follows.
     expect(r2.puts.filter((p) => p.key.startsWith("v1/team/"))).toHaveLength(ALL_TEAMS.length);
 
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(false);
+    expect(r2.puts.some((p) => p.key === TEAMS_KEY)).toBe(false);
   });
 
   it("event_type 0 (official): still contributes and still produces the teams/{year} write, byte-equivalent to today's behaviour", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 0,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026casj_qm1", eventKey: "2026casj", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", oneMatchEventRecord("2026casj")]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.globalRebuildRan).toBe(true);
 
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    const teamsPut = r2.puts.find((p) => p.key === teamsPutKey);
+    const teamsPut = r2.puts.find((p) => p.key === TEAMS_KEY);
     expect(teamsPut).toBeDefined();
     const written = JSON.parse(teamsPut!.body) as { teams: { teamKey: string }[] };
     for (const teamKey of ALL_TEAMS) {
@@ -1510,60 +1312,24 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
   });
 
   it("an unknown event type (-1, event-detail fetch failed) is treated as official -- the teams table is still updated, not silently frozen", async () => {
-    const window: WindowFixture = { eventKey: "2026unk", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026unk")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const matches = [tbaMatch({ key: "2026unk_qm1", eventKey: "2026unk", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })];
-    // Custom fetch stub: the matches endpoint succeeds normally, but the
-    // event-detail endpoint (queried separately for `event_type`) always
-    // fails -- reproducing `eventType`'s documented `-1` degradation
-    // sentinel without a full TbaEventRecord map (which cannot express
-    // "matches succeed, detail fails" for the same event key).
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-        const u = String(url);
-        const quietOfficialData = officialDataStubResponse(u);
-        if (quietOfficialData !== undefined) return quietOfficialData;
-        if (/\/event\/[^/]+\/matches$/.test(u)) {
-          const ifNoneMatch = init?.headers?.["If-None-Match"];
-          if (ifNoneMatch) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-          return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? "etag-1" : null) }, json: async () => matches };
-        }
-        if (/\/event\/[^/]+$/.test(u)) {
-          return { status: 500, ok: false, headers: { get: () => null }, json: async () => ({}) };
-        }
-        // The roster pass's conditional poll, answered 304 by
-        // default so every expectation in this file holds unchanged. BEFORE the
-        // fallthrough throw, which would otherwise turn one extra request per open
-        // window into a per-window `roster-failed` warning.
-        if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-          return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-        }
-        throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-      })
-    );
+    // The matches poll succeeds and the event-detail poll (asked separately for
+    // `event_type`) fails, which is what degrades `eventType` to its -1 sentinel.
+    vi.stubGlobal("fetch", stubWithStatus(new Map([["2026unk", oneMatchEventRecord("2026unk")]]), /\/event\/[^/]+$/, 500));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
 
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
-    expect(r2.puts.some((p) => p.key === teamsPutKey)).toBe(true);
+    expect(r2.puts.some((p) => p.key === TEAMS_KEY)).toBe(true);
   });
 
   it("with an offseason event live, D1 state still advances and the event cursor still moves -- the same matches are not re-folded on the next tick", async () => {
-    const window: WindowFixture = { eventKey: "2026off", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026off")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const record: TbaEventRecord = {
-      etag: "etag-1",
-      eventType: 99,
-      season: SEASON,
-      matches: [tbaMatch({ key: "2026off_qm1", eventKey: "2026off", matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 })],
-    };
-    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026off", record]])));
+    vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026off", oneMatchEventRecord("2026off", 99)]])));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
@@ -1584,11 +1350,10 @@ describe("runTick — official-play scope on the global rebuild feed", () => {
  */
 describe("runTick — played rows carry the tick's own per-match facts", () => {
   it("writes video, TBA's reported sortTime and null actual RP / bonus flags on both the event row and the team row", async () => {
-    const window: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
-    const manifests = makeManifests([window]);
+    const manifests = makeManifests([openWindow("2026casj")]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const actualTimeSec = Math.floor(NOW_MS / 1000) - 60;
+    const actualTimeSec = NOW_SEC - 60;
     const videoKey = "dQw4w9WgXcQ";
 
     const record: TbaEventRecord = {
@@ -1609,7 +1374,7 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
           actualTimeSec,
           videos: [{ type: "youtube", key: videoKey }],
         }),
-        tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: Math.floor(NOW_MS / 1000) + 3600 }),
+        tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: NOW_SEC + 3600 }),
       ],
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
@@ -1617,7 +1382,7 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
 
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026casj");
     const eventPut = r2.puts.filter((p) => p.key === eventPutKey).at(-1);
     expect(eventPut).toBeDefined();
     const eventRow = (JSON.parse(eventPut!.body) as { matches: Record<string, unknown>[] }).matches.find((m) => m.matchKey === "2026casj_qm1");
@@ -1631,7 +1396,7 @@ describe("runTick — played rows carry the tick's own per-match facts", () => {
 
     // THE TEAM-ROW HALF OF THIS CLAIM. The tick writes the team row itself, so
     // the claim is asserted directly on the published bytes.
-    const teamPutKey = artifactKey({ page: "team", teamKey: "frc1", year: SEASON, algorithmId: "opr", version: opr.version });
+    const teamPutKey = teamKeyOf("frc1");
     const teamPut = r2.puts.filter((p) => p.key === teamPutKey).at(-1);
     expect(teamPut, "the tick wrote no team artifact for frc1").toBeDefined();
     const teamEvents = (JSON.parse(teamPut!.body) as { events: { eventKey: string; matches: Record<string, unknown>[] }[] }).events;
@@ -1716,10 +1481,9 @@ function stubOneLiveEvent(): void {
   vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])));
 }
 
-const LIVE_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
 
-const TEAM_PUT_KEY = artifactKey({ page: "team", teamKey: "frc1", year: SEASON, algorithmId: "opr", version: opr.version });
-const EVENT_PUT_KEY = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+const TEAM_PUT_KEY = teamKeyOf("frc1");
+const EVENT_PUT_KEY = eventKeyOf("2026casj");
 
 describe("runTick — a corrupt published artifact retries as a bootstrap instead of blocking forever", () => {
   /**
@@ -1739,24 +1503,8 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
     const seededBody = guardPassingCorruptTeamArtifact("frc1");
     r2.seed(TEAM_PUT_KEY, seededBody);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    // Read out of the spy BEFORE it is restored: `mockRestore` resets the mock,
-    // which clears `mock.calls` along with the implementation.
-    let retryLines: Record<string, unknown>[];
-    let result;
-    try {
-      result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), new FakeD1Database(), r2), { nowMs: NOW_MS });
-      retryLines = warn.mock.calls
-        .map((call) => {
-          try {
-            return JSON.parse(String(call[0])) as Record<string, unknown>;
-          } catch {
-            return undefined;
-          }
-        })
-        .filter((line): line is Record<string, unknown> => line?.msg === "artifact-write-schema-retry" && line.page === "team");
-    } finally {
-      warn.mockRestore();
-    }
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), new FakeD1Database(), r2), { nowMs: NOW_MS });
+    const retryLines = linesNamed(warn, "artifact-write-schema-retry").filter((line) => line.page === "team");
 
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
@@ -1827,7 +1575,7 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
     // ONE attempt. `writeArtifactObject` consumes the budget BEFORE the put, so
     // a post-consume failure retried would spend a second subrequest on one
     // artifact and break the per-tick accounting `scheduled.rp.test.ts` pins at
-    // 64. The consumed-budget check in `writeArtifactWithBootstrapRetry` is the
+    // 91. The consumed-budget check in `writeArtifactWithBootstrapRetry` is the
     // exact witness that distinguishes this case from a validation failure.
     expect(r2.putCallCount).toBe(1);
     expect(retryLogs).toHaveLength(0);
@@ -1852,29 +1600,24 @@ describe("runTick — a corrupt published artifact retries as a bootstrap instea
 // ---------------------------------------------------------------------------
 
 describe("runTick — the tick probes a probe window", () => {
-  const PROBE_WINDOW: WindowFixture = { eventKey: "2026probe", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: true };
+  const PROBE_WINDOW = openWindow("2026probe", { inferred: true });
 
   it("OUTAGE GUARD: a 304 on the only live (probe) window does zero D1 batches and zero R2 puts, never reads the algorithms manifest, and never builds algorithm modules", async () => {
     const manifests = makeManifests([PROBE_WINDOW]);
     const sharedLog: SharedLogEntry[] = [];
     const d1 = new FakeD1Database({ sharedLog: sharedLog });
     const r2 = new FakeR2Bucket(sharedLog);
-    const fetchMock = vi.fn(async () => ({ status: 304, ok: false, headers: new Map(), json: async () => ({}) }));
+    const fetchMock = vi.fn(async () => emptyResponse(304));
     vi.stubGlobal("fetch", fetchMock);
 
-    let constructionCount = 0;
-    const { buildAlgorithmModules: realBuildAlgorithmModules } = await import("../src/scheduled.js");
-    const countingBuilder = (manifest: Parameters<typeof realBuildAlgorithmModules>[0], ids: Parameters<typeof realBuildAlgorithmModules>[1]) => {
-      constructionCount++;
-      return realBuildAlgorithmModules(manifest, ids);
-    };
+    const modules = countingModuleBuilder();
 
-    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, buildAlgorithmModules: countingBuilder });
+    const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS, buildAlgorithmModules: modules.builder });
 
     expect(sharedLog.filter((e) => e.type === "d1-batch")).toHaveLength(0);
     expect(sharedLog.filter((e) => e.type === "r2-put")).toHaveLength(0);
     expect(r2.getCallCount).toBe(1); // only v1/manifest/live-windows.json -- never v1/manifest/algorithms.json
-    expect(constructionCount).toBe(0);
+    expect(modules.count()).toBe(0);
     expect(result).toMatchObject({ eventsConsidered: 0, eventsAdvanced: 0, eventsFailed: 0, eventsProbed: 1, eventsPromoted: 0 });
   });
 
@@ -1900,31 +1643,10 @@ describe("runTick — the tick probes a probe window", () => {
     const r2 = new FakeR2Bucket();
     const record = twoMatchEventRecord("2026probe", "probe-matches-etag-1");
 
-    const fetchMock = vi.fn(async (url: unknown) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      if (u.endsWith("/event/2026probe/matches")) {
-        return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : name === "last-modified" ? (record.lastModified ?? null) : null) }, json: async () => record.matches };
-      }
-      // The event-detail fetch 404s and processEvent degrades gracefully
-      // (eventType -1, week null): tbaFetch throws BEFORE recording a 404 to
-      // the counter, so tbaRequests counts the matches poll and the roster poll
-      // and nothing else — proving the probe's own poll was never repeated by
-      // processEvent.
-      if (u.endsWith("/event/2026probe")) {
-        return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      // The roster pass's conditional poll, answered 304 by
-      // default so every expectation in this file holds unchanged. BEFORE the
-      // fallthrough throw, which would otherwise turn one extra request per open
-      // window into a per-window `roster-failed` warning.
-      if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      throw new Error(`unexpected URL in promotion stub: ${u}`);
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    // The event-detail fetch 404s and processEvent degrades gracefully
+    // (eventType -1, week null): tbaFetch throws BEFORE recording a 404 to the
+    // counter, so it adds nothing to `tbaRequests` below.
+    vi.stubGlobal("fetch", stubWithStatus(new Map([["2026probe", record]]), /\/event\/2026probe$/, 404));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
@@ -1938,33 +1660,22 @@ describe("runTick — the tick probes a probe window", () => {
     // match's phase (quals in progress) wants.
     // A 304 costs a request, so it counts.
     expect(result.tbaRequests).toBe(3);
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026probe", algorithmId: "opr", version: opr.version });
-    const teamsPutKey = artifactKey({ page: "teams", year: SEASON, algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026probe");
     // A tick that touched a team also rebuilds `teams/{year}`,
     // and each touched team gets its own artifact. No live roster
     // object is written.
-    const probeTeamPutKeys = ALL_TEAMS.map((teamKey) => artifactKey({ page: "team", teamKey, year: SEASON, algorithmId: "opr", version: opr.version }));
-    expect(r2.puts.map((p) => p.key).sort()).toEqual([eventPutKey, teamsPutKey, ...probeTeamPutKeys].sort());
+    const probeTeamPutKeys = ALL_TEAMS.map((teamKey) => teamKeyOf(teamKey));
+    expect(r2.puts.map((p) => p.key).sort()).toEqual([eventPutKey, TEAMS_KEY, ...probeTeamPutKeys].sort());
   });
 
   it("a tick with one foldable window and one probe window still folds the foldable event", async () => {
-    const foldableWindow: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
+    const foldableWindow = openWindow("2026casj");
     const manifests = makeManifests([foldableWindow, PROBE_WINDOW]);
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
 
-    const fetchMock = vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      if (u.includes("/event/2026probe/")) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      const stub = makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]));
-      const stubFn = stub as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
-      return stubFn(url, init);
-    });
-    vi.stubGlobal("fetch", fetchMock);
+    // Every poll of the probe window answers 304, apart from the two official data routes.
+    vi.stubGlobal("fetch", stubWithStatus(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]), /\/event\/2026probe\/(?!rankings$|alliances$)/, 304));
 
     const result = await runTick(makeEnv(manifests, d1, r2), { nowMs: NOW_MS });
 
@@ -1972,7 +1683,7 @@ describe("runTick — the tick probes a probe window", () => {
     expect(result.eventsConsidered).toBe(1); // the foldable event only -- a probe is never "considered"
     expect(result.eventsProbed).toBe(1);
     expect(result.eventsPromoted).toBe(0);
-    const eventPutKey = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const eventPutKey = eventKeyOf("2026casj");
     expect(r2.puts.some((p) => p.key === eventPutKey)).toBe(true);
   });
 
@@ -1983,7 +1694,7 @@ describe("runTick — the tick probes a probe window", () => {
    */
   it("UNBOUNDED: probes every open probe window in a single tick, one conditional request each", async () => {
     const probeKeys = Array.from({ length: 40 }, (_, i) => `2026probe${String(i).padStart(2, "0")}`);
-    const windows: WindowFixture[] = probeKeys.map((eventKey) => ({ eventKey, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: true }));
+    const windows = probeKeys.map((eventKey) => openWindow(eventKey, { inferred: true }));
 
     const calls: string[] = [];
     vi.stubGlobal(
@@ -1996,12 +1707,12 @@ describe("runTick — the tick probes a probe window", () => {
         // NOT recorded in `calls` — `calls` is the probe's own per-window
         // request, which is what the equality below is about.
         if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-          return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+          return emptyResponse(304);
         }
         const m = /\/event\/([^/]+)\/matches$/.exec(u);
         if (!m) throw new Error(`unexpected URL in probe stub: ${u}`);
         calls.push(m[1]!);
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+        return emptyResponse(304);
       })
     );
 
@@ -2032,8 +1743,7 @@ describe("runTick — the tick probes a probe window", () => {
 // ---------------------------------------------------------------------------
 
 describe("runTick - the ingest log", () => {
-  const LOG_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
-  const POST_RESULT_SEC = Math.floor(NOW_MS / 1000) - 45;
+  const POST_RESULT_SEC = NOW_SEC - 45;
 
   /** One played match (carrying TBA's two times) and one upcoming, behind a Last-Modified header. */
   function loggedEventRecord(): TbaEventRecord {
@@ -2054,7 +1764,7 @@ describe("runTick - the ingest log", () => {
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", loggedEventRecord()]])));
 
-    const result = await runTick(makeEnv(makeManifests([LOG_WINDOW]), d1, r2), { nowMs: NOW_MS, ingestClock: steppingClock() });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS, ingestClock: steppingClock() });
 
     expect(result.eventsAdvanced).toBe(1);
     // endpoint, match, and the first phase the event is seen in (no-schedule to quals-in-progress).
@@ -2080,11 +1790,11 @@ describe("runTick - the ingest log", () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", loggedEventRecord()]])));
-    await runTick(makeEnv(makeManifests([LOG_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
     const rowsAfterFirst = d1.ingestLog.rows.length;
     const statementsAfterFirst = d1.ingestLog.statementCount;
 
-    const second = await runTick(makeEnv(makeManifests([LOG_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
+    const second = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
 
     expect(second.eventsAdvanced).toBe(0);
     expect(second.ingestRowsWritten).toBe(0);
@@ -2103,13 +1813,13 @@ describe("runTick - the ingest log", () => {
   it("with the log's table rejecting every insert the tick still advances and writes the same artifacts", async () => {
     const control = { d1: new FakeD1Database(), r2: new FakeR2Bucket() };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", loggedEventRecord()]])));
-    const controlResult = await runTick(makeEnv(makeManifests([LOG_WINDOW]), control.d1, control.r2), { nowMs: NOW_MS });
+    const controlResult = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), control.d1, control.r2), { nowMs: NOW_MS });
 
     const d1 = new FakeD1Database();
     d1.ingestLog.rejectWith = new Error("no such table: ingest_log");
     const r2 = new FakeR2Bucket();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const result = await runTick(makeEnv(makeManifests([LOG_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsAdvanced).toBe(controlResult.eventsAdvanced);
@@ -2128,7 +1838,7 @@ describe("runTick - the ingest log", () => {
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", loggedEventRecord()]])));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await runTick(makeEnv(makeManifests([LOG_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(result.eventsAdvanced).toBe(1);
     const failure = d1.ingestLog.rows.find((row) => row.kind === "failure");
@@ -2143,7 +1853,6 @@ describe("runTick - the ingest log", () => {
 });
 
 describe("runTick - the phase model", () => {
-  const PHASE_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
   const STATE_KEY = "__live_ingest__:2026casj";
 
   /** A fake that counts writes to the reserved live ingest state row, and can be told to reject them. */
@@ -2165,7 +1874,7 @@ describe("runTick - the phase model", () => {
     const tbaEvents = new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]);
     vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
 
-    await runTick(makeEnv(makeManifests([PHASE_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(d1.stateWrites).toBe(1);
     expect(JSON.parse(d1.eventCursors.get(STATE_KEY)!.last_folded_match_key!)).toMatchObject({ phase: "quals-in-progress" });
@@ -2173,7 +1882,7 @@ describe("runTick - the phase model", () => {
 
     // A new etag with the same two matches: a 200, the same phase.
     tbaEvents.set("2026casj", twoMatchEventRecord("2026casj", "etag-2"));
-    await runTick(makeEnv(makeManifests([PHASE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
+    await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
 
     expect(d1.stateWrites).toBe(1);
     expect(d1.ingestLog.rows.filter((row) => row.kind === "phase")).toHaveLength(1);
@@ -2185,10 +1894,10 @@ describe("runTick - the phase model", () => {
     const d1 = new StateWriteCountingD1();
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])));
-    await runTick(makeEnv(makeManifests([PHASE_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
     const rowsAfterFirst = d1.ingestLog.rows.length;
 
-    const second = await runTick(makeEnv(makeManifests([PHASE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
+    const second = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
 
     expect(second.ingestRowsWritten).toBe(0);
     expect(d1.ingestLog.rows).toHaveLength(rowsAfterFirst);
@@ -2199,13 +1908,13 @@ describe("runTick - the phase model", () => {
     const control = new FakeD1Database();
     const controlR2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])));
-    const controlResult = await runTick(makeEnv(makeManifests([PHASE_WINDOW]), control, controlR2), { nowMs: NOW_MS });
+    const controlResult = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), control, controlR2), { nowMs: NOW_MS });
 
     const d1 = new StateWriteCountingD1();
     d1.rejectStateWrites = true;
     const r2 = new FakeR2Bucket();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const result = await runTick(makeEnv(makeManifests([PHASE_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(result.eventsAdvanced).toBe(controlResult.eventsAdvanced);
     expect(result.eventsFailed).toBe(0);
@@ -2221,7 +1930,6 @@ describe("runTick - the phase model", () => {
 // ---------------------------------------------------------------------------
 
 describe("runTick - TBA's rankings survive the next fold", () => {
-  const RANK_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
 
   function rankingsResponse(): unknown {
     return {
@@ -2242,14 +1950,14 @@ describe("runTick - TBA's rankings survive the next fold", () => {
 
   /** The base stub, with `/rankings` answered like TBA: a 200 with an ETag, then a 304 for that ETag. */
   function stubWithRankings(events: Map<string, TbaEventRecord>, rankingRequests: (string | undefined)[]): void {
-    const base = makeTbaFetchStub(events) as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
+    const base = makeTbaFetchStub(events);
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
+      vi.fn<TbaFetch>(async (url, init) => {
         if (/\/event\/[^/]+\/rankings$/.test(String(url))) {
           const ifNoneMatch = init?.headers?.["If-None-Match"];
           rankingRequests.push(ifNoneMatch);
-          if (ifNoneMatch === "rank-etag-1") return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+          if (ifNoneMatch === "rank-etag-1") return emptyResponse(304);
           return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? "rank-etag-1" : null) }, json: async () => rankingsResponse() };
         }
         return base(url, init);
@@ -2258,7 +1966,7 @@ describe("runTick - TBA's rankings survive the next fold", () => {
   }
 
   function eventArtifactOf(r2: FakeR2Bucket): ReturnType<typeof EventArtifactSchema.parse> {
-    const key = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const key = eventKeyOf("2026casj");
     return EventArtifactSchema.parse(JSON.parse(r2.puts.filter((put) => put.key === key).at(-1)!.body));
   }
 
@@ -2274,7 +1982,7 @@ describe("runTick - TBA's rankings survive the next fold", () => {
     firstRecord.matches[0] = withReportedRp(firstRecord.matches[0], 3, 0);
     stubWithRankings(new Map([["2026casj", firstRecord]]), rankingRequests);
 
-    const first = await runTick(makeEnv(makeManifests([RANK_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const first = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(first.eventsAdvanced).toBe(1);
     expect(first.officialDataPolled).toBe(1);
@@ -2288,9 +1996,9 @@ describe("runTick - TBA's rankings survive the next fold", () => {
     // into a counted standing with a marker.
     const secondRecord = twoMatchEventRecord("2026casj", "etag-2");
     secondRecord.matches[0] = firstRecord.matches[0]!;
-    secondRecord.matches[1] = withReportedRp(tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], redScore: 100, blueScore: 90, actualTimeSec: Math.floor(NOW_MS / 1000) - 10 }), 4, 0);
+    secondRecord.matches[1] = withReportedRp(tbaMatch({ key: "2026casj_qm2", eventKey: "2026casj", matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], redScore: 100, blueScore: 90, actualTimeSec: NOW_SEC - 10 }), 4, 0);
     stubWithRankings(new Map([["2026casj", secondRecord]]), rankingRequests);
-    const second = await runTick(makeEnv(makeManifests([RANK_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
+    const second = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS + 60_000 });
 
     expect(second.eventsAdvanced).toBe(1);
     // The remembered ETag is sent, answered 304, and nothing further is written.
@@ -2310,21 +2018,14 @@ describe("runTick - TBA's rankings survive the next fold", () => {
   it("a rankings poll that throws does not change the fold's outcome", async () => {
     const control = { d1: new FakeD1Database(), r2: new FakeR2Bucket() };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])));
-    const controlResult = await runTick(makeEnv(makeManifests([RANK_WINDOW]), control.d1, control.r2), { nowMs: NOW_MS });
+    const controlResult = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), control.d1, control.r2), { nowMs: NOW_MS });
 
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
-    const base = makeTbaFetchStub(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]])) as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-        if (/\/rankings$/.test(String(url))) return { status: 500, ok: false, headers: new Map(), json: async () => ({}) };
-        return base(url, init);
-      })
-    );
+    vi.stubGlobal("fetch", stubWithStatus(new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]), /\/rankings$/, 500));
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await runTick(makeEnv(makeManifests([RANK_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(result.eventsAdvanced).toBe(controlResult.eventsAdvanced);
     expect(result.eventsFailed).toBe(0);
@@ -2340,7 +2041,6 @@ describe("runTick - TBA's rankings survive the next fold", () => {
 // ---------------------------------------------------------------------------
 
 describe("runTick - an unplayed playoff row with an empty side", () => {
-  const BRACKET_WINDOW: WindowFixture = { eventKey: "2026casj", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 7_200_000 };
 
   /** A playoff row shaped like TBA's `/matches` element, with `redKeys` and `blueKeys` as its two sides. */
   function playoffRow(key: string, setNumber: number, matchNumber: number, redKeys: readonly string[], blueKeys: readonly string[], predictedTimeSec: number): unknown {
@@ -2355,7 +2055,7 @@ describe("runTick - an unplayed playoff row with an empty side", () => {
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     const record = twoMatchEventRecord("2026casj", "etag-1");
-    const soon = Math.floor(NOW_MS / 1000) + 1800;
+    const soon = NOW_SEC + 1800;
     record.matches.push(
       // Both sides named: a normal bracket row.
       playoffRow("2026casj_sf1m1", 1, 1, ["frc1", "frc2", "frc3"], ["frc4", "frc5", "frc6"], soon),
@@ -2365,12 +2065,12 @@ describe("runTick - an unplayed playoff row with an empty side", () => {
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026casj", record]])));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await runTick(makeEnv(makeManifests([BRACKET_WINDOW]), d1, r2), { nowMs: NOW_MS });
+    const result = await runTick(makeEnv(makeManifests([LIVE_WINDOW]), d1, r2), { nowMs: NOW_MS });
 
     expect(result.eventsFailed).toBe(0);
     expect(result.eventsAdvanced).toBe(1);
     expect(warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("phase-b-failed"))).toEqual([]);
-    const key = artifactKey({ page: "event", eventKey: "2026casj", algorithmId: "opr", version: opr.version });
+    const key = eventKeyOf("2026casj");
     const written = EventArtifactSchema.parse(JSON.parse(r2.puts.filter((put) => put.key === key).at(-1)!.body));
     expect(written.matches.map((row) => row.matchKey)).toEqual(["2026casj_qm1"]);
     const upcomingKeys = written.upcoming.map((row) => row.matchKey);

@@ -15,35 +15,22 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import { artifactKey, EventsArtifactSchema, TeamsArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
 import { SIGMA_METRIC_KEY } from "../../../packages/harness/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
-
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
-
-// THE FAKE KV BINDING IS GONE: the Worker reads both
-// manifests straight from R2, so every `makeEnv` below seeds them into the R2
-// fake instead of into a second store that production never wrote to.
+import { BLUE_TEAMS, NOW_MS, RED_TEAMS, SEASON, emptyResponse, makeTbaFetchStub as tbaStubOver, openWindow, tbaMatch as tbaWireMatch, tickEnv, tickManifests, type TbaFetch } from "./support/tickFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fixture
 // ---------------------------------------------------------------------------
 
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
-const SEASON = 2026;
 const EVENT_KEY = "2026casj";
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
+const NOW_SEC = Math.floor(NOW_MS / 1000);
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
 
 interface MatchFixture {
@@ -66,22 +53,8 @@ function matchKeyOf(f: MatchFixture): string {
 }
 
 function tbaMatch(f: MatchFixture, played: boolean): unknown {
-  return {
-    key: matchKeyOf(f),
-    event_key: EVENT_KEY,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: played ? null : Math.floor(NOW_MS / 1000) + 3600,
-    actual_time: played ? Math.floor(NOW_MS / 1000) - 60 : null,
-    winning_alliance: played ? (f.redScore > f.blueScore ? "red" : "blue") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: played ? f.redScore : null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: played ? f.blueScore : null },
-    },
-    score_breakdown: null,
-  };
+  const base = { key: matchKeyOf(f), eventKey: EVENT_KEY, matchNumber: f.matchNumber, redTeams: f.redTeams, blueTeams: f.blueTeams };
+  return tbaWireMatch(played ? { ...base, redScore: f.redScore, blueScore: f.blueScore, actualTimeSec: NOW_SEC - 60 } : { ...base, predictedTimeSec: NOW_SEC + 3600 });
 }
 
 /** How many of `MATCHES` are revealed as PLAYED by the TBA stub. Advanced between ticks. */
@@ -104,62 +77,25 @@ let rosterPoll: { teams: readonly unknown[] | null; etag: string } | null = null
 /** Replaces `MATCHES` in the TBA stub when set (the live Sigma block needs a demo team in a match). */
 let matchesOverride: readonly MatchFixture[] | undefined;
 
-function makeTbaFetchStub(eventType = 0): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown) => {
+function makeTbaFetchStub(eventType = 0) {
+  const base = tbaStubOver(() => ({ matches: (matchesOverride ?? MATCHES).map((f, i) => tbaMatch(f, i < revealed)), etag: `etag-${revealed}`, eventType, season: SEASON, alwaysFresh: true }));
+  return vi.fn<TbaFetch>(async (url, init) => {
     const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      if (rosterPoll === null) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? rosterPoll!.etag : null) }, json: async () => rosterPoll!.teams };
+    if (rosterPoll !== null && /\/event\/[^/]+\/teams\/simple$/.test(u)) {
+      const roster = rosterPoll;
+      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? roster.etag : null) }, json: async () => roster.teams };
     }
-    if (/\/event\/[^/]+\/matches$/.test(u)) {
-      if (matchPoll === "304") return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      const body = (matchesOverride ?? MATCHES).map((f, i) => tbaMatch(f, i < revealed));
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? `etag-${revealed}` : null) }, json: async () => body };
-    }
-    if (/\/event\/[^/]+$/.test(u)) {
-      // `tbaEventSchema` REQUIRES `name`; omitting it throws inside
-      // `processEvent`'s swallowed try/catch and silently degrades `eventType`
-      // to the `-1` sentinel (which counts as official), regardless of what
-      // this stub was asked to report. `scheduled.test.ts` carries the same
-      // note for the same reason.
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: EVENT_KEY, name: EVENT_KEY, year: SEASON, event_type: eventType, start_date: "2026-08-01" }) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
+    if (matchPoll === "304" && /\/event\/[^/]+\/matches$/.test(u)) return emptyResponse(304);
+    return base(url, init);
   });
 }
 
-function algorithmsManifest(ids: readonly string[]): string {
-  const algorithms = ids.map((id) =>
-    id === "spr"
-      ? { id: "spr", version: spr.version, codeVersion: spr.version.split("+")[0]!, paramSetName: spr.version.split("+")[1] ?? "baseline" }
-      : { id: "opr", version: opr.version, codeVersion: opr.version.split("+")[0]!, paramSetName: opr.version.split("+")[1] ?? "baseline" }
-  );
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
-}
-
-function makeManifests(ids: readonly string[] = ["opr"]): Map<string, string> {
-  const windows = [{ eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: false }];
-  return (
-    new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows })],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifest(ids)],
-    ])
-  );
+function makeManifests(ids: readonly ("opr" | "spr")[] = ["opr"]): Map<string, string> {
+  return tickManifests([openWindow(EVENT_KEY)], ids.map((id) => (id === "spr" ? spr : opr)));
 }
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, overrides: Partial<Env> = {}): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-
-  return {
-    DB: d1 as unknown as D1Database,
-    ARTIFACTS: r2 as unknown,
-    TBA_API_KEY: "test-key",
-    TBA_BASE_URL: "https://tba.example.invalid/api/v3",
-    LIVE_ALGORITHM_IDS: "opr",
-    ...overrides,
-  } as Env;
+  return { ...tickEnv(manifests, d1, r2, "opr"), ...overrides };
 }
 
 function eventKeyFor(algorithmId: "opr" | "spr"): string {

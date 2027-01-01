@@ -1,23 +1,11 @@
 /**
- * The roster-only season path: a season the site lists for its events and
- * rosters before its game rules exist (2027 until January 2027). End to end on a temp corpus with one
- * played 2026 regional and two 2027 events, one with a registered roster and one without.
- *
- *   - No algorithm carries state into the roster-only season (EPA's carry would throw at
- *     `componentMapForSeason(2027)`).
- *   - It publishes, per algorithm, one events list, a teams list of the signed up teams, one event
- *     artifact per event and one team page per signed up team, each rated from the last game season.
- *   - It publishes one roster file per district and the districts index, with no points.
- *   - It publishes no compare file, presim sidecar or as-of object.
- *   - The D1 seed stays the last game season's state, and no live window names a roster-only season.
- *   - A run made only of roster-only seasons writes no manifest and no seed.
- *   - A roster-only season with a played match refuses the publish before anything uploads.
+ * The roster-only season path: a season the site lists for its events and rosters before its game
+ * rules exist (2027 until January 2027). End to end on a temp corpus with one played 2026 regional
+ * and two 2027 events, one with a registered roster and one without.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, upsertDistrict, upsertDistrictRanking, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../corpus/db.js";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { upsertDistrict, upsertDistrictRanking, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../corpus/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import type { AlgorithmModule } from "../core/algorithms/types.js";
 import { opr } from "../core/algorithms/opr.js";
@@ -35,6 +23,7 @@ vi.mock("./r2Client.js", () => ({
   getObject: vi.fn(async () => ""),
 }));
 import { putObject } from "./r2Client.js";
+import { putKeys, seasonEvent, seasonMatch, useTempCorpus } from "./publishTestKit.js";
 const capturedSeedRows = vi.hoisted(() => new Map<string, readonly unknown[]>());
 const capturedCursorSeedCalls = vi.hoisted(() => [] as unknown[]);
 vi.mock("./seedSql.js", () => ({
@@ -48,6 +37,14 @@ vi.mock("./seedSql.js", () => ({
 }));
 import { emitCursorSeedSql, emitSeedSql } from "./seedSql.js";
 
+beforeEach(() => {
+  vi.mocked(putObject).mockClear();
+  vi.mocked(emitSeedSql).mockClear();
+  vi.mocked(emitCursorSeedSql).mockClear();
+  capturedSeedRows.clear();
+  capturedCursorSeedCalls.length = 0;
+});
+
 const COMPUTED_AT = "2026-10-24T00:00:00.000Z";
 const TEAMS_2026 = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6", "frc7", "frc8", "frc9"];
 /** Inserted out of number order, and chosen so a string sort (118, 1678, 254, 33) differs from a numeric one. */
@@ -55,60 +52,35 @@ const ROSTER_2027 = ["frc254", "frc1678", "frc33", "frc118"];
 const ROSTER_2027_BY_NUMBER = ["frc33", "frc118", "frc254", "frc1678"];
 
 function event(eventKey: string, year: number, startDate: string, overrides: Partial<CorpusEvent> = {}): CorpusEvent {
-  return {
-    eventKey,
-    year,
-    eventType: 0,
-    isOffseason: false,
-    startDate,
-    name: `${eventKey} name`,
-    week: 1,
-    country: null,
-    stateProv: null,
-    districtKey: null,
-    ...overrides,
-  };
+  return seasonEvent({ eventKey, year, startDate, name: `${eventKey} name`, week: 1, ...overrides });
 }
 
 function match(eventKey: string, i: number, sortTime: number, red: string[], blue: string[], redScore: number, blueScore: number): CorpusMatch {
-  return {
+  return seasonMatch({
     matchKey: `${eventKey}_qm${i + 1}`,
     eventKey,
-    compLevel: "qm",
     matchNumber: i + 1,
-    setNumber: 1,
     sortTime,
     redTeams: red,
     blueTeams: blue,
-    redSurrogates: [],
-    blueSurrogates: [],
-    redDqs: [],
-    blueDqs: [],
     winner: redScore > blueScore ? "red" : redScore < blueScore ? "blue" : "tie",
-    winnerImputed: false,
     redScore,
     blueScore,
     redRpEarned: null,
     blueRpEarned: null,
-    hasScoreBreakdown: false,
-    scoreBreakdownRaw: null,
-    videoKey: null,
-  };
+  });
 }
 
-/** One 2026 regional: a deterministic round-robin of 12 played qualification matches over nine teams. */
-function seed2026(db: Corpus): void {
-  upsertEvent(db, event("2026test", 2026, "2026-03-01"));
-  const start = Date.parse("2026-03-01T15:00:00Z");
+/** One regional: a deterministic round-robin of 12 played qualification matches over nine teams. `salt` shifts the scores. */
+function seedPlayedRegional(db: Corpus, eventKey: string, startDate: string, salt: number): void {
+  upsertEvent(db, event(eventKey, Number(startDate.slice(0, 4)), startDate));
+  const start = Date.parse(`${startDate}T15:00:00Z`);
   for (let i = 0; i < 12; i++) {
     const pick = (k: number): string => TEAMS_2026[(i * 4 + k * 2 + (i % 3)) % TEAMS_2026.length]!;
     const red = [pick(0), pick(1), pick(2)];
     const blue = TEAMS_2026.filter((t) => !red.includes(t)).slice(i % 4, (i % 4) + 3);
-    const strength = (team: string): number => Number(team.slice(3)) * 9 + ((i * 13 + 2026) % 17);
-    upsertMatch(
-      db,
-      match("2026test", i, start + i * 1_000, red, blue, red.reduce((s, t) => s + strength(t), 0), blue.reduce((s, t) => s + strength(t), 0))
-    );
+    const strength = (team: string): number => Number(team.slice(3)) * 9 + ((i * 13 + salt) % 17);
+    upsertMatch(db, match(eventKey, i, start + i * 1_000, red, blue, red.reduce((s, t) => s + strength(t), 0), blue.reduce((s, t) => s + strength(t), 0)));
   }
 }
 
@@ -139,29 +111,20 @@ function baseOptions(overrides: Partial<PublishSeasonsOptions> = {}): PublishSea
   };
 }
 
-function putKeys(): string[] {
-  return vi.mocked(putObject).mock.calls.map((call) => call[1] as string);
+/** Runs a dry publish with no seed and returns every artifact body by key. */
+async function dryRunBodies(db: Corpus, overrides: Partial<PublishSeasonsOptions> = {}): Promise<Map<string, string>> {
+  const bodies = new Map<string, string>();
+  await publishSeasons(db, baseOptions({ dryRun: true, skipState: true, artifactSink: (_kind, key, body) => void bodies.set(key, body), ...overrides }));
+  return bodies;
 }
 
 describe("publishSeasons roster-only season", () => {
-  let dir: string;
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
 
   beforeEach(() => {
-    vi.mocked(putObject).mockClear();
-    vi.mocked(emitSeedSql).mockClear();
-    vi.mocked(emitCursorSeedSql).mockClear();
-    capturedSeedRows.clear();
-    capturedCursorSeedCalls.length = 0;
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-roster-only-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    seed2026(db);
+    seedPlayedRegional(db, "2026test", "2026-03-01", 2026);
     seed2027(db);
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it("carries no algorithm state into the roster-only season", async () => {
@@ -172,17 +135,7 @@ describe("publishSeasons roster-only season", () => {
   });
 
   it("publishes per algorithm a 2027 events list, a teams list of the signed up teams and a roster event page per event", async () => {
-    const bodies = new Map<string, string>();
-    await publishSeasons(
-      db,
-      baseOptions({
-        dryRun: true,
-        skipState: true,
-        artifactSink: (_kind, key, body) => {
-          bodies.set(key, body);
-        },
-      })
-    );
+    const bodies = await dryRunBodies(db);
     for (const algorithm of ALGORITHMS) {
       const stamp = `${algorithm.id}@${algorithm.version}`;
       const eventsBody = bodies.get(`v1/events/2027/${stamp}.json`);
@@ -221,8 +174,7 @@ describe("publishSeasons roster-only season", () => {
   it("rates a returning team from its final 2026 teams row, on the teams list, the event page and its team page", async () => {
     upsertEventTeam(db, { eventKey: "2027abca", teamKey: "frc5", fetchedAt: COMPUTED_AT });
     upsertEventTeam(db, { eventKey: "2027micmp", teamKey: "frc5", fetchedAt: COMPUTED_AT });
-    const bodies = new Map<string, string>();
-    await publishSeasons(db, baseOptions({ dryRun: true, skipState: true, artifactSink: (_kind, key, body) => void bodies.set(key, body) }));
+    const bodies = await dryRunBodies(db);
     for (const algorithm of ALGORITHMS) {
       const stamp = `${algorithm.id}@${algorithm.version}`;
       const final2026 = TeamsArtifactSchema.parse(JSON.parse(bodies.get(`v1/teams/2026/${stamp}.json`)!)).teams.find((row) => row.teamKey === "frc5")!;
@@ -253,8 +205,7 @@ describe("publishSeasons roster-only season", () => {
 
   it("reads the ratings through loadPriorTeams when the run does not replay the last game season", async () => {
     upsertEventTeam(db, { eventKey: "2027abca", teamKey: "frc5", fetchedAt: COMPUTED_AT });
-    const live = new Map<string, string>();
-    await publishSeasons(db, baseOptions({ seasons: [2026], dryRun: true, skipState: true, artifactSink: (_kind, key, body) => void live.set(key, body) }));
+    const live = await dryRunBodies(db, { seasons: [2026] });
     const asked: string[] = [];
     const bodies = new Map<string, string>();
     await publishSeasons(
@@ -363,36 +314,16 @@ describe("publishSeasons roster-only season", () => {
  */
 describe("publishSeasons game season with no matches yet", () => {
   const ROSTER = ["frc1", "frc2", "frc3", "frc10"];
-  let dir: string;
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
 
   beforeEach(() => {
-    vi.mocked(putObject).mockClear();
-    vi.mocked(emitSeedSql).mockClear();
-    vi.mocked(emitCursorSeedSql).mockClear();
-    capturedSeedRows.clear();
-    capturedCursorSeedCalls.length = 0;
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-empty-season-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    upsertEvent(db, event("2025test", 2025, "2025-03-01"));
-    const start = Date.parse("2025-03-01T15:00:00Z");
-    for (let i = 0; i < 12; i++) {
-      const pick = (k: number): string => TEAMS_2026[(i * 4 + k * 2 + (i % 3)) % TEAMS_2026.length]!;
-      const red = [pick(0), pick(1), pick(2)];
-      const blue = TEAMS_2026.filter((t) => !red.includes(t)).slice(i % 4, (i % 4) + 3);
-      const strength = (team: string): number => Number(team.slice(3)) * 9 + ((i * 13) % 17);
-      upsertMatch(db, match("2025test", i, start + i * 1_000, red, blue, red.reduce((sum, t) => sum + strength(t), 0), blue.reduce((sum, t) => sum + strength(t), 0)));
-    }
+    seedPlayedRegional(db, "2025test", "2025-03-01", 0);
     upsertEvent(db, event("2026abca", 2026, "2026-03-05", { name: "Alberta Regional" }));
     for (const teamKey of ROSTER) {
       upsertTeam(db, { teamKey, teamNumber: Number(teamKey.slice(3)), nickname: teamKey, rookieYear: null });
       upsertEventTeam(db, { eventKey: "2026abca", teamKey, fetchedAt: COMPUTED_AT });
     }
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   const JANUARY = "2026-01-10T00:00:00.000Z";
@@ -439,7 +370,6 @@ describe("publishSeasons game season with no matches yet", () => {
     expect(putKeys()).toContain("v1/compare/2026.json");
     expect(manifestBody("v1/manifest/algorithms.json").stateSeason).toBe(2026);
   });
-
 });
 
 describe("isRosterOnlySeason", () => {
