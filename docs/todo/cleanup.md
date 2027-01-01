@@ -46,8 +46,9 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [ ] Two tests broke when the year became 2027, because the merge reads the clock's year when
       none is passed. Give `applyDistrictRankings` and `applyDistrictEventState` a `nowYear`
       option so tests pass it in and no test needs a fake clock.
-- [ ] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
-      whitepaper format.
+- [x] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
+      whitepaper format. The spec is deleted; its one lesson not already in `CLAUDE.md` moved
+      there. The whitepaper keeps its `.tex` source; the built PDF is out of the repo.
 - [ ] Move the pure Locks logic out of `apps/web/src/components/districts` into
       `packages/core/districts`, so scripts stop importing the web app.
 - [ ] Split `packages/harness` into wire schemas and the publisher. Move

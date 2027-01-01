@@ -1,7 +1,4 @@
-# Workspace globs are live. A directory only becomes a workspace member once it
-# carries its own package.json — these patterns simply describe where members are
-# allowed to appear, so they are harmless while a directory has no manifest yet.
-# Without the globs, a package.json under apps/ or packages/ is silently ignored.
+# Without these globs, a package.json under apps/ or packages/ is silently ignored.
 packages:
   - "apps/*"
   - "packages/*"

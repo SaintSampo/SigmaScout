@@ -46,6 +46,8 @@ data a number is reported on.
 - Ship a model change only when winner accuracy and Brier both improve.
 - Any change to published numbers ships under a new algorithm version.
 - Improve the model itself. Never blend or ensemble EPA with SPR.
+- Never give a model more hidden structure than its observations can pin down. An earlier
+  per team model with four hidden parts collapsed because it only ever saw alliance scores.
 - Closed, do not propose again: gradient boosted models, elimination match weighting, the PCM
   model, further BPR tuning, folding matches in the browser.
 
