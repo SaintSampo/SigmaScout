@@ -18,7 +18,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "../../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../../ingest/db.js";
 import {
   EPA_FALLBACK_FOUL_RATE,
   EPA_WEEK_ONE_MIN_FOUL_OBS,

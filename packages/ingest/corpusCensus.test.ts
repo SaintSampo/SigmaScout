@@ -20,7 +20,7 @@
  */
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openCorpusReadOnly, type Corpus } from "../corpus/db.js";
+import { openCorpusReadOnly, type Corpus } from "./db.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const CORPUS_AVAILABLE = existsSync(CORPUS_PATH);

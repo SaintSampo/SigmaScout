@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
-import { openCorpus, type Corpus } from "../corpus/db.js";
+import { openCorpus, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { putObject } from "./r2Client.js";
 

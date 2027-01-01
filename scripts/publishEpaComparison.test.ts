@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { composeEpaComparisonArtifact, MissingOfficialOnlyArmError } from "./publishEpaComparison.js";
-import { EpaComparisonArtifactSchema } from "../packages/harness/pageArtifacts.js";
+import { EpaComparisonArtifactSchema } from "../packages/wire/pageArtifacts.js";
 import type { EpaVsStatboticsReport, SeasonReportEntry } from "./epaVsStatbotics.js";
 
 function buildSeasonEntry(season: number, overrides: Partial<SeasonReportEntry> = {}): SeasonReportEntry {

@@ -2,7 +2,7 @@
  * `fetchPreScheduleArtifact`'s own coverage.
  * Mirrors `apps/web/src/lib/api/event.test.ts`'s fixture discipline: build
  * an object that satisfies the REAL schema (imported from
- * `packages/harness/pageArtifacts.ts`) rather than pasting a captured
+ * `packages/wire/pageArtifacts.ts`) rather than pasting a captured
  * payload, so a schema change breaks this file loudly instead of letting a
  * stale fixture keep passing.
  *
@@ -17,7 +17,7 @@ import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
   PublishedPreScheduleArtifactSchema,
   type PublishedPreScheduleArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { fetchPreScheduleArtifact, preScheduleQueryOptions, type FetchPreScheduleArtifactParams } from "./preSchedule.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 

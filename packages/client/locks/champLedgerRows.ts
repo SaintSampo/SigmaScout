@@ -20,7 +20,7 @@ import { convolveDistrictGrandTotal } from "../../core/districts/ledgerSimulatio
 import { pointPercentiles, pointQuantile, type PointPercentiles } from "../../core/districts/pointSummary.js";
 import { maxEventPoints, type DistrictTier } from "../../core/districts/pointModel.js";
 import { dcmpFieldProof, fieldFixingDcmpKeys, type DcmpFieldProof } from "../../core/districts/dcmpFieldProof.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import {
   DISTRICT_CATEGORIES,
   GRAND_TOTAL_CELL_ID,

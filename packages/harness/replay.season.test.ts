@@ -19,7 +19,7 @@ import {
   upsertEvent,
   upsertMatch,
   type Corpus,
-} from "../corpus/db.js";
+} from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { buildSeasonStream, WalkForwardSimulator } from "./replay.js";
 

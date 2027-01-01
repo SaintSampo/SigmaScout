@@ -7,8 +7,8 @@
  *
  * Pure and Worker safe.
  */
-import type { EventArtifact } from "../../../packages/harness/pageArtifacts.js";
-import { ROUNDING_RULE, roundTo } from "../../../packages/harness/rounding.js";
+import type { EventArtifact } from "../../../packages/wire/pageArtifacts.js";
+import { ROUNDING_RULE, roundTo } from "../../../packages/wire/rounding.js";
 import { parseAllianceRecord, type NormalizedEventAlliance } from "../../../packages/ingest/alliances.js";
 import type { NormalizedEventRanking } from "../../../packages/ingest/rankings.js";
 

@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../../harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../../wire/pageArtifacts.js";
 import type { LockStatus } from "../../core/districts/locks.js";
 import { maxEventPoints } from "../../core/districts/pointModel.js";
 import { dcmpAwardCountCeilings } from "../../core/districts/hypotheticalDcmp.js";

@@ -1,6 +1,6 @@
 /**
  * `selectOfficialEventKeysForYear` / `eventTeamsUrlFor` tests.
- * Mirrors `packages/corpus/districts.test.ts`'s
+ * Mirrors `packages/ingest/db.districts.test.ts`'s
  * temp-corpus fixture shape — a fresh `openCorpus` per test, cleaned up in
  * `afterEach`. Needs no real corpus; always runs.
  */
@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openCorpus, upsertEvent, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertEvent, type Corpus } from "./db.js";
 import type { CorpusEvent } from "./normalize.js";
 import { eventTeamsUrlFor, selectOfficialEventKeysForYear } from "./eventTeams.js";
 

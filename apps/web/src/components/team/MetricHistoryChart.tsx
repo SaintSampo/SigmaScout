@@ -8,7 +8,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, XAxis, YAxis } from "recharts";
 import { TOTAL_KEY } from "@/lib/metricKeys";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
 import { buildMetricSeries, detectEventBands, drawsSigmaBand, METRIC_HISTORY_LEGEND_HEIGHT_PX, niceYAxis, sigmaBandFor } from "./metricHistorySeries.js";
 
 /** Exported so the legend swatches and tests use the same tokens. The band is passive, so it is not the accent colour. */

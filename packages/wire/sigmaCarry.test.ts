@@ -19,8 +19,8 @@ import { describe, expect, it } from "vitest";
 import type { AlgorithmModule, MatchResult } from "../core/algorithms/types.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
-import { resolvePublishAlgorithms } from "./publish.js";
-import { toLeakProofUpcoming, WalkForwardSimulator, type PredictionRecord } from "./replay.js";
+import { resolvePublishAlgorithms } from "../harness/publish.js";
+import { toLeakProofUpcoming, WalkForwardSimulator, type PredictionRecord } from "../harness/replay.js";
 import {
   acrossSigmaBoundary,
   candidateRosterRatings,
@@ -30,7 +30,7 @@ import {
   type SigmaSeasonCarry,
 } from "./sigmaCarry.js";
 import { SigmaScoreAccumulator, type SigmaBelief } from "./sigmaScore.js";
-import { SigmaScoutLayer, type SigmaScoutLayerOptions } from "./sigmaScoutLayer.js";
+import { SigmaScoutLayer, type SigmaScoutLayerOptions } from "../harness/sigmaScoutLayer.js";
 
 interface DigestSliceFixture {
   sliceSeason: number;

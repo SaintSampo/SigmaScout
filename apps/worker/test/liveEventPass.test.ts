@@ -14,8 +14,8 @@ import { SubrequestCounter } from "../src/subrequestCounter.js";
 import { createTbaContext, TbaRequestCounter } from "../src/tbaPoll.js";
 import type { EventCursor } from "../src/stateStore.js";
 import type { LivePhaseFacts } from "../src/eventPhase.js";
-import { artifactKey, EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
-import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import { artifactKey, EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
+import type { LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import type { Env } from "../src/env.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
 

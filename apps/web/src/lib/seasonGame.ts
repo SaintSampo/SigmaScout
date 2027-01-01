@@ -3,7 +3,7 @@
  * the copy they show. Copy rule: very plain words, short sentences, no hyphens
  * or dashes.
  */
-export { isRosterOnlySeason } from "../../../../packages/harness/rosterOnlySeason.js";
+export { isRosterOnlySeason } from "../../../../packages/wire/rosterOnlySeason.js";
 
 export function gameNotOutHeading(season: number): string {
   return `The ${season} game is not out yet`;

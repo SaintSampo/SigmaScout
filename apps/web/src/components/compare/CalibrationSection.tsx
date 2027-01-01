@@ -10,8 +10,8 @@ import { COMPARE_SEASONS, type CompareCompLevelView } from "../../lib/api/compar
 import { algorithmDisplayLabel } from "../ribbon/AlgorithmSelect.js";
 import { buildCalibrationCard, cardHeadlineSentence, fmtPct, niceCeil, SPARSE_N, type CalibrationCardModel } from "./calibrationCards.js";
 import { NO_USABLE_BINS_SENTENCE } from "./calibrationSeries.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 export const CALIBRATION_SECTION_TESTID = "compare-calibration-section";
 export const CALIBRATION_YEAR_SELECT_TESTID = "compare-calibration-year-select";

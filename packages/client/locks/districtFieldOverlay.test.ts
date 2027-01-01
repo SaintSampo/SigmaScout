@@ -22,7 +22,7 @@ import {
   DistrictArtifactSchema,
   type DistrictArtifact,
   type DistrictEventState,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { buildDistrictLedgerRows, type DistrictEventDistributions } from "./districtLedgerRows.js";
 import { computeDistrictLedgerStatuses, type DistrictLedgerStatusModel, type DistrictLedgerStatusResult } from "./districtLedgerStatus.js";
 import {

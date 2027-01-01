@@ -35,8 +35,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EmptyState } from "@/components/StateViews";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { DistrictArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import {
   LedgerRunProgressBar,
   GrandTotalContent,

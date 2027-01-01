@@ -1,5 +1,5 @@
 import type { SimResult } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
-import type { PublishedPreScheduleArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { PublishedPreScheduleArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Unpacks a published pre-schedule result into the `SimResult` shape the Web

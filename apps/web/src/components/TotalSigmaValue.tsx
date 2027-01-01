@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import { formatRatingNumber } from "@/lib/formatRating";
 import type { Tier } from "@/lib/tiers";
 import { MetricValue, type DisplayMetric } from "./MetricValue";
-import { usesSigmaScore } from "../../../../packages/harness/sigmaScore.js";
+import { usesSigmaScore } from "../../../../packages/wire/sigmaScore.js";
 
 /**
  * Total and Sigma Score joined in one split pill, each half in its own tier

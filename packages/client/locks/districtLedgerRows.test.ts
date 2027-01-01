@@ -14,7 +14,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type DistrictEventState,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { maxEventPoints } from "../../core/districts/pointModel.js";
 import { POINT_CELL_CHANCE_FORM_THRESHOLD, pointQuantile } from "../../core/districts/pointSummary.js";
 import type { AllianceBracketMilestone } from "../../core/districts/bracket.js";

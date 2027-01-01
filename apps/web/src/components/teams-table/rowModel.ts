@@ -3,9 +3,9 @@
  * `TeamsArtifact`. The wire's positional metrics are already decoded by
  * `TeamsArtifactSchema`. No React or TanStack imports.
  */
-import type { TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import { compareTeamsByTotal } from "../../../../../packages/harness/teamRanks.js";
+import type { TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import { compareTeamsByTotal } from "../../../../../packages/wire/teamRanks.js";
 import { withDerivedGroupMetrics } from "../../lib/metricGroups.js";
 import { isRealTeamKey } from "../../../../../packages/client/teamKey.js";
 import type { Tier } from "../../lib/tiers.js";

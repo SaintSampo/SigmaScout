@@ -11,7 +11,7 @@
  * only.
  */
 import { z } from "zod";
-import { artifactKey, EventsArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema } from "../../../packages/wire/pageArtifacts.js";
 import type { AlgorithmModule } from "../../../packages/core/algorithms/types.js";
 import { readArtifactObject, writeArtifactObject } from "./artifactWriter.js";
 import type { Stamp } from "./artifactMerge.js";

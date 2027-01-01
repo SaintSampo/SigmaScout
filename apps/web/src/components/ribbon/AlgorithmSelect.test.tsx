@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { makeQueryClient } from "@/test/helpers";
 import { AlgorithmSelect, algorithmDisplayLabel, useAlgorithmOptions } from "./AlgorithmSelect.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 const mockNavigate = vi.fn();
 let mockSearch: Record<string, unknown> = { year: 2024, algorithm: "spr" };

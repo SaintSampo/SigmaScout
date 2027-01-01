@@ -24,7 +24,7 @@ import {
   DistrictArtifactSchema,
   type DistrictArtifact,
   type DistrictEventState,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import {
   buildDistrictLedgerRows,
   type DistrictCellKind,

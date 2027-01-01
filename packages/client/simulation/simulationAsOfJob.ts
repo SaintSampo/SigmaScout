@@ -4,8 +4,8 @@
  * unchanged `runSimulationJob`. Only the as-of Worker imports it, so the default chunk carries
  * no pricer.
  */
-import { buildAsOfPricer, priceRowsForSimulation, type AsOfSimulationRows } from "../../harness/asOfPricing.js";
-import type { AsOfTeamTuple } from "../../harness/asOfState.js";
+import { buildAsOfPricer, priceRowsForSimulation, type AsOfSimulationRows } from "../../wire/asOfPricing.js";
+import type { AsOfTeamTuple } from "../../wire/asOfState.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";
 import type { SimTeamBaseline } from "../../core/algorithms/simulation/rankSimulation.js";
 import { INVALID_REQUEST_ERROR_NAME, MAX_SIMULATION_MATCHES, runSimulationJob, type SimulationOutboundMessage } from "./simulationProtocol.js";

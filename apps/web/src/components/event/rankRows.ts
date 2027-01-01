@@ -2,7 +2,7 @@ import { continuousQuantile } from "../../lib/simQuantile.js";
 import { SIM_GEOMETRY } from "../../lib/simAxis.js";
 import { teamNumberFromKey } from "../../../../../packages/client/teamKey.js";
 import type { SimResult } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Builds rank distribution rows from a `SimResult` and the event roster. No

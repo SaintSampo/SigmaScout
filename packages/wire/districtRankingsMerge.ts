@@ -1,5 +1,5 @@
 /**
- * The one producer of the merged district shape, shared by `scripts/publishDistricts.ts` and the live Worker.
+ * The one producer of the merged district shape, shared by `packages/harness/publishDistricts.ts` and the live Worker.
  *
  * The Worker bundles this file: no I/O, no Node built-ins, no corpus, nothing under
  * `packages/core/algorithms/`, and no clock (times and generations arrive as arguments).

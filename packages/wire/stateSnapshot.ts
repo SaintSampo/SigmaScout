@@ -9,7 +9,7 @@
  * unchanged team gives byte identical `stateJson` and the Worker skips the write.
  *
  * The live Worker imports this module, so it must not pull in Node built ins or
- * `packages/corpus` (`upcomingPricing.workerSafe.test.ts` checks). The SQL seed
+ * `packages/ingest/db.ts` (`upcomingPricing.workerSafe.test.ts` checks). The SQL seed
  * emitter lives in `seedSql.ts`.
  */
 import { z } from "zod";

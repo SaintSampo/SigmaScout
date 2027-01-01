@@ -8,7 +8,7 @@
  */
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import {
   bracketDecisionKey,
   bracketDecisionsFromPlayedMatches,

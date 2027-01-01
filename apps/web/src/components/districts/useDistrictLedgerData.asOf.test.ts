@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import type { DistrictLedgerEventInput } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
-import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../../../../packages/harness/asOfState.js";
-import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../../../../packages/wire/asOfState.js";
+import type { DistrictArtifact, EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { buildQualRows } from "../../../../../packages/client/simulation/simulationInputs.js";
 import { MAX_DISTRICT_SIMULATION_ROSTER, type DistrictSimulationEventEntry, type DistrictSimulationEventRequest } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";

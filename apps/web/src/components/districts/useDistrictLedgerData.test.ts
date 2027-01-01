@@ -34,7 +34,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 
 function baselines(): DistrictLedgerEventInput["baselines"] {
   return [

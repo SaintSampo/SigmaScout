@@ -45,15 +45,15 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "../../../packages/harness/stateSnapshot.js";
-import { type ParsedBonusSides } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/stateSnapshot.js";
+import { type ParsedBonusSides } from "../../../packages/wire/publishedRows.js";
 import {
   layerPricesRankingPoints,
   SIGMA_METRIC_KEY,
   SigmaScoreAccumulator,
   sigmaMatchBandVariance,
   usesSigmaScore,
-} from "../../../packages/harness/sigmaScore.js";
+} from "../../../packages/wire/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
 import {
   artifactKey,
@@ -64,10 +64,10 @@ import {
   type EventArtifact,
   type TeamsArtifact,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
-import { priceUpcomingRows, type PriceUpcomingResult, type ScheduledMatchInput, type UpcomingPricingModel } from "../../../packages/harness/upcomingPricing.js";
-import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/harness/rounding.js";
-import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, stateSeasonOf, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { priceUpcomingRows, type PriceUpcomingResult, type ScheduledMatchInput, type UpcomingPricingModel } from "../../../packages/wire/upcomingPricing.js";
+import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/wire/rounding.js";
+import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, stateSeasonOf, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import { loadAlgorithmsManifest, loadTickWindowsAt } from "./liveWindows.js";
 import {
   existingUpcomingSortTimes,
@@ -93,7 +93,7 @@ import { splitEventMatches } from "./matchSplit.js";
 import { lateBreakdownFactsFor, patchRowsWithLateBreakdowns, rowHasBreakdownGap, type LateBreakdownFacts } from "./lateBreakdownBackfill.js";
 import { runDistrictRefresh, type DistrictRefreshResult } from "./districtRefresh.js";
 import { deriveMatchDerivedEventState, type MatchDerivedEventState } from "./districtEventState.js";
-import { TICK_META_EVENT_KEY, stateBaselineEventKey } from "../../../packages/harness/stateBaseline.js";
+import { TICK_META_EVENT_KEY, stateBaselineEventKey } from "../../../packages/wire/stateBaseline.js";
 import { rotate, sortEventKeys, SubrequestCounter } from "./subrequestCounter.js";
 import { createKeyedLock, createSerialLock, EVENT_CONCURRENCY, mapWithConcurrency, type KeyedLock, type SerialLock } from "./boundedConcurrency.js";
 import { createTbaContext, pollEventAlliances, pollEventMatches, pollEventTeams, TbaRequestCounter, type TbaClientContext } from "./tbaPoll.js";

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
 import { endOfEventMetrics, EventSection, type EventSectionProps } from "./EventSection.js";
 import type { TeamSeasonEvent } from "./matchAxis.js";
 

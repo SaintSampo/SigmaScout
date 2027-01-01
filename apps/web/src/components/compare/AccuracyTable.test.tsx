@@ -17,8 +17,8 @@ import {
   type AccuracyRow,
 } from "./AccuracyTable.js";
 import { COMPARE_SEASONS } from "../../lib/api/compare.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 afterEach(() => {
   cleanup();

@@ -4,7 +4,7 @@
  * scored on exactly the matches the new model is scored on.
  */
 import { readFileSync } from "node:fs";
-import { openCorpusReadOnly } from "../corpus/db.js";
+import { openCorpusReadOnly } from "../ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator } from "../harness/replay.js";
 import { seasonBoundaryFor } from "../harness/seasonBoundary.js";
 import { opr } from "../core/algorithms/opr.js";

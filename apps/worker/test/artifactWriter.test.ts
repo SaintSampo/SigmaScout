@@ -8,8 +8,8 @@
  * want of one. See `subrequestCounter.ts`'s header.
  */
 import { describe, expect, it } from "vitest";
-import { artifactKey, asOfSeasonKey, districtDetailKey, type ArtifactKeyParams } from "../../../packages/harness/pageArtifacts.js";
-import { createAsOfSeason } from "../../../packages/harness/asOfState.js";
+import { artifactKey, asOfSeasonKey, districtDetailKey, type ArtifactKeyParams } from "../../../packages/wire/pageArtifacts.js";
+import { createAsOfSeason } from "../../../packages/wire/asOfState.js";
 import {
   ArtifactSecretLeakError,
   AsOfSecretLeakError,

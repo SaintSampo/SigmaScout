@@ -4,7 +4,7 @@
  * from the real schema module) rather than pasting a captured payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { fetchEventArtifact, type FetchEventArtifactParams } from "./event.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 

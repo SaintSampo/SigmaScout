@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMetricSeries, detectEventBands, drawsSigmaBand, niceYAxis, sigmaBandFor } from "./metricHistorySeries.js";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 function row(overrides: Partial<MetricHistoryRow> & { matchKey: string; eventKey: string; matchIndex: number }): MetricHistoryRow {
   return {

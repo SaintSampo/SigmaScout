@@ -16,7 +16,7 @@ vi.mock("../packages/harness/r2Client.js", () => ({
 }));
 
 import { putObject } from "../packages/harness/r2Client.js";
-import type { AlgorithmsManifest } from "../packages/harness/manifestSchemas.js";
+import type { AlgorithmsManifest } from "../packages/wire/manifestSchemas.js";
 import { ManifestReadBackMismatchError, run } from "./publishAlgorithmsManifest.js";
 
 const SOURCE: AlgorithmsManifest = {

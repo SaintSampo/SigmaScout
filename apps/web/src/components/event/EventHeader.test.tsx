@@ -5,7 +5,7 @@ import {
   EventArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { EventHeader, eventMetaLine, formatEventStartDate, tbaEventUrl } from "./EventHeader.js";
 
 function baseArtifactInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {

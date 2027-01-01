@@ -26,7 +26,7 @@ import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import { WalkForwardSimulator, toLeakProofUpcoming } from "./replay.js";
 import { resolvePublishAlgorithms } from "./publish.js";
-import { SigmaScoreAccumulator, sigmaMatchBandVariance, usesSigmaScore } from "./sigmaScore.js";
+import { SigmaScoreAccumulator, sigmaMatchBandVariance, usesSigmaScore } from "../wire/sigmaScore.js";
 
 const DIGEST_SLICE_FIXTURE_PATH = join("packages", "harness", "fixtures", "digest-slice.json");
 

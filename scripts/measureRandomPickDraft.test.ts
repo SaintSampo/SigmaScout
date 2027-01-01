@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { mulberry32, simulateRanks } from "../packages/core/algorithms/simulation/rankSimulation.js";
 import type { AllianceMemberRating } from "../packages/core/algorithms/simulation/allianceWinProbability.js";
 import { playoffPoints, routeBracket, type PlayedBracketMatch } from "../packages/core/districts/bracket.js";
-import type { EventAllianceSelection } from "../packages/corpus/db.js";
+import type { EventAllianceSelection } from "../packages/ingest/db.js";
 import type { TurnResult } from "./measureSelectionAgreement.js";
 import {
   accuracyAtHalf,

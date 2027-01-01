@@ -19,7 +19,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type DistrictEventState,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { simulateDistrictEvent } from "../../core/districts/ledgerSimulation.js";
 import { maxEventPoints } from "../../core/districts/pointModel.js";
 import { pointQuantile } from "../../core/districts/pointSummary.js";
@@ -575,7 +575,7 @@ describe("buildChampLedgerRows — the variant-A mixture", () => {
 /**
  * THE PRE-REGISTRATION WINDOW, which is most of a district season.
  *
- * `scripts/publishDistricts.ts` builds `remainingEvents` from TBA
+ * `packages/harness/publishDistricts.ts` builds `remainingEvents` from TBA
  * registrations and a team registers for its District Championship only after
  * it has qualified, so until then NO team carries a dcmp-tier row, the tab has
  * no event key to fetch and no sidecar to read, and the DCMP cannot be priced

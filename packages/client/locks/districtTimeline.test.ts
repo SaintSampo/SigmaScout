@@ -6,7 +6,7 @@
  * `EventArtifactSchema` so every fixture matches the published shape.
  */
 import { describe, expect, it } from "vitest";
-import { EventArtifactSchema, type EventArtifact } from "../../harness/pageArtifacts.js";
+import { EventArtifactSchema, type EventArtifact } from "../../wire/pageArtifacts.js";
 import type { DistrictStageFinality } from "./districtLedgerRows.js";
 import {
   DISTRICT_STEP_KINDS,

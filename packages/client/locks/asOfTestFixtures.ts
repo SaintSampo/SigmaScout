@@ -16,7 +16,7 @@ import {
   type AsOfSeason,
   type AsOfStamp,
   type AsOfTeamTuple,
-} from "../../harness/asOfState.js";
+} from "../../wire/asOfState.js";
 import {
   asOfIndexKey,
   asOfLogKey,
@@ -26,7 +26,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import type { DistrictStageFinality } from "./districtLedgerRows.js";
 
 /** One team's constant tuple: an SPR part, a Sigma belief and no RP history. */

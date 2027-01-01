@@ -3,7 +3,7 @@
  * so an idle tick reads only the live windows one.
  */
 // Import from `manifestSchemas.js`, never `manifests.js`, which pulls in Node and the corpus.
-import { AlgorithmsManifestSchema, LiveWindowEntrySchema, LiveWindowsManifestEnvelopeSchema, LiveWindowsManifestSchema, isLiveAt, type AlgorithmsManifest, type LiveWindowEntry, type LiveWindowsManifest } from "../../../packages/harness/manifestSchemas.js";
+import { AlgorithmsManifestSchema, LiveWindowEntrySchema, LiveWindowsManifestEnvelopeSchema, LiveWindowsManifestSchema, isLiveAt, type AlgorithmsManifest, type LiveWindowEntry, type LiveWindowsManifest } from "../../../packages/wire/manifestSchemas.js";
 import type { Env } from "./env.js";
 
 /** Must match the publisher's upload keys in `publish.ts`. */

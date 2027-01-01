@@ -9,7 +9,7 @@ import { toTeamKey } from "../../../../../packages/client/teamKey";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { eventKeyForSeason, isValidEventKey, seasonFromEventKey } from "@/lib/eventKey";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /**
  * A narrow cast: no search updater type covers "any route". `to`/`params` are

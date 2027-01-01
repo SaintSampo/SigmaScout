@@ -3,8 +3,8 @@
  * scored matches (not a mean of means), from `combined` slices. The artifact
  * has no season of its own, so the caller passes it and each slice is checked.
  */
-import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../packages/wire/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
 
 /** The three most recent full seasons. */
 export const PODIUM_SEASONS: readonly number[] = [2024, 2025, 2026];

@@ -4,7 +4,7 @@
  *
  * The forbidden set is the same one a browser bundle would need
  * — a Node built-in, `better-sqlite3`, `rules.ts`, a
- * per-season RP file, `publish.ts`, `seedSql.ts`, `replay.ts`, `packages/corpus`
+ * per-season RP file, `publish.ts`, `seedSql.ts`, `replay.ts`, `packages/ingest/db.ts`
  * or `sigmaScoutLayer.ts` — because what it really guards is "this module is
  * bundled into a runtime that has none of that", and the Workers runtime is
  * the runtime in question. `pageArtifacts.ts` is still browser-loaded (the web
@@ -20,7 +20,7 @@
  *
  * Positive controls keep every negative assertion honest: the extractor is run
  * on an inline fixture, `seedSql.ts` must report its Node imports, and
- * `publish.ts` must reach `rules.ts`, `packages/corpus/db.ts` and Node.
+ * `publish.ts` must reach `rules.ts`, `packages/ingest/db.ts` and Node.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
@@ -173,16 +173,16 @@ describe("import extractor: positive control", () => {
 
 describe("import graph: positive controls", () => {
   it("seedSql.ts reports node:fs and node:path", () => {
-    const scan = scanImportGraph(resolve(HERE, "seedSql.ts"));
+    const scan = scanImportGraph(resolve(PACKAGES, "harness", "seedSql.ts"));
     const specifiers = scan.packageImports.map((p) => p.specifier);
     expect(specifiers).toContain("node:fs");
     expect(specifiers).toContain("node:path");
   });
 
-  it("publish.ts reaches rules.ts, packages/corpus/db.ts and Node imports", () => {
-    const scan = scanImportGraph(resolve(HERE, "publish.ts"));
+  it("publish.ts reaches rules.ts, packages/ingest/db.ts and Node imports", () => {
+    const scan = scanImportGraph(resolve(PACKAGES, "harness", "publish.ts"));
     expect(scan.visited.has(resolve(RANKING_POINTS, "rules.ts"))).toBe(true);
-    expect(scan.visited.has(resolve(PACKAGES, "corpus", "db.ts"))).toBe(true);
+    expect(scan.visited.has(resolve(PACKAGES, "ingest", "db.ts"))).toBe(true);
     expect(nodeOrSqliteImports(scan).length).toBeGreaterThan(0);
   });
 });
@@ -197,11 +197,11 @@ describe("upcomingPricing.ts is Worker-safe", () => {
   it("reaches no rules.ts, season RP file, publish.ts, seedSql.ts, replay.ts, corpus db or sigmaScoutLayer.ts", () => {
     const forbidden = [
       resolve(RANKING_POINTS, "rules.ts"),
-      resolve(HERE, "publish.ts"),
-      resolve(HERE, "seedSql.ts"),
-      resolve(HERE, "replay.ts"),
-      resolve(PACKAGES, "corpus", "db.ts"),
-      resolve(HERE, "sigmaScoutLayer.ts"),
+      resolve(PACKAGES, "harness", "publish.ts"),
+      resolve(PACKAGES, "harness", "seedSql.ts"),
+      resolve(PACKAGES, "harness", "replay.ts"),
+      resolve(PACKAGES, "ingest", "db.ts"),
+      resolve(PACKAGES, "harness", "sigmaScoutLayer.ts"),
     ];
     expect(forbidden.filter((file) => scan.visited.has(file))).toEqual([]);
     expect([...scan.visited].filter((file) => SEASON_FILE_RE.test(file))).toEqual([]);
@@ -238,8 +238,8 @@ describe("stateSnapshot.ts is Worker-safe", () => {
 
   it("reaches no Node built-in, no better-sqlite3, and no seedSql.ts (the one Node-bound part of the handoff)", () => {
     expect(nodeOrSqliteImports(scan)).toEqual([]);
-    expect(scan.visited.has(resolve(HERE, "seedSql.ts"))).toBe(false);
-    expect(scan.visited.has(resolve(PACKAGES, "corpus", "db.ts"))).toBe(false);
+    expect(scan.visited.has(resolve(PACKAGES, "harness", "seedSql.ts"))).toBe(false);
+    expect(scan.visited.has(resolve(PACKAGES, "ingest", "db.ts"))).toBe(false);
   });
 
   it("non-vacuity: visits the modules it deserializes through", () => {
@@ -264,11 +264,11 @@ describe("asOfState.ts is Worker-safe", () => {
   it("reaches no rules.ts, season RP file, publish.ts, seedSql.ts, replay.ts, corpus db or sigmaScoutLayer.ts", () => {
     const forbidden = [
       resolve(RANKING_POINTS, "rules.ts"),
-      resolve(HERE, "publish.ts"),
-      resolve(HERE, "seedSql.ts"),
-      resolve(HERE, "replay.ts"),
-      resolve(PACKAGES, "corpus", "db.ts"),
-      resolve(HERE, "sigmaScoutLayer.ts"),
+      resolve(PACKAGES, "harness", "publish.ts"),
+      resolve(PACKAGES, "harness", "seedSql.ts"),
+      resolve(PACKAGES, "harness", "replay.ts"),
+      resolve(PACKAGES, "ingest", "db.ts"),
+      resolve(PACKAGES, "harness", "sigmaScoutLayer.ts"),
     ];
     expect(forbidden.filter((file) => scan.visited.has(file))).toEqual([]);
     expect([...scan.visited].filter((file) => SEASON_FILE_RE.test(file))).toEqual([]);

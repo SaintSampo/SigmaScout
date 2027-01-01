@@ -36,18 +36,18 @@ import {
   type CorpusDistrict,
   type CorpusDistrictRanking,
   type CorpusEventAward,
-} from "../packages/corpus/db.js";
-import { maxEventPoints, type DistrictTier } from "../packages/core/districts/pointModel.js";
-import { type AwardTier } from "../packages/core/districts/qualification.js";
-import { awardsPostedRule, isJudgedAwardType, qualifyingAwardRecord } from "../packages/core/districts/eventAwards.js";
-import { bakeDistrictEvent, DISTRICT_BAKE_DRAWS_PER_SCHEDULE, DISTRICT_BAKE_SCHEDULE_COUNT } from "../packages/harness/districtBake.js";
+} from "../ingest/db.js";
+import { maxEventPoints, type DistrictTier } from "../core/districts/pointModel.js";
+import { type AwardTier } from "../core/districts/qualification.js";
+import { awardsPostedRule, isJudgedAwardType, qualifyingAwardRecord } from "../core/districts/eventAwards.js";
+import { bakeDistrictEvent, DISTRICT_BAKE_DRAWS_PER_SCHEDULE, DISTRICT_BAKE_SCHEDULE_COUNT } from "../wire/districtBake.js";
 import {
   applyDistrictEventState,
   // One line names this schema, a single source shared with the Worker.
   DistrictRankingsEventPointsEntrySchema as PromotedEventPointsEntry,
   recomputeDistrictVerdicts,
-} from "../packages/harness/districtRankingsMerge.js";
-import { defaultMatchesPerTeam, matchesPerTeamFor, MAX_SCHEDULE_TEAMS, MIN_SCHEDULE_TEAMS } from "../packages/harness/generatedSchedules.js";
+} from "../wire/districtRankingsMerge.js";
+import { defaultMatchesPerTeam, matchesPerTeamFor, MAX_SCHEDULE_TEAMS, MIN_SCHEDULE_TEAMS } from "../wire/generatedSchedules.js";
 import {
   districtDetailKey,
   districtPreSimKey,
@@ -61,16 +61,16 @@ import {
   type DistrictEventState,
   type DistrictPreSimArtifact,
   type DistrictsIndexArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../wire/pageArtifacts.js";
 import {
   assertWithinDistrictBudget,
   DISTRICT_DETAIL_MAX_BYTES,
   DISTRICT_DETAIL_MAX_BYTES_PER_TEAM,
   DISTRICT_PRESIM_MAX_BYTES,
   DISTRICTS_INDEX_MAX_BYTES,
-} from "../packages/harness/publishBudget.js";
-import { getObjectIfExists, putObject } from "../packages/harness/r2Client.js";
-import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
+} from "./publishBudget.js";
+import { getObjectIfExists, putObject } from "./r2Client.js";
+import { parseSeasonSpec } from "./seasonSpec.js";
 import { guardLivePublish, type PublishedReader } from "./districtPublishGuard.js";
 import { carryPublishedIndex, checkLiveDistricts, checkLiveEvidence, seasonUploadPlan, type RunDistrict } from "./districtLiveGuard.js";
 import {
@@ -79,19 +79,19 @@ import {
   resolveDistrictPricingAlgorithm,
   underwayEventKeysAsOf,
 } from "./districtPricingState.js";
-import { decorationBucket, rookieStateFor, type DecorationBucket } from "../packages/core/districts/awardBaseRates.js";
-import { ZERO_AWARD_PROFILE, type DistrictAwardProfile } from "../packages/core/districts/ledgerSimulation.js";
-import { buildDcmpAwardSlate, UnknownDcmpAwardSlateSeasonError, type DcmpAwardSlateInput } from "../packages/core/districts/dcmpAwardSlate.js";
+import { decorationBucket, rookieStateFor, type DecorationBucket } from "../core/districts/awardBaseRates.js";
+import { ZERO_AWARD_PROFILE, type DistrictAwardProfile } from "../core/districts/ledgerSimulation.js";
+import { buildDcmpAwardSlate, UnknownDcmpAwardSlateSeasonError, type DcmpAwardSlateInput } from "../core/districts/dcmpAwardSlate.js";
 import {
   buildDistrictAwardSlate,
   DISTRICT_AWARD_MODEL_VERSION,
   districtAwardEligibility,
   hasAwardSlateTables,
   type AwardSlateInput,
-} from "../packages/core/districts/awardSlate.js";
-import { dcmpAwardEligibility } from "../packages/core/districts/dcmpAwardEligibility.js";
-import { champCutoffTuning } from "../packages/core/districts/hypotheticalDcmp.js";
-import { dcmpEligibilityTeamsFromArtifact, districtEventWeeksFromArtifact } from "../packages/harness/districtDcmpAwardInputs.js";
+} from "../core/districts/awardSlate.js";
+import { dcmpAwardEligibility } from "../core/districts/dcmpAwardEligibility.js";
+import { champCutoffTuning } from "../core/districts/hypotheticalDcmp.js";
+import { dcmpEligibilityTeamsFromArtifact, districtEventWeeksFromArtifact } from "../wire/districtDcmpAwardInputs.js";
 import {
   loadAwardInstances,
   loadRookieYears,
@@ -99,8 +99,8 @@ import {
   priorDecorationCount,
   priorImpactWinCount,
   type AwardInstance,
-} from "./measureAwardSlate.js";
-import { selectCorpusSeasons } from "../packages/corpus/db.js";
+} from "./awardHistory.js";
+import { selectCorpusSeasons } from "../ingest/db.js";
 
 const DEFAULT_BUCKET = "sigmascout-artifacts";
 const CORPUS_PATH = "data/corpus.sqlite";

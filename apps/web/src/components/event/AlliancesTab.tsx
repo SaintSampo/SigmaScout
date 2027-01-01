@@ -17,9 +17,9 @@ import { TOTAL_KEY } from "@/lib/metricKeys";
 import { teamNumberFromKey } from "../../../../../packages/client/teamKey";
 import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
 import { estimateCombinedTier } from "@/lib/allianceTierApproximation";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { allianceSigmaBandVariance, sigmaMatchBandVariance, SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/harness/sigmaScore.js";
-import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { allianceSigmaBandVariance, sigmaMatchBandVariance, SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/wire/sigmaScore.js";
+import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/wire/pageArtifacts.js";
 
 type EventTeam = EventArtifact["teams"][number];
 type EventAlliance = NonNullable<EventArtifact["alliances"]>[number];

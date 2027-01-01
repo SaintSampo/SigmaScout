@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { rpRuleModuleForSeason } from "../../core/rankingPoints/rules.js";
-import { asOfLeagueLength, type AsOfTeamTuple } from "../../harness/asOfState.js";
-import { buildAsOfPricer, priceRowsForSimulation } from "../../harness/asOfPricing.js";
+import { asOfLeagueLength, type AsOfTeamTuple } from "../../wire/asOfState.js";
+import { buildAsOfPricer, priceRowsForSimulation } from "../../wire/asOfPricing.js";
 import { simulateDistrictEvent, type DistrictLedgerEventInput } from "../../core/districts/ledgerSimulation.js";
 import { buildDistrictAwardSlate } from "../../core/districts/awardSlate.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";

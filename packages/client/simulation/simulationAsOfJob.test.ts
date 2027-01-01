@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { rpRuleModuleForSeason } from "../../core/rankingPoints/rules.js";
-import type { AsOfTeamTuple } from "../../harness/asOfState.js";
-import { buildAsOfPricer, priceRowsForSimulation } from "../../harness/asOfPricing.js";
+import type { AsOfTeamTuple } from "../../wire/asOfState.js";
+import { buildAsOfPricer, priceRowsForSimulation } from "../../wire/asOfPricing.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";
 import type { SimTeamBaseline } from "../../core/algorithms/simulation/rankSimulation.js";
 import { spr } from "../../core/algorithms/spr.js";

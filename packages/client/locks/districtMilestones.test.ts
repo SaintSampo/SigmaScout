@@ -7,7 +7,7 @@
  * mirrors `districtTimeline.test.ts`'s own, which that file does not export.
  */
 import { describe, expect, it } from "vitest";
-import { EventArtifactSchema, type EventArtifact } from "../../harness/pageArtifacts.js";
+import { EventArtifactSchema, type EventArtifact } from "../../wire/pageArtifacts.js";
 import type { DistrictEventStateFacts } from "../../core/districts/reservedSlots.js";
 import {
   DISTRICT_TIMELINE_NOW_ID,

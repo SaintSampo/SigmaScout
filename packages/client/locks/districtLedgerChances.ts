@@ -20,7 +20,7 @@ import type {
   AdvancementChanceTeam,
 } from "../../core/districts/advancementChance.js";
 import { convolveDistrictGrandTotal } from "../../core/districts/ledgerSimulation.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import {
   pointMassDistribution,
   type DistrictEventDistributions,

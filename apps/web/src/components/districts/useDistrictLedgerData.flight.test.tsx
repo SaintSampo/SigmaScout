@@ -52,7 +52,7 @@ vi.mock("../ribbon/AlgorithmSelect.js", () => ({ useAlgorithmVersion: () => "fli
 import { useDistrictLedgerData, type UseDistrictLedgerDataOptions } from "./useDistrictLedgerData.js";
 import { buildDistrictLedgerRows, tierEvents, type DistrictEventDistributions, type DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
-import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { simulateDistrictEvent } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import { bracketRoundOfSet, bracketSetIdFor } from "../../../../../packages/core/districts/bracket.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";

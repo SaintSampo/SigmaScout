@@ -5,7 +5,7 @@
  * payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { fetchTeamArtifact } from "./team.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 

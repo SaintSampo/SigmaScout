@@ -7,11 +7,11 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { artifactKey } from "../../../packages/harness/pageArtifacts.js";
+import { artifactKey } from "../../../packages/wire/pageArtifacts.js";
 import { toLeakProofUpcoming } from "../../../packages/core/algorithms/leakProof.js";
-import { roundMetric, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/harness/rounding.js";
+import { roundMetric, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/wire/rounding.js";
 import { SigmaScoutLayer } from "../../../packages/harness/sigmaScoutLayer.js";
-import { usesSigmaScore } from "../../../packages/harness/sigmaScore.js";
+import { usesSigmaScore } from "../../../packages/wire/sigmaScore.js";
 import type { AlgorithmModule, MatchResult, Prediction } from "../../../packages/core/algorithms/types.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";

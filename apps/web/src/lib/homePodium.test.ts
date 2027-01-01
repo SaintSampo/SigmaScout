@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pooledAccuracyPodium, type SeasonedCompareArtifact } from "./homePodium.js";
-import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { CompareArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /** A minimal artifact carrying one combined slice per algorithm — only the fields the podium reads. */
 function artifact(season: number, perAlgo: Record<string, { acc: number | null; n: number }>): CompareArtifact {

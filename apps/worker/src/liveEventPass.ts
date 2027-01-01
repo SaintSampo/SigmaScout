@@ -10,9 +10,9 @@
  * It never throws: it runs before `writeTickMeta`. A failure is confined to one endpoint or one
  * event.
  */
-import { liveIngestCursorKey } from "../../../packages/harness/stateBaseline.js";
-import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
-import { artifactKey, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { liveIngestCursorKey } from "../../../packages/wire/stateBaseline.js";
+import type { LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
+import { artifactKey, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 import { normalizeEventAlliances } from "../../../packages/ingest/alliances.js";
 import { normalizeEventRankings } from "../../../packages/ingest/rankings.js";
 import { tbaAllianceResponseSchema, tbaEventRankingsResponseSchema } from "../../../packages/ingest/schemas.js";

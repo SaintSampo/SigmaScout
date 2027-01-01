@@ -19,7 +19,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type DistrictEventState,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import {
   runDistrictAdvancementChanceJob,
   runDistrictSimulationJob,
@@ -29,7 +29,7 @@ import {
 import { assembleLiveDistrictEvents } from "./districtRunAssembly.js";
 import { rpRuleModuleForSeason } from "../../core/rankingPoints/rules.js";
 import { spr } from "../../core/algorithms/spr.js";
-import type { AsOfTeamTuple } from "../../harness/asOfState.js";
+import type { AsOfTeamTuple } from "../../wire/asOfState.js";
 import type { DistrictLedgerEventInput } from "../../core/districts/ledgerSimulation.js";
 import type { DcmpAwardSlateInput } from "../../core/districts/dcmpAwardSlate.js";
 import { buildDistrictAwardSlate } from "../../core/districts/awardSlate.js";

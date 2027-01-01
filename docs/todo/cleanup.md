@@ -55,11 +55,12 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       not depend on the harness. `locks/` holds the ledger logic, `simulation/` the inputs and
       Worker message shapes both tabs share. `packages/client/boundary.test.ts` keeps scripts
       and packages from importing the site again.
-- [ ] Split `packages/harness` into wire schemas and the publisher. Move
+- [x] Split `packages/harness` into wire schemas and the publisher. Move
       `scripts/publishDistricts.ts` and its three helpers in. Merge `ingest` and `corpus`.
-
-Needs a decision before it is done:
-
+      The 24 files the site and the Worker reach went to `packages/wire`; `packages/harness` is
+      now offline only. The district publisher and its guards sit beside `publish.ts`, and the
+      award history loaders it took from a measurement script are `harness/awardHistory.ts`.
+      The corpus is `packages/ingest/db.ts`. `packages/wire/boundary.test.ts` holds the line.
 - [ ] Archive `docs/models`, `docs/data` and most of `docs/records` to a git tag, the way
       `.planning` went. Keep one short decisions file. About 17k lines.
 - [ ] `packages/nova` and `packages/spr`: the result is in core as SPR 12.0. Delete, or keep

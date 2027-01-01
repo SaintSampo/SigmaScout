@@ -5,7 +5,7 @@
  * pasting a captured payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { EVENT_POLL_INTERVAL_MS } from "../liveEvent.js";
 import { eventsQueryOptions, fetchEventsArtifact } from "./events.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";

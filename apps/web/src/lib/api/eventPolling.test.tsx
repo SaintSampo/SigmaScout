@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/wire/pageArtifacts.js";
 import { EVENT_POLL_INTERVAL_MS } from "../liveEvent.js";
 import { eventQueryOptions } from "./event.js";
 

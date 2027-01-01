@@ -17,7 +17,7 @@ import {
   DistrictArtifactSchema,
   EventArtifactSchema,
   type DistrictArtifact,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { simulateDistrictEvent } from "../../core/districts/ledgerSimulation.js";
 import {
   buildDistrictEventSimulationInput,

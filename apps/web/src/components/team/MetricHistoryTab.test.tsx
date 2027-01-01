@@ -5,7 +5,7 @@ import { MetricHistoryTab } from "./MetricHistoryTab.js";
 import MetricHistoryChart from "./MetricHistoryChart.js";
 import type { MetricHistoryChartProps } from "./MetricHistoryChart.js";
 import { METRIC_HISTORY_LEGEND_HEIGHT_PX } from "./metricHistorySeries.js";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 function artifact(overrides: Partial<TeamSeasonArtifact> = {}): TeamSeasonArtifact {
   return {

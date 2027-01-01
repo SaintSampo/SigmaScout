@@ -9,7 +9,7 @@
  * - Schedule is stored as the `<eventKey>:schedule` alias; its position is some
  *   other step (`resolveDistrictTimelinePosition`).
  */
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import { BRACKET_REGISTERED_SEASONS } from "../../core/districts/bracket.js";
 import type { DistrictTier } from "../../core/districts/pointModel.js";
 import {

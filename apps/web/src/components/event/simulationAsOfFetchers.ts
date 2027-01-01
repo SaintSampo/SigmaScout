@@ -1,7 +1,7 @@
 // Kept apart from `simulationAsOf.ts` so that module stays free of the browser only
 // artifact origin and runs under the root typecheck and tests.
 import type { QueryClient } from "@tanstack/react-query";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions } from "../../lib/api/asOf.js";
 import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
 

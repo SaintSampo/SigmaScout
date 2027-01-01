@@ -16,7 +16,7 @@ main = "src/scheduled.ts"
 
 compatibility_date = "2026-08-22"
 # The Node-only seed emitter lives in `packages/harness/seedSql.ts`, and
-# `packages/harness/stateSnapshot.ts` (which `stateStore.ts` imports) pulls in
+# `packages/wire/stateSnapshot.ts` (which `stateStore.ts` imports) pulls in
 # no Node module, so the Worker bundle no longer needs this flag for it. The
 # flag stays because removing it has not been verified with a
 # real bundle and tick.

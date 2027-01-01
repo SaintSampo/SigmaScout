@@ -33,12 +33,12 @@ import {
   type AsOfSeason,
   type AsOfStart,
   type AsOfTeamTuple,
-} from "../../harness/asOfState.js";
-import { asOfCutAtMatch, AsOfResolveError, asOfResultIsStale, resolveAsOf, type AsOfResolveResult } from "../../harness/asOfLookup.js";
+} from "../../wire/asOfState.js";
+import { asOfCutAtMatch, AsOfResolveError, asOfResultIsStale, resolveAsOf, type AsOfResolveResult } from "../../wire/asOfLookup.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";
 import type { SimTeamBaseline } from "../../core/algorithms/simulation/rankSimulation.js";
 import type { DistrictTier } from "../../core/districts/pointModel.js";
-import type { DistrictArtifact, EventArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../../wire/pageArtifacts.js";
 import { buildQualRows, simulatedTeams } from "../simulation/simulationInputs.js";
 import { cutAtPosition, districtScheduleMilestoneId, type DistrictTimeline } from "./districtTimeline.js";
 import { DISTRICT_CATEGORIES, tierEvents, type DistrictStageFinality } from "./districtLedgerRows.js";
@@ -114,7 +114,7 @@ export function asOfLatestTailCut(season: AsOfSeason, teamKeys: readonly string[
 
 // One event's plan
 
-/** What `bakeDistrictEvent` needs beyond the event input and the pricer, mirroring `scripts/publishDistricts.ts`'s call. */
+/** What `bakeDistrictEvent` needs beyond the event input and the pricer, mirroring `packages/harness/publishDistricts.ts`'s call. */
 export interface AsOfBakeParams {
   readonly districtKey: string;
   readonly eventType: number;

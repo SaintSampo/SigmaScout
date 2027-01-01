@@ -10,10 +10,10 @@ import { METRIC_GROUPS, withDerivedGroupMetrics } from "@/lib/metricGroups";
 import { isRosterOnlySeason, rosterRatingBasis } from "@/lib/seasonGame";
 import { resolveMetricTier, TIER_BANDS, type Tier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import { USA_COUNTRY_VALUE } from "../../../../../packages/harness/teamRanks.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import { USA_COUNTRY_VALUE } from "../../../../../packages/wire/teamRanks.js";
 
 type Metrics = TeamSeasonArtifact["metricHistory"][number]["metrics"];
 type RankEntry = NonNullable<TeamSeasonArtifact["ranks"]>[number];

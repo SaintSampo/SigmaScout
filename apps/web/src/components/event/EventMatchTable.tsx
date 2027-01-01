@@ -21,7 +21,7 @@ import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { MatchCard, StripCaption } from "../team/MatchCard.js";
 import { MATCH_GEOMETRY, PLOT_W, type AxisDomain } from "../team/matchAxis.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { rowPrediction, type EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 /**

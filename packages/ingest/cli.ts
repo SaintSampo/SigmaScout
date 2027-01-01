@@ -34,7 +34,7 @@ import {
   upsertTeamMedia,
   writeEtag,
   type Corpus,
-} from "../corpus/db.js";
+} from "./db.js";
 import { normalizeEventAlliances } from "./alliances.js";
 import { eventAwardsAllEtagKey, normalizeEventAwardsAll, selectAllEventKeysForYear } from "./awardsAll.js";
 import { eventTeamsUrlFor, selectOfficialEventKeysForYear } from "./eventTeams.js";

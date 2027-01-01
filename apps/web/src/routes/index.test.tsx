@@ -19,7 +19,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/wire/publishedAlgorithms.js";
 import { PODIUM_SEASONS, pooledAccuracyPodium } from "../lib/homePodium.js";
 import { HOME_PODIUM_TESTID, Podium } from "./index.js";
 import compare2024 from "./__fixtures__/compare-2024.json";

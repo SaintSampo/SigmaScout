@@ -8,7 +8,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import {
   boundaryRatingsByEvent,
   boundaryTotalsFromRatings,

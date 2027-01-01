@@ -30,7 +30,7 @@ import type { MockWorkerScript } from "../../test/mockWorker.js";
 import { runSimulationJob } from "../../../../../packages/client/simulation/simulationProtocol.js";
 import { RootSearchSchema, TeamSearchSchema } from "../../lib/searchParams.js";
 import { baseArtifact, BOTH_PMFS, playedQualRow, preScheduleArtifact, upcomingQualRow } from "./simulationTestFixtures.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * I1/I7 below are the only two cases that
@@ -87,7 +87,7 @@ vi.stubGlobal("Worker", SpyWorker);
  * literal, imported from `./simulationTestFixtures.js` (they live there
  * so `SimulationTab.failure.test.tsx` can import
  * the SAME builders rather than authoring a second, independently-drifting
- * fixture). `packages/harness/pageArtifacts.ts` is read-only here — this
+ * fixture). `packages/wire/pageArtifacts.ts` is read-only here — this
  * file never imports its schema, only its inferred `EventArtifact` type.
  */
 

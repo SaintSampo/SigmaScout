@@ -12,7 +12,7 @@ import {
   TeamsArtifactSchema,
   type EventArtifact,
   type TeamsArtifact,
-} from "../../../../packages/harness/pageArtifacts.js";
+} from "../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Mocks `window.matchMedia` to report a match for every query (the

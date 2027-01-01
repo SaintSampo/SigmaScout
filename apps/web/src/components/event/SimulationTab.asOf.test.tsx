@@ -27,7 +27,7 @@ import { rpRuleModuleForSeason } from "../../../../../packages/core/rankingPoint
 import { spr } from "../../../../../packages/core/algorithms/spr.js";
 import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
 import type { SimulationAsOfPlan } from "../../../../../packages/client/simulation/simulationAsOf.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 vi.mock("../../../../../packages/client/simulation/simulationAsOf.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../../packages/client/simulation/simulationAsOf.js")>();

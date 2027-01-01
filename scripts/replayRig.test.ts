@@ -14,7 +14,7 @@ import {
   MEASUREMENT_GAP_NOTE,
   ReplayRigResultSchema,
 } from "./replayRig.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../packages/wire/publishedAlgorithms.js";
 
 // `replayRig.ts`'s
 // default `--algorithm` list (`values.algorithm ?? PUBLISHED_ALGORITHM_IDS.join(",")`,

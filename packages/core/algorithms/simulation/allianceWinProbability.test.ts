@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { standardNormalCdf } from "../../rankingPoints/marginals.js";
 import { TOTAL_METRIC_KEY } from "../types.js";
-import { SIGMA_METRIC_KEY } from "../../../harness/sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../../../wire/sigmaScore.js";
 import {
   ALLIANCE_WIN_PROBABILITY_EPSILON,
   allianceRatingsFromMetrics,

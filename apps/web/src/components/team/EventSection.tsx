@@ -12,10 +12,10 @@ import { resolveMetricTier, type Tier } from "../../lib/tiers.js";
 import { MatchCard } from "./MatchCard.js";
 import { MatchTable } from "./MatchTable.js";
 import type { AxisDomain, TeamSeasonEvent } from "./matchAxis.js";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import type { SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import type { SeasonTierCuts } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 export interface EventSectionProps {
   event: TeamSeasonEvent;

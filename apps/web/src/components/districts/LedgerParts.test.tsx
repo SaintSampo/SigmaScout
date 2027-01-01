@@ -46,7 +46,7 @@ import { computeChampLedgerStatuses } from "../../../../../packages/client/locks
 import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
 import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import { simulateDistrictEvent, type DistrictSelectionRouteObservation } from "../../../../../packages/core/districts/ledgerSimulation.js";
-import { DistrictArtifactSchema, EventArtifactSchema } from "../../../../../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, EventArtifactSchema } from "../../../../../packages/wire/pageArtifacts.js";
 
 afterEach(() => cleanup());
 

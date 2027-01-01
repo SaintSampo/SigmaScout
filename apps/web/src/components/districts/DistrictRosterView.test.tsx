@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { DistrictRosterArtifactSchema, type DistrictRosterArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { DistrictRosterArtifactSchema, type DistrictRosterArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { mockNarrowViewport } from "@/test/helpers";
 import { DistrictRosterView, ROSTER_NO_EVENTS, ROSTER_NO_RATING, ROSTER_NO_TEAMS_HEADING, ROSTER_SLOTS_NOT_PUBLISHED, rosterNote, sortRosterTeams } from "./DistrictRosterView.js";
 

@@ -265,7 +265,7 @@ more. Called out rather than silently swapped, so an operator who remembers the 
 knows it was retired rather than mistyped.
 
 **Quick task 260912-ivg, Stage 1, reopened the same shape for the SAME reason (BPR -> SPR):**
-`packages/harness/publishedAlgorithms.ts` now carries TWO id constants rather than one, and this
+`packages/wire/publishedAlgorithms.ts` now carries TWO id constants rather than one, and this
 runbook's commands split across them by which tier they belong to:
 
 - The **`--file`/`wrangler d1 execute` seeding commands below** run against whatever
@@ -800,7 +800,7 @@ percentile NUMBER is a separate question, accepted rather than open —
 ## A season before its game: 2027 (quick task 261024-lfa)
 
 **What a roster-only season is.** A season the site lists for its events and rosters before its game
-rules exist. `isRosterOnlySeason` (`packages/harness/rosterOnlySeason.ts`) is true for any season newer
+rules exist. `isRosterOnlySeason` (`packages/wire/rosterOnlySeason.ts`) is true for any season newer
 than every registered score-breakdown component map. Today that is 2027 alone. It has no component map,
 no RP rule module and no matches. The registries are not loosened: `componentMapForSeason(2027)` still
 throws, and the call sites check the predicate first.
@@ -1051,7 +1051,7 @@ the live windows manifest the tick already read, where every window entry carrie
 - the windows the tick actually processed this tick (foldable, or promoted this tick). Their events
   are the district's live members.
 - every district window that is live, or that ended within the last 24 hours
-  (`DISTRICT_AWARDS_WATCH_MS` in `packages/harness/manifestSchemas.ts`). An entry the tick did not
+  (`DISTRICT_AWARDS_WATCH_MS` in `packages/wire/manifestSchemas.ts`). An entry the tick did not
   process is a watched member.
 
 An event is watched for 24 hours after its window closes because its awards, and the award points
@@ -1121,7 +1121,7 @@ one `district-pass-suspended` warn.
    event whose playoffs ran past its measured window is asked this way. Third, its flag is already
    true and it has no cursor row (the offline publisher set the flag), which gives it a row. A
    member whose window is still open and whose state says the playoffs are open is never asked.
-7. The shared merge (`packages/harness/districtRankingsMerge.ts`) applies the new rankings and the
+7. The shared merge (`packages/wire/districtRankingsMerge.ts`) applies the new rankings and the
    per event state facts, then the awards step, then recomputes the `locks.ts` verdicts. The Worker
    has no corpus, so it can only merge into what the offline publisher already wrote: a **missing**
    district artifact is skipped with a `district-artifact-missing` warn and never created, and an
@@ -1444,7 +1444,7 @@ one. A read failure is not overridable. A dry run reads nothing from R2 unless `
 added. That run needs the credentials, prints the list and never fails:
 
 ```bash
-npx tsx --env-file=.env scripts/publishDistricts.ts --years 2016-2020,2022-2026 --dry-run --no-bake --check-live
+npx tsx --env-file=.env packages/harness/publishDistricts.ts --years 2016-2020,2022-2026 --dry-run --no-bake --check-live
 ```
 
 What remains: the Worker can still write between the second read and that district's own upload, a
@@ -1531,7 +1531,7 @@ row names it: a points row once TBA posts points there, or a registration the of
 wrote. So at a live championship played in divisions (FIM, NE, ONT, TX), or in a district with two
 championships (2026 California), the pass can hold one event's rows and nothing of the others for
 some ticks. Four things changed in the shared verdict pass
-(`packages/harness/districtRankingsMerge.ts`). The Worker's own code under `apps/worker/src` is
+(`packages/wire/districtRankingsMerge.ts`). The Worker's own code under `apps/worker/src` is
 unchanged.
 
 **A championship's first rows read open.** The pass still drops the state of an event the artifact

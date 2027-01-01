@@ -21,7 +21,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { DEFAULT_EVENT_TAB, RootSearchSchema } from "../lib/searchParams.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/wire/pageArtifacts.js";
 import { Route as EventRouteImport } from "./event.$eventKey.js";
 import { DEFAULT_SEASON } from "../lib/seasons.js";
 import {

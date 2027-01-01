@@ -19,8 +19,8 @@ import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import { METRIC_GROUPS } from "@/lib/metricGroups";
 import { TOTAL_KEY } from "@/lib/metricKeys";
 import { makeEventArtifact as makeArtifact, mockNarrowViewport } from "@/test/helpers";
-import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 import {
   buildTeamsRows,
   effectiveTeamsSort,

@@ -24,7 +24,7 @@ import { useDistrictSimulationRun, type DistrictSimulationRunState } from "./use
 import type { DistrictSimulationEventEntry } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import type { AsOfRewindView } from "./useAsOfRewind.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
-import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The tab's lazy loading, split into two hooks so the chain stays acyclic: event

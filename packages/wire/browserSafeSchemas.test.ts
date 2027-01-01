@@ -202,7 +202,7 @@ describe("browser-safe schema import graph", () => {
   it("eventSchedule.ts imports nothing, and publish.ts re-exports the very same function and constant (one rule, not a copy)", async () => {
     expect(extractImportSpecifiers(resolve(HERE, "eventSchedule.ts"))).toEqual([]);
     const schedule = await import("./eventSchedule.js");
-    const publish = await import("./publish.js");
+    const publish = await import("../harness/publish.js");
     expect(publish.eventScheduleIsCurrent).toBe(schedule.eventScheduleIsCurrent);
     expect(publish.SCHEDULE_STALE_AFTER_MS).toBe(schedule.SCHEDULE_STALE_AFTER_MS);
   });
@@ -247,7 +247,7 @@ describe("browser-safe schema import graph", () => {
     }
   });
 
-  it("never reaches a Node built-in import from packages/harness/teamRanks.ts (checked for Node built-ins only — this module intentionally imports from packages/core/algorithms/eventTypes.ts and types.ts)", () => {
+  it("never reaches a Node built-in import from packages/wire/teamRanks.ts (checked for Node built-ins only — this module intentionally imports from packages/core/algorithms/eventTypes.ts and types.ts)", () => {
     const { nodeBuiltinViolations, visited } = scan([TEAM_RANKS_ENTRY_POINT]);
     // Sanity check the scan is not vacuous: it must actually visit the two
     // packages/core/algorithms/ leaf modules this module imports from.
@@ -256,7 +256,7 @@ describe("browser-safe schema import graph", () => {
     expect(visited.has(resolve(HERE, "..", "core", "algorithms", "types.ts"))).toBe(true);
     if (nodeBuiltinViolations.length > 0) {
       const detail = nodeBuiltinViolations.map((v) => `${v.file} imports "${v.specifier}"`).join("; ");
-      expect.fail(`Node built-in import(s) reachable from packages/harness/teamRanks.ts: ${detail}`);
+      expect.fail(`Node built-in import(s) reachable from packages/wire/teamRanks.ts: ${detail}`);
     }
   });
 

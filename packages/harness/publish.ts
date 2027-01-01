@@ -50,11 +50,11 @@ import {
   selectTeamMediaForYear,
   type Corpus,
   OFFICIAL_EVENT_SQL,
-} from "../corpus/db.js";
-import { buildPreScheduleArtifact } from "./preSchedule.js";
+} from "../ingest/db.js";
+import { buildPreScheduleArtifact } from "../wire/preSchedule.js";
 // Re-exported for existing importers.
-export { eventScheduleIsCurrent, SCHEDULE_STALE_AFTER_MS } from "./eventSchedule.js";
-import { defaultMatchesPerTeam, matchesPerTeamFor, MIN_SCHEDULE_TEAMS, MAX_SCHEDULE_TEAMS } from "./generatedSchedules.js";
+export { eventScheduleIsCurrent, SCHEDULE_STALE_AFTER_MS } from "../wire/eventSchedule.js";
+import { defaultMatchesPerTeam, matchesPerTeamFor, MIN_SCHEDULE_TEAMS, MAX_SCHEDULE_TEAMS } from "../wire/generatedSchedules.js";
 import { buildSeasonStream, WalkForwardSimulator, OUTCOME_KEYS, type PredictionRecord } from "./replay.js";
 import { corpusColdStartIndex } from "./corpusColdStart.js";
 import {
@@ -88,8 +88,8 @@ import {
   type PageKind,
   type TeamsArtifactWire,
   type TeamSeasonArtifact,
-} from "./pageArtifacts.js";
-import { buildTeamRankScopesByTeam, deriveTeamRegions, type RankableTeamRow, type TeamRankScope } from "./teamRanks.js";
+} from "../wire/pageArtifacts.js";
+import { buildTeamRankScopesByTeam, deriveTeamRegions, type RankableTeamRow, type TeamRankScope } from "../wire/teamRanks.js";
 import { sigmaMetricByTeam, type SigmaMetricEntry } from "./sigmaMetric.js";
 import {
   allianceSigmaBandVariance,
@@ -97,15 +97,15 @@ import {
   publishesRankingPoints,
   SIGMA_METRIC_KEY,
   usesSigmaScore,
-} from "./sigmaScore.js";
+} from "../wire/sigmaScore.js";
 import type { RpMomentsAccumulator } from "../core/rankingPoints/empiricalMoments.js";
 import { RpMeanShiftAccumulator, rosterIsFullyWarm, type RpMeanShiftState } from "../core/rankingPoints/meanShift.js";
 import { analyticRpPmf } from "../core/rankingPoints/analyticPmf.js";
 import type { RpRuleModule } from "../core/rankingPoints/constants.js";
 // The level 2 layer: Sigma Score, the band and ranking points.
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
-import { candidateRosterRatings, candidateSigmaMap, type CandidateRosterRating, type SigmaSeasonCarry } from "./sigmaCarry.js";
-import { roundMetric, roundTo, ROUNDING_RULE } from "./rounding.js";
+import { candidateRosterRatings, candidateSigmaMap, type CandidateRosterRating, type SigmaSeasonCarry } from "../wire/sigmaCarry.js";
+import { roundMetric, roundTo, ROUNDING_RULE } from "../wire/rounding.js";
 import {
   actualBonusFlagsForMatch,
   eventPlayedRow,
@@ -114,10 +114,10 @@ import {
   teamSeasonPlayedRow,
   toIntegerRpOrNull,
   type ActualBonusFlags,
-} from "./publishedRows.js";
+} from "../wire/publishedRows.js";
 // Re-exported for existing importers.
-export { toIntegerRpOrNull } from "./publishedRows.js";
-export type { ActualBonusFlags } from "./publishedRows.js";
+export { toIntegerRpOrNull } from "../wire/publishedRows.js";
+export type { ActualBonusFlags } from "../wire/publishedRows.js";
 import {
   buildTierCutsFromPools,
   HISTORY_PERCENTILE_METRIC_KEYS,
@@ -128,7 +128,7 @@ import {
   type TeamMetricsWithPercentile,
 } from "./percentiles.js";
 import { buildAlgorithmsManifest, buildLiveWindowsManifest, probeWindowFor, PUBLISHED_ALGORITHM_IDS, PUBLISHED_ALGORITHM_MODULES } from "./manifests.js";
-import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "../wire/rosterOnlySeason.js";
 import { buildDistrictRosterArtifact, carriedMetrics, fetchPublishedTeams, priorSeasonRatingsFrom, rosterSeasonSlots, type PriorSeasonRatings } from "./rosterSeasonPages.js";
 import { emitSeedSql, emitCursorSeedSql, writeSeedCommandsFile } from "./seedSql.js";
 import {
@@ -140,10 +140,10 @@ import {
   withSigmaPopulation,
   type StateRow,
   type StateStamp,
-} from "./stateSnapshot.js";
+} from "../wire/stateSnapshot.js";
 import { aggregateScores, type HarnessPredictionInput, type ScoreSlice } from "./score.js";
-import { splitManifestVersion } from "./manifestSchemas.js";
-import type { MetricHistoryRow } from "./metricHistorySchema.js";
+import { splitManifestVersion } from "../wire/manifestSchemas.js";
+import type { MetricHistoryRow } from "../wire/metricHistorySchema.js";
 import { putObject } from "./r2Client.js";
 import { UploadQueue } from "./uploadQueue.js";
 import {
@@ -161,7 +161,7 @@ import {
   type PublishedObjectRecord,
 } from "./publishBudget.js";
 import { AsOfSeasonCapture } from "./asOfCapture.js";
-import { AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema } from "./asOfState.js";
+import { AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema } from "../wire/asOfState.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const DEFAULT_BUCKET = "sigmascout-artifacts";

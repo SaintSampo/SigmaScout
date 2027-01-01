@@ -22,8 +22,8 @@ import {
   EventArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EventUpcomingMatch,
-} from "../../../packages/harness/pageArtifacts.js";
-import { eventUpcomingRow } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { eventUpcomingRow } from "../../../packages/wire/publishedRows.js";
 import {
   readRpBeliefs,
   readRpMeanShift,
@@ -35,13 +35,13 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "../../../packages/harness/stateSnapshot.js";
+} from "../../../packages/wire/stateSnapshot.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
 import { toLeakProofUpcoming } from "../../../packages/core/algorithms/leakProof.js";
 import { isOfficialEventType } from "../../../packages/core/algorithms/eventTypes.js";
-import { roundPmf } from "../../../packages/harness/rounding.js";
+import { roundPmf } from "../../../packages/wire/rounding.js";
 import { SigmaScoutLayer } from "../../../packages/harness/sigmaScoutLayer.js";
-import { SigmaScoreAccumulator } from "../../../packages/harness/sigmaScore.js";
+import { SigmaScoreAccumulator } from "../../../packages/wire/sigmaScore.js";
 import { RpMomentsAccumulator } from "../../../packages/core/rankingPoints/empiricalMoments.js";
 import { RP_MEAN_SHIFT_WARMUP_OBSERVATIONS } from "../../../packages/core/rankingPoints/meanShift.js";
 import { analyticRpPmf } from "../../../packages/core/rankingPoints/analyticPmf.js";

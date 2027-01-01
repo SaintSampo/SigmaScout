@@ -1,5 +1,5 @@
 /** The only place the site and its replay scripts spell the `frc` key prefix. URLs carry the plain team number. */
-import { isRealPublishedTeamKey } from "../harness/teamRanks.js";
+import { isRealPublishedTeamKey } from "../wire/teamRanks.js";
 
 export const TEAM_KEY_PREFIX = "frc";
 

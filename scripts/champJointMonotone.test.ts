@@ -42,8 +42,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORPUS_ABSOLUTE, CORPUS_PRESENT, DISTRICT_DETAIL_FILE, LOCAL_DISTRICT_FILES, REPO_ROOT, localArtifact, localDataAbsent } from "./localData.js";
-import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
-import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts, type DistrictEventAwardInput } from "../packages/harness/districtRankingsMerge.js";
+import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
+import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts, type DistrictEventAwardInput } from "../packages/wire/districtRankingsMerge.js";
 import { championshipShape } from "../packages/core/districts/finalsBracket.js";
 import type { PlayedBracketMatch } from "../packages/core/districts/bracket.js";
 import { jointLockBound, jointLockBoundMultiple } from "../packages/core/districts/champJointLock.js";
@@ -62,7 +62,7 @@ import {
   type DistrictStageFinality,
 } from "../packages/client/locks/districtLedgerRows.js";
 import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { buildChampLedgerRows, champFieldProofAtNow, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
 import { computeChampLedgerStatuses, type ChampLedgerStatusModel } from "../packages/client/locks/champLedgerStatus.js";
 import { CORPUS_PATH, LOCAL_DISTRICT_DIR, bracketFromCorpus, bracketsFromCorpus, championshipStops, statusesAtChampionshipStop, type ChampionshipStop } from "./measureChampJointLocks.js";

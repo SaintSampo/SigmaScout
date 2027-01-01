@@ -27,20 +27,20 @@ vi.mock("../../core/districts/ledgerSimulation.js", async (importOriginal) => {
 });
 
 import { rpRuleModuleForSeason } from "../../core/rankingPoints/rules.js";
-import type { AsOfTeamTuple } from "../../harness/asOfState.js";
-import { buildAsOfPricer } from "../../harness/asOfPricing.js";
+import type { AsOfTeamTuple } from "../../wire/asOfState.js";
+import { buildAsOfPricer } from "../../wire/asOfPricing.js";
 import {
   bakeDistrictEvent,
   DISTRICT_BAKE_DRAWS_PER_SCHEDULE,
   DISTRICT_BAKE_SCHEDULE_COUNT,
-} from "../../harness/districtBake.js";
+} from "../../wire/districtBake.js";
 import type { DistrictLedgerEventInput } from "../../core/districts/ledgerSimulation.js";
 import type { DcmpAwardSlateInput } from "../../core/districts/dcmpAwardSlate.js";
 import { buildDistrictAwardSlate } from "../../core/districts/awardSlate.js";
 import { pickPositionPmfForSeason } from "../../core/districts/pickDraft.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";
 import { spr } from "../../core/algorithms/spr.js";
-import { DistrictArtifactSchema, EventArtifactSchema } from "../../harness/pageArtifacts.js";
+import { DistrictArtifactSchema, EventArtifactSchema } from "../../wire/pageArtifacts.js";
 import { buildDistrictEventSimulationInput } from "../locks/districtLedgerRows.js";
 import {
   runDistrictSimulationJob,

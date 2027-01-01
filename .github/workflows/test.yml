@@ -58,8 +58,8 @@ jobs:
 #
 # RUN: packages/harness/publish.test.ts — its `publishSeasons` suites build a
 # presim sidecar per event through the rules-based generator
-# (packages/harness/generatedSchedules.ts), which reads no files, so they and
-# packages/harness/preSchedule.test.ts run on this runner. Until 2026-09-13
+# (packages/wire/generatedSchedules.ts), which reads no files, so they and
+# packages/wire/preSchedule.test.ts run on this runner. Until 2026-09-13
 # these tests read a template cache the runner never had, which kept CI red
 # for 22 runs. If these ever start SKIPPING here, the presim-sidecar and
 # publishSeasons/--event parity gates have gone quiet and that is a

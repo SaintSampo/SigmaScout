@@ -10,7 +10,7 @@ import type { AlgorithmModule, MatchResult, Prediction } from "../core/algorithm
 import { toLeakProofUpcoming } from "../core/algorithms/leakProof.js";
 import { isOfficialEventType } from "../core/algorithms/eventTypes.js";
 import { applyColdStartTie, NO_COLD_START_INDEX } from "../core/scoring/coldStart.js";
-import { selectEventAlliancesForSeason, selectMatchesChronological, type Corpus } from "../corpus/db.js";
+import { selectEventAlliancesForSeason, selectMatchesChronological, type Corpus } from "../ingest/db.js";
 
 export { toLeakProofUpcoming, OUTCOME_KEYS } from "../core/algorithms/leakProof.js";
 

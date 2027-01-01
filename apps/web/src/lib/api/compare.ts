@@ -2,7 +2,7 @@
  * The Compare fetcher. Its key has no algorithm or version segment, so it needs
  * no version lookup. Do not add one to match the other fetchers.
  */
-import { artifactKey, CompareArtifactSchema, type CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { artifactKey, CompareArtifactSchema, type CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { markArtifactParsed } from "../perfMarks.js";
 import { isRosterOnlySeason } from "../seasonGame.js";

@@ -11,7 +11,7 @@ import { useIsMobile } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
 import { PLOT_W, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, x } from "@/lib/simAxis";
 import { histBarHeight, rankBandLabel, type RankDistributionRow } from "./rankRows.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /** The third heading is screen reader only; the axis ticks stand in on screen. */
 export const RANK_TABLE_HEADERS = ["Team", "Likely rank", "Rank spread"] as const;

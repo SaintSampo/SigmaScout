@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { EventFilters, weekFilterLabel } from "./EventFilters";
 import { useFilterSheetStore } from "@/stores/filterSheet";
 import type { EventFilters as EventFiltersModel, EventRow } from "./filterModel";

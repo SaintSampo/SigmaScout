@@ -15,7 +15,7 @@ import {
   type AsOfFamily,
   type PageKindSizeStats,
 } from "./publishBudget.js";
-import type { PageKind } from "./pageArtifacts.js";
+import type { PageKind } from "../wire/pageArtifacts.js";
 
 function stats(maxBytes: number, largestKey: string): PageKindSizeStats {
   return { count: 3, medianBytes: Math.floor(maxBytes / 2), p95Bytes: maxBytes - 1, maxBytes, largestKey };

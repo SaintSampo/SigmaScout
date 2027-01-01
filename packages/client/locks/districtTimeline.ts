@@ -13,7 +13,7 @@
 import { BRACKET_REGISTERED_SEASONS, BRACKET_ROUNDS, bracketRoundOfSet, bracketSetIdFor } from "../../core/districts/bracket.js";
 import { sortTimeToEpochMs } from "../eventMatchRows.js";
 import { buildQualRows } from "../simulation/simulationInputs.js";
-import type { EventArtifact } from "../../harness/pageArtifacts.js";
+import type { EventArtifact } from "../../wire/pageArtifacts.js";
 import type { DistrictTier } from "../../core/districts/pointModel.js";
 import { DISTRICT_CATEGORIES, type DistrictCategory, type DistrictStageFinality } from "./districtLedgerRows.js";
 

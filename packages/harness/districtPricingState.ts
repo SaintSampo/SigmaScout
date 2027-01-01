@@ -7,18 +7,18 @@
  * The district artifact is not scoped to one algorithm but the baked pmfs are,
  * so the baked block records its own algorithm id and version.
  */
-import { openCorpusReadOnly, type Corpus } from "../packages/corpus/db.js";
-import { TOTAL_METRIC_KEY, type AlgorithmModule, type MatchResult, type Prediction, type UpcomingMatch } from "../packages/core/algorithms/types.js";
-import type { AllianceMemberRating } from "../packages/core/algorithms/simulation/allianceWinProbability.js";
-import { RP_RULE_MODULES } from "../packages/core/rankingPoints/rules.js";
-import { RpMeanShiftAccumulator } from "../packages/core/rankingPoints/meanShift.js";
-import { corpusColdStartIndex } from "../packages/harness/corpusColdStart.js";
-import { BASE_PUBLISH_ALGORITHMS, makeRankingPointFiller, teamsWithoutSigmaScore } from "../packages/harness/publish.js";
-import { buildSeasonStream, WalkForwardSimulator } from "../packages/harness/replay.js";
-import { seasonBoundaryFor } from "../packages/harness/seasonBoundary.js";
-import { SigmaScoutLayer } from "../packages/harness/sigmaScoutLayer.js";
-import { usesSigmaScore } from "../packages/harness/sigmaScore.js";
-import { candidateRosterRatings, candidateSigmaMap, type SigmaSeasonCarry } from "../packages/harness/sigmaCarry.js";
+import { openCorpusReadOnly, type Corpus } from "../ingest/db.js";
+import { TOTAL_METRIC_KEY, type AlgorithmModule, type MatchResult, type Prediction, type UpcomingMatch } from "../core/algorithms/types.js";
+import type { AllianceMemberRating } from "../core/algorithms/simulation/allianceWinProbability.js";
+import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
+import { RpMeanShiftAccumulator } from "../core/rankingPoints/meanShift.js";
+import { corpusColdStartIndex } from "./corpusColdStart.js";
+import { BASE_PUBLISH_ALGORITHMS, makeRankingPointFiller, teamsWithoutSigmaScore } from "./publish.js";
+import { buildSeasonStream, WalkForwardSimulator } from "./replay.js";
+import { seasonBoundaryFor } from "./seasonBoundary.js";
+import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
+import { usesSigmaScore } from "../wire/sigmaScore.js";
+import { candidateRosterRatings, candidateSigmaMap, type SigmaSeasonCarry } from "../wire/sigmaCarry.js";
 
 /** The default corpus path, the same literal every other script in this directory uses. */
 export const CORPUS_PATH = "data/corpus.sqlite";
@@ -138,7 +138,7 @@ export interface BuildDistrictPricingStateOptions {
   /** The resolved SPR algorithm, or a test's own module. */
   readonly algorithm: AlgorithmModule<any>;
   /**
-   * Sigma carry between seasons (`packages/harness/sigmaCarry.ts`). On unless
+   * Sigma carry between seasons (`packages/wire/sigmaCarry.ts`). On unless
    * `false`. `false` is for verification only (`publishDistricts --no-sigma-carry`,
    * dry run only).
    */

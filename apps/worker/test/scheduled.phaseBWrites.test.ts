@@ -15,10 +15,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { artifactKey, EventsArtifactSchema, TeamsArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, TeamsArtifactSchema } from "../../../packages/wire/pageArtifacts.js";
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { SIGMA_METRIC_KEY } from "../../../packages/harness/sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../../../packages/wire/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
 import type { Env } from "../src/env.js";
 import { FakeD1Database } from "./support/fakeD1.js";

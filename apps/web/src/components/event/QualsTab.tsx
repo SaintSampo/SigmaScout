@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { EmptyState } from "@/components/StateViews";
 import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { isQualCompLevel, mergeEventMatches } from "../../../../../packages/client/eventMatchRows.js";
 import { computeEventAxisDomain } from "./eventMatchAxis.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The qualification matches, in one merged time ordered list, with an axis domain

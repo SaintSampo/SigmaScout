@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../../harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../../wire/pageArtifacts.js";
 import { mulberry32 } from "../../core/algorithms/simulation/rankSimulation.js";
 import { pointsRaceSlots, type QualifierSets } from "../../core/districts/locks.js";
 import { buildChampLedgerRows } from "./champLedgerRows.js";

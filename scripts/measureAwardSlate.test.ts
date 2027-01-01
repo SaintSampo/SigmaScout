@@ -5,7 +5,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { ZERO_AWARD_PROFILE } from "../packages/core/districts/ledgerSimulation.js";
 import {
   AWARD_SLOTS,
@@ -26,17 +26,16 @@ import {
   districtPointAwardCensus,
   measureTypeCounts,
   MIN_SLATE_LIFT_OBSERVATIONS,
-  priorDecorationCount,
   SLATE_REGISTERED_SEASONS,
   toLift,
   toSeasonTables,
   trainingSeasonsFor,
   typeWinnerCount,
-  type AwardInstance,
   type AwardSlateCorpusLoad,
   type SlateEvent,
   type SlateTeamEvent,
 } from "./measureAwardSlate.js";
+import { priorDecorationCount, type AwardInstance } from "../packages/harness/awardHistory.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const CORPUS_AVAILABLE = existsSync(CORPUS_PATH);

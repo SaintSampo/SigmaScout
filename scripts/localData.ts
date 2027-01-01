@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import { CORPUS_PATH, LOCAL_DISTRICT_DIR } from "./measureChampJointLocks.js";
 
 export const LOCAL_DATA_RUN = process.env.REQUIRE_LOCAL_DATA === "1";

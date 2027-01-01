@@ -35,8 +35,8 @@ import {
   type AsOfLog,
   type AsOfSeason,
   type AsOfTeamTuple,
-} from "../../../packages/harness/asOfState.js";
-import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
+} from "../../../packages/wire/asOfState.js";
+import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/wire/pageArtifacts.js";
 import { FakeD1Database, type FakeAlgorithmStateRow } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
 import { NOW_MS, SEASON, makeTbaFetchStub, openWindow, tickEnv, tickManifests } from "./support/tickFixtures.js";

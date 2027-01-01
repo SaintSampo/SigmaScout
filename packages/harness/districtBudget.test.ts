@@ -22,7 +22,7 @@ import {
   DISTRICT_PRESIM_MAX_BYTES,
   DistrictBudgetExceededError,
 } from "./publishBudget.js";
-import { roundPmf } from "./rounding.js";
+import { roundPmf } from "../wire/rounding.js";
 
 const FIXTURE_PATH = join("data", "fixtures", "phase10", "district-2026pnw.json");
 const FIXTURE_SEASON = 2026;

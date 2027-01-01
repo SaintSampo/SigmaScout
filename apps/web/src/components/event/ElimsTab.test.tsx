@@ -4,7 +4,7 @@ import { renderWithRouter } from "@/test/routerHarness";
 import { ElimsTab, ElimsTabSkeleton } from "./ElimsTab.js";
 import { QualsTab, QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
 import type { EventMatch, EventUpcomingMatch } from "../../../../../packages/client/eventMatchRows.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * ElimsTab's coverage: filtering, ordering, the played/upcoming merge, the

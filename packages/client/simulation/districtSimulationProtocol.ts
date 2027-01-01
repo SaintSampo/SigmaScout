@@ -22,9 +22,9 @@ import {
   MAX_SIMULATION_MATCHES,
   SIMULATION_DRAWS,
 } from "./simulationProtocol.js";
-import type { AsOfTeamTuple } from "../../harness/asOfState.js";
+import type { AsOfTeamTuple } from "../../wire/asOfState.js";
 import { asOfLeagueTupleLength, isAsOfModelBlock, isAsOfRow, MAX_AS_OF_VARS } from "./asOfBlockGuards.js";
-import type { DistrictBakeRow } from "../../harness/districtBake.js";
+import type { DistrictBakeRow } from "../../wire/districtBake.js";
 import type { UpcomingMatch } from "../../core/algorithms/types.js";
 
 /**
@@ -83,7 +83,7 @@ export interface DistrictAsOfBlock {
   readonly teams: readonly (readonly [string, AsOfTeamTuple])[];
   /** `real` only. */
   readonly rows?: readonly UpcomingMatch[];
-  /** `generated` only: `scripts/publishDistricts.ts`'s own bake parameters for this event. */
+  /** `generated` only: `packages/harness/publishDistricts.ts`'s own bake parameters for this event. */
   readonly bake?: {
     readonly districtKey: string;
     readonly eventType: number;

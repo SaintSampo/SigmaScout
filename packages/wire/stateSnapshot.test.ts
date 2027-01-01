@@ -14,10 +14,10 @@ import { spr } from "../core/algorithms/spr.js";
 import type { EpaState } from "../core/algorithms/epa.js";
 import type { AlgorithmModule, MatchResult, UpcomingMatch } from "../core/algorithms/types.js";
 import { emptyExpandingStats } from "../core/scoring/expandingStats.js";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
-import { buildSeasonStream, WalkForwardSimulator } from "./replay.js";
-import { computePredictionStreamDigest } from "./predictionStreamDigest.js";
+import { buildSeasonStream, WalkForwardSimulator } from "../harness/replay.js";
+import { computePredictionStreamDigest } from "../harness/predictionStreamDigest.js";
 import {
   LeagueRowShapeVersionError,
   MAX_LEAGUE_ROW_BYTES,
@@ -42,7 +42,7 @@ import {
 } from "./stateSnapshot.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import type { SprState } from "../core/algorithms/spr.js";
-import { SeedRowTooLargeError, emitSeedSql } from "./seedSql.js";
+import { SeedRowTooLargeError, emitSeedSql } from "../harness/seedSql.js";
 import { emptyEpaWeekOneState } from "../core/algorithms/epaWeekOne.js";
 import { emptyEpaRpLeague } from "../core/algorithms/epaRankingPoints.js";
 
@@ -801,7 +801,7 @@ describe("emitSeedSql", () => {
     const writeFileSyncSpy = vi.fn(actualFs.writeFileSync);
     vi.doMock("node:fs", () => ({ ...actualFs, writeFileSync: writeFileSyncSpy }));
     try {
-      const fresh = await import("./seedSql.js");
+      const fresh = await import("../harness/seedSql.js");
       fresh.emitSeedSql(makeRows(2), { algorithmId: "epa", out: outPath });
       expect(writeFileSyncSpy).toHaveBeenCalledTimes(1);
       expect(actualFs.readFileSync(outPath, "utf8")).toContain("DELETE FROM algorithm_state");

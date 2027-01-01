@@ -16,8 +16,8 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { RootSearchSchema, TeamSearchSchema } from "@/lib/searchParams";
 import { TOTAL_KEY } from "@/lib/metricKeys";
 import { makeEventArtifact, mockNarrowViewport } from "@/test/helpers";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { allianceSigmaBandVariance, SIGMA_METRIC_KEY, sigmaMatchBandVariance } from "../../../../../packages/harness/sigmaScore.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { allianceSigmaBandVariance, SIGMA_METRIC_KEY, sigmaMatchBandVariance } from "../../../../../packages/wire/sigmaScore.js";
 import {
   ALLIANCE_APPROX_TIER_DISCLOSURE,
   ALLIANCE_COMBINED_PICK_COUNT,
@@ -691,7 +691,7 @@ describe("AlliancesTab — ordering, adjacency and identity", () => {
 
 // ---------------------------------------------------------------------------
 // The Record column: TBA's own playoff win-loss-tie record,
-// published on EventAllianceSchema.record via packages/corpus/db.ts's
+// published on EventAllianceSchema.record via packages/ingest/db.ts's
 // parseAllianceRecord. Absence discipline: undefined renders blank,
 // never a fabricated 0-0-0, and a REAL 0-0-0 is distinguishable from it.
 // ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Surface } from "@/components/kit/Surface";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { DISTRICT_LEDGER_PENDING_CELL, DISTRICT_LEDGER_UNAVAILABLE_CELL, districtLedgerFinalFigure } from "./districtLedgerCopy.js";
 import type { DistrictLedgerCell } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";

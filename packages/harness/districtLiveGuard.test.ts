@@ -13,10 +13,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../packages/corpus/db.js";
-import type { CorpusEvent, CorpusMatch } from "../packages/ingest/normalize.js";
-import { DISTRICT_AWARDS_WATCH_MS, LIVE_WINDOW_PAD_MS, probeWindowFor } from "../packages/harness/manifests.js";
-import { DistrictArtifactSchema, DistrictsIndexArtifactSchema, type DistrictArtifact, type DistrictsIndexArtifact } from "../packages/harness/pageArtifacts.js";
+import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
+import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
+import { DISTRICT_AWARDS_WATCH_MS, LIVE_WINDOW_PAD_MS, probeWindowFor } from "./manifests.js";
+import { DistrictArtifactSchema, DistrictsIndexArtifactSchema, type DistrictArtifact, type DistrictsIndexArtifact } from "../wire/pageArtifacts.js";
 import { compareDistrictArtifacts, DistrictPublishRefusedError, type PublishedReader } from "./districtPublishGuard.js";
 import {
   calendarWatchEventsAt,

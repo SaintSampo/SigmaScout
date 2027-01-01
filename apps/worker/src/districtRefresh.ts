@@ -52,12 +52,12 @@
  * recipient of an already listed award type, or an award first listed after 12 quiet hours, can
  * land after the flag is true: it is recorded, but its held slot was already released.
  */
-import { districtDetailKey, DistrictArtifactSchema, DistrictEventStateSchema, type DistrictArtifact, type DistrictEventState } from "../../../packages/harness/pageArtifacts.js";
-import { applyDistrictEventState, applyDistrictRankings, type DistrictEventAwardInput } from "../../../packages/harness/districtRankingsMerge.js";
+import { districtDetailKey, DistrictArtifactSchema, DistrictEventStateSchema, type DistrictArtifact, type DistrictEventState } from "../../../packages/wire/pageArtifacts.js";
+import { applyDistrictEventState, applyDistrictRankings, type DistrictEventAwardInput } from "../../../packages/wire/districtRankingsMerge.js";
 import { AWARDS_SETTLE_WITHOUT_IMPACT_MS, awardsListSettled } from "../../../packages/core/districts/eventAwards.js";
 import { DISTRICT_KEY_PATTERN, EVENT_KEY_PATTERN } from "../../../packages/core/districts/keys.js";
-import { districtRankingsCursorKey, eventAwardsCursorKey } from "../../../packages/harness/stateBaseline.js";
-import { DISTRICT_AWARDS_WATCH_MS, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import { districtRankingsCursorKey, eventAwardsCursorKey } from "../../../packages/wire/stateBaseline.js";
+import { DISTRICT_AWARDS_WATCH_MS, type LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import { tbaEventAwardsResponseSchema } from "../../../packages/ingest/schemas.js";
 import type { MatchDerivedEventState } from "./districtEventState.js";
 import type { Stamp } from "./artifactMerge.js";

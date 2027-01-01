@@ -24,7 +24,7 @@ import {
   upsertEvent,
   type Corpus,
   type CorpusEventAwardAll,
-} from "../corpus/db.js";
+} from "./db.js";
 import { eventAwardsAllEtagKey, normalizeEventAwardsAll, selectAllEventKeysForYear } from "./awardsAll.js";
 import type { CorpusEvent } from "./normalize.js";
 import type { TbaEventAwardsResponse } from "./schemas.js";

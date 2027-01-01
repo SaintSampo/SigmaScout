@@ -21,11 +21,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/ingest/db.js";
 import type { CorpusMatch } from "../packages/ingest/normalize.js";
 import { spr } from "../packages/core/algorithms/spr.js";
 import { publishSeasons } from "../packages/harness/publish.js";
-import { asOfAtOrBefore, AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema, type AsOfCut, type AsOfIndex } from "../packages/harness/asOfState.js";
+import { asOfAtOrBefore, AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema, type AsOfCut, type AsOfIndex } from "../packages/wire/asOfState.js";
 import {
   artifactKey,
   asOfIndexKey,
@@ -36,7 +36,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/pageArtifacts.js";
 import { asOfFixture } from "../packages/harness/fixtures/asOfFixtureCorpus.js";
 import { asOfScheduleStopEventKey, loadAsOfRewind, resolveStopCut, type AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
 import { assembleAsOfDistrictEvents } from "../packages/client/locks/districtRunAssembly.js";

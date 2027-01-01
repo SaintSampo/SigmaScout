@@ -3,12 +3,12 @@
  * prices from it, through the Worker's resume paths.
  *
  * It mirrors the oracle `buildDistrictPricingState`
- * (`scripts/districtPricingState.ts`) statement for statement;
+ * (`packages/harness/districtPricingState.ts`) statement for statement;
  * `asOfOracle.test.ts` and `scripts/verifyAsOfOracle.ts` compare with
  * `Object.is`. `predict` also returns the outcome decomposition as extra keys.
  *
  * Browser safe: never import `publish.ts`, `replay.ts`, `sigmaScoutLayer.ts` or
- * `packages/corpus`.
+ * `packages/ingest/db.ts`.
  */
 import { spr, sprTeamFromRating, type SprState, type SprTeamState } from "../core/algorithms/spr.js";
 import { remapDemoTeams } from "../core/algorithms/demoTeams.js";

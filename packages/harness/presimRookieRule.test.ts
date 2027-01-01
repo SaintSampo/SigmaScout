@@ -17,12 +17,12 @@ import type { AlgorithmModule, MatchResult } from "../core/algorithms/types.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { spr } from "../core/algorithms/spr.js";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { WalkForwardSimulator } from "./replay.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import { publishSeasons, rookieRuleRatings, snapshotRankingPointFillerInputs } from "./publish.js";
-import { PublishedPreScheduleArtifactSchema } from "./pageArtifacts.js";
+import { PublishedPreScheduleArtifactSchema } from "../wire/pageArtifacts.js";
 
 vi.mock("./r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

@@ -18,7 +18,7 @@ import { BREAKDOWN_REGISTERED_SEASONS } from "../../../../packages/core/algorith
 
 vi.mock("./seasons.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("./seasons.js")>();
-  const { NEWEST_GAME_SEASON } = await import("../../../../packages/harness/rosterOnlySeason.js");
+  const { NEWEST_GAME_SEASON } = await import("../../../../packages/wire/rosterOnlySeason.js");
   const revealed = NEWEST_GAME_SEASON + 1;
   return {
     ...original,

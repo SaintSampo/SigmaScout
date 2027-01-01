@@ -18,8 +18,8 @@ import { AlliancesTab, AlliancesTabSkeleton, hasAllianceData } from "../componen
 import { ElimsTab, ElimsTabSkeleton } from "../components/event/ElimsTab.js";
 import { SimulationTab, SimulationTabSkeleton } from "../components/event/SimulationTab.js";
 import { simulationAsOfFetchers } from "../components/event/simulationAsOfFetchers.js";
-import { publishesRankingPoints } from "../../../../packages/harness/sigmaScore.js";
-import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import { publishesRankingPoints } from "../../../../packages/wire/sigmaScore.js";
+import type { EventArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /** The `/event/{eventKey}` route: one artifact fetch, the header with its tabs, and the five tab panels. */
 export const Route = createFileRoute("/event/$eventKey")({

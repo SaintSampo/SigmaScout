@@ -7,8 +7,8 @@ import { opr } from "../core/algorithms/opr.js";
 import { epa } from "../core/algorithms/epa.js";
 import { spr } from "../core/algorithms/spr.js";
 import type { AlgorithmModule } from "../core/algorithms/types.js";
-import type { Corpus } from "../corpus/db.js";
-import { isRosterOnlySeason } from "./rosterOnlySeason.js";
+import type { Corpus } from "../ingest/db.js";
+import { isRosterOnlySeason } from "../wire/rosterOnlySeason.js";
 import {
   AlgorithmManifestEntrySchema,
   AlgorithmsManifestSchema,
@@ -28,7 +28,7 @@ import {
   type AlgorithmsManifest,
   type LiveWindowEntry,
   type LiveWindowsManifest,
-} from "./manifestSchemas.js";
+} from "../wire/manifestSchemas.js";
 
 export {
   AlgorithmManifestEntrySchema,

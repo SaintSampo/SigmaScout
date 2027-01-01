@@ -52,7 +52,7 @@ bracket, pay rule and award slate are registered. Until then it stays `--years 2
 
 **(d) Roster freshness.**
 
-- `event_teams` is upsert-only (`packages/corpus/db.ts`, `upsertEventTeam`, about :1394-1401). A team
+- `event_teams` is upsert-only (`packages/ingest/db.ts`, `upsertEventTeam`, about :1394-1401). A team
   that withdraws from an event stays listed.
 - Reconciliation (per event, drop the rows missing from TBA's 200 answer during the
   `--event-teams-only` pass) is deferred on purpose. It would change `event_teams` for every season,

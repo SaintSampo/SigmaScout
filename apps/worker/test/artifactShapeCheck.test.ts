@@ -38,8 +38,8 @@ import {
   type EventArtifact,
   type EventUpcomingMatch,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
-import { eventUpcomingRow } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { eventUpcomingRow } from "../../../packages/wire/publishedRows.js";
 
 interface OfflinePublisher {
   buildEventArtifact(params: unknown): EventArtifact;

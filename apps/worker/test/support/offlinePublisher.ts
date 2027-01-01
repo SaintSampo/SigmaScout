@@ -8,7 +8,7 @@
  */
 import { fileURLToPath } from "node:url";
 import type { MatchResult } from "../../../../packages/core/algorithms/types.js";
-import type { EventArtifact, TeamSeasonArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact, TeamSeasonArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 interface OfflinePublisher {
   buildEventArtifact(params: unknown): EventArtifact;

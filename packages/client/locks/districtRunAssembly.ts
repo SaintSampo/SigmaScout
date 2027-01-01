@@ -36,7 +36,7 @@ import {
 } from "../../core/districts/awardSlate.js";
 import type { DistrictLedgerEventInput } from "../../core/districts/ledgerSimulation.js";
 import type { DistrictTier } from "../../core/districts/pointModel.js";
-import type { DistrictArtifact, EventArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../../wire/pageArtifacts.js";
 
 /** The published algorithm the joint run reads its ranking-point pmfs from. */
 export const DISTRICT_LEDGER_ALGORITHM_ID = "spr";
@@ -259,7 +259,7 @@ export function assembleLiveDistrictEvents(params: AssembleLiveDistrictEventsPar
 /** The `name` an event the rewound stop could not rebuild carries in `unavailableEvents`. */
 export const AS_OF_UNAVAILABLE_NAME = "AsOfStateUnavailable";
 
-/** The bracket a GENERATED event is baked at: `scripts/publishDistricts.ts` passes eight for every bake. */
+/** The bracket a GENERATED event is baked at: `packages/harness/publishDistricts.ts` passes eight for every bake. */
 const AS_OF_BAKE_ALLIANCE_COUNT = 8;
 
 /** The as-of block members every event at one stop shares: the cut and the state the pricer is built from. */

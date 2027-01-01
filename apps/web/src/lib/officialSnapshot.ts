@@ -3,7 +3,7 @@
  * final values keep moving through offseason and Week 0 play. The team file
  * does not say which events are official, so the caller passes the events rows.
  */
-import type { EventsArtifact, TeamSeasonArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { EventsArtifact, TeamSeasonArtifact } from "../../../../packages/wire/pageArtifacts.js";
 import { isOfficialEventType } from "../../../../packages/core/algorithms/eventTypes.js";
 
 type MetricHistoryRows = TeamSeasonArtifact["metricHistory"];

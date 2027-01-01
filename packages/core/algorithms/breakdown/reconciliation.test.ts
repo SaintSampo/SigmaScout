@@ -4,7 +4,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../../corpus/db.js";
+import { openCorpusReadOnly } from "../../../ingest/db.js";
 import {
   ADJUST_COMPONENT,
   BREAKDOWN_REGISTERED_SEASONS,

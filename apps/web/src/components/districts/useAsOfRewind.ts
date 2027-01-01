@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions } from "../../lib/api/asOf.js";
 import { EVENT_POLL_INTERVAL_MS, shouldPollEventArtifact } from "../../lib/liveEvent.js";

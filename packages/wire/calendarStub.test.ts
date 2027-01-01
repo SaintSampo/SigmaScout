@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { calendarStubArtifact } from "./calendarStub.js";
 import type { CorpusEvent } from "../ingest/normalize.js";
-import { buildProbeStubArtifact } from "./publish.js";
+import { buildProbeStubArtifact } from "../harness/publish.js";
 
 function event(eventKey: string, startDate: string, overrides: Partial<CorpusEvent> = {}): CorpusEvent {
   return { eventKey, year: 2026, eventType: 0, isOffseason: false, startDate, name: `${eventKey} name`, week: 1, country: "USA", stateProv: "CA", districtKey: null, ...overrides };

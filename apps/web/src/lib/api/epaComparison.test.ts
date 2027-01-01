@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EpaComparisonFetchError, EpaComparisonValidationError, fetchEpaComparisonArtifact } from "./epaComparison.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/wire/pageArtifacts.js";
 
 function validEpaComparisonBody(overrides: Record<string, unknown> = {}) {
   return {

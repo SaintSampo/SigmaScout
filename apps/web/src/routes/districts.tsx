@@ -17,7 +17,7 @@ import { DistrictLedger } from "../components/districts/DistrictLedger.js";
 import { DistrictRosterView } from "../components/districts/DistrictRosterView.js";
 import { CHAMP_LEDGER_TAB_LABEL, DISTRICT_LEDGER_TAB_LABEL } from "../components/districts/districtLedgerCopy.js";
 import { locksTabCounts, mergeLocksTabReport, type LocksTabLockedReport, type LocksTabReportedCounts } from "../components/districts/locksTabCounts.js";
-import type { DistrictArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /** The Locks page. District files ignore the algorithm; it is carried so team links keep it. */
 export const Route = createFileRoute("/districts")({

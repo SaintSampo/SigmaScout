@@ -8,7 +8,7 @@ import {
   isRewindStart,
   simulatedTeams,
 } from "./simulationInputs.js";
-import type { EventArtifact } from "../../harness/pageArtifacts.js";
+import type { EventArtifact } from "../../wire/pageArtifacts.js";
 import type { EventMatchRow } from "../eventMatchRows.js";
 
 /**

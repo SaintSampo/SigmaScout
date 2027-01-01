@@ -1,4 +1,4 @@
--- SQLite corpus schema. Applied idempotently by packages/corpus/db.ts's
+-- SQLite corpus schema. Applied idempotently by packages/ingest/db.ts's
 -- openCorpus().
 
 CREATE TABLE IF NOT EXISTS teams (
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS team_media (
 
 -- Event rank ingest: a team's TBA-computed standing at one event, one row per (event_key, team_key). Additive
 -- CREATE TABLE IF NOT EXISTS, matching team_media's precedent exactly above
--- -- not winner_imputed's rebuild guard (packages/corpus/db.ts's
+-- -- not winner_imputed's rebuild guard (packages/ingest/db.ts's
 -- openCorpus): this is a brand-new table, no prior rows, no migration
 -- needed. rank/total_teams are NOT NULL because a row is only ever written
 -- for a real populated TBA ranking entry: a null response body or
@@ -301,7 +301,7 @@ CREATE TABLE IF NOT EXISTS event_awards (
 -- same-event pair of awards (e.g. two Volunteer of the Year recipients, or
 -- two distinct awards sharing a type) storable at all. Because the key is
 -- positional, writes MUST be delete-then-insert per event inside one
--- transaction (packages/corpus/db.ts's replaceEventAwardsAll) and never a
+-- transaction (packages/ingest/db.ts's replaceEventAwardsAll) and never a
 -- bare upsert -- an award list that SHRINKS between fetches would otherwise
 -- leave stale high-index rows behind, and those rows would read as real
 -- awards forever.

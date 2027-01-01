@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import {
   LOCAL_DISTRICT_DIR,

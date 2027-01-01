@@ -22,7 +22,7 @@
  * A segment is a maximal run of a team's consecutive matches at one event. A
  * team that plays here, elsewhere, then here again has two.
  *
- * Worker and browser safe: no Node built-ins, nothing from `packages/corpus`,
+ * Worker and browser safe: no Node built-ins, nothing from `packages/ingest/db.ts`,
  * never `publish.ts`, `replay.ts` or `sigmaScoutLayer.ts`; types only from the
  * accumulators.
  */

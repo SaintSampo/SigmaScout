@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "./../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../ingest/db.js";
 import type { MatchResult } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";

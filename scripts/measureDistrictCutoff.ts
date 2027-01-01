@@ -56,8 +56,8 @@ import {
   asOfStartKey,
   type DistrictArtifact,
   type EventArtifact,
-} from "../packages/harness/pageArtifacts.js";
-import { AlgorithmsManifestSchema } from "../packages/harness/manifestSchemas.js";
+} from "../packages/wire/pageArtifacts.js";
+import { AlgorithmsManifestSchema } from "../packages/wire/manifestSchemas.js";
 import {
   AsOfIndexSchema,
   AsOfLogSchema,
@@ -66,7 +66,7 @@ import {
   asOfAtOrBefore,
   type AsOfCut,
   type AsOfIndex,
-} from "../packages/harness/asOfState.js";
+} from "../packages/wire/asOfState.js";
 import { advancementChances, type AdvancementChanceResult } from "../packages/core/districts/advancementChance.js";
 import { championshipShape } from "../packages/core/districts/finalsBracket.js";
 import type { DistrictTier } from "../packages/core/districts/pointModel.js";

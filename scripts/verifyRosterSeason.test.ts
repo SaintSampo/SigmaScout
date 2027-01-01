@@ -7,11 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, openCorpusReadOnly, upsertEvent, upsertEventTeam, upsertTeam, type Corpus } from "../packages/corpus/db.js";
+import { openCorpus, openCorpusReadOnly, upsertEvent, upsertEventTeam, upsertTeam, type Corpus } from "../packages/ingest/db.js";
 import type { CorpusEvent } from "../packages/ingest/normalize.js";
 import { buildEventArtifact, buildEventsArtifact, buildTeamsArtifact } from "../packages/harness/publish.js";
 import { buildAlgorithmsManifest, PUBLISHED_ALGORITHM_MODULES } from "../packages/harness/manifests.js";
-import { artifactKey } from "../packages/harness/pageArtifacts.js";
+import { artifactKey } from "../packages/wire/pageArtifacts.js";
 import { ALGORITHMS_MANIFEST_KEY, type FreshFetchResult } from "./verifySubsetPublish.js";
 import { compareRosterSeason, verifyRosterSeasons, type VerifyRosterSeasonsDeps } from "./verifyRosterSeason.js";
 

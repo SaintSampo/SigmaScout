@@ -5,7 +5,7 @@
  * stream fails here rather than in a published number.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../corpus/db.js";
+import { openCorpusReadOnly } from "../ingest/db.js";
 import { isSurrogateAffected, loadMatches, type BprMatch } from "./data.js";
 import { runEval } from "./evaluate.js";
 import { DEFAULTS } from "./model.js";

@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 import { mergeEventArtifact } from "../src/artifactMerge.js";
 import { deriveEventStandings, withCountedStandings, type StandingsMatchRow, type StandingsTeamRow } from "../src/liveStandings.js";
 

@@ -1,6 +1,6 @@
 /** The events list fetcher. */
 import { isCancelledEvent } from "../../../../../packages/core/algorithms/cancelledEvent.js";
-import { artifactKey, EventsArtifactSchema, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { EVENT_POLL_INTERVAL_MS, shouldPollEventsList } from "../liveEvent.js";
 import { markArtifactParsed } from "../perfMarks.js";

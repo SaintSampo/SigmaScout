@@ -3,8 +3,8 @@
  * first, run and batch for the SQL `stateStore.ts`, `eventLease.ts` and
  * `ingestLog.ts` issue, routed by matching on the SQL text.
  */
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/harness/publishedAlgorithms.js";
-import { stateBaselineEventKey } from "../../../../packages/harness/stateBaseline.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/wire/publishedAlgorithms.js";
+import { stateBaselineEventKey } from "../../../../packages/wire/stateBaseline.js";
 import { EventLeaseFakeStore, isEventLeaseSql } from "./eventLeaseFake.js";
 import { IngestLogFakeStore, isIngestLogSql } from "./ingestLogFake.js";
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { NEWEST_GAME_SEASON } from "../../../../../packages/harness/rosterOnlySeason.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { NEWEST_GAME_SEASON } from "../../../../../packages/wire/rosterOnlySeason.js";
 import { TeamHeader, type TeamHeaderProps } from "./TeamHeader.js";
 
 const ARTIFACT = {

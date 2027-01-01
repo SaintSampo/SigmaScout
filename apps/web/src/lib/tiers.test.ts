@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveMetricTier, tierForPercentile } from "./tiers.js";
-import type { SeasonTierCuts } from "../../../../packages/harness/pageArtifacts.js";
+import type { SeasonTierCuts } from "../../../../packages/wire/pageArtifacts.js";
 
 // The tier boundary contract: half-open low, closed at the very
 // top. Every cut is asserted at the cut itself AND one step either side.

@@ -7,7 +7,7 @@
  */
 import { isPlayed, normalizeMatch } from "../../../packages/ingest/normalize.js";
 import type { TbaMatch } from "../../../packages/ingest/schemas.js";
-import { actualBonusFlagsForMatch, type ActualBonusFlags } from "../../../packages/harness/publishedRows.js";
+import { actualBonusFlagsForMatch, type ActualBonusFlags } from "../../../packages/wire/publishedRows.js";
 import { RP_RULE_MODULES } from "../../../packages/core/rankingPoints/rules.js";
 import { isBonusRpCompLevel } from "../../../packages/core/rankingPoints/constants.js";
 import type { CompLevel } from "../../../packages/core/algorithms/types.js";

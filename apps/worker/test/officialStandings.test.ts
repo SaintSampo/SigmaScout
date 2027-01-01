@@ -14,7 +14,7 @@ import { applyOfficialAlliances, applyOfficialRankings, hasOfficialStandings } f
 import { normalizeEventAlliances, parseAllianceRecord } from "../../../packages/ingest/alliances.js";
 import { normalizeEventRankings, type NormalizedEventRanking } from "../../../packages/ingest/rankings.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { EventArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 
 interface OfflinePublisher {
   buildEventArtifact(params: unknown): EventArtifact;

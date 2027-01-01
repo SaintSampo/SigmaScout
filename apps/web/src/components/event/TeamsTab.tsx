@@ -33,9 +33,9 @@ import { TOTAL_KEY } from "@/lib/metricKeys";
 import { isRosterOnlySeason, NO_TEAMS_SIGNED_UP_HEADING, noTeamsSignedUpBody, rosterRatingHeader } from "@/lib/seasonGame";
 import { teamNumberFromKey } from "../../../../../packages/client/teamKey";
 import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/wire/pageArtifacts.js";
 
 type EventTeam = EventArtifact["teams"][number];
 type EventTeamMetrics = EventTeam["metrics"];

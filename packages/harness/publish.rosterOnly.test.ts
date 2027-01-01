@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { upsertDistrict, upsertDistrictRanking, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../corpus/db.js";
+import { upsertDistrict, upsertDistrictRanking, upsertEvent, upsertEventTeam, upsertMatch, upsertTeam, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import type { AlgorithmModule } from "../core/algorithms/types.js";
 import { opr } from "../core/algorithms/opr.js";
@@ -14,9 +14,9 @@ import { spr } from "../core/algorithms/spr.js";
 import { BREAKDOWN_REGISTERED_SEASONS, componentMapForSeason } from "../core/algorithms/breakdown/index.js";
 import { parseSeasonsRange, publishSeasons, type PublishSeasonsOptions } from "./publish.js";
 import { buildLiveWindowsManifest } from "./manifests.js";
-import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
-import { DistrictRosterArtifactSchema, DistrictsIndexArtifactSchema, TeamSeasonArtifactSchema, TeamsArtifactSchema } from "./pageArtifacts.js";
-import type { StateRow } from "./stateSnapshot.js";
+import { isRosterOnlySeason, NEWEST_GAME_SEASON, selectRosterOnlySeasons } from "../wire/rosterOnlySeason.js";
+import { DistrictRosterArtifactSchema, DistrictsIndexArtifactSchema, TeamSeasonArtifactSchema, TeamsArtifactSchema } from "../wire/pageArtifacts.js";
+import type { StateRow } from "../wire/stateSnapshot.js";
 
 vi.mock("./r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

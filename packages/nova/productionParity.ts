@@ -3,7 +3,7 @@
  * research model it was ported from, on the same official matches.
  * Usage: npx tsx packages/nova/productionParity.ts
  */
-import { openCorpusReadOnly } from "../corpus/db.js";
+import { openCorpusReadOnly } from "../ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator } from "../harness/replay.js";
 import { seasonBoundaryFor } from "../harness/seasonBoundary.js";
 import { spr } from "../core/algorithms/spr.js";

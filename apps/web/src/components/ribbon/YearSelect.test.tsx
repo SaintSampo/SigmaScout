@@ -7,7 +7,7 @@ import { SEASONS } from "@/lib/seasons";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
 import { teamQueryOptions } from "@/lib/api/team";
 import { makeQueryClient } from "@/test/helpers";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, EventsArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, EventsArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 // `YearSelect` mounts once at the root layout,
 // so it can't use a strict route hook — mock `useLocation`/`useSearch` the

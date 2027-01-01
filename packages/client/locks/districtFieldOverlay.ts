@@ -15,7 +15,7 @@
  * model, and `verdict` and `lockedBy` here stay raw.
  */
 import { dcmpFieldProof } from "../../core/districts/dcmpFieldProof.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import { deriveStageFromState, districtTierEvents, liveStageByEvent, tierEvents, type DistrictStageFinality } from "./districtLedgerRows.js";
 import type { DistrictLedgerStatusKey, DistrictLedgerStatusModel, DistrictLedgerStatusResult } from "./districtLedgerStatus.js";
 

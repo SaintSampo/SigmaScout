@@ -10,12 +10,12 @@ import { corpusColdStartIndex } from "../packages/harness/corpusColdStart.js";
 import { resolvePublishAlgorithms } from "../packages/harness/publish.js";
 import { seasonBoundaryFor } from "../packages/harness/seasonBoundary.js";
 import { SigmaScoutLayer } from "../packages/harness/sigmaScoutLayer.js";
-import { usesSigmaScore } from "../packages/harness/sigmaScore.js";
+import { usesSigmaScore } from "../packages/wire/sigmaScore.js";
 import { RP_RULE_MODULES } from "../packages/core/rankingPoints/rules.js";
 import { TOTAL_METRIC_KEY } from "../packages/core/algorithms/types.js";
 import type { AlgorithmModule, MatchResult, Prediction } from "../packages/core/algorithms/types.js";
 import type { AllianceMemberRating } from "../packages/core/algorithms/simulation/allianceWinProbability.js";
-import type { Corpus } from "../packages/corpus/db.js";
+import type { Corpus } from "../packages/ingest/db.js";
 
 /** One team's two published numbers at some point in the replay. Either may be absent. */
 export interface PublishedTeamSnapshot {

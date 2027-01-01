@@ -11,7 +11,7 @@
 
 import type { CompLevel, MatchResult, Prediction, UpcomingMatch } from "../core/algorithms/types.js";
 import { foldsIntoRatings, isOfficialEventType } from "../core/algorithms/eventTypes.js";
-import { acrossSigmaBoundary, seasonOwnPopulation, ZERO_SIGMA_POPULATION, type SigmaSeasonCarry } from "./sigmaCarry.js";
+import { acrossSigmaBoundary, seasonOwnPopulation, ZERO_SIGMA_POPULATION, type SigmaSeasonCarry } from "../wire/sigmaCarry.js";
 import type { PredictionRecord } from "./replay.js";
 import type { RpRuleModule } from "../core/rankingPoints/constants.js";
 import { isRpEligibleEventType } from "../core/rankingPoints/constants.js";
@@ -30,7 +30,7 @@ import {
   usesSigmaScore,
   type SigmaBelief,
   type SigmaPopulation,
-} from "./sigmaScore.js";
+} from "../wire/sigmaScore.js";
 
 /**
  * A scheduled match with its layer fields. Same shape as publish.ts's

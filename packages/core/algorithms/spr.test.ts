@@ -15,7 +15,7 @@ import { spr, correctionsOf, sprTeamFromRating, SPR_PARAMS, type SprPhaseTeamSta
 import { accuracyCall, scoreSet } from "../scoring/brier.js";
 import type { MatchResult, UpcomingMatch } from "./types.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "./demoTeams.js";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { buildSeasonStream } from "../../harness/replay.js";
 
 const SIX = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"];

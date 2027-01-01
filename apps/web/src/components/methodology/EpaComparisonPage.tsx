@@ -16,7 +16,7 @@ import {
   statboticsPulledSentence,
   type EpaDifferenceRowId,
 } from "./epaComparisonContent.js";
-import type { EpaComparisonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EpaComparisonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * `/methodology/epa-vs-statbotics`. The route fetches; static prose renders at

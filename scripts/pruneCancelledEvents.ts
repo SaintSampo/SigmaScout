@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { isCancelledEvent } from "../packages/core/algorithms/cancelledEvent.js";
-import { artifactKey, EventsArtifactSchema, preScheduleKey, type EventsArtifact } from "../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, preScheduleKey, type EventsArtifact } from "../packages/wire/pageArtifacts.js";
 import { deleteObject, putObject } from "../packages/harness/r2Client.js";
 import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
 import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh } from "./verifySubsetPublish.js";

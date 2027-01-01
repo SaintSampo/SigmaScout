@@ -16,7 +16,7 @@ import {
   metricDirectionOrDefault,
   UndeclaredMetricDirectionError,
 } from "./metricDirection.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 describe("metricDirection (strict accessor)", () => {
   it("TOTAL_METRIC_KEY is higher-is-better", () => {

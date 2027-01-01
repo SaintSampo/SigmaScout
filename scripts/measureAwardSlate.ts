@@ -26,12 +26,19 @@
  */
 import { pathToFileURL } from "node:url";
 import {
+  loadAwardInstances,
+  loadRookieYears,
+  MIN_PRIOR_DISTRICT_SEASONS,
+  priorDecorationCount,
+  priorImpactWinCount,
+  type AwardInstance,
+} from "../packages/harness/awardHistory.js";
+import {
   openCorpusReadOnly,
   selectDistrictRankings,
   selectDistrictsForYear,
-  selectEventAwardsAllForYear,
   type Corpus,
-} from "../packages/corpus/db.js";
+} from "../packages/ingest/db.js";
 import { DISTRICT_REGISTERED_SEASONS } from "../packages/core/districts/pointModel.js";
 import { DISTRICT_POINT_AWARD_VALUES, MIN_CELL_OBSERVATIONS, rookieStateFor, type RookieState } from "../packages/core/districts/awardBaseRates.js";
 import {
@@ -54,67 +61,6 @@ import { dcmpEventRoles, type DcmpEventRole } from "../packages/core/districts/d
 import { ZERO_AWARD_PROFILE } from "../packages/core/districts/ledgerSimulation.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
-
-/** Award seasons required before a season's lifts are measured and its profiles published. */
-export const MIN_PRIOR_DISTRICT_SEASONS = 3;
-
-/** `teamKey` is null for a person only award. */
-export interface AwardInstance {
-  readonly year: number;
-  readonly eventKey: string;
-  readonly awardType: number;
-  readonly teamKey: string | null;
-}
-
-export function loadAwardInstances(db: Corpus, season: number): AwardInstance[] {
-  return selectEventAwardsAllForYear(db, season).map((row) => ({
-    year: row.year,
-    eventKey: row.eventKey,
-    awardType: row.awardType,
-    teamKey: row.teamKey,
-  }));
-}
-
-interface TeamRookieYearRow {
-  team_key: string;
-  rookie_year: number | null;
-}
-
-/** teamKey to `rookie_year`, non null rows only. A missing key means the rookie state is unknown. */
-export function loadRookieYears(db: Corpus): Map<string, number> {
-  const rows = db.prepare(`SELECT team_key, rookie_year FROM teams`).all() as TeamRookieYearRow[];
-  const out = new Map<string, number>();
-  for (const row of rows) {
-    if (row.rookie_year === null || !Number.isFinite(row.rookie_year)) continue;
-    out.set(row.team_key, row.rookie_year);
-  }
-  return out;
-}
-
-/**
- * Distinct `(year, eventKey)` wins of one award type strictly before
- * `beforeYear`. Distinct because one award can be several rows.
- */
-export function priorAwardTypeCount(
-  instances: readonly AwardInstance[],
-  teamKey: string,
-  awardType: number,
-  beforeYear: number
-): number {
-  const seen = new Set<string>();
-  for (const instance of instances) {
-    if (instance.teamKey !== teamKey) continue;
-    if (instance.year >= beforeYear) continue;
-    if (instance.awardType !== awardType) continue;
-    seen.add(`${instance.year}|${instance.eventKey}`);
-  }
-  return seen.size;
-}
-
-/** Prior Impact wins. `publishDistricts.ts` imports this so both count the same way. */
-export function priorImpactWinCount(instances: readonly AwardInstance[], teamKey: string, beforeYear: number): number {
-  return priorAwardTypeCount(instances, teamKey, 0, beforeYear);
-}
 
 /** What a team scored in award points at one district event. */
 export interface TeamEventOutcome {
@@ -279,21 +225,6 @@ export const IMPACT_AWARD_TYPE = 0;
 export const ENGINEERING_INSPIRATION_AWARD_TYPE = 9;
 export const ROOKIE_ALL_STAR_AWARD_TYPE = 10;
 const QUALIFYING_TYPES: readonly number[] = [IMPACT_AWARD_TYPE, ENGINEERING_INSPIRATION_AWARD_TYPE, ROOKIE_ALL_STAR_AWARD_TYPE];
-
-/**
- * Distinct wins of the point paying team awards at any event in all seasons
- * strictly before `season`. Published as `priorJudgedAwards`. The measurement,
- * scorer and publisher all use this one helper.
- */
-export function priorDecorationCount(instances: readonly AwardInstance[], teamKey: string, season: number): number {
-  const seen = new Set<string>();
-  for (const instance of instances) {
-    if (instance.teamKey !== teamKey || instance.year >= season) continue;
-    if (!DISTRICT_POINT_AWARD_VALUES.has(instance.awardType)) continue;
-    seen.add(`${String(instance.year)}|${instance.eventKey}|${String(instance.awardType)}`);
-  }
-  return seen.size;
-}
 
 /** One team at one measured event. */
 export interface SlateTeamEvent {

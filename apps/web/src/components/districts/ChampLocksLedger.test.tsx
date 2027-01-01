@@ -16,7 +16,7 @@
  *   row-spanning Status and Grand total cells, the two award chips and the em
  *   dash for a team outside the field are pinned.
  * - THE DISTRICT SEASON, BEFORE REGISTRATIONS OPEN. No team carries a dcmp-tier
- *   row, because `scripts/publishDistricts.ts` builds `remainingEvents` from TBA
+ *   row, because `packages/harness/publishDistricts.ts` builds `remainingEvents` from TBA
  *   registrations and a team registers only after it qualifies. This is where
  *   "not yet priced", the labelled district-only grand total, the "to be there"
  *   line and the ABSENCE of a champ chance are pinned. This is the Now
@@ -40,7 +40,7 @@ import {
   type DistrictArtifact,
   type DistrictEventState,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
 import { runDistrictWorkerJob } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";

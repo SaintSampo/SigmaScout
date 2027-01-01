@@ -5,7 +5,7 @@ import {
   COMPONENT_GROUP_METRIC_KEYS,
 } from "../core/algorithms/breakdown/index.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 export type MetricDirection = "higher-is-better" | "lower-is-better";
 

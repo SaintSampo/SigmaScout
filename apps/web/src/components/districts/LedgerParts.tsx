@@ -21,7 +21,7 @@
 import { payoutPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import { Link } from "@tanstack/react-router";
 import { TableCell } from "@/components/ui/table";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import {
   districtLedgerRookieBonusLine,
   DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCHEDULE_STALE_AFTER_MS } from "../../../../packages/harness/eventSchedule.js";
+import { SCHEDULE_STALE_AFTER_MS } from "../../../../packages/wire/eventSchedule.js";
 import { formatScheduledTime } from "../components/team/MatchTable.js";
 import {
   EVENT_POLL_INTERVAL_MS,

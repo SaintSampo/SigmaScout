@@ -9,7 +9,7 @@ import {
   rankBandLabel,
 } from "./rankRows.js";
 import type { SimResult } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Coverage for `medianDisplayRank`, `histBarHeight`

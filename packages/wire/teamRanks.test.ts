@@ -12,7 +12,7 @@ import {
   type TeamRankScope,
 } from "./teamRanks.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
-import { percentileRanks } from "./percentiles.js";
+import { percentileRanks } from "../harness/percentiles.js";
 
 const OFFICIAL_REGIONAL_EVENT_TYPE = 0;
 const CHAMPIONSHIP_FINALS_EVENT_TYPE = 4;

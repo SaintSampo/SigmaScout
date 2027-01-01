@@ -13,7 +13,7 @@
  * which prices from a prior and is for played rows only.
  *
  * Worker safe: no `publish.ts`, `rules.ts`, season RP files,
- * `sigmaScoutLayer.ts`, `replay.ts`, Node built ins or `packages/corpus`
+ * `sigmaScoutLayer.ts`, `replay.ts`, Node built ins or `packages/ingest/db.ts`
  * (`upcomingPricing.workerSafe.test.ts` checks). The rule module is injected.
  */
 import type { AlgorithmModule, CompLevel, Prediction, UpcomingMatch } from "../core/algorithms/types.js";

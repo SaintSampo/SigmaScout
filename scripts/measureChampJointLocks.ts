@@ -21,11 +21,11 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { bracketRoundOfSet, bracketSetIdFor } from "../packages/core/districts/bracket.js";
 import { championshipShape, finalsSetIdFor } from "../packages/core/districts/finalsBracket.js";
-import { openCorpusReadOnly, selectEventAlliancesForSeason, selectMatchesChronological, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectEventAlliancesForSeason, selectMatchesChronological, type Corpus } from "../packages/ingest/db.js";
 import {
   buildDistrictLedgerRows,
   dcmpBracketFactsFor,

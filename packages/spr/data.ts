@@ -1,10 +1,10 @@
 /**
- * SPR data loading. Matches come from `packages/corpus/db.ts`'s
+ * SPR data loading. Matches come from `packages/ingest/db.ts`'s
  * `selectMatchesChronological`, so SPR is scored on the same population and order as
  * every other algorithm (official play only). Nothing fitted in `packages/harness`
  * is imported here.
  */
-import { OFFICIAL_EVENT_SQL, openCorpusReadOnly, selectMatchesChronological } from "../corpus/db.js";
+import { OFFICIAL_EVENT_SQL, openCorpusReadOnly, selectMatchesChronological } from "../ingest/db.js";
 
 export interface BprMatch {
   matchKey: string;

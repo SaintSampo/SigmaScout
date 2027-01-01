@@ -12,7 +12,7 @@ import {
   type DistrictArtifact,
   type DistrictRosterArtifact,
   type DistrictsIndexArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { markArtifactParsed } from "../perfMarks.js";
 import { EVENT_POLL_INTERVAL_MS, shouldPollDistrictArtifact } from "../liveEvent.js";

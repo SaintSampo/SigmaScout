@@ -31,7 +31,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { PLAYOFF_POOL, SELECTION_POOL, awardPool, qualificationPool } from "./pointPool.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";

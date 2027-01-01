@@ -13,13 +13,13 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly, selectEventTeamsForEvents, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectEventTeamsForEvents, type Corpus } from "../packages/ingest/db.js";
 import { isCancelledEvent } from "../packages/core/algorithms/cancelledEvent.js";
 import { isDemoTeamKey } from "../packages/core/algorithms/demoTeams.js";
 import { PUBLISHED_ALGORITHM_MODULES } from "../packages/harness/manifests.js";
-import { AlgorithmsManifestSchema } from "../packages/harness/manifestSchemas.js";
-import { artifactKey, EventArtifactSchema, EventsArtifactSchema } from "../packages/harness/pageArtifacts.js";
-import { selectRosterOnlySeasons } from "../packages/harness/rosterOnlySeason.js";
+import { AlgorithmsManifestSchema } from "../packages/wire/manifestSchemas.js";
+import { artifactKey, EventArtifactSchema, EventsArtifactSchema } from "../packages/wire/pageArtifacts.js";
+import { selectRosterOnlySeasons } from "../packages/wire/rosterOnlySeason.js";
 import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
 import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh, type FreshFetchResult } from "./verifySubsetPublish.js";
 

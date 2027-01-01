@@ -11,7 +11,7 @@ import { decodePreScheduleResult } from "../../lib/preScheduleResult.js";
 import { buildQualRows, buildSimulationInputs, defaultStartMatchKey, type SimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
 import { loadSimulationAsOf, usesSimulationAsOf } from "../../../../../packages/client/simulation/simulationAsOf.js";
 import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
-import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The Simulation tab. It holds the selected start match, which both the run

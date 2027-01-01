@@ -48,7 +48,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
 import {

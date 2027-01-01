@@ -8,13 +8,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { EVENT_SPAN_ALLOWANCE_MS, isCancelledEvent } from "../core/algorithms/cancelledEvent.js";
 import { opr } from "../core/algorithms/opr.js";
 import { epa } from "../core/algorithms/epa.js";
 import { spr } from "../core/algorithms/spr.js";
-import { LiveWindowsManifestEnvelopeSchema } from "./manifestSchemas.js";
+import { LiveWindowsManifestEnvelopeSchema } from "../wire/manifestSchemas.js";
 import {
   AlgorithmsManifestSchema,
   DISTRICT_AWARDS_WATCH_MS,
@@ -30,7 +30,7 @@ import {
   isLiveAt,
   probeWindowFor,
 } from "./manifests.js";
-import { stateSeasonOf } from "./manifestSchemas.js";
+import { stateSeasonOf } from "../wire/manifestSchemas.js";
 
 let dir: string;
 let corpusPath: string;
@@ -666,7 +666,7 @@ describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
     // There is one tier: `publishedAlgorithms.js` exports no second
     // algorithm-id list, and `PUBLISHED_ALGORITHM_IDS` names the ids the site ships.
     expect(PUBLISHED_ALGORITHM_IDS).toEqual(["opr", "epa", "spr"]);
-    expect(Object.keys(await import("./publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
+    expect(Object.keys(await import("../wire/publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
   });
 
   // SPR is SigmaScout's premier algorithm and holds the third

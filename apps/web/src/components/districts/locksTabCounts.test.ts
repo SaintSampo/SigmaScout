@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { locksTabCountText, locksTabCounts, locksTabFallbackCounts, mergeLocksTabReport } from "./locksTabCounts.js";
 
 type Verdict = DistrictArtifact["teams"][number]["districtLock"]["status"];

@@ -10,10 +10,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import { jointLockBound } from "../packages/core/districts/champJointLock.js";
 import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { bracketFromCorpus, bracketsFromCorpus, championshipStops, CORPUS_PATH, dcmpStops, statusesAtChampionshipStop, statusesAtStop, sweepJoint } from "./measureChampJointLocks.js";
 
 const FNC_PATH = "data/local-publish/districts/v1__district__2026fnc.json";

@@ -1,5 +1,5 @@
 /** Which calibration bins carry a usable measurement. A bin with no matches has null figures in the published data. */
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /** One algorithm, season and comp level. */
 export type CompareSlice = CompareArtifact["slices"][number];

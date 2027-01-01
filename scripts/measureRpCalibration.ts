@@ -11,7 +11,7 @@
 import { statSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator } from "../packages/harness/replay.js";
 import { SigmaScoutLayer } from "../packages/harness/sigmaScoutLayer.js";
 import {

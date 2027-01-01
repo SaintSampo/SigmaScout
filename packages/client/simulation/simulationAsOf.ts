@@ -19,10 +19,10 @@
  * artifact has no event type, a walk cannot finish, or copies are still out of
  * step after one fresh refetch. A failed fetch throws and shows the error state.
  */
-import { asOfCutBeforeMatch, AsOfResolveError, resolveAsOf } from "../../harness/asOfLookup.js";
-import type { AsOfCut, AsOfIndex, AsOfLog, AsOfSeason } from "../../harness/asOfState.js";
+import { asOfCutBeforeMatch, AsOfResolveError, resolveAsOf } from "../../wire/asOfLookup.js";
+import type { AsOfCut, AsOfIndex, AsOfLog, AsOfSeason } from "../../wire/asOfState.js";
 import type { SimTeamBaseline } from "../../core/algorithms/simulation/rankSimulation.js";
-import type { EventArtifact } from "../../harness/pageArtifacts.js";
+import type { EventArtifact } from "../../wire/pageArtifacts.js";
 import type { SimulationAsOfBlock } from "./simulationAsOfJob.js";
 import { asOfCutId, AsOfObjectSet, asOfQualSplit, asOfSeasonIsPriceable, asOfStaleObjectIds, type AsOfFetchers } from "../locks/asOfRewind.js";
 

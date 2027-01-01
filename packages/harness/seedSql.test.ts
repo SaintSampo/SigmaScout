@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emitCursorSeedSql, emitSeedSql, ReservedEventCursorKeyError, writeSeedCommandsFile } from "./seedSql.js";
-import { districtRankingsCursorKey, eventAwardsCursorKey, isReservedEventCursorKey, liveIngestCursorKey } from "./stateBaseline.js";
-import type { StateRow } from "./stateSnapshot.js";
+import { districtRankingsCursorKey, eventAwardsCursorKey, isReservedEventCursorKey, liveIngestCursorKey } from "../wire/stateBaseline.js";
+import type { StateRow } from "../wire/stateSnapshot.js";
 
 type SqliteDb = InstanceType<typeof Database>;
 

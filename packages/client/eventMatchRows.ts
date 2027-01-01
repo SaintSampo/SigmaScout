@@ -1,4 +1,4 @@
-import type { EventArtifact } from "../harness/pageArtifacts.js";
+import type { EventArtifact } from "../wire/pageArtifacts.js";
 
 /**
  * Pure helpers shared by the event's match tabs: the merged row type, the merge

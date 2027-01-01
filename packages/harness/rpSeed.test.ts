@@ -26,7 +26,7 @@ import {
   withRpMeanShift,
   withRpPopulation,
   serializeState,
-} from "./stateSnapshot.js";
+} from "../wire/stateSnapshot.js";
 import { makeRankingPointFiller } from "./publish.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { spr } from "../core/algorithms/spr.js";

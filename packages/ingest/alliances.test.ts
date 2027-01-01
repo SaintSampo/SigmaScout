@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { normalizeEventAlliances, parseAllianceRecord } from "./alliances.js";
-import { parseAllianceRecord as parseAllianceRecordFromCorpus } from "../corpus/db.js";
+import { parseAllianceRecord as parseAllianceRecordFromCorpus } from "./db.js";
 import { tbaAllianceResponseSchema, type TbaAllianceEntry, type TbaAllianceResponse } from "./schemas.js";
 
 function allianceEntry(overrides: Partial<TbaAllianceEntry> = {}): TbaAllianceEntry {

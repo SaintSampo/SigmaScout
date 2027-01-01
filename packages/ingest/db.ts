@@ -10,14 +10,14 @@ import { dirname } from "node:path";
 // tsconfig, where `@cloudflare/workers-types` declares a different global `URL`.
 import { fileURLToPath, URL } from "node:url";
 import type { CompLevel, MatchResult, UpcomingMatch } from "../core/algorithms/types.js";
-import { parseAllianceRecord } from "../ingest/alliances.js";
+import { parseAllianceRecord } from "./alliances.js";
 import { OFFSEASON_EVENT_TYPE, PRESEASON_EVENT_TYPE } from "../core/algorithms/eventTypes.js";
 import {
   detectReplay,
   type CorpusEvent,
   type CorpusMatch,
   type ExistingMatchScoreFields,
-} from "../ingest/normalize.js";
+} from "./normalize.js";
 
 /**
  * The SQL form of `isOfficialEventType`: neither offseason (99) nor Week 0 (100).

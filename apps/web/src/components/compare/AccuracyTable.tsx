@@ -14,8 +14,8 @@ import {
 } from "@/lib/compareTie";
 import { algorithmDisplayLabel } from "../ribbon/AlgorithmSelect.js";
 import { COMPARE_SEASONS, type CompareCompLevelView } from "../../lib/api/compare.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The Compare accuracy table: one row per season, a column group per algorithm.

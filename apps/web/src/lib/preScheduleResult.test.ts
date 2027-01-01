@@ -12,7 +12,7 @@ import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
   PublishedPreScheduleArtifactSchema,
   type PublishedPreScheduleArtifact,
-} from "../../../../packages/harness/pageArtifacts.js";
+} from "../../../../packages/wire/pageArtifacts.js";
 import { decodePreScheduleResult } from "./preScheduleResult.js";
 import { buildRankDistributionRows } from "../components/event/rankRows.js";
 

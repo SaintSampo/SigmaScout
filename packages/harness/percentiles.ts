@@ -10,8 +10,8 @@
 import { COMPONENT_GROUP_METRIC_KEYS } from "../core/algorithms/breakdown/index.js";
 import { TOTAL_METRIC_KEY, type TeamMetric, type TeamMetrics } from "../core/algorithms/types.js";
 import { goodnessPercentile, metricDirectionOrDefault } from "./metricDirection.js";
-import { publishedTierForPercentile, type SeasonTierCutEntry, type SeasonTierCuts } from "./pageArtifacts.js";
-import { roundMetric, roundTo, ROUNDING_RULE } from "./rounding.js";
+import { publishedTierForPercentile, type SeasonTierCutEntry, type SeasonTierCuts } from "../wire/pageArtifacts.js";
+import { roundMetric, roundTo, ROUNDING_RULE } from "../wire/rounding.js";
 
 /**
  * `TeamMetric` plus publish time rank fields. `percentile` is a goodness rank

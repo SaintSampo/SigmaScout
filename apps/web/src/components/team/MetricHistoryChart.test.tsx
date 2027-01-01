@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import MetricHistoryChart, { BAND_FILL, BAND_FILL_OPACITY, LINE_STROKE } from "./MetricHistoryChart.js";
 import { METRIC_HISTORY_LEGEND_HEIGHT_PX } from "./metricHistorySeries.js";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 function row(overrides: {
   matchKey: string;
@@ -228,7 +228,7 @@ describe("MetricHistoryChart", () => {
     expect(ticks.length).toBeGreaterThan(0);
     for (const tick of ticks) {
       // At most 2 decimal places (this project's own display-metric
-      // precision, packages/harness/rounding.ts's ROUNDING_RULE.metric) —
+      // precision, packages/wire/rounding.ts's ROUNDING_RULE.metric) —
       // never a long float tail.
       expect(tick.textContent ?? "").toMatch(/^-?\d+(\.\d{1,2})?$/);
     }

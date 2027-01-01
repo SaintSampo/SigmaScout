@@ -63,7 +63,7 @@ import type {
   DistrictPointPmf,
   DistrictPreSimArtifact,
   EventArtifact,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { districtEventStateFinished, districtEventStateStarted } from "../../core/districts/reservedSlots.js";
 import { ALL_CATEGORIES_OPEN, districtEventCategoryFinality } from "../../core/districts/reservedSlots.js";
 import { MAX_WINNING_ALLIANCE_SIZE } from "../../core/districts/champReservedSlots.js";

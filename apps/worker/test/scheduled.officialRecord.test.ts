@@ -21,7 +21,7 @@ import {
   PRESEASON_EVENT_TYPE,
 } from "../../../packages/core/algorithms/eventTypes.js";
 import type { MatchResult, Prediction, TeamMetric } from "../../../packages/core/algorithms/types.js";
-import { TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../packages/wire/pageArtifacts.js";
 
 const TEAM = "frc1";
 const SEASON = 2026;

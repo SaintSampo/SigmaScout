@@ -7,8 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useIsMobile } from "@/lib/breakpoints";
 import { formatEventDate } from "@/lib/eventDates";
 import { EmptyState } from "../StateViews.js";
-import type { DistrictRosterArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { DistrictRosterArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { districtLedgerShortEventName } from "./districtLedgerCopy.js";
 
 // Copy rule: very plain words, short sentences, no hyphens or dashes.

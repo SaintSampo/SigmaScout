@@ -42,8 +42,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_ABSOLUTE, LOCAL_DISTRICT_FILES, REPO_ROOT, localDataAbsent } from "./localData.js";
-import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/harness/districtRankingsMerge.js";
-import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
+import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/wire/districtRankingsMerge.js";
+import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
 import { maxEventPoints, type DistrictTier } from "../packages/core/districts/pointModel.js";
 import { AWARDS_SETTLE_WITHOUT_IMPACT_MS, awardsListSettled } from "../packages/core/districts/eventAwards.js";
 import { MAX_WINNING_ALLIANCE_SIZE, pendingAwardSlots } from "../packages/core/districts/champReservedSlots.js";
@@ -66,7 +66,7 @@ import { computeDistrictLedgerStatuses, districtLockBounds } from "../packages/c
 import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
 import { computeChampLedgerStatuses } from "../packages/client/locks/champLedgerStatus.js";
 import { buildDistrictTimeline } from "../packages/client/locks/districtTimeline.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { bracketFromCorpus, CORPUS_PATH, LOCAL_DISTRICT_DIR } from "./measureChampJointLocks.js";
 import { settledDistrictContext, settledStops, type SettledStop } from "./measureLedgerSettledTenets.js";
 

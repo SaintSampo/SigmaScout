@@ -15,8 +15,8 @@ import {
   TeamSeasonArtifactSchema,
   type ArtifactKeyParams,
   type PageKind,
-} from "../../../packages/harness/pageArtifacts.js";
-import { AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema } from "../../../packages/harness/asOfState.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema } from "../../../packages/wire/asOfState.js";
 import type { SubrequestCounter } from "./subrequestCounter.js";
 import type { Env } from "./env.js";
 

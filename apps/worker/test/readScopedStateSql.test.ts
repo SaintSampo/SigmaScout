@@ -1,7 +1,7 @@
 /**
  * A regression test against a REAL SQLite engine
  * (`better-sqlite3`, D1's own underlying engine — the same dependency
- * `packages/corpus/db.ts` already uses), not the hand-rolled JS fakes the
+ * `packages/ingest/db.ts` already uses), not the hand-rolled JS fakes the
  * rest of this directory uses for `readScopedState`. This is deliberate: the
  * bug this test pins is a SQL operator-precedence defect in the query TEXT
  * itself (`AND` binds tighter than `OR` — `algorithm_id = ? AND (groups) OR

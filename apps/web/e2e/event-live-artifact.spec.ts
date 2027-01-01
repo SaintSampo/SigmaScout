@@ -9,7 +9,7 @@
  * 404-assertions.
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import type { EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 
 const ORIGIN = "https://data.sigmascout.org";
 

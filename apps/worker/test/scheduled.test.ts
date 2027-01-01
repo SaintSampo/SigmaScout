@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildAlgorithmModules, runTick, touchedTeamsRowMetrics, touchedEventTeamMetrics } from "../src/scheduled.js";
 import type { TickResult } from "../src/scheduled.js";
 import { reportTick } from "../src/tickLog.js";
-import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js";
+import { TICK_META_EVENT_KEY } from "../../../packages/wire/stateBaseline.js";
 import { checkLiveEventArtifactShape, checkTeamSeasonArtifactShape } from "../src/artifactShapeCheck.js";
 import {
   artifactKey,
@@ -17,7 +17,7 @@ import {
   EventArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   TeamSeasonArtifactSchema,
-} from "../../../packages/harness/pageArtifacts.js";
+} from "../../../packages/wire/pageArtifacts.js";
 // `runTick` builds every artifact key from the LIVE algorithm module's
 // `version` (see scheduled.ts's `info.algorithm.version`), never from the
 // algorithms manifest below, so deriving these expectations from the module

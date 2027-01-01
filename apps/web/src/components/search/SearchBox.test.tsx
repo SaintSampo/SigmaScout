@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, TeamsArtifactSchema, type EventsArtifact, type TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, TeamsArtifactSchema, type EventsArtifact, type TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { DEFAULT_EVENT_TAB } from "@/lib/searchParams";
 import { makeQueryClient } from "@/test/helpers";
 import { SearchBox } from "./SearchBox.js";

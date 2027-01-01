@@ -23,7 +23,7 @@ import {
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
+} from "../../../packages/wire/pageArtifacts.js";
 
 import { publisher } from "./support/offlinePublisher.js";
 

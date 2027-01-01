@@ -1,12 +1,12 @@
 /**
  * Runs one event of a rewound Locks stop from the model as it stood then. A
  * `real` event prices its remaining rows and simulates. A `generated` event
- * bakes schedules as `scripts/publishDistricts.ts` does. Only the as-of Worker
+ * bakes schedules as `packages/harness/publishDistricts.ts` does. Only the as-of Worker
  * imports this, to keep it out of the Live chunk and main bundle.
  */
 import { simulateDistrictEvent, type DistrictLedgerEventInput } from "../../core/districts/ledgerSimulation.js";
-import { buildAsOfPricer, priceRowsForSimulation, type AsOfPricer } from "../../harness/asOfPricing.js";
-import { bakeDistrictEvent, type DistrictBakeSkipReason } from "../../harness/districtBake.js";
+import { buildAsOfPricer, priceRowsForSimulation, type AsOfPricer } from "../../wire/asOfPricing.js";
+import { bakeDistrictEvent, type DistrictBakeSkipReason } from "../../wire/districtBake.js";
 import type { DistrictAsOfBlock, DistrictAsOfEventRequest, DistrictAsOfRunner } from "./districtSimulationProtocol.js";
 
 /** Entry name when some roster team cannot be priced. */
@@ -59,7 +59,7 @@ export const runAsOfEvent: DistrictAsOfRunner = (event, draws, seed) => {
     const missing = pricer.teamsWithoutSigma(roster);
     throw new AsOfBakeSkippedError(event.eventKey, "roster-unpriced", `${String(missing.length)} roster team(s) have no Sigma Score at the stop`);
   }
-  // Same parameters as `scripts/publishDistricts.ts`. Schedule and draw counts
+  // Same parameters as `packages/harness/publishDistricts.ts`. Schedule and draw counts
   // are the bake's defaults and seeds come from the event key and algorithm
   // version, so the job's `draws` and `seed` are not used here.
   const outcome = bakeDistrictEvent({

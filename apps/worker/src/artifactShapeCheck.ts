@@ -9,7 +9,7 @@
  * Rows are not walked, except a team artifact's `events`: the merge reads every entry, and a non
  * object there would throw on every tick. Never import `zod`, the tick or a writer here.
  */
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact, type TeamSeasonArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact, type TeamSeasonArtifact } from "../../../packages/wire/pageArtifacts.js";
 
 /** A non null, non array object. */
 function isObject(value: unknown): value is Record<string, unknown> {

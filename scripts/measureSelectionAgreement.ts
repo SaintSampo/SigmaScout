@@ -25,7 +25,7 @@ import {
   selectEventRankingsForSeason,
   type Corpus,
   type EventAllianceSelection,
-} from "../packages/corpus/db.js";
+} from "../packages/ingest/db.js";
 import { replayPublishedSprSnapshots } from "./publishedSprSnapshots.js";
 import { parseSeasons } from "./scriptHelpers.js";
 

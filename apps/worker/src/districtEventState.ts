@@ -1,7 +1,7 @@
 /**
  * The four event state facts the district ledger reads from a match list. Pure. The fifth,
  * `awardsPosted`, cannot come from matches: `districtRankingsMerge.ts` resolves it.
- * `scripts/publishDistricts.ts` derives the same facts from the corpus, and the two must agree.
+ * `packages/harness/publishDistricts.ts` derives the same facts from the corpus, and the two must agree.
  *
  *  - `qualMatchesPlayed`: `qm` rows that are played, by `isPlayed`.
  *  - `qualMatchesTotal`: the number of `qm` rows. None gives `null` (unknown length), not 0, which

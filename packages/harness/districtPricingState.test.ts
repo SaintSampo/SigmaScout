@@ -1,5 +1,5 @@
 /**
- * `scripts/districtPricingState.ts`: the as-of predicates, tested purely over
+ * `packages/harness/districtPricingState.ts`: the as-of predicates, tested purely over
  * hand-built event and match tables, and the real walk-forward replay, tested
  * against `data/corpus.sqlite` behind the `existsSync` plus explicit `it.skip`
  * guard `packages/core/districts/reconciliation.test.ts` established.
@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { openCorpusReadOnly, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, type Corpus } from "../ingest/db.js";
 import {
   buildDistrictPricingState,
   finishedEventKeysAsOf,
@@ -21,11 +21,11 @@ import {
   startedEventKeysAsOf,
   underwayEventKeysAsOf,
 } from "./districtPricingState.js";
-import { TOTAL_METRIC_KEY, type MatchResult } from "../packages/core/algorithms/types.js";
-import { corpusColdStartIndex } from "../packages/harness/corpusColdStart.js";
-import { buildSeasonStream, WalkForwardSimulator } from "../packages/harness/replay.js";
-import { SigmaScoreAccumulator } from "../packages/harness/sigmaScore.js";
-import { SigmaScoutLayer } from "../packages/harness/sigmaScoutLayer.js";
+import { TOTAL_METRIC_KEY, type MatchResult } from "../core/algorithms/types.js";
+import { corpusColdStartIndex } from "./corpusColdStart.js";
+import { buildSeasonStream, WalkForwardSimulator } from "./replay.js";
+import { SigmaScoreAccumulator } from "../wire/sigmaScore.js";
+import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const CORPUS_AVAILABLE = existsSync(CORPUS_PATH);
@@ -375,7 +375,7 @@ describe("buildDistrictPricingState over the real corpus", () => {
 });
 
 /**
- * THE SIGMA CARRY (`packages/harness/sigmaCarry.ts`, production since SPR 9.0.0), over the real corpus at
+ * THE SIGMA CARRY (`packages/wire/sigmaCarry.ts`, production since SPR 9.0.0), over the real corpus at
  * 2026-03-01: an instant when no 2026 match had folded (the first
  * folding 2026 match is 2026-03-04; Week 0 folds nothing). Warmup [2025] keeps it cheap: the carry into
  * 2026 is then 2025's, and 2025 is this run's cold-start season. `on` is built with NO options, so it is

@@ -3,7 +3,7 @@
  * currency rule, asked against the browser's clock.
  */
 import { sortTimeToEpochMs } from "../../../../packages/client/eventMatchRows.js";
-import { eventScheduleIsCurrent, SCHEDULE_STALE_AFTER_MS } from "../../../../packages/harness/eventSchedule.js";
+import { eventScheduleIsCurrent, SCHEDULE_STALE_AFTER_MS } from "../../../../packages/wire/eventSchedule.js";
 import {
   districtEventStateFinished,
   districtEventStateStarted,

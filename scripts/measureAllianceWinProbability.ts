@@ -17,7 +17,7 @@
  */
 
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, type Corpus } from "../packages/ingest/db.js";
 import { scoreSet, type MatchOutcome, type ScoredPrediction, type ScoreSetResult } from "../packages/core/scoring/brier.js";
 import { standardNormalCdf } from "../packages/core/rankingPoints/marginals.js";
 import { isFullyDemoAlliance } from "../packages/core/algorithms/demoTeams.js";

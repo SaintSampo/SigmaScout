@@ -10,8 +10,8 @@ import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DEFAULT_EVENT_TAB } from "@/lib/searchParams";
-import { composeEventLocation } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { composeEventLocation } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { hasOutOfBandWeek } from "./filterModel";
 import type { EventRow, EventSortDirection, EventSortKey } from "./filterModel";
 

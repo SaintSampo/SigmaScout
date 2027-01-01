@@ -20,8 +20,8 @@ import { preMatchMetrics } from "../lib/preMatchMetrics.js";
 import { MatchRobotGrid, type MatchRobotRecord } from "../components/match/MatchRobotGrid.js";
 import type { AxisDomain } from "../components/team/matchAxis.js";
 import type { EventMatchRow } from "../../../../packages/client/eventMatchRows.js";
-import type { PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
-import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
+import type { EventArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /** The `/match/{matchKey}` route. Uses the event page's query, so arriving from there hits a warm cache. */
 export const Route = createFileRoute("/match/$matchKey")({

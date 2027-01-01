@@ -7,9 +7,9 @@
  * the publisher writes.
  */
 import { describe, expect, it } from "vitest";
-import { defaultMatchesPerTeam } from "../../harness/generatedSchedules.js";
+import { defaultMatchesPerTeam } from "../../wire/generatedSchedules.js";
 import { RP_REGISTERED_SEASONS } from "../../core/rankingPoints/rules.js";
-import { AS_OF_SEASON_START_CUT, type AsOfIndex, type AsOfLog, type AsOfSeason, type AsOfStart } from "../../harness/asOfState.js";
+import { AS_OF_SEASON_START_CUT, type AsOfIndex, type AsOfLog, type AsOfSeason, type AsOfStart } from "../../wire/asOfState.js";
 import {
   AAA,
   ARTIFACTS,
@@ -41,7 +41,7 @@ import {
   type AsOfFetchers,
 } from "./asOfRewind.js";
 import { buildDistrictTimeline, districtStageAtPosition, type DistrictTimeline } from "./districtTimeline.js";
-import { EventArtifactSchema } from "../../harness/pageArtifacts.js";
+import { EventArtifactSchema } from "../../wire/pageArtifacts.js";
 
 
 function timeline(): DistrictTimeline {

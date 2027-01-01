@@ -14,7 +14,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { DISTRICT_REGISTERED_SEASONS, maxEventPoints } from "./pointModel.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";

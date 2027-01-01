@@ -1,5 +1,5 @@
 /** The team season artifact fetcher. `teamKey` comes from `toTeamKey` in `packages/client/teamKey.ts`. */
-import { artifactKey, TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { artifactKey, TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { markArtifactParsed } from "../perfMarks.js";
 import { EVENT_POLL_INTERVAL_MS, shouldPollTeamArtifact } from "../liveEvent.js";

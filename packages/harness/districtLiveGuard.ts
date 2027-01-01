@@ -28,9 +28,9 @@
  *
  * The clock, corpus, reader and logger are all handed in, so tests need no network.
  */
-import type { Corpus } from "../packages/corpus/db.js";
-import { buildLiveWindowsManifest, DISTRICT_AWARDS_WATCH_MS, probeWindowFor } from "../packages/harness/manifests.js";
-import { DistrictArtifactSchema, DistrictsIndexArtifactSchema, type DistrictArtifact, type DistrictsIndexArtifact } from "../packages/harness/pageArtifacts.js";
+import type { Corpus } from "../ingest/db.js";
+import { buildLiveWindowsManifest, DISTRICT_AWARDS_WATCH_MS, probeWindowFor } from "./manifests.js";
+import { DistrictArtifactSchema, DistrictsIndexArtifactSchema, type DistrictArtifact, type DistrictsIndexArtifact } from "../wire/pageArtifacts.js";
 import { DistrictPublishRefusedError, type PublishedReader } from "./districtPublishGuard.js";
 
 /** Every line this module logs, and every message it throws, contains this text. */

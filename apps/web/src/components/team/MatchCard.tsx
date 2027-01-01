@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { StatusChip } from "@/components/kit/StatusChip";
 import { cn } from "@/lib/utils";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { CallBadge, formatScheduledTime, matchBandSd, matchLabel, teamNumberLabel } from "./MatchTable.js";
 import { scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 

@@ -19,7 +19,7 @@ import {
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type TeamSeasonArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/pageArtifacts.js";
 
 /** A copy of `apps/web/src/lib/artifactOrigin.ts`, which reads `import.meta.env` and cannot load in Node. */
 export const DEFAULT_ARTIFACT_ORIGIN = "https://data.sigmascout.org";
@@ -937,7 +937,7 @@ async function verifyOneEntry(
 }
 
 const PLAYOFF_COMP_LEVELS = new Set(["ef", "qf", "sf", "f"]);
-/** Never allowed on a playoff row. See `TeamSeasonMatchSchema` in packages/harness/pageArtifacts.ts. */
+/** Never allowed on a playoff row. See `TeamSeasonMatchSchema` in packages/wire/pageArtifacts.ts. */
 const BONUS_RP_OWN_PROPERTIES = ["redBonusRp", "blueBonusRp", "actualRedBonusRp", "actualBlueBonusRp"] as const;
 
 export interface TeamMetricCensusRow {

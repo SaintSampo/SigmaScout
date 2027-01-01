@@ -32,9 +32,9 @@ import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { loadRpRuleModule } from "../core/rankingPoints/rulesLoader.js";
 import { isRpEligibleEventType, type RpRuleModule } from "../core/rankingPoints/constants.js";
 import { RP_MEAN_SHIFT_WARMUP_OBSERVATIONS } from "../core/rankingPoints/meanShift.js";
-import { WalkForwardSimulator } from "./replay.js";
-import { SigmaScoutLayer, type UpcomingLayerRecord } from "./sigmaScoutLayer.js";
-import { buildEventArtifact, buildTeamSeasonArtifact, resolvePublishAlgorithms } from "./publish.js";
+import { WalkForwardSimulator } from "../harness/replay.js";
+import { SigmaScoutLayer, type UpcomingLayerRecord } from "../harness/sigmaScoutLayer.js";
+import { buildEventArtifact, buildTeamSeasonArtifact, resolvePublishAlgorithms } from "../harness/publish.js";
 import { roundPmf, roundTo, ROUNDING_RULE } from "./rounding.js";
 import { SigmaScoreAccumulator, usesSigmaScore } from "./sigmaScore.js";
 import { RpMomentsAccumulator } from "../core/rankingPoints/empiricalMoments.js";
@@ -69,7 +69,7 @@ interface DigestSliceFixture {
   matches: MatchResult[];
 }
 
-const FIXTURE = JSON.parse(readFileSync(new URL("./fixtures/digest-slice.json", import.meta.url), "utf8")) as DigestSliceFixture;
+const FIXTURE = JSON.parse(readFileSync(new URL("../harness/fixtures/digest-slice.json", import.meta.url), "utf8")) as DigestSliceFixture;
 const SEASON = 2022;
 const GENERATION = "parity-gen";
 const COMPUTED_AT = "2026-09-15T00:00:00.000Z";

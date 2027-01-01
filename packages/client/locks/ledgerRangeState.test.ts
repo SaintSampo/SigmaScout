@@ -20,7 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { advancementChances } from "../../core/districts/advancementChance.js";
 import { mulberry32 } from "../../core/algorithms/simulation/rankSimulation.js";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../../harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../../wire/pageArtifacts.js";
 import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../simulation/districtSimulationProtocol.js";
 import { buildDistrictLedgerRows, type DistrictStageFinality } from "./districtLedgerRows.js";
 import { computeDistrictLedgerStatuses, type DistrictLedgerStatusModel, type DistrictLedgerStatusResult } from "./districtLedgerStatus.js";

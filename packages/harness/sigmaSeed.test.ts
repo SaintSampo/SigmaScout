@@ -29,8 +29,8 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "./stateSnapshot.js";
-import { SigmaScoreAccumulator } from "./sigmaScore.js";
+} from "../wire/stateSnapshot.js";
+import { SigmaScoreAccumulator } from "../wire/sigmaScore.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { spr } from "../core/algorithms/spr.js";
 import { epa } from "../core/algorithms/epa.js";

@@ -20,8 +20,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, EventArtifactSchema, asOfIndexKey, asOfStartKey, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
-import { AsOfIndexSchema, AsOfStartSchema } from "../packages/harness/asOfState.js";
+import { DistrictArtifactSchema, EventArtifactSchema, asOfIndexKey, asOfStartKey, type DistrictArtifact, type EventArtifact } from "../packages/wire/pageArtifacts.js";
+import { AsOfIndexSchema, AsOfStartSchema } from "../packages/wire/asOfState.js";
 import { AAA, OBJECTS, buildAsOfTestObjects, districtArtifact as miniDistrictArtifact, type AsOfTestObjects } from "../packages/client/locks/asOfTestFixtures.js";
 import type { AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
 import { AS_OF_UNAVAILABLE_NAME } from "../packages/client/locks/districtRunAssembly.js";

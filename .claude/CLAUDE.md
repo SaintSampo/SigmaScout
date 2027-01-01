@@ -17,8 +17,12 @@ events and predictions the way Statbotics does, with honest uncertainty: ratings
 - `packages/client`: what the browser computes and the scripts replay: the Locks ledger logic
   (`locks/`) and the simulation inputs and Worker message shapes (`simulation/`). No React.
 - `packages/spr`: the research copy of SPR and its frozen parameters.
-- `packages/ingest`, `packages/corpus`: TBA into a local SQLite corpus (`data/corpus.sqlite`).
-- `packages/harness`: walk forward replay, scoring, and the offline publisher to R2.
+- `packages/wire`: the published file shapes and the logic the Worker and the browser share with
+  the publisher. Nothing in it may need Node.
+- `packages/ingest`: the TBA client and schemas, and the local SQLite corpus
+  (`db.ts`, `data/corpus.sqlite`).
+- `packages/harness`: offline only. Walk forward replay, scoring, and the publishers to R2
+  (`publish.ts` for seasons, `publishDistricts.ts` for districts).
 - `scripts/`: operations (publish, prune, rebaseline), verification, and backtests.
 
 Published algorithm ids are `opr`, `epa` and `spr`. SPR is the premier algorithm.

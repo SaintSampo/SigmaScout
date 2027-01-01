@@ -14,7 +14,7 @@ import { epa } from "../core/algorithms/epa.js";
 import { spr } from "../core/algorithms/spr.js";
 import { OFFSEASON_EVENT_TYPE } from "../core/algorithms/eventTypes.js";
 import { isCancelledEvent } from "../core/algorithms/cancelledEvent.js";
-import { PUBLISHED_ALGORITHM_IDS } from "./publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../wire/publishedAlgorithms.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import {
   openCorpusReadOnly,
@@ -27,10 +27,10 @@ import {
   upsertTeam,
   upsertTeamMedia,
   type Corpus,
-} from "../corpus/db.js";
+} from "../ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator, type PredictionRecord } from "./replay.js";
-import type { CompareArtifact, EventArtifact, TeamSeasonArtifact } from "./pageArtifacts.js";
-import type { MetricHistoryRow } from "./metricHistorySchema.js";
+import type { CompareArtifact, EventArtifact, TeamSeasonArtifact } from "../wire/pageArtifacts.js";
+import type { MetricHistoryRow } from "../wire/metricHistorySchema.js";
 import {
   actualBonusFlagsForSeason,
   attachRpCalibration,
@@ -68,7 +68,7 @@ import {
   type TeamSeasonEventInput,
 } from "./publish.js";
 import { buildLiveWindowsManifest } from "./manifests.js";
-import { matchesPerTeamFor } from "./generatedSchedules.js";
+import { matchesPerTeamFor } from "../wire/generatedSchedules.js";
 import {
   artifactKey,
   decodeTeamsRowMetrics,
@@ -76,14 +76,14 @@ import {
   publishedTierForPercentile,
   PublishedPreScheduleArtifactSchema,
   TeamsArtifactSchema,
-} from "./pageArtifacts.js";
-import { publishesRankingPoints, SIGMA_METRIC_KEY } from "./sigmaScore.js";
-import { compareTeamsByTotal, isRealPublishedTeamKey } from "./teamRanks.js";
-import { roundPmf, roundTo, ROUNDING_RULE } from "./rounding.js";
+} from "../wire/pageArtifacts.js";
+import { publishesRankingPoints, SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
+import { compareTeamsByTotal, isRealPublishedTeamKey } from "../wire/teamRanks.js";
+import { roundPmf, roundTo, ROUNDING_RULE } from "../wire/rounding.js";
 import type { ScoreSlice } from "./score.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { seasonBoundaryFor } from "./seasonBoundary.js";
-import { isRosterOnlySeason, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { isRosterOnlySeason, selectRosterOnlySeasons } from "../wire/rosterOnlySeason.js";
 import { BREAKDOWN_REGISTERED_SEASONS } from "../core/algorithms/breakdown/index.js";
 import {
   goodnessPercentileAgainstPools,
@@ -125,7 +125,7 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "./stateSnapshot.js";
+} from "../wire/stateSnapshot.js";
 
 beforeEach(() => {
   vi.mocked(putObject).mockClear();

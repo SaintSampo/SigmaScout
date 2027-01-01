@@ -8,9 +8,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
 import { ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
-import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
+import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/wire/pageArtifacts.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { TICK_META_EVENT_KEY } from "../../../packages/harness/stateBaseline.js";
+import { TICK_META_EVENT_KEY } from "../../../packages/wire/stateBaseline.js";
 import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
 import { FakeD1Database } from "./support/fakeD1.js";

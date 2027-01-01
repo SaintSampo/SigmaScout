@@ -6,7 +6,7 @@
  * the whole reason they live outside the component.
  */
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../../harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../../wire/pageArtifacts.js";
 import { buildChampLedgerRows, type ChampLedgerTeam } from "./champLedgerRows.js";
 import { computeChampLedgerStatuses, type ChampLedgerStatusModel } from "./champLedgerStatus.js";
 import {
@@ -37,7 +37,7 @@ import {
   type ChampCutoffSetting,
   type DcmpDrawnAwardType,
 } from "../../core/districts/hypotheticalDcmp.js";
-import { dcmpEligibilityTeamsFromArtifact } from "../../harness/districtDcmpAwardInputs.js";
+import { dcmpEligibilityTeamsFromArtifact } from "../../wire/districtDcmpAwardInputs.js";
 import { dcmpEventKeysFor } from "./champLedgerRows.js";
 import { dcmpAwardFinalAt, dcmpAwardSlateAt, dcmpEligibilityAt } from "./dcmpAwardInputs.js";
 import { awardProfileOrZero, deriveStageFromState, tierEvents } from "./districtLedgerRows.js";

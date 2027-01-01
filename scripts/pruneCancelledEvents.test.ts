@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { artifactKey, EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, preScheduleKey, type EventsArtifact } from "../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, preScheduleKey, type EventsArtifact } from "../packages/wire/pageArtifacts.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

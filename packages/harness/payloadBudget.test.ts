@@ -18,7 +18,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../ingest/db.js";
 import { opr } from "../core/algorithms/opr.js";
 import { buildEventArtifact, buildTeamSeasonArtifact } from "./publish.js";
 import {

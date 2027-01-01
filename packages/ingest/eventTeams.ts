@@ -1,6 +1,6 @@
 /** Helpers for `--event-teams-only`, which fills `event_teams` for every official event, not just district events. */
 import { isOfficialEventType } from "../core/algorithms/eventTypes.js";
-import type { Corpus } from "../corpus/db.js";
+import type { Corpus } from "./db.js";
 
 /** Official event keys for `year` (not offseason or preseason), from the corpus. */
 export function selectOfficialEventKeysForYear(db: Corpus, year: number): string[] {

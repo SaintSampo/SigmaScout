@@ -2,7 +2,7 @@
  * The event artifact fetcher. The year for errors comes from the event key, not
  * `?year=`, so it always matches the event fetched.
  */
-import { artifactKey, EventArtifactSchema, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { artifactKey, EventArtifactSchema, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { seasonFromEventKey } from "../eventKey.js";
 import { markArtifactParsed } from "../perfMarks.js";

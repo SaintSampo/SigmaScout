@@ -9,9 +9,9 @@ import { MatchRobotGrid, type MatchRobotRecord } from "./MatchRobotGrid.js";
 import { MetricValue } from "@/components/MetricValue";
 import { totalColumnHeader } from "@/components/TotalSigmaValue";
 import { tierForPercentile } from "../../lib/tiers.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Radix's `Avatar` resolves an `AvatarImage`'s loading status by constructing

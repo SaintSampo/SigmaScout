@@ -18,14 +18,14 @@ import {
   EVENT_SCOPED_ALGORITHM_IDS,
 } from "../src/scheduled.js";
 import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
-import { artifactKey, asOfIndexKey, asOfLogKey } from "../../../packages/harness/pageArtifacts.js";
-import { AlgorithmsManifestSchema } from "../../../packages/harness/manifestSchemas.js";
+import { artifactKey, asOfIndexKey, asOfLogKey } from "../../../packages/wire/pageArtifacts.js";
+import { AlgorithmsManifestSchema } from "../../../packages/wire/manifestSchemas.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { epa } from "../../../packages/core/algorithms/epa.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "../../../packages/core/algorithms/demoTeams.js";
-import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/harness/stateSnapshot.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
+import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/wire/stateSnapshot.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/wire/publishedAlgorithms.js";
 import type { Env } from "../src/env.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database } from "./support/fakeD1.js";

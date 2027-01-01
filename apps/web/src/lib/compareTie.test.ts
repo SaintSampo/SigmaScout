@@ -10,7 +10,7 @@ import {
   type BrierCandidate,
   type WinnerAccuracyCandidate,
 } from "./compareTie.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/wire/publishedAlgorithms.js";
 
 // Every input in this file is a hand-built literal: this module is pure and
 // its expectations must be independent of the committed Compare fixtures,

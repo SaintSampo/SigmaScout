@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Surface } from "@/components/kit/Surface";
 import { formatEventDate } from "@/lib/eventDates";
 import { signedUpEventsHeading } from "@/lib/seasonGame";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /** The events a team is signed up for in a season with no matches yet, earliest first. */
 export function RosterEventList({ events, season, algorithmId }: { events: TeamSeasonArtifact["events"]; season: number; algorithmId: PublishedAlgorithmId }) {

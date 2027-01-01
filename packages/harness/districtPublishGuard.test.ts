@@ -6,7 +6,7 @@
  * can never pass as a "shape change".
  */
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../wire/pageArtifacts.js";
 import {
   compareDistrictArtifacts,
   DistrictPublishRefusedError,

@@ -11,7 +11,7 @@ import type { MatchResult } from "../core/algorithms/types.js";
 import type { SprState } from "../core/algorithms/spr.js";
 import type { RpPopulationState, RpTeamBeliefs } from "../core/rankingPoints/empiricalMoments.js";
 import type { RpMeanShiftState } from "../core/rankingPoints/meanShift.js";
-import type { SigmaBelief, SigmaPopulation } from "./sigmaScore.js";
+import type { SigmaBelief, SigmaPopulation } from "../wire/sigmaScore.js";
 import {
   applyAsOfFold,
   asOfTupleKeys,
@@ -33,7 +33,7 @@ import {
   type AsOfStamp,
   type AsOfStart,
   type AsOfTeamTuple,
-} from "./asOfState.js";
+} from "../wire/asOfState.js";
 
 /** The read-only slice of `SigmaScoutLayer` the capture reads. */
 export interface AsOfCaptureLayer {

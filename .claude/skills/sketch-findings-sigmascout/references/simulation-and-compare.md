@@ -116,7 +116,7 @@ Recorded as **D-11 in `08-CONTEXT.md`**. Does not affect SC-3, which is measured
 ## Data notes for implementers
 
 - **RP distributions are SPR-only.** OPR and EPA publish neither `redRpPmf` nor `redScoreVarianceOwn`
-  (`publishesRankingPoints` in `packages/harness/sigmaScore.ts`, developer decision 2026-09-13). The
+  (`publishesRankingPoints` in `packages/wire/sigmaScore.ts`, developer decision 2026-09-13). The
   Simulation tab cannot run on them.
 - **Played event matches carry `redRpPmf`/`blueRpPmf` too** (Phase 8 D-03, ~84 bytes/match). Before
   that only `upcoming[]` did, which kept the simulation from rewinding into played matches. The

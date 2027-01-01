@@ -60,7 +60,7 @@ import {
   selectMatchesChronological,
   type Corpus,
   type EventAllianceSelection,
-} from "../packages/corpus/db.js";
+} from "../packages/ingest/db.js";
 import { resolvePublishAlgorithms } from "../packages/harness/publish.js";
 import {
   boundaryRatingsByEvent,

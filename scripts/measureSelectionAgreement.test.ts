@@ -12,7 +12,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, type EventAllianceSelection } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, type EventAllianceSelection } from "../packages/ingest/db.js";
 import { parseSeasons } from "./scriptHelpers.js";
 import {
   captainsFromRealAlliances,

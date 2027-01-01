@@ -1,5 +1,5 @@
 /**
- * Unit tests for `scripts/publishDistricts.ts`'s pure composition:
+ * Unit tests for `packages/harness/publishDistricts.ts`'s pure composition:
  * no corpus, no network.
  * `buildDistrictArtifact` is exercised against small, hand-built corpus-row
  * fixtures covering: the regular/dcmp tier split, a remaining-event
@@ -13,15 +13,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpusReadOnly, selectCorpusSeasons, type Corpus, type CorpusDistrict, type CorpusDistrictRanking, type CorpusEventAward } from "../packages/corpus/db.js";
-import { loadAwardInstances, priorDecorationCount, priorImpactWinCount } from "./measureAwardSlate.js";
-import { applyDistrictEventState, recomputeDistrictVerdicts } from "../packages/harness/districtRankingsMerge.js";
-import { DECORATION_BUCKETS, decorationBucket } from "../packages/core/districts/awardBaseRates.js";
-import { DISTRICT_AWARD_MODEL_VERSION } from "../packages/core/districts/awardSlate.js";
-import { DISTRICT_REGISTERED_SEASONS } from "../packages/core/districts/pointModel.js";
-import { eventAwardOutcomeOdds, type DistrictAwardProfile } from "../packages/core/districts/ledgerSimulation.js";
-import { DISTRICT_AWARD_BUCKETS, DistrictEventStateSchema } from "../packages/harness/pageArtifacts.js";
-import { DistrictBudgetExceededError, DISTRICTS_INDEX_MAX_BYTES } from "../packages/harness/publishBudget.js";
+import { openCorpusReadOnly, selectCorpusSeasons, type Corpus, type CorpusDistrict, type CorpusDistrictRanking, type CorpusEventAward } from "../ingest/db.js";
+import { loadAwardInstances, priorDecorationCount, priorImpactWinCount } from "./awardHistory.js";
+import { applyDistrictEventState, recomputeDistrictVerdicts } from "../wire/districtRankingsMerge.js";
+import { DECORATION_BUCKETS, decorationBucket } from "../core/districts/awardBaseRates.js";
+import { DISTRICT_AWARD_MODEL_VERSION } from "../core/districts/awardSlate.js";
+import { DISTRICT_REGISTERED_SEASONS } from "../core/districts/pointModel.js";
+import { eventAwardOutcomeOdds, type DistrictAwardProfile } from "../core/districts/ledgerSimulation.js";
+import { DISTRICT_AWARD_BUCKETS, DistrictEventStateSchema } from "../wire/pageArtifacts.js";
+import { DistrictBudgetExceededError, DISTRICTS_INDEX_MAX_BYTES } from "./publishBudget.js";
 import {
   awardsPostedByEvent,
   buildDistrictArtifact,
@@ -45,11 +45,11 @@ import {
   type DistrictEventMeta,
 } from "./publishDistricts.js";
 import { finishedEventKeysAsOf, underwayEventKeysAsOf } from "./districtPricingState.js";
-import { DistrictArtifactSchema } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema } from "../wire/pageArtifacts.js";
 import { DistrictPublishRefusedError } from "./districtPublishGuard.js";
 import type { CliOptions } from "./publishDistricts.js";
-import { DISTRICT_AWARDS_WATCH_MS, LIVE_WINDOW_PAD_MS, probeWindowFor } from "../packages/harness/manifests.js";
-import { DistrictsIndexArtifactSchema, type DistrictsIndexArtifact } from "../packages/harness/pageArtifacts.js";
+import { DISTRICT_AWARDS_WATCH_MS, LIVE_WINDOW_PAD_MS, probeWindowFor } from "./manifests.js";
+import { DistrictsIndexArtifactSchema, type DistrictsIndexArtifact } from "../wire/pageArtifacts.js";
 import { LIVE_DISTRICT_MARKER } from "./districtLiveGuard.js";
 
 /** The corpus this file's corpus-guarded describes read, guarded exactly as `reconciliation.test.ts` guards its own. */

@@ -36,7 +36,7 @@ import { consumingAwardTypesForTier, eventTierByKey } from "../../core/districts
 import { maxEventPoints } from "../../core/districts/pointModel.js";
 import { reservedImpactSlots, type ReservedSlotEvent } from "../../core/districts/reservedSlots.js";
 import { pooledLockInputs, type PooledTeamEntry } from "../../core/districts/pooledLockInputs.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import {
   DISTRICT_CATEGORIES,
   districtTierEvents,

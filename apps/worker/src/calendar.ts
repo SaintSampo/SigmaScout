@@ -11,9 +11,9 @@
 import { tbaEventListSchema } from "../../../packages/ingest/schemas.js";
 import { normalizeEvent, type CorpusEvent } from "../../../packages/ingest/normalize.js";
 import { fetchEventsList } from "../../../packages/ingest/tbaClient.js";
-import { artifactKey, EventsArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
-import { calendarStubArtifact } from "../../../packages/harness/calendarStub.js";
-import { DISTRICT_AWARDS_WATCH_MS, LiveWindowsManifestSchema, probeWindowFor, stateSeasonOf, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import { artifactKey, EventsArtifactSchema } from "../../../packages/wire/pageArtifacts.js";
+import { calendarStubArtifact } from "../../../packages/wire/calendarStub.js";
+import { DISTRICT_AWARDS_WATCH_MS, LiveWindowsManifestSchema, probeWindowFor, stateSeasonOf, type LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import { ARTIFACT_CACHE_CONTROL, ARTIFACT_CONTENT_TYPE, readArtifactObject, readArtifactObjectWithEtag, writeArtifactObject } from "./artifactWriter.js";
 import { LIVE_WINDOWS_MANIFEST_KEY, loadAlgorithmsManifest } from "./liveWindows.js";
 import { SubrequestCounter } from "./subrequestCounter.js";

@@ -1,6 +1,6 @@
 -- D1 schema for the Worker's live algorithm state and per-event cron
 -- bookkeeping. Applied with `wrangler d1
--- migrations apply` / `wrangler d1 execute --file` (`packages/corpus/schema.sql`'s
+-- migrations apply` / `wrangler d1 execute --file` (`packages/ingest/schema.sql`'s
 -- own CREATE TABLE IF NOT EXISTS / comment-header conventions, mirrored here).
 --
 -- algorithm_state:

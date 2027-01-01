@@ -20,7 +20,7 @@
  *
  * No I/O and no environment here: the reader and logger are passed in.
  */
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../wire/pageArtifacts.js";
 
 export type DistrictRegressionKind =
   | "alliancesPicked"

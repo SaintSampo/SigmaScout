@@ -6,7 +6,7 @@ import { useIsMobile } from "@/lib/breakpoints";
 import { teamsSortKeyUniverse } from "@/lib/metricKeys";
 import { resolveSortKey } from "@/lib/resolveSortKey";
 import type { YearChangeableSearch } from "@/lib/searchParams";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /** Display labels for the published ids. The only place model names are written; others read `algorithmDisplayLabel`. */
 const ALGORITHM_DISPLAY_LABELS: Readonly<Record<PublishedAlgorithmId, string>> = {

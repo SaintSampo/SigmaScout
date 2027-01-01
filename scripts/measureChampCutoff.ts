@@ -25,7 +25,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/pageArtifacts.js";
 import { advancementChances } from "../packages/core/districts/advancementChance.js";
 import { pointsRaceSlots } from "../packages/core/districts/locks.js";
 import { simulateDistrictEvent } from "../packages/core/districts/ledgerSimulation.js";

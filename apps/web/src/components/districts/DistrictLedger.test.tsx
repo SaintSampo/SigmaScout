@@ -31,7 +31,7 @@ import {
   type DistrictArtifact,
   type DistrictEventState,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
 import { runDistrictWorkerJob } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";

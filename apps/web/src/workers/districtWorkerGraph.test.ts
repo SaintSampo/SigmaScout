@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..", "..", "..");
-const HARNESS = resolve(ROOT, "packages", "harness");
+const WIRE = resolve(ROOT, "packages", "wire");
 const SIMULATION = resolve(ROOT, "packages", "client", "simulation");
 const LOCKS = resolve(ROOT, "packages", "client", "locks");
 const DISTRICTS = resolve(HERE, "..", "components", "districts");
@@ -70,7 +70,7 @@ function reach(entry: string): { files: Set<string>; nodeBuiltins: string[] } {
   return { files, nodeBuiltins };
 }
 
-const HEAVY = ["asOfPricing.ts", "districtBake.ts", "preSchedule.ts", "generatedSchedules.ts", "pageArtifacts.ts", "asOfState.ts"].map((name) => resolve(HARNESS, name));
+const HEAVY = ["asOfPricing.ts", "districtBake.ts", "preSchedule.ts", "generatedSchedules.ts", "pageArtifacts.ts", "asOfState.ts"].map((name) => resolve(WIRE, name));
 
 describe("the district Worker chunks and the main thread", () => {
   it("the Live Worker entry reaches none of the as-of pricer, the bake, the generator or the schemas", () => {
@@ -87,7 +87,7 @@ describe("the district Worker chunks and the main thread", () => {
     ];
     for (const entry of entries) {
       const { files } = reach(entry);
-      const heavy = ["asOfPricing.ts", "districtBake.ts", "preSchedule.ts", "generatedSchedules.ts"].map((name) => resolve(HARNESS, name));
+      const heavy = ["asOfPricing.ts", "districtBake.ts", "preSchedule.ts", "generatedSchedules.ts"].map((name) => resolve(WIRE, name));
       expect(heavy.filter((file) => files.has(file)), entry).toEqual([]);
       expect(files.has(resolve(SIMULATION, "districtAsOfJob.ts")), entry).toBe(false);
     }
@@ -95,8 +95,8 @@ describe("the district Worker chunks and the main thread", () => {
 
   it("the as-of Worker entry reaches the pricer and the bake, and no Node built-in", () => {
     const { files, nodeBuiltins } = reach(resolve(HERE, "districtAsOfSimulation.worker.ts"));
-    expect(files.has(resolve(HARNESS, "asOfPricing.ts"))).toBe(true);
-    expect(files.has(resolve(HARNESS, "districtBake.ts"))).toBe(true);
+    expect(files.has(resolve(WIRE, "asOfPricing.ts"))).toBe(true);
+    expect(files.has(resolve(WIRE, "districtBake.ts"))).toBe(true);
     expect(nodeBuiltins).toEqual([]);
   });
 });
@@ -112,7 +112,7 @@ describe("the Simulation tab's Worker chunks and the main thread", () => {
 
   it("the as-of simulation Worker entry reaches the pricer and the shared guards, and no Node built-in", () => {
     const { files, nodeBuiltins } = reach(resolve(HERE, "simulationAsOf.worker.ts"));
-    expect(files.has(resolve(HARNESS, "asOfPricing.ts"))).toBe(true);
+    expect(files.has(resolve(WIRE, "asOfPricing.ts"))).toBe(true);
     expect(files.has(resolve(SIMULATION, "asOfBlockGuards.ts"))).toBe(true);
     expect(nodeBuiltins).toEqual([]);
   });
@@ -121,11 +121,11 @@ describe("the Simulation tab's Worker chunks and the main thread", () => {
     const entries = [resolve(HERE, "..", "components", "event", "SimulationTab.tsx"), resolve(HERE, "..", "components", "event", "useSimulationRun.ts"), resolve(SIMULATION, "simulationAsOf.ts")];
     for (const entry of entries) {
       const { files } = reach(entry);
-      expect(files.has(resolve(HARNESS, "asOfPricing.ts")), entry).toBe(false);
+      expect(files.has(resolve(WIRE, "asOfPricing.ts")), entry).toBe(false);
       expect(files.has(resolve(SIMULATION, "simulationAsOfJob.ts")), entry).toBe(false);
     }
     // Not vacuous: the scan does reach the run hook's Worker factory and the loader's resolver.
     expect(reach(resolve(HERE, "..", "components", "event", "useSimulationRun.ts")).files.has(resolve(HERE, "createSimulationWorker.ts"))).toBe(true);
-    expect(reach(resolve(HERE, "..", "components", "event", "SimulationTab.tsx")).files.has(resolve(HARNESS, "asOfLookup.ts"))).toBe(true);
+    expect(reach(resolve(HERE, "..", "components", "event", "SimulationTab.tsx")).files.has(resolve(WIRE, "asOfLookup.ts"))).toBe(true);
   });
 });

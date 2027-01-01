@@ -119,7 +119,7 @@ import {
   type JointLockSeatGroup,
 } from "../../core/districts/champJointLock.js";
 import { championshipShape, finalsDecisionsFromPlayedMatches, routeFinals } from "../../core/districts/finalsBracket.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import {
   DISTRICT_CATEGORIES,
   settledElimBounds,

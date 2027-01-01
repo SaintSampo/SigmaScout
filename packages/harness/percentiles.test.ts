@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPONENT_GROUP_METRIC_KEYS } from "../core/algorithms/breakdown/index.js";
 import { TOTAL_METRIC_KEY, type TeamMetrics } from "../core/algorithms/types.js";
-import { MetricHistoryRowSchema, MetricValueSchema } from "./metricHistorySchema.js";
+import { MetricHistoryRowSchema, MetricValueSchema } from "../wire/metricHistorySchema.js";
 import {
   EmptyPoolError,
   goodnessPercentileAgainstPools,
@@ -22,7 +22,7 @@ import {
   withPercentiles,
   withPoolPercentiles,
 } from "./percentiles.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 describe("percentileRanks", () => {
   it("mid-rank convention on distinct values", () => {

@@ -4,7 +4,7 @@ import type {
   SimTeamBaseline,
 } from "../../core/algorithms/simulation/rankSimulation.js";
 import { mergeEventMatches, isQualCompLevel, type EventMatchRow } from "../eventMatchRows.js";
-import type { EventArtifact } from "../../harness/pageArtifacts.js";
+import type { EventArtifact } from "../../wire/pageArtifacts.js";
 
 /** Turns a parsed event artifact into the inputs of `simulateRanks`. Pure. */
 

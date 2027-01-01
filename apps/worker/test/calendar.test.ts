@@ -3,8 +3,8 @@
  * stub body against the publisher's, and whole runs against fakes.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { artifactKey } from "../../../packages/harness/pageArtifacts.js";
-import { DISTRICT_AWARDS_WATCH_MS, PROBE_WINDOW_LEAD_MS, PROBE_WINDOW_SPAN_MS, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import { artifactKey } from "../../../packages/wire/pageArtifacts.js";
+import { DISTRICT_AWARDS_WATCH_MS, PROBE_WINDOW_LEAD_MS, PROBE_WINDOW_SPAN_MS, type LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import type { CorpusEvent } from "../../../packages/ingest/normalize.js";
 import { planCalendar, refreshCalendar } from "../src/calendar.js";
 import { ALGORITHMS_MANIFEST_KEY, LIVE_WINDOWS_MANIFEST_KEY } from "../src/liveWindows.js";

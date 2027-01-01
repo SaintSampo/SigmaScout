@@ -21,7 +21,7 @@ import {
   normalizedFieldRanks,
   type ChampCutoffSetting,
 } from "../../core/districts/hypotheticalDcmp.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import {
   prepareChanceRanking,
   reconcileAdvancementChances,

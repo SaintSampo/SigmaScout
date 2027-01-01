@@ -15,8 +15,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
 import { bracketFromCorpus, CORPUS_PATH } from "./measureChampJointLocks.js";
 import { districtTierFinalVerdicts } from "./measureLedgerTenets.js";

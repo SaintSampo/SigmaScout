@@ -35,7 +35,7 @@
  */
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { DistrictArtifact, EventArtifact } from "../packages/harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import {
   InvalidBracketDecisionError,
@@ -44,7 +44,7 @@ import {
   bracketSetIdFor,
   routePlayedBracket,
 } from "../packages/core/districts/bracket.js";
-import { openCorpusReadOnly, selectEventAlliancesForSeason } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectEventAlliancesForSeason } from "../packages/ingest/db.js";
 import {
   buildDistrictLedgerRows,
   dcmpBracketMilestonesByTeam,

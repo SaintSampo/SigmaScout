@@ -4,7 +4,7 @@
  * null week and one row with all three location fields null.
  */
 import { describe, expect, it } from "vitest";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { applyEventFilters, filterOptions, hasOutOfBandWeek, isDisplayableEvent, MAX_SEASON_WEEK, sortEvents, weekMatches, type EventRow } from "./filterModel.js";
 
 function makeArtifact(events: EventsArtifact["events"]): EventsArtifact {

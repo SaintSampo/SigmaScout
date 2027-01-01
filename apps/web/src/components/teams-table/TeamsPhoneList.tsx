@@ -4,7 +4,7 @@ import { Surface } from "@/components/kit/Surface";
 import { formatRating, formatRatingNumber } from "@/lib/formatRating";
 import { TOTAL_KEY } from "@/lib/metricKeys";
 import { metricDisplayLabel } from "@/lib/metricLabels";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { isRosterOnlySeason } from "@/lib/seasonGame";
 import { EVENT_COUNT_SORT_KEY, WIN_RATE_SORT_KEY, type TeamRow } from "./rowModel.js";
 

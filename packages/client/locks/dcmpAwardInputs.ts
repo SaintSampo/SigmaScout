@@ -7,8 +7,8 @@ import { dcmpAwardEligibility, type DcmpAwardEligibility } from "../../core/dist
 import { buildDcmpAwardSlate, type DcmpAwardSlateInput } from "../../core/districts/dcmpAwardSlate.js";
 import { buildDistrictAwardSlate, districtAwardEligibility, type AwardSlateInput } from "../../core/districts/awardSlate.js";
 import { champCutoffTuning } from "../../core/districts/hypotheticalDcmp.js";
-import { dcmpEligibilityTeamsFromArtifact, districtEventWeeksFromArtifact } from "../../harness/districtDcmpAwardInputs.js";
-import type { DistrictArtifact } from "../../harness/pageArtifacts.js";
+import { dcmpEligibilityTeamsFromArtifact, districtEventWeeksFromArtifact } from "../../wire/districtDcmpAwardInputs.js";
+import type { DistrictArtifact } from "../../wire/pageArtifacts.js";
 import { dcmpEventKeysFor } from "./champLedgerRows.js";
 import { awardProfileOrZero, deriveStageFromState, tierEvents, type DistrictStageFinality } from "./districtLedgerRows.js";
 

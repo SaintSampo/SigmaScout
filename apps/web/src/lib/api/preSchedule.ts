@@ -8,7 +8,7 @@ import {
   preScheduleKey,
   PublishedPreScheduleArtifactSchema,
   type PublishedPreScheduleArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { seasonFromEventKey } from "../eventKey.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";

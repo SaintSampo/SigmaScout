@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import { CHAMP_CUTOFF_DEFAULT_SETTING } from "../packages/core/districts/hypotheticalDcmp.js";
 import {
   backtestDistrict,

@@ -17,7 +17,7 @@ import { eventsQueryOptions } from "@/lib/api/events";
 import { buildSearchResults, type EventMatch, type TeamMatch } from "@/lib/search-index";
 import { markSearchKeystroke, markSearchResultsRendered, measureSearchKeystrokeToRender } from "@/lib/perfMarks";
 import { DEFAULT_EVENT_TAB, type YearChangeableSearch } from "@/lib/searchParams";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /**
  * As in `Ribbon.tsx`: mounted on every route with varying targets, so a narrow

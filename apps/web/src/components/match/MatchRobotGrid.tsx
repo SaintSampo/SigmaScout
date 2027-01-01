@@ -10,9 +10,9 @@ import { metricDisplayLabel } from "../../lib/metricLabels.js";
 import { resolveMetricTier } from "../../lib/tiers.js";
 import { teamNumberFromKey } from "../../../../../packages/client/teamKey.js";
 import type { PreMatchBasis, PreMatchMetrics } from "../../lib/preMatchMetrics.js";
-import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 /** The match page's six robot grid. No fetching: the route builds `byTeamKey`. */
 export interface MatchRobotRecord {

@@ -5,9 +5,9 @@
  * A D1 `batch()` is one transaction: if any statement fails, none apply.
  * Never add a second deserializer here; use `stateSnapshot.ts`.
  */
-import type { StateRow, StateRowScopeKind } from "../../../packages/harness/stateSnapshot.js";
+import type { StateRow, StateRowScopeKind } from "../../../packages/wire/stateSnapshot.js";
 
-export type { StateRow, StateRowScopeKind } from "../../../packages/harness/stateSnapshot.js";
+export type { StateRow, StateRowScopeKind } from "../../../packages/wire/stateSnapshot.js";
 
 /** SQLite's bound parameter limit on scope keys per read, summed over selections. Use `readScopedStateChunked` past it. */
 export const MAX_SCOPE_KEYS_PER_READ = 100;

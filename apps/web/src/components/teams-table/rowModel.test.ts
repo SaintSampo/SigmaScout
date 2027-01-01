@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 import { TOTAL_KEY } from "../../lib/metricKeys.js";
 import { buildTeamRows, sortTeamRows, winRate, WIN_RATE_SORT_KEY } from "./rowModel.js";
 

@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { BRACKET_SETS, type BracketFeed } from "../../core/districts/bracket.js";
-import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../harness/asOfState.js";
+import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../wire/asOfState.js";
 import {
   asOfIndexKey,
   asOfLogKey,
@@ -21,7 +21,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../../harness/pageArtifacts.js";
+} from "../../wire/pageArtifacts.js";
 import { runAsOfEvent } from "../simulation/districtAsOfJob.js";
 import type { DistrictAsOfEventRequest } from "../simulation/districtSimulationProtocol.js";
 import { loadAsOfRewind, type AsOfFetchers } from "./asOfRewind.js";
