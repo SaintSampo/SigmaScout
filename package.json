@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit && pnpm run typecheck:e2e",
     "typecheck:e2e": "tsc --noEmit -p apps/web/tsconfig.e2e.json",
     "test": "vitest run",
+    "test:corpus": "vitest run --config vitest.corpus.config.ts",
     "ingest": "tsx --env-file=.env packages/ingest/cli.ts",
     "ingest:media": "tsx --env-file=.env packages/ingest/cli.ts --media-only",
     "ingest:rankings": "tsx --env-file=.env packages/ingest/cli.ts --rankings-only",

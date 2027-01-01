@@ -34,14 +34,14 @@
  * A failure with the rules on means a guarantee was taken back or could be. Never move
  * that pin: stop and report the edge, the team and both values.
  *
- * The groups read gitignored local data and skip with a message when it is absent. With
- * `REQUIRE_LOCAL_DATA=1` they fail instead. No network, no credential. Group E's hand
+ * The groups read gitignored local data and run only under `pnpm test:corpus`, where
+ * missing data fails. No network, no credential. Group E's hand
  * built case reads a committed fixture and always runs.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, DISTRICT_DETAIL_FILE, LOCAL_DISTRICT_FILES, REPO_ROOT, localArtifact, localDataAbsent } from "./localData.js";
 import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
 import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts, type DistrictEventAwardInput } from "../packages/harness/districtRankingsMerge.js";
 import { championshipShape } from "../packages/core/districts/finalsBracket.js";
@@ -149,23 +149,6 @@ function underRules<T>(mode: RuleMode, body: () => T): T {
   }
 }
 
-/** A skipped test naming the missing data, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
-
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
-const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
-/** Detail files only: the per year index carries no teams. */
-const DISTRICT_DETAIL_FILE = /^v1__district__(\d{4})[a-z0-9]+\.json$/;
-const LOCAL_DISTRICT_FILES = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((name) => DISTRICT_DETAIL_FILE.test(name)).sort() : [];
 const TEST_TIMEOUT_MS = 600_000;
 
 /** The divisioned championships, by district key. Group A's first test holds this equal to the local artifacts. */
@@ -182,16 +165,6 @@ interface DivisionedChampionship {
   readonly finalsKey: string;
   readonly divisionKeys: readonly string[];
   readonly brackets: Map<string, BracketSourceEvent>;
-}
-
-const artifactCache = new Map<string, DistrictArtifact>();
-function localArtifact(fileName: string): DistrictArtifact {
-  let artifact = artifactCache.get(fileName);
-  if (artifact === undefined) {
-    artifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(LOCAL_DISTRICT_ABSOLUTE, fileName), "utf8")));
-    artifactCache.set(fileName, artifact);
-  }
-  return artifact;
 }
 
 const championshipCache = new Map<string, DivisionedChampionship>();
@@ -495,7 +468,7 @@ function latticeTotals(mode: RuleMode, scope: "whole" | "intoTheFinalsAwards" = 
 }
 
 describe("GROUP A, the awards order test: the 16 divisioned championships of 2023 to 2026, every sweep stop and the finals' Awards final, every subset of divisions read with Awards final", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -736,7 +709,7 @@ function outOfStepTotals(districtKeys: readonly string[], everyAheadSet: boolean
 }
 
 describe("GROUP B, divisions out of step: some divisions finished, their awards flags turning true in every order, while the others are still in their playoffs", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -961,7 +934,7 @@ function twoChampionshipLattice(mode: RuleMode): TwoChampionshipResult {
 }
 
 describe("GROUP C, two championships with one finishing first: 2026 California, one championship's Awards final while the other is still playing", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -1924,7 +1897,7 @@ const tallyLine = (tally: EdgeTally): string =>
 const microPin = (tally: EdgeTally) => ({ readings: tally.readings, edges: tally.edges.step + tally.edges.flag });
 
 describe("GROUP D, the micro step live walks: a championship walked live one fact at a time through the merge's two entry points and the tab's own status code", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -2232,7 +2205,7 @@ const EXACT = Infinity;
 const PAID_PICK_DISTRICTS = ["2024fnc", "2025fin", "2026ca", "2026fnc"] as const;
 
 describe("GROUP E, the paid pick rule on the live walks: the tick a key's playoff points land, with EVERY bound read exactly", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -2396,7 +2369,7 @@ describe("GROUP E by hand, on the committed 2026 PNW fixture: the tick takes a L
 // No floor drops
 
 describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an edge than before it, the tick a key's playoff points land included", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -2461,7 +2434,7 @@ describe("EVERY RULES ON EDGE OF THIS FILE: no team's floor is lower after an ed
 // No bound rises, Locked or not
 
 describe("EVERY RULES ON EDGE OF THIS FILE: no pool team's joint bound is higher after an edge than before it, Locked or not", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }

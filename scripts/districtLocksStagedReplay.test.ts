@@ -27,7 +27,7 @@
  * Groups: 1 every district event; 2 two synthetic championships in both tick orders; 3 late
  * award lists; 4 walks with the played bracket handed to the tabs; 5 a census of local
  * artifacts; 6 layers of points landing out of order. Groups 4 and 5 read gitignored data
- * and skip with a message, or fail with `REQUIRE_LOCAL_DATA=1`.
+ * and run only under `pnpm test:corpus`.
  *
  * The walks also run with the rule switched off (module mock) and must then take locks back,
  * which proves the test can fail. Rule off totals are pinned as the run shows.
@@ -38,10 +38,10 @@
  * from one step to the next on either tab. A final Playoffs floor is the larger of TBA's
  * number and the secured minimum. Only group 4 hands a bracket, so only it credits one.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_ABSOLUTE, LOCAL_DISTRICT_FILES, REPO_ROOT, localDataAbsent } from "./localData.js";
 import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/harness/districtRankingsMerge.js";
 import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
 import { maxEventPoints, type DistrictTier } from "../packages/core/districts/pointModel.js";
@@ -153,17 +153,6 @@ function withHardeningOff<T>(body: () => T): T {
   }
 }
 
-/** A skipped test naming the missing data, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
-
 type Team = DistrictArtifact["teams"][number];
 type Row = Team["eventPoints"][number];
 interface Points {
@@ -180,7 +169,6 @@ interface AwardEntry {
 const SEASON = 2026;
 const NOW_YEAR = 2026;
 const STAMP = { generation: "staged-replay", computedAt: "2026-04-05T00:00:00.000Z" } as const;
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
 
@@ -1337,10 +1325,9 @@ describe("the staged replay: the field conditioned walks of every district tier 
   });
 });
 
-const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
 
 describe("the staged replay: the field conditioned walks of the real 2026pncmp, with its corpus bracket", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -1501,12 +1488,9 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
 // GROUP 5. The Now census (gated on gitignored local data)
 // ---------------------------------------------------------------------------
 
-const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
-/** Detail files only: the per year index carries no teams. */
-const DISTRICT_DETAIL_FILE = /^v1__district__\d{4}[a-z0-9]+\.json$/;
 
 describe("the Now census: on every finished event the rule's reading is the state's own", () => {
-  const files = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((file) => DISTRICT_DETAIL_FILE.test(file)).sort() : [];
+  const files = LOCAL_DISTRICT_FILES;
   if (files.length === 0) {
     localDataAbsent(`no district artifact under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;

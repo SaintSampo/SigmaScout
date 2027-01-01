@@ -17,13 +17,12 @@
  * Numbers marked pinned are what the run shows. A floor that drops, or a Locked taken
  * back, with the rules on is a finding, never a pin to move.
  *
- * Groups that read gitignored local data skip when it is absent, or fail with
- * `REQUIRE_LOCAL_DATA=1`.
+ * Groups that read gitignored local data run only under `pnpm test:corpus`.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_FILES, REPO_ROOT, localArtifact, localDataAbsent } from "./localData.js";
 import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts } from "../packages/harness/districtRankingsMerge.js";
 import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
@@ -137,17 +136,6 @@ function withFinalsAllowanceOff<T>(body: () => T): T {
   }
 }
 
-/** A group whose local data is absent: one skipped test, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
-
 type Team = DistrictArtifact["teams"][number];
 type Row = Team["eventPoints"][number];
 
@@ -157,7 +145,6 @@ const STAMP = { generation: "champ-field-walk", computedAt: "2026-04-18T00:00:00
 // verdicts, and a walk of a 2026 championship read in a later year is a finished season.
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(new Date(STAMP.computedAt));
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
 
@@ -1001,21 +988,7 @@ describe("the staged live walk: a synthetic championship in four divisions, one 
 
 // The local district artifacts (gitignored).
 
-const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
-/** District detail files only; the yearly index has no teams. */
-const DISTRICT_DETAIL_FILE = /^v1__district__\d{4}[a-z0-9]+\.json$/;
-const LOCAL_DISTRICT_FILES = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((name) => DISTRICT_DETAIL_FILE.test(name)).sort() : [];
 const NO_LOCAL_DISTRICTS = `no district artifact under ${LOCAL_DISTRICT_DIR} (gitignored local data)`;
-
-const localArtifactCache = new Map<string, DistrictArtifact>();
-function localArtifact(fileName: string): DistrictArtifact {
-  let artifact = localArtifactCache.get(fileName);
-  if (artifact === undefined) {
-    artifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(LOCAL_DISTRICT_ABSOLUTE, fileName), "utf8")));
-    localArtifactCache.set(fileName, artifact);
-  }
-  return artifact;
-}
 
 /** The field proof at Now, as the tab computes it. */
 const proofAtNow = (artifact: DistrictArtifact, nowYear: number) => champFieldProofAtNow(artifact, startedDcmpKeys(artifact), nowYear);
@@ -1699,14 +1672,13 @@ describe("the convention the finals reading rests on, over every local district 
 
 // GROUP 8. A backup robot seen on the field joins its alliance.
 
-const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
 const PNCMP = "2026pncmp";
 const PNW_FILE = "v1__district__2026pnw.json";
 /** Alliance 2's fourth at 2026pncmp: a backup TBA listed after the fact. */
 const STRIPPED_BACKUP = { teamKey: "frc7034", allianceNumber: 2 } as const;
 
 describe("a backup seen on the field joins its alliance: the real 2026pncmp bracket with frc7034 stripped from alliance 2's picks", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -1861,7 +1833,7 @@ const THE_ELEVEN_BEFORE_D7R: readonly { districtKey: string; teamKey: string; op
 ];
 
 describe("every Locked the joint proof gives while the divisions' Awards are open is held once they read final: none is lost", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -1982,7 +1954,7 @@ const FINALS_STATE_TICK = "finals state written";
 const FINALS_AWARDS_TICK = "finals award points land";
 
 describe("the live walks with the field's bracket facts: 2026 FIM, NE, ONT and TX, the finals key on no row until the finals rows post, the joint proof running from the tick the alliance points land", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -2263,7 +2235,7 @@ const EVERY_CATEGORY_OPEN: DistrictStageFinality = { qual: false, alliance: fals
 const beforeTheFinalsHaveARow = (label: string): boolean => label === "Alliances final" || label.startsWith("Round ") || label === DIVISIONS_FINAL_STOP;
 
 describe("the finals read the same way with and without a finals row: the 16 divisioned championships, nine stops each", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -2503,7 +2475,7 @@ function normalisedJointInput(input: { readonly pool: readonly { readonly teamKe
 const GATE_BOUND_SLACK = 12;
 
 describe("the equivalence gate: the divisioned joint proof with the finals key's rows removed and finalsMayBeAbsent handed, against the artifact as published, at every stop before the finals have a played row", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }

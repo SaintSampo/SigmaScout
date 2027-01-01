@@ -38,7 +38,14 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [ ] `scheduled.district.test.ts`, "publishes ONE MORE points slot once the live event's Impact
       award is posted": the body never calls its inner function, so it asserts nothing. Fix or
       delete. `liveAlgorithmTier.test.ts` still has its own copies of the shared tick fixtures.
-- [ ] Fold the four staged walk tests in `scripts/` into one corpus command. They skip on CI.
+- [x] Fold the four staged walk tests in `scripts/` into one corpus command. `pnpm test:corpus`
+      runs their local data groups (223 tests, about 20 minutes). `pnpm test` skips those groups
+      and is about 20 minutes faster. The shared gate is `scripts/localData.ts`.
+- [ ] The walk helpers (`snapshot`, `takeBacks`, `floorDrops`, the rule switches) are still
+      declared per file in the staged walk tests. Share them.
+- [ ] Two tests broke when the year became 2027, because the merge reads the clock's year when
+      none is passed. Give `applyDistrictRankings` and `applyDistrictEventState` a `nowYear`
+      option so tests pass it in and no test needs a fake clock.
 - [ ] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
       whitepaper format.
 - [ ] Move the pure Locks logic out of `apps/web/src/components/districts` into

@@ -1572,7 +1572,7 @@ one event at a time through the two entry points, on two synthetic championships
 2026 FIM, NE, ONT, TX, CA and PNW artifacts, from two starts (no dcmp row first, and every attending
 team registered first), through the finals, and again with each event's points arriving only as it
 ends. No published `champLock` is taken back and no `maxRemainingChamp` drops and then rises on any
-of them. Run it with `REQUIRE_LOCAL_DATA=1` so a missing local artifact fails instead of skipping.
+of them. The groups on real artifacts run under `pnpm test:corpus`, where a missing local artifact fails.
 
 **The limits that remain here.**
 

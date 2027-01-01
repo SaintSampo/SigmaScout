@@ -67,16 +67,15 @@
  *      fifth robot paid on one alliance would make the bound too small, and
  *      this test is what would say so.
  *
- * LOCAL DATA GATED. `data/corpus.sqlite` is gitignored. Where it is absent
- * this file skips with a message, and with `REQUIRE_LOCAL_DATA=1` in the
- * environment it FAILS instead, so a gate run can never pass by skipping.
+ * LOCAL DATA GATED. `data/corpus.sqlite` is gitignored, so the corpus groups run
+ * only under `pnpm test:corpus`, where a missing corpus fails.
  * `packages/core/districts/securedPlayoffPoints.test.ts` is the pure half
  * that runs everywhere.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, REPO_ROOT, localDataAbsent } from "./localData.js";
 import { openCorpusReadOnly } from "../packages/corpus/db.js";
 import { DistrictArtifactSchema, EventArtifactSchema } from "../packages/harness/pageArtifacts.js";
 import { BRACKET_REGISTERED_SEASONS, bracketRoundOfSet, bracketSetIdFor } from "../packages/core/districts/bracket.js";
@@ -95,22 +94,9 @@ import {
 } from "../apps/web/src/components/districts/districtLedgerRows.js";
 import { awardSlateMember } from "../apps/web/src/components/districts/districtRunAssembly.js";
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CORPUS_ABSOLUTE = join(REPO_ROOT, "data", "corpus.sqlite");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const FIXTURE_DISTRICT = join(FIXTURE_DIR, "district-2026pnw.json");
 const FIXTURE_EVENTS = ["2026orore", "2026orsal", "2026orwil", "2026waahs", "2026wabon", "2026wasam", "2026wasno", "2026wayak"] as const;
-
-/** One skipped test naming what is missing, or with `REQUIRE_LOCAL_DATA=1` one FAILING test. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
 
 interface EventRow {
   readonly event_key: string;
@@ -325,7 +311,7 @@ interface FitCounts {
 }
 
 describe("the playoff pay rule and the secured minimum against the corpus", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+  if (!CORPUS_PRESENT) {
     localDataAbsent("data/corpus.sqlite absent (gitignored local data)");
     return;
   }
