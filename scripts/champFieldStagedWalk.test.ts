@@ -153,6 +153,10 @@ type Row = Team["eventPoints"][number];
 
 const NOW_YEAR = 2026;
 const STAMP = { generation: "champ-field-walk", computedAt: "2026-04-18T00:00:00.000Z" } as const;
+// The merge reads the clock's year when the rankings and state entry points recompute the
+// verdicts, and a walk of a 2026 championship read in a later year is a finished season.
+vi.useFakeTimers({ toFake: ["Date"] });
+vi.setSystemTime(new Date(STAMP.computedAt));
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
