@@ -29,10 +29,9 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       `wrangler.toml` check and the favicon wiring test.
 - [ ] `scripts/measureDistrictCutoff.ts` restates logic from `useDistrictLedgerData.ts`, and
       nothing flags drift between them now. Make the script import the shared code.
-- [ ] `buildRpAttributionDigest` in `scripts/measureRpCalibration.ts` is unused. Remove it with
-      the JSON block in `docs/models/rp-attribution.md`.
-- [ ] Remove the last four superseded calibration baselines (`-09g`, `-09h`, and the tests
-      that chain `-10a` to them) and slim `rp-attribution-2026-09.json`.
+- [x] Remove the superseded calibration baselines (`-09g`, `-09h`) and the attribution record.
+      `rp-attribution-2026-09.json` is deleted whole, with its schema and tests: nothing could
+      write it any more. `docs/models/rp-attribution.md` keeps the figures. About 7,900 lines.
 - [ ] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.
 - [ ] Fold the four staged walk tests in `scripts/` into one corpus command. They skip on CI.
 - [ ] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one

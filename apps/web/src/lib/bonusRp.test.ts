@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RP_RULE_MODULES } from "../../../../packages/core/rankingPoints/rules.js";
 import {
@@ -11,17 +9,6 @@ import {
   bonusRpForSeason,
   bonusStatesFromFlags,
 } from "./bonusRp.js";
-
-/** Walks up from the working directory to a repo-relative file; under jsdom `import.meta.url` is not a file: URL. */
-function findUpward(relative: string): string | undefined {
-  let dir = process.cwd();
-  for (let i = 0; i < 6; i++) {
-    const candidate = resolve(dir, relative);
-    if (existsSync(candidate)) return candidate;
-    dir = resolve(dir, "..");
-  }
-  return undefined;
-}
 
 /**
  * `bonusRp.ts` copies each season's BONUS_NAMES rather than importing the
@@ -140,18 +127,5 @@ describe("bonusDotLabel", () => {
 
   it("every label starts with the bonus label and a colon", () => {
     expect(bonusDotLabel("Melody", "earned", "actual").startsWith("Melody:")).toBe(true);
-  });
-});
-
-describe("the upstream attribution measurement record stays pinned to the threshold it describes", () => {
-  it("the committed attribution record's dotThreshold equals the literal 0.5", () => {
-    // The attribution record is a frozen measurement of the earlier solid dot
-    // (drawn at 50% or more), so its dotThreshold is pinned as a literal 0.5;
-    // it mirrors no live constant.
-    const RECORD_RELATIVE = "data/baselines/rp-attribution-2026-09.json";
-    const recordPath = findUpward(RECORD_RELATIVE);
-    expect(recordPath, `could not locate ${RECORD_RELATIVE} above ${process.cwd()}`).toBeDefined();
-    const record = JSON.parse(readFileSync(recordPath!, "utf8")) as { dotThreshold: number };
-    expect(record.dotThreshold).toBe(0.5);
   });
 });

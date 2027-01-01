@@ -13,16 +13,6 @@ import { describe, expect, it } from "vitest";
 import type { AlgorithmModule, MatchResult } from "../packages/core/algorithms/types.js";
 import { WalkForwardSimulator } from "../packages/harness/replay.js";
 import { RP_RULE_MODULES } from "../packages/core/rankingPoints/rules.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../packages/harness/publishedAlgorithms.js";
-
-/**
- * Frozen baselines keep the premier algorithm's id from when they were measured
- * and are never rewritten (they are the dated record of what was measured), so
- * the id is resolved on read. The pins below stay derived from the live
- * `PUBLISHED_ALGORITHM_IDS`, so a newly published algorithm widens them.
- */
-const FROZEN_BASELINE_ALGORITHM_ID_ALIASES: Readonly<Record<string, string>> = { bpr: "spr" };
-const liveAlgorithmId = (frozenId: string): string => FROZEN_BASELINE_ALGORITHM_ID_ALIASES[frozenId] ?? frozenId;
 import { RP_CALIBRATION_MEASUREMENT_PATH, RpCalibrationMeasurementSchema } from "../packages/harness/publish.js";
 import type { Prediction } from "../packages/core/algorithms/types.js";
 import {
@@ -39,9 +29,7 @@ import {
   outcomeBrier,
   parseSeasons,
   rankedProbabilityScore,
-  RP_DOT_THRESHOLD_DEFAULT,
   RP_RELIABILITY_BUCKET_EDGES,
-  RpAttributionRecordSchema,
   RpOutcomeArmRecordSchema,
   ruleModuleWithMarginalArm,
   SHIPPED_RP_LAYER_LABEL,
@@ -192,93 +180,6 @@ describe("widened emitter — one runAll, disjoint per-algorithm record sets", (
     // Each algorithm's subsequence preserves the stream's order.
     expect(forA.map((r) => r.match.matchKey)).toEqual(["2024test_qm1", "2024test_qm2", "2024test_qm3"]);
     expect(forB.map((r) => r.match.matchKey)).toEqual(["2024test_qm1", "2024test_qm2", "2024test_qm3"]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The committed attribution record
-// ---------------------------------------------------------------------------
-//
-// Pure over the committed JSON; the code that produced the record is gone.
-
-const ATTRIBUTION_RAW = JSON.parse(
-  readFileSync(new URL("../data/baselines/rp-attribution-2026-09.json", import.meta.url), "utf8")
-) as unknown;
-
-describe("data/baselines/rp-attribution-2026-09.json — the committed record outlives its generating code", () => {
-  it("still parses through its own schema", () => {
-    expect(() => RpAttributionRecordSchema.parse(ATTRIBUTION_RAW)).not.toThrow();
-  });
-
-  const record = RpAttributionRecordSchema.parse(ATTRIBUTION_RAW);
-  const allCells = [...record.selectionSlice.cells, ...record.reportingSlice.cells];
-
-  it("covers the full cross product of its own arms x published algorithms x registered seasons — one set equality", () => {
-    const expected = new Set<string>();
-    for (const arm of Object.keys(record.armConfigs)) {
-      for (const algorithmId of PUBLISHED_ALGORITHM_IDS) {
-        for (const season of Object.keys(RP_RULE_MODULES).map(Number)) {
-          expected.add(`${arm}|${algorithmId}|${season}`);
-        }
-      }
-    }
-    expect(new Set(allCells.map((c) => `${c.arm}|${liveAlgorithmId(c.algorithmId)}|${c.season}`))).toEqual(expected);
-  });
-
-  it("keeps every season's bonuses in the season module's own positional order", () => {
-    for (const arm of Object.keys(record.armConfigs)) {
-      for (const algorithmId of PUBLISHED_ALGORITHM_IDS) {
-        for (const season of Object.keys(RP_RULE_MODULES).map(Number)) {
-          const mine = allCells.filter((c) => c.arm === arm && liveAlgorithmId(c.algorithmId) === algorithmId && c.season === season);
-          expect(mine.map((c) => c.bonusName)).toEqual([...RP_RULE_MODULES[season]!.bonusNames]);
-        }
-      }
-    }
-  });
-
-  it("every arm scored the identical observation set — the population guard, still checkable at rest", () => {
-    const byCell = new Map<string, Map<string, number>>();
-    for (const c of allCells) {
-      const key = `${c.algorithmId}|${c.season}|${c.bonusName}`;
-      if (!byCell.has(key)) byCell.set(key, new Map());
-      byCell.get(key)!.set(c.arm, c.count);
-    }
-    for (const [key, byArm] of byCell) {
-      expect(new Set(byArm.values()).size, `differing counts for ${key}`).toBe(1);
-    }
-  });
-
-  it("its two slices partition the registered seasons, and every cell lands in exactly one of them", () => {
-    const selection = new Set(record.selectionSlice.seasons);
-    const reporting = new Set(record.reportingSlice.seasons);
-    for (const s of selection) expect(reporting.has(s)).toBe(false);
-    expect(new Set([...selection, ...reporting])).toEqual(new Set(Object.keys(RP_RULE_MODULES).map(Number)));
-    for (const c of record.selectionSlice.cells) expect(selection.has(c.season)).toBe(true);
-    for (const c of record.reportingSlice.cells) expect(reporting.has(c.season)).toBe(true);
-  });
-
-  it("carries the derived reporting-slice cell census — the bar's own unit of account, never hardcoded", () => {
-    const scored = record.reportingSlice.cells.filter((c) => c.arm === "control" && c.count > 0);
-    const bonusTotal = record.reportingSlice.seasons.reduce((sum, s) => sum + RP_RULE_MODULES[s]!.bonusNames.length, 0);
-    expect(scored.length).toBe(bonusTotal * PUBLISHED_ALGORITHM_IDS.length);
-  });
-
-  it("records its arms as plain string maps, which is what let it survive the deletion of the type they described", () => {
-    for (const config of Object.values(record.armConfigs)) {
-      for (const value of Object.values(config)) expect(typeof value).toBe("string");
-    }
-    expect(record.corpusIdentity.path).toBe("data/corpus.sqlite");
-    expect(record.corpusIdentity.sizeBytes).toBeGreaterThan(0);
-  });
-
-  it("pins the bonus-dot threshold without importing it from the web app", () => {
-    expect(record.dotThreshold).toBe(RP_DOT_THRESHOLD_DEFAULT);
-  });
-
-  it("records that the pre-committed rule accepted nothing — the reason there is one model again", () => {
-    // Asserts the committed outcome; the rule that produced it is deleted.
-    expect(record.decision.acceptedFields).toEqual([]);
-    expect([...record.decision.revertedFields].sort()).toEqual(["marginal", "tie", "win"]);
   });
 });
 
@@ -778,43 +679,13 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
     expect(record.outcome).toBeUndefined();
   });
 
-  it("the committed data/baselines/rp-calibration-2026-10a.json is the file RP_CALIBRATION_MEASUREMENT_PATH points at, names spr 10.0.0 and epa 14.0.0, and differs from -09h in 2026 only", () => {
-    // Offseason became a base tier RP event, so 2026 (whose official events
-    // follow the 2026 Israel Team Practice offseason event) re-measured differently and no other season did.
+  it("the committed data/baselines/rp-calibration-2026-10a.json is the file RP_CALIBRATION_MEASUREMENT_PATH points at, names spr 10.0.0 and epa 14.0.0, and every record has non-empty totalRp/outcome blocks", () => {
     expect(RP_CALIBRATION_MEASUREMENT_PATH).toBe("data/baselines/rp-calibration-2026-10a.json");
     const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-10a.json", import.meta.url), "utf8"));
     const parsed = RpCalibrationMeasurementSchema.parse(raw);
+    // The rpLayer label describes SPR's layer only; EPA's odds do not come from that layer.
     expect(parsed.rpLayer).toBe(SHIPPED_RP_LAYER_LABEL);
     expect(parsed.algorithmVersions).toEqual({ spr: "10.0.0+baseline", epa: "14.0.0+baseline" });
-    const previous = RpCalibrationMeasurementSchema.parse(
-      JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09h.json", import.meta.url), "utf8"))
-    );
-    const seasons = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026];
-    for (const algorithmId of ["spr", "epa"]) {
-      const records = parsed.records.filter((r) => r.algorithmId === algorithmId);
-      expect(records.map((r) => r.season), algorithmId).toEqual(seasons);
-      for (const r of records) {
-        const before = previous.records.find((p) => p.algorithmId === algorithmId && p.season === r.season);
-        if (r.season === 2026) {
-          expect(r, `${algorithmId} 2026 must have moved`).not.toEqual(before);
-          // The scored set is official matches only, so the same matches are scored.
-          expect(r.calibration.scoredCount, `${algorithmId} 2026 scoredCount`).toBe(before!.calibration.scoredCount);
-        } else {
-          expect(r, `${algorithmId} ${r.season} must be identical to -09h`).toEqual(before);
-        }
-      }
-    }
-  });
-
-  it("the committed data/baselines/rp-calibration-2026-09h.json parses, carries the shipped rpLayer label, names spr 9.0.0 and epa 14.0.0, and its spr records equal -09g's exactly", () => {
-    // Superseded by -10a and byte-untouched. It was the file
-    // RP_CALIBRATION_MEASUREMENT_PATH pointed at: -09g's SPR
-    // measurement re-run unchanged, plus EPA's own Statbotics-method RP odds (L-02 lifted 2026-09-29).
-    // The rpLayer label describes SPR's layer only; EPA's odds do not come from that layer.
-    const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09h.json", import.meta.url), "utf8"));
-    const parsed = RpCalibrationMeasurementSchema.parse(raw);
-    expect(parsed.rpLayer).toBe(SHIPPED_RP_LAYER_LABEL);
-    expect(parsed.algorithmVersions).toEqual({ spr: "9.0.0+baseline", epa: "14.0.0+baseline" });
     const seasons = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026];
     for (const algorithmId of ["spr", "epa"]) {
       const records = parsed.records.filter((r) => r.algorithmId === algorithmId);
@@ -825,29 +696,6 @@ describe("buildRpCalibrationRecord — the optional third argument", () => {
         expect(r.calibration.outcome, `${algorithmId} season ${r.season} outcome`).toBeDefined();
         expect(r.calibration.outcome!.count, `${algorithmId} season ${r.season} outcome.count`).toBeGreaterThan(0);
       }
-    }
-    // SPR's RP stream did not move: its records are -09g's, field for field.
-    const previous = RpCalibrationMeasurementSchema.parse(
-      JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09g.json", import.meta.url), "utf8"))
-    );
-    expect(parsed.records.filter((r) => r.algorithmId === "spr")).toEqual(previous.records.filter((r) => r.algorithmId === "spr"));
-  });
-
-  it("the committed data/baselines/rp-calibration-2026-09g.json parses, carries the shipped rpLayer label, names spr 9.0.0, and every spr record has non-empty totalRp/outcome blocks", () => {
-    // Superseded by -09h (which added EPA) and byte-untouched. The first file
-    // measured with the RP cold-team prior; when the label next changes, re-pin
-    // this to its own frozen literal.
-    const raw: unknown = JSON.parse(readFileSync(new URL("../data/baselines/rp-calibration-2026-09g.json", import.meta.url), "utf8"));
-    const parsed = RpCalibrationMeasurementSchema.parse(raw);
-    expect(parsed.rpLayer).toBe(SHIPPED_RP_LAYER_LABEL);
-    expect(parsed.algorithmVersions).toEqual({ spr: "9.0.0+baseline" });
-    const sprRecords = parsed.records.filter((r) => r.algorithmId === "spr");
-    expect(sprRecords.map((r) => r.season)).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026]);
-    for (const r of sprRecords) {
-      expect(r.calibration.totalRp, `season ${r.season} totalRp`).toBeDefined();
-      expect(r.calibration.totalRp!.count, `season ${r.season} totalRp.count`).toBeGreaterThan(0);
-      expect(r.calibration.outcome, `season ${r.season} outcome`).toBeDefined();
-      expect(r.calibration.outcome!.count, `season ${r.season} outcome.count`).toBeGreaterThan(0);
     }
   });
 
