@@ -56,15 +56,15 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerTeam,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition, type DistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition, type DistrictTimeline } from "../packages/client/locks/districtTimeline.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
 import {
   computeDistrictLedgerStatuses,
   districtLockBounds,
   type DistrictLedgerStatusModel,
   type DistrictLedgerStatusResult,
-} from "../apps/web/src/components/districts/districtLedgerStatus.js";
+} from "../packages/client/locks/districtLedgerStatus.js";
 import { CORPUS_PATH, bracketFromCorpus } from "./measureChampJointLocks.js";
 import {
   LOCAL_DISTRICT_DIR,

@@ -50,33 +50,33 @@ import {
   tierEvents,
   type DistrictEventDistributions,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
+} from "../packages/client/locks/districtLedgerRows.js";
 import {
   buildDistrictTimeline,
   districtStageAtPosition,
   eventStartedAtPosition,
   startMatchKeyAtPosition,
   type DistrictTimeline,
-} from "../apps/web/src/components/districts/districtTimeline.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildAdvancementChanceRun } from "../apps/web/src/components/districts/districtLedgerChances.js";
+} from "../packages/client/locks/districtTimeline.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildAdvancementChanceRun } from "../packages/client/locks/districtLedgerChances.js";
 import {
   buildChampLedgerRows,
   champFieldMembership,
   champTierEvents,
   dcmpEventKeysFor,
-} from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses } from "../apps/web/src/components/districts/champLedgerStatus.js";
+} from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../packages/client/locks/champLedgerStatus.js";
 import {
   buildChampAdvancementChanceRun,
   buildChampAwardDraws,
   champFieldChances,
   champRangeState,
   hypotheticalDcmpEstimates,
-} from "../apps/web/src/components/districts/champLedgerChances.js";
-import { predictedCutoff } from "../apps/web/src/components/districts/predictedCutoff.js";
-import { awardSlateMember } from "../apps/web/src/components/districts/districtRunAssembly.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
+} from "../packages/client/locks/champLedgerChances.js";
+import { predictedCutoff } from "../packages/client/locks/predictedCutoff.js";
+import { awardSlateMember } from "../packages/client/locks/districtRunAssembly.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
 
 /** Local dry run output. Read only, gitignored. */
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";

@@ -5,8 +5,8 @@
  * `DOM`; do not add it to the tsconfig `lib`. Cancel with `terminate()`: the
  * loop is synchronous, so a cancel message would never be read.
  */
-import { runDistrictWorkerJob } from "./districtSimulationProtocol.js";
-import type { DistrictWorkerOutboundMessage } from "./districtSimulationProtocol.js";
+import { runDistrictWorkerJob } from "../../../../packages/client/simulation/districtSimulationProtocol.js";
+import type { DistrictWorkerOutboundMessage } from "../../../../packages/client/simulation/districtSimulationProtocol.js";
 
 /** The part of the worker global this file uses, typed locally. */
 interface DistrictSimulationWorkerScope {

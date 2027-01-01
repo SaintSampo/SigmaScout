@@ -49,8 +49,12 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
       whitepaper format. The spec is deleted; its one lesson not already in `CLAUDE.md` moved
       there. The whitepaper keeps its `.tex` source; the built PDF is out of the repo.
-- [ ] Move the pure Locks logic out of `apps/web/src/components/districts` into
-      `packages/core/districts`, so scripts stop importing the web app.
+- [x] Move the pure Locks logic out of `apps/web/src/components/districts`, so scripts stop
+      importing the web app. It went to a new `packages/client`, not `packages/core`: this code
+      reads the published page files and the rewind pricer in `packages/harness`, and core must
+      not depend on the harness. `locks/` holds the ledger logic, `simulation/` the inputs and
+      Worker message shapes both tabs share. `packages/client/boundary.test.ts` keeps scripts
+      and packages from importing the site again.
 - [ ] Split `packages/harness` into wire schemas and the publisher. Move
       `scripts/publishDistricts.ts` and its three helpers in. Merge `ingest` and `corpus`.
 

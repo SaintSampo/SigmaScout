@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EventArtifactSchema, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import type { DistrictEventStateFacts } from "../../../../../packages/core/districts/reservedSlots.js";
-import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, buildDistrictTimeline, resolveDistrictTimelinePosition } from "./districtTimeline.js";
-import type { DistrictMilestoneEventInput } from "./districtMilestones.js";
+import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, buildDistrictTimeline, resolveDistrictTimelinePosition } from "../../../../../packages/client/locks/districtTimeline.js";
+import type { DistrictMilestoneEventInput } from "../../../../../packages/client/locks/districtMilestones.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
 
 // The picker asks for a phone's layout through this hook: a phone gets one event menu, a wider screen the week and event buttons.

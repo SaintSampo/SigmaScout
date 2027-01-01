@@ -2,6 +2,7 @@
  * Whether an artifact is live enough to keep polling. Uses the publisher's 7 day
  * currency rule, asked against the browser's clock.
  */
+import { sortTimeToEpochMs } from "../../../../packages/client/eventMatchRows.js";
 import { eventScheduleIsCurrent, SCHEDULE_STALE_AFTER_MS } from "../../../../packages/harness/eventSchedule.js";
 import {
   districtEventStateFinished,
@@ -12,10 +13,6 @@ import {
 /** The origin's `max-age` is 60, so polling faster is useless. */
 export const EVENT_POLL_INTERVAL_MS = 60_000;
 
-/** Some artifacts carry `sortTime` in seconds. Anything under 1e11 is seconds. */
-export function sortTimeToEpochMs(sortTime: number): number {
-  return sortTime > 1e11 ? sortTime : sortTime * 1000;
-}
 
 interface ScheduledRow {
   readonly sortTime?: number;

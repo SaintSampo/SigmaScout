@@ -17,7 +17,7 @@ import { TeamsBubbleChart } from "../components/teams-table/TeamsBubbleChart.js"
 import { PageHeader } from "@/components/kit/PageHeader";
 import { useIsMobile } from "@/lib/breakpoints";
 import { TeamsPhoneList } from "../components/teams-table/TeamsPhoneList.js";
-import { isRealTeamKey } from "../lib/teamKey.js";
+import { isRealTeamKey } from "../../../../packages/client/teamKey.js";
 import { TierKeyRow } from "../components/team/TierKeyRow.js";
 import { GameNotOutState, RosterRatingsNote } from "../components/StateViews.js";
 import { gameNotOutTeamsBody, isRosterOnlySeason } from "../lib/seasonGame.js";

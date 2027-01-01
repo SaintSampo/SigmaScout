@@ -1,13 +1,13 @@
 import { cn } from "@/lib/utils";
 import { BonusRpDots } from "./BonusRpDots.js";
 import { Link } from "@tanstack/react-router";
-import { teamNumberFromKey } from "../../lib/teamKey.js";
+import { teamNumberFromKey } from "../../../../../packages/client/teamKey.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { allianceMarkPositions, axisTicks, MATCH_GEOMETRY, MATCH_ROW_GRID, PLOT_W, scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 import { bonusRpForSeason, bonusStatesFromFlags } from "../../lib/bonusRp.js";
 import { snapToDevicePixelPhase, useDevicePixelPhaseStep } from "../../lib/devicePixelGrid.js";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
-import { sortTimeToEpochMs } from "../../lib/liveEvent.js";
+import { sortTimeToEpochMs } from "../../../../../packages/client/eventMatchRows.js";
 // `rankingPoints/constants.ts` has no runtime imports, so it is safe in the browser bundle (checked by `browserSafeSchemas.test.ts`).
 import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
 

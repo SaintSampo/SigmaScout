@@ -33,14 +33,14 @@ import {
   type EventArtifact,
 } from "../../../../../packages/harness/pageArtifacts.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
-import { runDistrictWorkerJob } from "../../workers/districtSimulationProtocol.js";
-import { runAsOfEvent } from "../../workers/districtAsOfJob.js";
+import { runDistrictWorkerJob } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";
 import { DistrictLedger } from "./DistrictLedger.js";
-import { buildDistrictLedgerRows, type DistrictEventDistributions } from "./districtLedgerRows.js";
-import { districtLockBounds } from "./districtLedgerStatus.js";
+import { buildDistrictLedgerRows, type DistrictEventDistributions } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { districtLockBounds } from "../../../../../packages/client/locks/districtLedgerStatus.js";
 import { maxEventPoints } from "../../../../../packages/core/districts/pointModel.js";
-import { DISTRICT_MILESTONE_KEYS } from "./districtMilestones.js";
-import { asOfBodyFor, buildAsOfTestObjects } from "./asOfTestFixtures.js";
+import { DISTRICT_MILESTONE_KEYS } from "../../../../../packages/client/locks/districtMilestones.js";
+import { asOfBodyFor, buildAsOfTestObjects } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import {
   CHAMP_LEDGER_NO_CALL_REASONS,
   DISTRICT_LEDGER_AWARD_OUTCOME_LABELS,

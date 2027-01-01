@@ -40,14 +40,14 @@ import {
   type BracketSourceEvent,
   type DistrictEventDistributions,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
+} from "../packages/client/locks/districtLedgerRows.js";
 import { bracketRoundOfSet, bracketSetIdFor } from "../packages/core/districts/bracket.js";
-import { districtStageAtPosition } from "../apps/web/src/components/districts/districtTimeline.js";
+import { districtStageAtPosition } from "../packages/client/locks/districtTimeline.js";
 import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { applyChampionshipFieldOverlay } from "../apps/web/src/components/districts/districtFieldOverlay.js";
-import { buildChampLedgerRows, champFieldProofAtNow, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses, jointProofBound } from "../apps/web/src/components/districts/champLedgerStatus.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
+import { applyChampionshipFieldOverlay } from "../packages/client/locks/districtFieldOverlay.js";
+import { buildChampLedgerRows, champFieldProofAtNow, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses, jointProofBound } from "../packages/client/locks/champLedgerStatus.js";
 import { jointLockBound } from "../packages/core/districts/champJointLock.js";
 import { CORPUS_PATH, LOCAL_DISTRICT_DIR, bracketFromCorpus, bracketsFromCorpus, championshipStops, dcmpStops, statusesAtChampionshipStop } from "./measureChampJointLocks.js";
 

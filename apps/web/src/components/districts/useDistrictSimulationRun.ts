@@ -7,7 +7,7 @@ import {
   type DistrictSimulationOutboundMessage,
   type DistrictSimulationRequest,
   type DistrictSimulationResultMessage,
-} from "../../workers/districtSimulationProtocol.js";
+} from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 
 /**
  * The district ledger's run state and Worker lifecycle. One Worker at a time,

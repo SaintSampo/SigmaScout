@@ -27,7 +27,7 @@ import {
 import { RUN_ERROR_BODY, RUN_LABEL_UPDATE, RUN_RETRY_LABEL } from "./RunControl.js";
 import { installMockWorker } from "../../test/mockWorker.js";
 import type { MockWorkerScript } from "../../test/mockWorker.js";
-import { runSimulationJob } from "../../workers/simulationProtocol.js";
+import { runSimulationJob } from "../../../../../packages/client/simulation/simulationProtocol.js";
 import { RootSearchSchema, TeamSearchSchema } from "../../lib/searchParams.js";
 import { baseArtifact, BOTH_PMFS, playedQualRow, preScheduleArtifact, upcomingQualRow } from "./simulationTestFixtures.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";

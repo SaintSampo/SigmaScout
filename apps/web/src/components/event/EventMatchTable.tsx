@@ -22,7 +22,7 @@ import { useIsMobile } from "@/lib/breakpoints";
 import { MatchCard, StripCaption } from "../team/MatchCard.js";
 import { MATCH_GEOMETRY, PLOT_W, type AxisDomain } from "../team/matchAxis.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { rowPrediction, type EventMatchRow } from "./eventMatchAxis.js";
+import { rowPrediction, type EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 /**
  * The event's match table. It takes no team key on purpose, so it cannot favour

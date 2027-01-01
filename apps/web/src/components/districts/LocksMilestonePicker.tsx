@@ -50,9 +50,9 @@ import {
   type DistrictMilestoneEventInput,
   type DistrictMilestoneEventStatus,
   type DistrictMilestoneWalkItem,
-} from "./districtMilestones.js";
+} from "../../../../../packages/client/locks/districtMilestones.js";
 import { useIsMobile } from "@/lib/breakpoints";
-import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "./districtTimeline.js";
+import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "../../../../../packages/client/locks/districtTimeline.js";
 
 const STOP_COUNT = DISTRICT_MILESTONE_KEYS.length;
 

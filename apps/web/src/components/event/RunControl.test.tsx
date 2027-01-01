@@ -10,7 +10,7 @@ import {
   RunControl,
   formatElapsedSeconds,
 } from "./RunControl.js";
-import { SIMULATION_DRAWS } from "../../lib/simulationInputs.js";
+import { SIMULATION_DRAWS } from "../../../../../packages/client/simulation/simulationInputs.js";
 import type { SimulationRunState } from "./useSimulationRun.js";
 
 /**

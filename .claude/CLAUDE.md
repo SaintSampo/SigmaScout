@@ -14,6 +14,8 @@ events and predictions the way Statbotics does, with honest uncertainty: ratings
 - `apps/worker`: one Cloudflare Worker. A cron every minute plus a TBA webhook fold new match
   results, keep per team state in D1, and rewrite the affected JSON in R2.
 - `packages/core`: the algorithms (`opr`, `epa`, `spr`), ranking points, district points and Locks.
+- `packages/client`: what the browser computes and the scripts replay: the Locks ledger logic
+  (`locks/`) and the simulation inputs and Worker message shapes (`simulation/`). No React.
 - `packages/spr`: the research copy of SPR and its frozen parameters.
 - `packages/ingest`, `packages/corpus`: TBA into a local SQLite corpus (`data/corpus.sqlite`).
 - `packages/harness`: walk forward replay, scoring, and the offline publisher to R2.

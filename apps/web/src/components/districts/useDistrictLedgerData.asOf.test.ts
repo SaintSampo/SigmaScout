@@ -11,12 +11,12 @@ import type { DistrictLedgerEventInput } from "../../../../../packages/core/dist
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
 import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../../../../packages/harness/asOfState.js";
 import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { buildQualRows } from "../../lib/simulationInputs.js";
-import { MAX_DISTRICT_SIMULATION_ROSTER, type DistrictSimulationEventEntry, type DistrictSimulationEventRequest } from "../../workers/districtSimulationProtocol.js";
-import { runAsOfEvent } from "../../workers/districtAsOfJob.js";
-import { assembleSimulatedDcmpBake, awardSlateMember, simulatedDcmpBakeView } from "./districtRunAssembly.js";
+import { buildQualRows } from "../../../../../packages/client/simulation/simulationInputs.js";
+import { MAX_DISTRICT_SIMULATION_ROSTER, type DistrictSimulationEventEntry, type DistrictSimulationEventRequest } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";
+import { assembleSimulatedDcmpBake, awardSlateMember, simulatedDcmpBakeView } from "../../../../../packages/client/locks/districtRunAssembly.js";
 import type { AwardSlateInput } from "../../../../../packages/core/districts/awardSlate.js";
-import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "./asOfRewind.js";
+import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
 import {
   ARTIFACTS,
   BBB,
@@ -27,9 +27,9 @@ import {
   OBJECTS,
   asOfBodyFor,
   districtArtifact,
-} from "./asOfTestFixtures.js";
-import { DISTRICT_CATEGORIES, buildDistrictEventSimulationInput, type DistrictStageFinality } from "./districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition, startMatchKeyAtPosition } from "./districtTimeline.js";
+} from "../../../../../packages/client/locks/asOfTestFixtures.js";
+import { DISTRICT_CATEGORIES, buildDistrictEventSimulationInput, type DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition, startMatchKeyAtPosition } from "../../../../../packages/client/locks/districtTimeline.js";
 import {
   AS_OF_UNAVAILABLE_NAME,
   assembleAsOfDistrictEvents,

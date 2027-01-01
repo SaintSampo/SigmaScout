@@ -22,9 +22,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DistrictArtifactSchema, EventArtifactSchema, asOfIndexKey, asOfStartKey, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
 import { AsOfIndexSchema, AsOfStartSchema } from "../packages/harness/asOfState.js";
-import { AAA, OBJECTS, buildAsOfTestObjects, districtArtifact as miniDistrictArtifact, type AsOfTestObjects } from "../apps/web/src/components/districts/asOfTestFixtures.js";
-import type { AsOfFetchers } from "../apps/web/src/components/districts/asOfRewind.js";
-import { AS_OF_UNAVAILABLE_NAME } from "../apps/web/src/components/districts/districtRunAssembly.js";
+import { AAA, OBJECTS, buildAsOfTestObjects, districtArtifact as miniDistrictArtifact, type AsOfTestObjects } from "../packages/client/locks/asOfTestFixtures.js";
+import type { AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
+import { AS_OF_UNAVAILABLE_NAME } from "../packages/client/locks/districtRunAssembly.js";
 import {
   OriginCache,
   OriginCacheMissError,
@@ -61,7 +61,7 @@ import {
   type PositionRow,
   type TabSources,
 } from "./measureDistrictCutoff.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 
 const FINAL_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };

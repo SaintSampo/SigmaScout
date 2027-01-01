@@ -58,13 +58,13 @@ import {
   districtSelectionHeadline,
   districtSelectionSettledRoute,
   type DistrictCellPricing,
-} from "./districtLedgerOutcomes.js";
+} from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import {
   type DistrictLedgerShownResult,
   type DistrictLedgerShownStatusKey,
-} from "./districtFieldOverlay.js";
-import type { DistrictEventStage, DistrictLedgerCell } from "./districtLedgerRows.js";
-import type { LedgerCutoffView } from "./predictedCutoff.js";
+} from "../../../../../packages/client/locks/districtFieldOverlay.js";
+import type { DistrictEventStage, DistrictLedgerCell } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 /**
  * Boxed cell classes; the fills are in `theme.css`. The open cell is sky, not

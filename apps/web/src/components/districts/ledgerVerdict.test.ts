@@ -24,10 +24,10 @@ import {
   type VerdictOpenCell,
 } from "./ledgerVerdict.js";
 import { openCellLines } from "./LedgerParts.js";
-import type { DistrictCellKind, DistrictLedgerCell, DistrictSelectionRouteView } from "./districtLedgerRows.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
-import type { ChampContribution, ChampLedgerCell } from "./champLedgerRows.js";
-import type { LedgerCutoffView, PredictedCutoff } from "./predictedCutoff.js";
+import type { DistrictCellKind, DistrictLedgerCell, DistrictSelectionRouteView } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
+import type { ChampContribution, ChampLedgerCell } from "../../../../../packages/client/locks/champLedgerRows.js";
+import type { LedgerCutoffView, PredictedCutoff } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 const SEASON = 2026;
 const CEILINGS = maxEventPoints(SEASON, "district");

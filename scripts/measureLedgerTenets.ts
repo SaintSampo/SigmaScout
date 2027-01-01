@@ -58,13 +58,13 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerTeam,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition } from "../apps/web/src/components/districts/districtTimeline.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition } from "../packages/client/locks/districtTimeline.js";
 import {
   computeDistrictLedgerStatuses,
   districtLockBounds,
   type DistrictCategoryCeilings,
-} from "../apps/web/src/components/districts/districtLedgerStatus.js";
+} from "../packages/client/locks/districtLedgerStatus.js";
 
 /** Where the offline publish writes district artifacts. */
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";

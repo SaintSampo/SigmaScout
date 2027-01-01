@@ -3,9 +3,9 @@
  * and schedule generator load only on a rewind. See
  * `districtSimulation.worker.ts`.
  */
-import { runDistrictWorkerJob } from "./districtSimulationProtocol.js";
-import type { DistrictWorkerOutboundMessage } from "./districtSimulationProtocol.js";
-import { runAsOfEvent } from "./districtAsOfJob.js";
+import { runDistrictWorkerJob } from "../../../../packages/client/simulation/districtSimulationProtocol.js";
+import type { DistrictWorkerOutboundMessage } from "../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../packages/client/simulation/districtAsOfJob.js";
 
 /** The part of the worker global this file uses, typed locally. */
 interface DistrictAsOfWorkerScope {

@@ -47,12 +47,12 @@ import {
   districtPlayoffOutcomes,
   districtSelectionOutcomes,
   type DistrictCellPricing,
-} from "./districtLedgerOutcomes.js";
+} from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import { ledgerCutoffDisplay, openCellLines } from "./LedgerParts.js";
-import type { DistrictLedgerShownState } from "./districtFieldOverlay.js";
-import type { DistrictEventContribution, DistrictLedgerCell } from "./districtLedgerRows.js";
-import type { ChampContribution, ChampFieldMembership, ChampLedgerCell } from "./champLedgerRows.js";
-import type { LedgerCutoffView, SimulatedCutoffRange } from "./predictedCutoff.js";
+import type { DistrictLedgerShownState } from "../../../../../packages/client/locks/districtFieldOverlay.js";
+import type { DistrictEventContribution, DistrictLedgerCell } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { ChampContribution, ChampFieldMembership, ChampLedgerCell } from "../../../../../packages/client/locks/champLedgerRows.js";
+import type { LedgerCutoffView, SimulatedCutoffRange } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 /** The only cell kind a drawer opens on. */
 export type VerdictOpenCell = Extract<DistrictLedgerCell, { kind: "open" }>;

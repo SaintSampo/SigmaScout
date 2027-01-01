@@ -42,17 +42,17 @@ import {
   type EventArtifact,
 } from "../../../../../packages/harness/pageArtifacts.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
-import { runDistrictWorkerJob } from "../../workers/districtSimulationProtocol.js";
-import { runAsOfEvent } from "../../workers/districtAsOfJob.js";
+import { runDistrictWorkerJob } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";
 import { ChampLocksLedger } from "./ChampLocksLedger.js";
-import { buildChampLedgerRows } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
-import { dcmpBracketFactsFor, type DistrictEventDistributions, type DistrictPointDistribution } from "./districtLedgerRows.js";
+import { buildChampLedgerRows } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
+import { dcmpBracketFactsFor, type DistrictEventDistributions, type DistrictPointDistribution } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { pendingAwardSlots, MAX_WINNING_ALLIANCE_SIZE } from "../../../../../packages/core/districts/champReservedSlots.js";
 import { dcmpAwardCountCeilings } from "../../../../../packages/core/districts/hypotheticalDcmp.js";
 import { playoffPoints } from "../../../../../packages/core/districts/bracket.js";
-import { DISTRICT_MILESTONE_KEYS } from "./districtMilestones.js";
-import { asOfBodyFor, buildAsOfTestObjects } from "./asOfTestFixtures.js";
+import { DISTRICT_MILESTONE_KEYS } from "../../../../../packages/client/locks/districtMilestones.js";
+import { asOfBodyFor, buildAsOfTestObjects } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import {
   CHAMP_LEDGER_COLUMN_LABELS,
   DISTRICT_LEDGER_AWARD_OUTCOME_LABELS,

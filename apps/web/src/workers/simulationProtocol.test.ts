@@ -8,8 +8,8 @@ import {
   MAX_SIMULATION_MATCHES,
   INVALID_REQUEST_ERROR_NAME,
   runSimulationJob,
-} from "./simulationProtocol.js";
-import type { SimulationRequest, SimulationOutboundMessage, SimulationResultMessage } from "./simulationProtocol.js";
+} from "../../../../packages/client/simulation/simulationProtocol.js";
+import type { SimulationRequest, SimulationOutboundMessage, SimulationResultMessage } from "../../../../packages/client/simulation/simulationProtocol.js";
 import { createSimulationWorker } from "./createSimulationWorker.js";
 import { simulateRanks, mulberry32 } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
 import type { SimMatchInput, SimTeamBaseline } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";

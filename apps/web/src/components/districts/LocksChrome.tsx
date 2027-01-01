@@ -2,8 +2,8 @@ import { useState } from "react";
 import { FilterChips } from "@/components/kit/FilterChips";
 import { Surface } from "@/components/kit/Surface";
 import { CutoffStatLine } from "./LedgerParts.js";
-import type { DistrictLedgerShownState } from "./districtFieldOverlay.js";
-import type { LedgerCutoffView } from "./predictedCutoff.js";
+import type { DistrictLedgerShownState } from "../../../../../packages/client/locks/districtFieldOverlay.js";
+import type { LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 /** The three things a reader sorts teams into. Only `locked` is a promise. */
 export type TeamGroup = "locked" | "open" | "out";

@@ -12,10 +12,10 @@ import {
   StartMatchPicker,
   simulationScopeText,
 } from "./StartMatchPicker.js";
-import { SIMULATION_DRAWS } from "../../lib/simulationInputs.js";
+import { SIMULATION_DRAWS } from "../../../../../packages/client/simulation/simulationInputs.js";
 import { formatScheduledTime, matchLabel } from "../team/MatchTable.js";
-import type { EventMatchRow } from "./eventMatchAxis.js";
-import type { SimulationInputs } from "../../lib/simulationInputs.js";
+import type { EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
+import type { SimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
 
 /**
  * `StartMatchPicker`'s own coverage — row anatomy,

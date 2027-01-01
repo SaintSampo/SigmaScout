@@ -39,12 +39,12 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerCell,
   type DistrictStageFinality,
-} from "./districtLedgerRows.js";
-import { awardSlateMember } from "./districtRunAssembly.js";
-import { buildChampLedgerRows, dcmpEventKeysFor, type ChampLedgerCell } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
+} from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { awardSlateMember } from "../../../../../packages/client/locks/districtRunAssembly.js";
+import { buildChampLedgerRows, dcmpEventKeysFor, type ChampLedgerCell } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import { simulateDistrictEvent, type DistrictSelectionRouteObservation } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import { DistrictArtifactSchema, EventArtifactSchema } from "../../../../../packages/harness/pageArtifacts.js";
 

@@ -14,16 +14,16 @@
  */
 import { describe, expect, it } from "vitest";
 import { attachRequestFacts, champLiveFetchKeys, districtRunSignature, divisionedDcmpBracketFacts, securedElimForRequest } from "./useDistrictLedgerData.js";
-import { assembleAsOfDistrictEvents, assembleLiveDistrictEvents, assembleSimulatedDcmpBake } from "./districtRunAssembly.js";
-import type { AsOfRewindResult } from "./asOfRewind.js";
-import type { BracketSourceEvent, DistrictEventDistributions, DistrictStageFinality } from "./districtLedgerRows.js";
+import { assembleAsOfDistrictEvents, assembleLiveDistrictEvents, assembleSimulatedDcmpBake } from "../../../../../packages/client/locks/districtRunAssembly.js";
+import type { AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
+import type { BracketSourceEvent, DistrictEventDistributions, DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { buildDistrictEventSimulationInput, buildDistrictLedgerRows, dcmpBracketFactsFor, dcmpBracketMilestonesByTeam, securedElimByTeamFor } from "./districtLedgerRows.js";
-import { buildChampLedgerRows } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
+import { buildDistrictEventSimulationInput, buildDistrictLedgerRows, dcmpBracketFactsFor, dcmpBracketMilestonesByTeam, securedElimByTeamFor } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { buildChampLedgerRows } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
 import type { PlayedBracketMatch } from "../../../../../packages/core/districts/bracket.js";
-import { isDistrictSimulationRequest, type DistrictSimulationEventRequest } from "../../workers/districtSimulationProtocol.js";
+import { isDistrictSimulationRequest, type DistrictSimulationEventRequest } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import type { AllianceMemberRating } from "../../../../../packages/core/algorithms/simulation/allianceWinProbability.js";
 import type {
   DistrictAwardProfile,

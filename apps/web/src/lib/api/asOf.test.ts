@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey } from "../../../../../packages/harness/pageArtifacts.js";
-import { FIXTURE_VERSION, OBJECTS } from "../../components/districts/asOfTestFixtures.js";
+import { FIXTURE_VERSION, OBJECTS } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions, fetchAsOfIndex, fetchAsOfLog, fetchAsOfSeason, fetchAsOfStart } from "./asOf.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 

@@ -60,11 +60,11 @@ import {
   type BracketSourceEvent,
   type DistrictEventDistributions,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
 import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import { buildChampLedgerRows, champFieldProofAtNow, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses, type ChampLedgerStatusModel } from "../apps/web/src/components/districts/champLedgerStatus.js";
+import { buildChampLedgerRows, champFieldProofAtNow, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses, type ChampLedgerStatusModel } from "../packages/client/locks/champLedgerStatus.js";
 import { CORPUS_PATH, LOCAL_DISTRICT_DIR, bracketFromCorpus, bracketsFromCorpus, championshipStops, statusesAtChampionshipStop, type ChampionshipStop } from "./measureChampJointLocks.js";
 
 /**

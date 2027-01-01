@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { PLOT_W, padAxisDomain } from "../team/matchAxis.js";
 import {
   compareEventMatchRows,
-  computeEventAxisDomain,
   EVENT_COMP_LEVEL_RANK,
   isElimCompLevel,
   isQualCompLevel,
@@ -12,7 +11,8 @@ import {
   type EventMatch,
   type EventMatchRow,
   type EventUpcomingMatch,
-} from "./eventMatchAxis.js";
+} from "../../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "./eventMatchAxis.js";
 
 /**
  * The ordering, adjacency and empty probe evidence for the shared event-scoped

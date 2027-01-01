@@ -91,8 +91,8 @@ import {
   tierEvents,
   type BracketSourceEvent,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { awardSlateMember } from "../apps/web/src/components/districts/districtRunAssembly.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { awardSlateMember } from "../packages/client/locks/districtRunAssembly.js";
 
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const FIXTURE_DISTRICT = join(FIXTURE_DIR, "district-2026pnw.json");

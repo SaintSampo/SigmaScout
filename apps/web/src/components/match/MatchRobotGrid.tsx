@@ -8,7 +8,7 @@ import { METRIC_GROUPS } from "../../lib/metricGroups.js";
 import { TOTAL_KEY } from "../../lib/metricKeys.js";
 import { metricDisplayLabel } from "../../lib/metricLabels.js";
 import { resolveMetricTier } from "../../lib/tiers.js";
-import { teamNumberFromKey } from "../../lib/teamKey.js";
+import { teamNumberFromKey } from "../../../../../packages/client/teamKey.js";
 import type { PreMatchBasis, PreMatchMetrics } from "../../lib/preMatchMetrics.js";
 import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";

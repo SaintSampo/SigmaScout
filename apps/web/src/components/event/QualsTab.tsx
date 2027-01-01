@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { EmptyState } from "@/components/StateViews";
 import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { computeEventAxisDomain, isQualCompLevel, mergeEventMatches } from "./eventMatchAxis.js";
+import { isQualCompLevel, mergeEventMatches } from "../../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "./eventMatchAxis.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**

@@ -17,11 +17,11 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerGaps,
   type DistrictStageFinality,
-} from "./districtLedgerRows.js";
-import { dcmpEventKeysFor } from "./champLedgerRows.js";
+} from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { dcmpEventKeysFor } from "../../../../../packages/client/locks/champLedgerRows.js";
 import { championshipShape } from "../../../../../packages/core/districts/finalsBracket.js";
 import { useDistrictSimulationRun, type DistrictSimulationRunState } from "./useDistrictSimulationRun.js";
-import type { DistrictSimulationEventEntry } from "../../workers/districtSimulationProtocol.js";
+import type { DistrictSimulationEventEntry } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import type { AsOfRewindView } from "./useAsOfRewind.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
 import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
@@ -58,14 +58,14 @@ export {
   type AssembleAsOfDistrictEventsParams,
   type AssembleLiveDistrictEventsParams,
   type AssembledDistrictEvents,
-} from "./districtRunAssembly.js";
+} from "../../../../../packages/client/locks/districtRunAssembly.js";
 import {
   AS_OF_UNAVAILABLE_NAME,
   DISTRICT_LEDGER_ALGORITHM_ID,
   assembleAsOfDistrictEvents,
   assembleLiveDistrictEvents,
   type AssembledDistrictEvents,
-} from "./districtRunAssembly.js";
+} from "../../../../../packages/client/locks/districtRunAssembly.js";
 
 export interface DistrictEventArtifacts {
   readonly eventArtifacts: ReadonlyMap<string, EventArtifact>;

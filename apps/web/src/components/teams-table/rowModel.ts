@@ -7,7 +7,7 @@ import type { TeamsArtifact } from "../../../../../packages/harness/pageArtifact
 import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
 import { compareTeamsByTotal } from "../../../../../packages/harness/teamRanks.js";
 import { withDerivedGroupMetrics } from "../../lib/metricGroups.js";
-import { isRealTeamKey } from "../../lib/teamKey.js";
+import { isRealTeamKey } from "../../../../../packages/client/teamKey.js";
 import type { Tier } from "../../lib/tiers.js";
 
 export type TeamRecord = TeamsArtifact["teams"][number]["record"];

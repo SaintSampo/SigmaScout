@@ -7,10 +7,10 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ARTIFACTS, BBB, CANDIDATES, EVENTS, FIXTURE_VERSION, NOW_STAGES, OBJECTS, T0, TEAMS, asOfBodyFor, districtArtifact } from "./asOfTestFixtures.js";
+import { ARTIFACTS, BBB, CANDIDATES, EVENTS, FIXTURE_VERSION, NOW_STAGES, OBJECTS, T0, TEAMS, asOfBodyFor, districtArtifact } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import { EVENT_POLL_INTERVAL_MS } from "../../lib/liveEvent.js";
-import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "./asOfRewind.js";
-import { buildDistrictTimeline, districtStageAtPosition } from "./districtTimeline.js";
+import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
+import { buildDistrictTimeline, districtStageAtPosition } from "../../../../../packages/client/locks/districtTimeline.js";
 import { asOfRewindRefetchInterval, useAsOfRewind, type UseAsOfRewindOptions } from "./useAsOfRewind.js";
 
 function manifestBody() {

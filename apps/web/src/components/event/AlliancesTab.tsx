@@ -14,7 +14,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { SkeletonRows } from "@/components/Skeletons";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import { TOTAL_KEY } from "@/lib/metricKeys";
-import { teamNumberFromKey } from "@/lib/teamKey";
+import { teamNumberFromKey } from "../../../../../packages/client/teamKey";
 import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
 import { estimateCombinedTier } from "@/lib/allianceTierApproximation";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";

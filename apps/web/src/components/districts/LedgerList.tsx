@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { Surface } from "@/components/kit/Surface";
 import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
 import { DISTRICT_LEDGER_PENDING_CELL, DISTRICT_LEDGER_UNAVAILABLE_CELL, districtLedgerFinalFigure } from "./districtLedgerCopy.js";
-import type { DistrictLedgerCell } from "./districtLedgerRows.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
+import type { DistrictLedgerCell } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import { openCellLines } from "./LedgerParts.js";
 import { moreWords, useTeamLayout, ZoneWords, type CutoffZone, type PlacedTeam, type TeamFilter } from "./LocksChrome.js";
 

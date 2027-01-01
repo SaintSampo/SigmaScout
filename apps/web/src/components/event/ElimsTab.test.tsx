@@ -3,7 +3,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
 import { ElimsTab, ElimsTabSkeleton } from "./ElimsTab.js";
 import { QualsTab, QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
-import type { EventMatch, EventUpcomingMatch } from "./eventMatchAxis.js";
+import type { EventMatch, EventUpcomingMatch } from "../../../../../packages/client/eventMatchRows.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
 /**

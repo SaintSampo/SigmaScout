@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LAYOUT_PAGE_SIZE, countTeams, cutoffZoneOf, layoutTeams, moreWords, teamGroupOf, type LayoutItem, type PlacedTeam, type TeamGroup } from "./LocksChrome.js";
-import type { LedgerCutoffView } from "./predictedCutoff.js";
+import type { LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 const NONE = { locked: 0, open: 0, out: 0 };
 

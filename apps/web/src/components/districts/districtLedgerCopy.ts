@@ -3,7 +3,7 @@
  * character for character by a test. Methodology prose lives elsewhere, in
  * `components/methodology/districtLedgerContent.ts`.
  */
-import type { DistrictPlayoffFinishId } from "./districtLedgerOutcomes.js";
+import type { DistrictPlayoffFinishId } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 
 /** The tab's label and test id root. */
 export const DISTRICT_LEDGER_TAB_LABEL = "District Locks";

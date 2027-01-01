@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatScheduledTime, matchLabel, teamNumberLabel } from "../team/MatchTable.js";
-import { SIMULATION_DRAWS, type SimulationInputs } from "../../lib/simulationInputs.js";
-import type { EventMatchRow } from "./eventMatchAxis.js";
+import { SIMULATION_DRAWS, type SimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
+import type { EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 /**
  * The start match picker. `SimulationTab` owns the selection. No Worker and no

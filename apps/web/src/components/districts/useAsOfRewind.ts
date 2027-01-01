@@ -5,10 +5,10 @@ import type { DistrictTier } from "../../../../../packages/core/districts/pointM
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions } from "../../lib/api/asOf.js";
 import { EVENT_POLL_INTERVAL_MS, shouldPollEventArtifact } from "../../lib/liveEvent.js";
 import { useAlgorithmVersion } from "../ribbon/AlgorithmSelect.js";
-import { asOfCandidateEvents, asOfScheduleStopEventKey, asOfStopAnchorId, loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "./asOfRewind.js";
-import type { DistrictTimeline } from "./districtTimeline.js";
-import type { DistrictStageFinality } from "./districtLedgerRows.js";
-import { DISTRICT_LEDGER_ALGORITHM_ID } from "./districtRunAssembly.js";
+import { asOfCandidateEvents, asOfScheduleStopEventKey, asOfStopAnchorId, loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
+import type { DistrictTimeline } from "../../../../../packages/client/locks/districtTimeline.js";
+import type { DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { DISTRICT_LEDGER_ALGORITHM_ID } from "../../../../../packages/client/locks/districtRunAssembly.js";
 
 /**
  * The as-of state of a rewound Locks stop: fetches the season object and event

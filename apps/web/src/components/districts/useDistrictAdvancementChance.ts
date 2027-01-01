@@ -5,8 +5,8 @@ import {
   SIMULATION_DRAWS,
   type DistrictAdvancementChanceRequest,
   type DistrictWorkerOutboundMessage,
-} from "../../workers/districtSimulationProtocol.js";
-import type { DistrictAdvancementChanceRun } from "./districtLedgerChances.js";
+} from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import type { DistrictAdvancementChanceRun } from "../../../../../packages/client/locks/districtLedgerChances.js";
 
 /**
  * The advancement chance's Worker lifecycle. It is a second Worker because its

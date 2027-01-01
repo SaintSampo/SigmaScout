@@ -5,7 +5,7 @@
  * row with no value never matches a set filter.
  */
 import type { TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { isRealTeamKey } from "../../lib/teamKey.js";
+import { isRealTeamKey } from "../../../../../packages/client/teamKey.js";
 
 export type TeamFilterRow = TeamsArtifact["teams"][number];
 

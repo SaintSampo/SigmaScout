@@ -3,29 +3,21 @@
  * `apps/web/src/lib/simQuantile.test.ts`, which runs through the re-export
  * and is the regression oracle.
  *
- * Three things this file pins that the shipped test cannot:
- *   1. There is exactly ONE function object, not two that happen to agree.
- *   2. The estimator is scale-free in its denominator, which is what licenses
+ * Two things this file pins that the shipped test cannot:
+ *   1. The estimator is scale-free in its denominator, which is what licenses
  *      `pointSummary.ts` and the grand-total convolution to pass a
  *      pre-normalised pmf with a denominator of 1 rather than raw counts.
- *   3. The `ArrayLike` contract holds for the `Int32Array` histograms the
+ *   2. The `ArrayLike` contract holds for the `Int32Array` histograms the
  *      district ledger produces.
  */
 import { describe, expect, it } from "vitest";
 import { continuousQuantile } from "./continuousQuantile.js";
-import { continuousQuantile as webContinuousQuantile } from "../../../../apps/web/src/lib/simQuantile.js";
 
 const SHAPES: readonly (readonly number[])[] = [
   [996, 3, 1, 0, 0, 0, 0, 0],
   [3, 666, 330, 0, 1, 0, 0, 0],
   [1, 330, 574, 87, 8, 0, 0, 0],
 ];
-
-describe("continuousQuantile — one implementation, promoted to packages/core", () => {
-  it("the promoted export and apps/web/src/lib/simQuantile.js's export are the SAME function object", () => {
-    expect(webContinuousQuantile).toBe(continuousQuantile);
-  });
-});
 
 describe("continuousQuantile — counts and a normalised pmf agree", () => {
   it.each([0.1, 0.5, 0.9])(

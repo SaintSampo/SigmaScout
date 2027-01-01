@@ -61,11 +61,11 @@ import {
   tierEvents,
   type BracketSourceEvent,
   type DistrictEventDistributions,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { computeDistrictLedgerStatuses, districtLockBounds } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses } from "../apps/web/src/components/districts/champLedgerStatus.js";
-import { buildDistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { computeDistrictLedgerStatuses, districtLockBounds } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../packages/client/locks/champLedgerStatus.js";
+import { buildDistrictTimeline } from "../packages/client/locks/districtTimeline.js";
 import { openCorpusReadOnly } from "../packages/corpus/db.js";
 import { bracketFromCorpus, CORPUS_PATH, LOCAL_DISTRICT_DIR } from "./measureChampJointLocks.js";
 import { settledDistrictContext, settledStops, type SettledStop } from "./measureLedgerSettledTenets.js";

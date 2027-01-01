@@ -38,16 +38,16 @@ import {
   type BracketSourceEvent,
   type DistrictEventDistributions,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
+} from "../packages/client/locks/districtLedgerRows.js";
 import {
   buildDistrictTimeline,
   districtStageAtPosition,
   eventStartedAtPosition,
   type DistrictTimeline,
-} from "../apps/web/src/components/districts/districtTimeline.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor, type ChampLedgerRowsResult } from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses, jointProofBound, type ChampLedgerStatusModel } from "../apps/web/src/components/districts/champLedgerStatus.js";
+} from "../packages/client/locks/districtTimeline.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor, type ChampLedgerRowsResult } from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses, jointProofBound, type ChampLedgerStatusModel } from "../packages/client/locks/champLedgerStatus.js";
 
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";
 export const CORPUS_PATH = "data/corpus.sqlite";

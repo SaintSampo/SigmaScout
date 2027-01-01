@@ -12,7 +12,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { useIsMobile } from "@/lib/breakpoints";
 import { useAlgorithmVersion } from "@/components/ribbon/AlgorithmSelect";
 import { teamsQueryOptions } from "@/lib/api/teams";
-import { isRealTeamKey } from "@/lib/teamKey";
+import { isRealTeamKey } from "../../../../../packages/client/teamKey";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { buildSearchResults, type EventMatch, type TeamMatch } from "@/lib/search-index";
 import { markSearchKeystroke, markSearchResultsRendered, measureSearchKeystrokeToRender } from "@/lib/perfMarks";

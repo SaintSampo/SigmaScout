@@ -36,8 +36,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import type { BracketSourceEvent } from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
+import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline } from "../packages/client/locks/districtTimeline.js";
 import { bracketFromCorpus, CORPUS_PATH } from "./measureChampJointLocks.js";
 import { districtTierFinalVerdicts, LOCAL_DISTRICT_DIR } from "./measureLedgerTenets.js";
 import {

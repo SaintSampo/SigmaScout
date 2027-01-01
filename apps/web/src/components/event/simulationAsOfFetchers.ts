@@ -3,7 +3,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions } from "../../lib/api/asOf.js";
-import type { AsOfFetchers } from "../districts/asOfRewind.js";
+import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
 
 /**
  * Fetchers that go through the query cache, keyed by the artifact's own

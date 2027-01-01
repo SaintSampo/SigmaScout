@@ -28,10 +28,10 @@ import { asOfCutAtMatch } from "../packages/harness/asOfLookup.js";
 import { buildAsOfPricer } from "../packages/harness/asOfPricing.js";
 import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey, EventArtifactSchema, type EventArtifact } from "../packages/harness/pageArtifacts.js";
 import { asOfFixture } from "../packages/harness/fixtures/asOfFixtureCorpus.js";
-import type { AsOfFetchers } from "../apps/web/src/components/districts/asOfRewind.js";
-import { loadSimulationAsOf, resolveSimulationAsOfAtCut, type SimulationAsOfPlan, type SimulationAsOfReady } from "../apps/web/src/components/event/simulationAsOf.js";
-import { priceSimulationAsOfRows } from "../apps/web/src/workers/simulationAsOfJob.js";
-import { buildSimulationInputs } from "../apps/web/src/lib/simulationInputs.js";
+import type { AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
+import { loadSimulationAsOf, resolveSimulationAsOfAtCut, type SimulationAsOfPlan, type SimulationAsOfReady } from "../packages/client/simulation/simulationAsOf.js";
+import { priceSimulationAsOfRows } from "../packages/client/simulation/simulationAsOfJob.js";
+import { buildSimulationInputs } from "../packages/client/simulation/simulationInputs.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

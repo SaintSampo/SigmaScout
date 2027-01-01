@@ -5,7 +5,7 @@ import { SEASONS } from "@/lib/seasons";
 import { isRosterOnlySeason } from "@/lib/seasonGame";
 import { applyYearChange, type YearChangeableSearch } from "@/lib/searchParams";
 import { teamQueryOptions } from "@/lib/api/team";
-import { toTeamKey } from "@/lib/teamKey";
+import { toTeamKey } from "../../../../../packages/client/teamKey";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { eventKeyForSeason, isValidEventKey, seasonFromEventKey } from "@/lib/eventKey";

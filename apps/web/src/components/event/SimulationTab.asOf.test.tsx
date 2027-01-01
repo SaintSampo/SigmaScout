@@ -20,20 +20,20 @@ import { RUN_LABEL_UPDATE } from "./RunControl.js";
 import { START_MATCH_NUMBER_INPUT_TESTID } from "./StartMatchPicker.js";
 import { baseArtifact, BOTH_PMFS, playedQualRow, upcomingQualRow } from "./simulationTestFixtures.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
-import { DEFAULT_SIMULATION_SEED, runSimulationJob, SIMULATION_DRAWS } from "../../workers/simulationProtocol.js";
-import { runSimulationAsOfJob, type SimulationAsOfBlock } from "../../workers/simulationAsOfJob.js";
-import { buildSimulationInputs } from "../../lib/simulationInputs.js";
+import { DEFAULT_SIMULATION_SEED, runSimulationJob, SIMULATION_DRAWS } from "../../../../../packages/client/simulation/simulationProtocol.js";
+import { runSimulationAsOfJob, type SimulationAsOfBlock } from "../../../../../packages/client/simulation/simulationAsOfJob.js";
+import { buildSimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
 import { rpRuleModuleForSeason } from "../../../../../packages/core/rankingPoints/rules.js";
 import { spr } from "../../../../../packages/core/algorithms/spr.js";
-import type { AsOfFetchers } from "../districts/asOfRewind.js";
-import type { SimulationAsOfPlan } from "./simulationAsOf.js";
+import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
+import type { SimulationAsOfPlan } from "../../../../../packages/client/simulation/simulationAsOf.js";
 import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 
-vi.mock("./simulationAsOf.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./simulationAsOf.js")>();
+vi.mock("../../../../../packages/client/simulation/simulationAsOf.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../packages/client/simulation/simulationAsOf.js")>();
   return { ...actual, loadSimulationAsOf: vi.fn(actual.loadSimulationAsOf) };
 });
-import { loadSimulationAsOf } from "./simulationAsOf.js";
+import { loadSimulationAsOf } from "../../../../../packages/client/simulation/simulationAsOf.js";
 
 const ChildrenContext = createContext<ReactNode>(null);
 function RouteBody() {

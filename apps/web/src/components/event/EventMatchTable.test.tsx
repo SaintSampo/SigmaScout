@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
 import { EventMatchTable, EventMatchTableSkeleton, EVENT_MATCH_TABLE_COLUMN_COUNT, type EventMatchTableProps } from "./EventMatchTable.js";
 import { AxisHeader } from "../team/MatchTable.js";
-import type { EventMatchRow } from "./eventMatchAxis.js";
+import type { EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 const DOMAIN = { min: 100, max: 400 };
 

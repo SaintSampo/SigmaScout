@@ -51,8 +51,8 @@ import {
   type DistrictLedgerNavigate,
   type StatusPlaceholder,
 } from "./LedgerParts.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
-import { predictedCutoff, simulatedCutoffRange, type LedgerCutoffView } from "./predictedCutoff.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
+import { predictedCutoff, simulatedCutoffRange, type LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 import { ledgerRunProgress } from "./ledgerRunProgress.js";
 import { champCutoffTuning } from "../../../../../packages/core/districts/hypotheticalDcmp.js";
 import {
@@ -79,8 +79,8 @@ import {
 } from "./districtLedgerCopy.js";
 import { buildVerdictModel, champGrandSourceChips, ledgerGrandVerdict, verdictCategoryChips } from "./ledgerVerdict.js";
 import { VerdictDrawer } from "./LedgerVerdictDrawer.js";
-import { applyLedgerRangeState, districtRangeState, type LedgerRangeCall } from "./ledgerRangeState.js";
-import { buildAdvancementChanceRun } from "./districtLedgerChances.js";
+import { applyLedgerRangeState, districtRangeState, type LedgerRangeCall } from "../../../../../packages/client/locks/ledgerRangeState.js";
+import { buildAdvancementChanceRun } from "../../../../../packages/client/locks/districtLedgerChances.js";
 import {
   buildChampAdvancementChanceRun,
   buildChampAwardDraws,
@@ -92,11 +92,11 @@ import {
   hypotheticalDcmpEstimates,
   reconcileChampAdvancementChances,
   simulatedDcmpState,
-} from "./champLedgerChances.js";
+} from "../../../../../packages/client/locks/champLedgerChances.js";
 import { useDistrictAdvancementChance } from "./useDistrictAdvancementChance.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
-import type { DistrictLedgerShownState } from "./districtFieldOverlay.js";
-import { applyChampRangeState, computeChampLedgerStatuses, type ChampDisplayStatusModel } from "./champLedgerStatus.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
+import type { DistrictLedgerShownState } from "../../../../../packages/client/locks/districtFieldOverlay.js";
+import { applyChampRangeState, computeChampLedgerStatuses, type ChampDisplayStatusModel } from "../../../../../packages/client/locks/champLedgerStatus.js";
 import {
   buildChampLedgerRows,
   champCellNamesOutcomes,
@@ -114,7 +114,7 @@ import {
   type ChampLedgerRowKind,
   type ChampLedgerTeam,
   type SimulatedDcmpPricing,
-} from "./champLedgerRows.js";
+} from "../../../../../packages/client/locks/champLedgerRows.js";
 import {
   DISTRICT_TIMELINE_NOW_ID,
   buildDistrictTimeline,
@@ -122,8 +122,8 @@ import {
   eventStartedAtPosition,
   resolveDistrictTimelinePosition,
   timelineEventsOf,
-} from "./districtTimeline.js";
-import { asOfNowChampionshipApplies, asOfScheduleStopEventKey } from "./asOfRewind.js";
+} from "../../../../../packages/client/locks/districtTimeline.js";
+import { asOfNowChampionshipApplies, asOfScheduleStopEventKey } from "../../../../../packages/client/locks/asOfRewind.js";
 import { useAsOfRewind } from "./useAsOfRewind.js";
 import { useSimulatedDcmpBake } from "./useSimulatedDcmpBake.js";
 import {
@@ -133,10 +133,10 @@ import {
   tierEvents,
   type DistrictLedgerCell,
   type DistrictStageFinality,
-} from "./districtLedgerRows.js";
+} from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { champLiveFetchKeys, useDistrictEventArtifacts, useDistrictLedgerData } from "./useDistrictLedgerData.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
-import { districtMilestoneEvents } from "./districtMilestones.js";
+import { districtMilestoneEvents } from "../../../../../packages/client/locks/districtMilestones.js";
 
 /** The text columns (Team, Status, Source). Other headers are centred. */
 const TEXT_COLUMN_INDEXES: ReadonlySet<number> = new Set([0, 1, 3]);

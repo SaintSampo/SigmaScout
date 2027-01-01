@@ -89,7 +89,7 @@ import {
   type DistrictLedgerGaps,
   type DistrictStageFinality,
   type FieldBackup,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
+} from "../packages/client/locks/districtLedgerRows.js";
 import {
   buildDistrictTimeline,
   districtStageAtPosition,
@@ -97,16 +97,16 @@ import {
   eventsWithOpenCategoriesAt,
   timelineEventsOf,
   type DistrictTimeline,
-} from "../apps/web/src/components/districts/districtTimeline.js";
-import { districtMilestoneEvents } from "../apps/web/src/components/districts/districtMilestones.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildAdvancementChanceRun, reconcileAdvancementChances } from "../apps/web/src/components/districts/districtLedgerChances.js";
+} from "../packages/client/locks/districtTimeline.js";
+import { districtMilestoneEvents } from "../packages/client/locks/districtMilestones.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildAdvancementChanceRun, reconcileAdvancementChances } from "../packages/client/locks/districtLedgerChances.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { districtTierFinalVerdicts } from "./measureLedgerTenets.js";
-import { predictedCutoff, type ChampNoCallReason } from "../apps/web/src/components/districts/predictedCutoff.js";
-import { applyLedgerRangeState, districtRangeState } from "../apps/web/src/components/districts/ledgerRangeState.js";
-import { applyChampionshipFieldOverlay } from "../apps/web/src/components/districts/districtFieldOverlay.js";
-import { champTierEvents, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
+import { predictedCutoff, type ChampNoCallReason } from "../packages/client/locks/predictedCutoff.js";
+import { applyLedgerRangeState, districtRangeState } from "../packages/client/locks/ledgerRangeState.js";
+import { applyChampionshipFieldOverlay } from "../packages/client/locks/districtFieldOverlay.js";
+import { champTierEvents, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
 import {
   asOfCandidateEvents,
   asOfCutId,
@@ -116,17 +116,17 @@ import {
   type AsOfFetchers,
   type AsOfRewindInput,
   type AsOfRewindResult,
-} from "../apps/web/src/components/districts/asOfRewind.js";
-import { assembleAsOfDistrictEvents, districtRunSignature, type AssembledDistrictEvents } from "../apps/web/src/components/districts/districtRunAssembly.js";
-import { runAsOfEvent } from "../apps/web/src/workers/districtAsOfJob.js";
+} from "../packages/client/locks/asOfRewind.js";
+import { assembleAsOfDistrictEvents, districtRunSignature, type AssembledDistrictEvents } from "../packages/client/locks/districtRunAssembly.js";
+import { runAsOfEvent } from "../packages/client/simulation/districtAsOfJob.js";
 import {
   isDistrictSimulationRequest,
   runDistrictSimulationJob,
   type DistrictSimulationEventEntry,
   type DistrictSimulationEventRequest,
-} from "../apps/web/src/workers/districtSimulationProtocol.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
-import { buildQualRows } from "../apps/web/src/lib/simulationInputs.js";
+} from "../packages/client/simulation/districtSimulationProtocol.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
+import { buildQualRows } from "../packages/client/simulation/simulationInputs.js";
 import { loadDistrictArtifacts, LOCAL_DISTRICT_DIR } from "./measureChampCutoff.js";
 
 /** The algorithm the District Locks tab pins its event artifacts and as-of objects to (`districtRunAssembly.ts`). */

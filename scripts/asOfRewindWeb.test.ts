@@ -38,12 +38,12 @@ import {
   type EventArtifact,
 } from "../packages/harness/pageArtifacts.js";
 import { asOfFixture } from "../packages/harness/fixtures/asOfFixtureCorpus.js";
-import { asOfScheduleStopEventKey, loadAsOfRewind, resolveStopCut, type AsOfFetchers } from "../apps/web/src/components/districts/asOfRewind.js";
-import { assembleAsOfDistrictEvents } from "../apps/web/src/components/districts/districtRunAssembly.js";
-import { buildDistrictTimeline, districtStageAtPosition, timelineEventsOf } from "../apps/web/src/components/districts/districtTimeline.js";
-import { deriveStageFromState, tierEvents, type DistrictStageFinality } from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { prepareAsOfRealInput } from "../apps/web/src/workers/districtAsOfJob.js";
-import type { DistrictAsOfEventRequest } from "../apps/web/src/workers/districtSimulationProtocol.js";
+import { asOfScheduleStopEventKey, loadAsOfRewind, resolveStopCut, type AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
+import { assembleAsOfDistrictEvents } from "../packages/client/locks/districtRunAssembly.js";
+import { buildDistrictTimeline, districtStageAtPosition, timelineEventsOf } from "../packages/client/locks/districtTimeline.js";
+import { deriveStageFromState, tierEvents, type DistrictStageFinality } from "../packages/client/locks/districtLedgerRows.js";
+import { prepareAsOfRealInput } from "../packages/client/simulation/districtAsOfJob.js";
+import type { DistrictAsOfEventRequest } from "../packages/client/simulation/districtSimulationProtocol.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

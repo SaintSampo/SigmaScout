@@ -47,7 +47,7 @@ bracket, pay rule and award slate are registered. Until then it stays `--years 2
 - `PODIUM_SEASONS` (`apps/web/src/lib/homePodium.ts:31`) and `DEFAULT_CALIBRATION_YEAR`
   (`apps/web/src/components/compare/CalibrationSection.tsx:31`) are literals. Decide whether each
   moves.
-- `AS_OF_PRICEABLE_SEASONS` (`apps/web/src/components/districts/asOfRewind.ts:614`) and
+- `AS_OF_PRICEABLE_SEASONS` (`packages/client/locks/asOfRewind.ts`) and
   `BONUS_RP_BY_SEASON` (`apps/web/src/lib/bonusRp.ts:31`) follow the 2027 RP rules.
 
 **(d) Roster freshness.**

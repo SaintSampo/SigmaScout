@@ -35,8 +35,8 @@
 
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { playedBracketMatchesFor, type BracketSourceEvent } from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
+import { playedBracketMatchesFor, type BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
 import type { SimTeamBaseline } from "../packages/core/algorithms/simulation/rankSimulation.js";
 import type { AllianceMemberRating } from "../packages/core/algorithms/simulation/allianceWinProbability.js";
 import {

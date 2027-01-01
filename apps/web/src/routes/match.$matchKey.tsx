@@ -11,14 +11,15 @@ import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { EmptyState, ErrorState } from "../components/StateViews.js";
 import { EventMatchList, EventMatchTableSkeleton } from "../components/event/EventMatchTable.js";
-import { computeEventAxisDomain, mergeEventMatches } from "../components/event/eventMatchAxis.js";
+import { mergeEventMatches } from "../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "../components/event/eventMatchAxis.js";
 import { formatScheduledTime, matchLabel } from "../components/team/MatchTable.js";
 import { MatchVideoCell } from "../components/MatchVideoCell.js";
 import { parseMatchVideoKey } from "../lib/matchVideo.js";
 import { preMatchMetrics } from "../lib/preMatchMetrics.js";
 import { MatchRobotGrid, type MatchRobotRecord } from "../components/match/MatchRobotGrid.js";
 import type { AxisDomain } from "../components/team/matchAxis.js";
-import type { EventMatchRow } from "../components/event/eventMatchAxis.js";
+import type { EventMatchRow } from "../../../../packages/client/eventMatchRows.js";
 import type { PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
 import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.js";
 

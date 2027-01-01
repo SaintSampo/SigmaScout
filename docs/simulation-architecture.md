@@ -88,7 +88,7 @@ published for a reader at `/methodology/district-points`.
 Everything comes from **one already-fetched artifact**:
 `v1/event/{eventKey}/{algo}@{version}.json`. No second network call.
 
-`buildSimulationInputs(artifact, startMatchKey)` (`apps/web/src/lib/simulationInputs.ts`)
+`buildSimulationInputs(artifact, startMatchKey)` (`packages/client/simulation/simulationInputs.ts`)
 turns that artifact plus a chosen start match into:
 
 | Field | Source | Notes |
@@ -322,7 +322,7 @@ of time without pricing every possible start match of every event. Serving it fr
 would add a request-path Worker where none exists today, since the only live Worker is the cron
 poller and the read-serving layer is plain static JSON with no Worker in the request path at all.
 It would bill a request per Run press and replace the roughly 290 lines of existing Web Worker
-plumbing (`apps/web/src/workers/simulationProtocol.ts`, `apps/web/src/workers/simulation.worker.ts`,
+plumbing (`packages/client/simulation/simulationProtocol.ts`, `apps/web/src/workers/simulation.worker.ts`,
 `apps/web/src/components/event/useSimulationRun.ts`) with a fetch hook doing the same work more
 slowly. The Workers Paid plan bought 2026-09-22 removed CPU and subrequest pressure that argued
 for moving other compute off the client elsewhere in this system, see the same findings document,
@@ -393,10 +393,10 @@ variance fix shipped under quick task 260910-kco.
 | `packages/harness/generatedSchedules.ts` | the rules-based pairing-structure generator |
 | `packages/harness/publish.ts:1259` | per-event skip/price decisions, `pricedFrom` switch |
 | `packages/harness/pageArtifacts.ts:2234,2345,2411` | `preScheduleKey`, `PreScheduleArtifactSchema` (builder shape), `PublishedPreScheduleArtifactSchema` (wire shape) |
-| `apps/web/src/lib/simulationInputs.ts` | artifact + start match → `SimulationInputs` |
+| `packages/client/simulation/simulationInputs.ts` | artifact + start match → `SimulationInputs` |
 | `apps/web/src/lib/api/preSchedule.ts` | sidecar fetch; 404 → `null` |
 | `apps/web/src/lib/preScheduleResult.ts` | `baked` → `SimResult` |
-| `apps/web/src/workers/simulationProtocol.ts` | message contract, bounds, chunked progress |
+| `packages/client/simulation/simulationProtocol.ts` | message contract, bounds, chunked progress |
 | `apps/web/src/workers/simulation.worker.ts` | 3-statement Worker entry, no arithmetic |
 | `apps/web/src/components/event/useSimulationRun.ts` | Worker lifecycle + run state machine |
 | `apps/web/src/components/event/SimulationTab.tsx` | selection state, freshness signature, branch order |
@@ -407,7 +407,7 @@ variance fix shipped under quick task 260910-kco.
 | `packages/core/algorithms/simulation/allianceWinProbability.ts` | the browser's alliance pricer, from published rating and Sigma Score |
 | `packages/core/districts/pointSummary.ts` | the blue cell's numbers and which of the two text forms to use |
 | `packages/harness/districtBake.ts` | the offline bake for an event nobody has played |
-| `apps/web/src/workers/districtSimulationProtocol.ts` | the district message contract, its three ceilings and per event failure isolation |
+| `packages/client/simulation/districtSimulationProtocol.ts` | the district message contract, its three ceilings and per event failure isolation |
 | `apps/web/src/workers/districtSimulation.worker.ts` | the district Worker entry, no arithmetic |
 | `apps/web/src/workers/createDistrictSimulationWorker.ts` | the district Vite bundling seam |
 | `apps/web/src/components/districts/useDistrictSimulationRun.ts` | the district Worker lifecycle |

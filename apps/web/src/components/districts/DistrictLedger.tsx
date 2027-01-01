@@ -52,20 +52,20 @@ import {
 } from "./districtLedgerCopy.js";
 import { buildVerdictModel, districtGrandSourceChips, ledgerGrandVerdict, verdictCategoryChips } from "./ledgerVerdict.js";
 import { VerdictDrawer } from "./LedgerVerdictDrawer.js";
-import { buildAdvancementChanceRun, reconcileAdvancementChances } from "./districtLedgerChances.js";
+import { buildAdvancementChanceRun, reconcileAdvancementChances } from "../../../../../packages/client/locks/districtLedgerChances.js";
 import { useDistrictAdvancementChance } from "./useDistrictAdvancementChance.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
 import {
   applyChampionshipFieldOverlay,
   type DistrictLedgerShownState,
-} from "./districtFieldOverlay.js";
+} from "../../../../../packages/client/locks/districtFieldOverlay.js";
 import {
   DISTRICT_TIMELINE_NOW_ID,
   buildDistrictTimeline,
   districtStageAtPosition,
   resolveDistrictTimelinePosition,
   timelineEventsOf,
-} from "./districtTimeline.js";
+} from "../../../../../packages/client/locks/districtTimeline.js";
 import { useAsOfRewind } from "./useAsOfRewind.js";
 import {
   allDistrictTierEventKeys,
@@ -81,13 +81,13 @@ import {
   type DistrictLedgerEventRow,
   type DistrictLedgerTeam,
   type DistrictStageFinality,
-} from "./districtLedgerRows.js";
+} from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { useDistrictEventArtifacts, useDistrictLedgerData } from "./useDistrictLedgerData.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
-import { districtMilestoneEvents } from "./districtMilestones.js";
-import { applyLedgerRangeState, districtRangeState, ledgerCutoffView, type LedgerRangeCall } from "./ledgerRangeState.js";
+import { districtMilestoneEvents } from "../../../../../packages/client/locks/districtMilestones.js";
+import { applyLedgerRangeState, districtRangeState, ledgerCutoffView, type LedgerRangeCall } from "../../../../../packages/client/locks/ledgerRangeState.js";
 import { ledgerRunProgress } from "./ledgerRunProgress.js";
-import { predictedCutoff, type LedgerCutoffView } from "./predictedCutoff.js";
+import { predictedCutoff, type LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 /** The text columns (Team, Status, Event). Other headers are centred. */
 const TEXT_COLUMN_INDEXES: ReadonlySet<number> = new Set([0, 1, 3]);

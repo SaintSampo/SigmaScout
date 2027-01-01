@@ -50,8 +50,8 @@ vi.mock("./useDistrictSimulationRun.js", () => ({
 vi.mock("../ribbon/AlgorithmSelect.js", () => ({ useAlgorithmVersion: () => "flight-test" }));
 
 import { useDistrictLedgerData, type UseDistrictLedgerDataOptions } from "./useDistrictLedgerData.js";
-import { buildDistrictLedgerRows, tierEvents, type DistrictEventDistributions, type DistrictStageFinality } from "./districtLedgerRows.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
+import { buildDistrictLedgerRows, tierEvents, type DistrictEventDistributions, type DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
 import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
 import { simulateDistrictEvent } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import { bracketRoundOfSet, bracketSetIdFor } from "../../../../../packages/core/districts/bracket.js";
