@@ -37,6 +37,29 @@ function manifestPreloadPlugin(artifactOrigin: string): Plugin {
   };
 }
 
+/**
+ * Preloads the Latin cut of Inter. The stylesheet names six cuts and the browser only learns
+ * which one it needs after it has parsed the CSS and laid out text, so the first paint would
+ * otherwise show the fallback font and then shift.
+ */
+function interPreloadPlugin(): Plugin {
+  return {
+    name: "sigmascout-inter-preload",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const font = Object.keys(ctx.bundle ?? {}).find((name) => /inter-latin-wght-normal-[^/]+\.woff2$/.test(name));
+        // No bundle in dev. A build with no such file should fail loudly, not ship without the hint.
+        if (font === undefined) {
+          if (ctx.bundle !== undefined) throw new Error("interPreloadPlugin: the build has no inter-latin-wght-normal woff2 file");
+          return [];
+        }
+        return [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${font}`, crossorigin: "" }, injectTo: "head" }];
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const artifactOrigin = loadEnv(mode, process.cwd(), "VITE_").VITE_ARTIFACT_ORIGIN ?? DEFAULT_ARTIFACT_ORIGIN;
 
@@ -66,6 +89,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       manifestPreloadPlugin(artifactOrigin),
+      interPreloadPlugin(),
     ],
     resolve: {
       // Keep the root workspace's copies of these out of the bundle as second instances.
