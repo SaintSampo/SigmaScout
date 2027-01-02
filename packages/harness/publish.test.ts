@@ -99,6 +99,7 @@ vi.mock("./r2Client.js", () => ({
 import { putObject } from "./r2Client.js";
 import { openTempCorpus, putKeys, puts, seasonEvent, seasonMatch, unplayedMatch, useTempCorpus } from "./publishTestKit.js";
 import { PresimReuseMismatchError, type PresimReuseRecord, type PresimReuseStore } from "./presimReuse.js";
+import { PUBLISHED_SEASONS } from "../wire/seasons.js";
 // A mutable copy of the ceilings, so the ceiling-gate tests can lower one and restore it.
 vi.mock("./publishBudget.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("./publishBudget.js")>();
@@ -3661,8 +3662,9 @@ describe("parseSeasonsRange — gapped list form", () => {
   // is absent, so a contiguous `2016-2026` must fail. 2027 is listed as a
   // roster-only season: events and rosters only, until
   // its game rules are registered.
-  it("the script/parser drift tripwire: package.json's publish:seasons --seasons argument parses to exactly the ten game seasons plus the roster-only 2027", () => {
-    const parsed = parseSeasonsRange(scriptFlag(publishSeasonsScript(), "seasons"));
+  it("publish:seasons names no season, and the derived list is exactly the ten game seasons plus the roster-only 2027", () => {
+    expect(publishSeasonsScript()).not.toMatch(/--seasons\b/);
+    const parsed = [...PUBLISHED_SEASONS];
     expect(parsed).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026, 2027]);
     expect(parsed, "2021 is a permanent exclusion — the at-home season has no conventional 3v3 matches").not.toContain(2021);
     for (const season of parsed) {
@@ -3684,7 +3686,7 @@ describe("parseSeasonsRange — gapped list form", () => {
     const presimFromSeason = Number.parseInt(presimValue, 10);
     expect(Number.isInteger(presimFromSeason), `--presim-from-season must be an integer year, got "${presimValue}"`).toBe(true);
 
-    const latestPublishedSeason = Math.max(...parseSeasonsRange(scriptFlag(script, "seasons")));
+    const latestPublishedSeason = Math.max(...PUBLISHED_SEASONS);
     expect(
       presimFromSeason,
       `--presim-from-season is ${presimFromSeason}, later than the latest season this same script publishes (${latestPublishedSeason}). ` +
