@@ -69,6 +69,11 @@ crons = ["* * * * *"]
 # has no way to answer it after the fact. Sampling stays at 1.0 because a
 # once-a-minute cron produces ~1,440 events/day, far too few for sampling to
 # save anything worth the blind spots it would create.
+# The first tick after a seed prices every posted schedule at once. A simulated week of 38
+# events made 9,136 subrequests in that tick, just under the paid plan default of 10,000.
+[limits]
+subrequests = 50000
+
 [observability]
 enabled = true
 head_sampling_rate = 1.0

@@ -438,6 +438,27 @@ describe("the roster pass", () => {
     expect(d1.eventCursors.get(EVENT_KEY)?.roster_etag ?? null).toBeNull();
   });
 
+  it("asks about a roster it already has only every fifth minute, and a webhook tick always asks", async () => {
+    const r2 = new FakeR2Bucket();
+    const d1 = new FakeD1Database();
+    const env = makeEnv(makeManifests(), d1, r2);
+    seedZeroTeamEventArtifact(r2);
+    matchPoll = "304";
+    rosterPoll = { teams: [], etag: "roster-etag-empty" };
+    vi.stubGlobal("fetch", makeTbaFetchStub());
+    const MINUTE = 60_000;
+
+    // No roster yet: asked at once, whatever the minute.
+    expect((await runTick(env, { nowMs: NOW_MS + MINUTE })).rostersPolled).toBe(1);
+    expect(d1.eventCursors.get(EVENT_KEY)?.roster_etag).toBe("roster-etag-empty");
+
+    const polled: number[] = [];
+    for (let minute = 2; minute <= 10; minute++) polled.push((await runTick(env, { nowMs: NOW_MS + minute * MINUTE })).rostersPolled);
+    expect(polled).toEqual([0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+    expect((await runTick(env, { nowMs: NOW_MS + 11 * MINUTE, onlyEventKeys: [EVENT_KEY], trigger: "webhook" })).rostersPolled).toBe(1);
+  });
+
   it("a 200 with an empty roster writes the etag and nothing else", async () => {
     const r2 = new FakeR2Bucket();
     const d1 = new FakeD1Database();

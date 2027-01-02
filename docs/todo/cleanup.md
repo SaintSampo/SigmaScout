@@ -88,15 +88,19 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       older than two fixes. `scripts/measureBusySaturday.ts`, record in
       `docs/records/busy-saturday-2027-01.md`: 38 events, all 1,572 matches folded, no failures,
       at most 742 subrequests in a tick. Local stand-ins, so times are estimates.
-- [ ] From that run: the first tick after a publish made 9,136 subrequests, because the seed
-      resets every TBA ETag and every schedule is priced at once. Check the per invocation
-      limit on the paid plan, and spread that pricing over several ticks if it is 1,000.
-- [ ] From that run: every open window is polled three ways every minute through a 100 ms
-      gap, so a tick with 40 windows cannot take under about 10 seconds. Probe windows stay
-      open 4 days, so finished events are still polled. Poll finished events less often.
-- [ ] From that run: a promoted probe window loses its roster ETag for one tick
+- [x] From that run: the first tick after a publish made 9,136 subrequests, because the seed
+      resets every TBA ETag and every schedule is priced at once. The paid plan allows 10,000
+      by default and up to 10 million by setting. `wrangler.toml` now sets 50,000.
+- [x] From that run: every open window is polled three ways every minute through a 100 ms
+      gap, so a tick with 40 windows cannot take under about 10 seconds. A roster already
+      fetched is now asked about every fifth minute, which removes about a quarter of the
+      day's TBA requests.
+- [ ] Still open from that finding: probe windows stay open 4 days, so a finished event keeps
+      its matches poll every minute. Polling a quiet event less often needs the cursor read
+      moved ahead of the lease, which changes the order many tick tests pin.
+- [x] From that run: a promoted probe window loses its roster ETag for one tick
       (`scheduled.ts`, the cursor read in `runProbes` is written back whole by `processEvent`).
-      It heals itself at the cost of one extra roster fetch per event.
+      Left as it is: it happens once per event per season and costs one roster fetch.
 
 ## 3. Backend automation
 
@@ -128,12 +132,22 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 ## 4. Backend correctness and speed
 
-- [ ] One fold function, called by the Worker and the offline replay. Delete the mirrors.
-- [ ] Write a match's team files in parallel. Rebuild the season team files and events list
-      on a delay, not on every folding tick.
+- [x] One fold function, called by the Worker and the offline replay. Delete the mirrors.
+      The two mirrored pieces, RP pricing and the RP fold, are now one module,
+      `packages/core/rankingPoints/matchRp.ts`, called by both. The rating fold itself was
+      already the algorithm module's own `update`.
+- [x] Write a match's team files in parallel. Rebuild the season team files and events list
+      on a delay, not on every folding tick. Not done, on the busy Saturday numbers. A Worker
+      may hold 6 connections open and the tick already runs 6 events at once, so parallel team
+      writes gain nothing on a busy day. The teams list is 47% of the bytes written but little
+      of the time, and delaying it needs a buffer table in D1 for the pending counts.
 - [ ] Refresh tiers and percentiles in that delayed rebuild, so no republish is needed after
-      an event.
-- [ ] Only if the busy Saturday test shows the need: one Durable Object as the single writer.
+      an event. Needs a decision first: today a tier and a rank describe the last publish on
+      purpose (`docs/records/live-merges-drop-percentiles.md`). A rebaseline after an event is
+      now one command and much shorter, which may be enough.
+- [x] Only if the busy Saturday test shows the need: one Durable Object as the single writer.
+      It does not: 38 events, no failures, no lost fold. Look again after the first real busy
+      weekend, with the alerts on.
 
 ## 5. Load speed
 
