@@ -84,8 +84,19 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] Rewrite `docs/worker-operations.md` as a runbook of about 300 lines. Remove
       `publish:stubs` and `publish:live-windows`, which do not exist, and fix the deploy order.
       374 lines, down from 2,313. Five dated records still cite sections that are gone.
-- [ ] Measure one simulated busy Saturday (30 or more events). The only busy day numbers are
-      older than two fixes.
+- [x] Measure one simulated busy Saturday (30 or more events). The only busy day numbers are
+      older than two fixes. `scripts/measureBusySaturday.ts`, record in
+      `docs/records/busy-saturday-2027-01.md`: 38 events, all 1,572 matches folded, no failures,
+      at most 742 subrequests in a tick. Local stand-ins, so times are estimates.
+- [ ] From that run: the first tick after a publish made 9,136 subrequests, because the seed
+      resets every TBA ETag and every schedule is priced at once. Check the per invocation
+      limit on the paid plan, and spread that pricing over several ticks if it is 1,000.
+- [ ] From that run: every open window is polled three ways every minute through a 100 ms
+      gap, so a tick with 40 windows cannot take under about 10 seconds. Probe windows stay
+      open 4 days, so finished events are still polled. Poll finished events less often.
+- [ ] From that run: a promoted probe window loses its roster ETag for one tick
+      (`scheduled.ts`, the cursor read in `runProbes` is written back whole by `processEvent`).
+      It heals itself at the cost of one extra roster fetch per event.
 
 ## 3. Backend automation
 
