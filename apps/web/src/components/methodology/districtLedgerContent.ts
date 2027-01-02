@@ -159,7 +159,7 @@ export const STATUS_ROWS: readonly { readonly kind: StatusKind; readonly label: 
   { kind: "locked", label: DISTRICT_LEDGER_STATUS_LABELS.locked, body: "In, whatever happens. Too few rivals can still pass the team or take its place.", guarantee: true },
   { kind: "inRange", label: DISTRICT_LEDGER_STATUS_LABELS.inRange, body: "The team's predicted total is at or above the predicted cutoff.", guarantee: false },
   { kind: "outOfRange", label: DISTRICT_LEDGER_STATUS_LABELS.outOfRange, body: "The team's predicted total is below the predicted cutoff.", guarantee: false },
-  { kind: "lockedOut", label: DISTRICT_LEDGER_STATUS_LABELS.lockedOut, body: "Out, whatever happens. The team cannot reach a place.", guarantee: true },
+  { kind: "lockedOut", label: DISTRICT_LEDGER_STATUS_LABELS.lockedOut, body: "Out on points. The team can still get in if teams ahead of it decline.", guarantee: false },
 ];
 
 /** The schematic strip: a district sorted by points, best first. */
@@ -173,7 +173,7 @@ export const STATUS_STRIP: readonly { readonly kind: StatusKind; readonly teams:
 export const STATUS_STRIP_LABEL = "A district sorted by points, best first. The dashed line is the predicted cutoff.";
 
 export const STATUS_NOTES: readonly string[] = [
-  `${DISTRICT_LEDGER_STATUS_LABELS.locked} and ${DISTRICT_LEDGER_STATUS_LABELS.lockedOut} are guarantees. No prediction ever moves them.`,
+  `Only ${DISTRICT_LEDGER_STATUS_LABELS.locked} is a guarantee. ${DISTRICT_LEDGER_STATUS_LABELS.lockedOut} means out on points: teams ahead can still decline. No prediction ever moves either status.`,
   "A place an award can still claim is held back until that award is posted, so a team is never Locked on it.",
 ];
 

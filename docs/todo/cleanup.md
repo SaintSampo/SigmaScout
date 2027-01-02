@@ -207,5 +207,6 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] Fix the 178 against 177 example in step 2 of How it works. The example now uses the
       live SPR 13.0 numbers and its rows add up. After an SPR version change run
       `npx tsx scripts/refreshHowItWorksExample.ts`.
-- [ ] Decide one sentence: the district points page says "Locked and Out are guarantees",
-      and the Locks page says "Only Locked is a guarantee".
+- [x] Decide one sentence: the district points page says "Locked and Out are guarantees",
+      and the Locks page says "Only Locked is a guarantee". Only Locked is. Any number of
+      teams ahead can decline, so Out means out on points.

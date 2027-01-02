@@ -246,7 +246,7 @@ export function LocksStats({
     <div data-testid="locks-stats" className="grid grid-cols-3 gap-[var(--spacing-sm)] lg:grid-cols-[repeat(3,minmax(0,0.7fr))_minmax(0,1.9fr)]">
       <Stat testId="locks-count-locked" label="Locked in" value={lockedOnPoints} unit={lockedUnit} note={lockedNote} tone="locked" />
       <Stat testId="locks-count-open" label={LOCKS_GROUP_LABELS.open} value={counts.open} unit="teams" note="can still get in" />
-      <Stat testId="locks-count-out" label={LOCKS_GROUP_LABELS.out} value={counts.out} unit="teams" note="cannot get in" tone="muted" />
+      <Stat testId="locks-count-out" label={LOCKS_GROUP_LABELS.out} value={counts.out} unit="teams" note="out on points" tone="muted" />
       <Surface className={`col-span-3 lg:col-span-1 ${cutoffCard}`}>
         <CutoffStatLine cutoff={cutoff} />
       </Surface>

@@ -114,9 +114,9 @@ describe("districtLedgerContent structure", () => {
     expect(DISTRICT_LEDGER_PAGE_TITLE).not.toMatch(/[.*+?^${}()|[\]\\]/);
   });
 
-  it("names the four statuses in ledger order and marks only the two guarantees", () => {
+  it("names the four statuses in ledger order and marks Locked as the only guarantee", () => {
     expect(STATUS_ROWS.map((row) => row.label)).toEqual(["Locked", "In range", "Out of range", "Out"]);
-    expect(STATUS_ROWS.filter((row) => row.guarantee).map((row) => row.kind)).toEqual(["locked", "lockedOut"]);
+    expect(STATUS_ROWS.filter((row) => row.guarantee).map((row) => row.kind)).toEqual(["locked"]);
     expect(STATUS_STRIP.map((segment) => segment.kind)).toEqual(STATUS_ROWS.map((row) => row.kind));
   });
 });

@@ -95,7 +95,7 @@ export const READING_LOCKS_ROWS: readonly (ReadingRow & { readonly chip: string 
   { chip: "locked", term: STATUS.locked, meaning: "In, whatever happens." },
   { chip: "in-range", term: STATUS.inRange, meaning: "The predicted total is at or above the predicted cutoff." },
   { chip: "out-of-range", term: STATUS.outOfRange, meaning: "The predicted total is below the predicted cutoff." },
-  { chip: "locked-out", term: STATUS.lockedOut, meaning: "The team cannot reach a place." },
+  { chip: "locked-out", term: STATUS.lockedOut, meaning: "Out on points. The team can still get in if teams ahead of it decline." },
 ];
 
 /** Each look a circle can have. `dot` is the `.bonus-dot` modifier that draws it. */
