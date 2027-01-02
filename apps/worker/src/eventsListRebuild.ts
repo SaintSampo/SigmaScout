@@ -17,6 +17,7 @@ import { readArtifactObject, writeArtifactObject } from "./artifactWriter.js";
 import type { Stamp } from "./artifactMerge.js";
 import type { SubrequestCounter } from "./subrequestCounter.js";
 import type { Env } from "./env.js";
+import { logFailure } from "./alerts.js";
 
 /** As in `scheduled.ts`, which cannot be imported without a cycle. */
 const ERROR_MESSAGE_MAX = 300;
@@ -123,7 +124,7 @@ export async function runEventsListRebuild(
       await writeArtifactObject(env, counter, "events", params, candidate);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(JSON.stringify({ msg: "events-list-rebuild-failed", algorithmId, season, error: message.slice(0, ERROR_MESSAGE_MAX) }));
+      logFailure("events-list-rebuild-failed", { algorithmId, season, error: message.slice(0, ERROR_MESSAGE_MAX) });
     }
   }
 }

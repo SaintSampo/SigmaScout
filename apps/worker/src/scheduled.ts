@@ -106,6 +106,7 @@ import { deriveLivePhaseFacts } from "./eventPhase.js";
 import { NO_OFFICIAL_DATA, readOpenWindowCursors, runLiveEventPass, type LiveEventPassResult } from "./liveEventPass.js";
 import { refreshCalendar } from "./calendar.js";
 import type { Env } from "./env.js";
+import { logFailure, raiseAlerts } from "./alerts.js";
 
 /** Stored as JSON in the `TICK_META_EVENT_KEY` cursor row, so a field can be added without a migration. */
 interface TickMeta {
@@ -766,7 +767,7 @@ async function runProbes(env: Env, counter: SubrequestCounter, tbaCtx: TbaClient
       promoted.set(eventKey, { cursor: preflight.cursor, etag: preflight.etag, matches: preflight.matches, ...(preflight.lastModified !== undefined ? { lastModified: preflight.lastModified } : {}) });
     } catch (err) {
       eventsFailed++;
-      console.warn(JSON.stringify({ msg: "probe-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+      logFailure("probe-failed", { eventKey, error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -843,15 +844,12 @@ async function runScheduleOnlyPricing(
     } catch (error) {
       // Rethrow. `upcoming: []` would tell the event page the schedule is over.
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(
-        JSON.stringify({
-          msg: "upcoming-pricing-failed",
-          eventKey,
-          algorithmId,
-          upcoming: upcoming.length,
-          error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
-        })
-      );
+      logFailure("upcoming-pricing-failed", {
+        eventKey,
+        algorithmId,
+        upcoming: upcoming.length,
+        error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
+      });
       throw error;
     }
 
@@ -1048,7 +1046,7 @@ async function runRosterPass(
         await writeEventRosterEtag(env.DB, eventKey, poll.etag ?? null, nowIso);
       }
     } catch (err) {
-      console.warn(JSON.stringify({ msg: "roster-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+      logFailure("roster-failed", { eventKey, error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -1146,7 +1144,7 @@ async function processEvent(
       await runLateBreakdownBackfill(env, counter, algorithmModules, window, rawMatches, orderedMatchKeys, cursor, approxStartDateIso, stamp, live, locks.team);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(JSON.stringify({ msg: "late-breakdown-backfill-failed", eventKey, error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+      logFailure("late-breakdown-backfill-failed", { eventKey, error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
       live.ingest.failure(eventKey, "breakdown-backfill", error);
     }
 
@@ -1402,7 +1400,7 @@ async function processEvent(
     }
   } catch (err) {
     // Log it, or the failure is invisible: the tick still reports ok.
-    console.error(JSON.stringify({ msg: "event-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+    logFailure("event-failed", { eventKey, error: err instanceof Error ? err.message : String(err) }, "error");
     live.ingest.failure(eventKey, "event", err);
     return { status: "failed" };
   }
@@ -1472,15 +1470,12 @@ async function runPhaseBAndReport(
       } catch (error) {
         // Rethrow. `upcoming: []` would tell the event page the schedule is over.
         const message = error instanceof Error ? error.message : String(error);
-        console.warn(
-          JSON.stringify({
-            msg: "upcoming-pricing-failed",
-            eventKey,
-            algorithmId,
-            upcoming: scheduledInputs.length,
-            error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
-          })
-        );
+        logFailure("upcoming-pricing-failed", {
+          eventKey,
+          algorithmId,
+          upcoming: scheduledInputs.length,
+          error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
+        });
         throw error;
       }
 
@@ -1580,7 +1575,7 @@ async function runPhaseBAndReport(
     live.ingest.eventPublished(eventKey);
   } catch (phaseBError) {
     // State already advanced, so log and carry on.
-    console.warn(JSON.stringify({ msg: "phase-b-failed", eventKey, error: (phaseBError instanceof Error ? phaseBError.message : String(phaseBError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+    logFailure("phase-b-failed", { eventKey, error: (phaseBError instanceof Error ? phaseBError.message : String(phaseBError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
     live.ingest.failure(eventKey, "phase-b", phaseBError);
   }
 
@@ -1602,7 +1597,7 @@ async function runPhaseBAndReport(
         })
       );
     } catch (asOfError) {
-      console.warn(JSON.stringify({ msg: "asof-write-failed", eventKey, algorithmId, error: (asOfError instanceof Error ? asOfError.message : String(asOfError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+      logFailure("asof-write-failed", { eventKey, algorithmId, error: (asOfError instanceof Error ? asOfError.message : String(asOfError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
     }
   }
 
@@ -2078,7 +2073,16 @@ export default {
     const startedMs = Date.now();
     // Hourly, beside the tick: the calendar only changes windows hours away.
     if (new Date(controller.scheduledTime).getUTCMinutes() === 0) ctx.waitUntil(refreshCalendar(env));
-    ctx.waitUntil(reportTick(runTick(env), startedMs));
+    const hourly = new Date(controller.scheduledTime).getUTCMinutes() === 0;
+    const tick = runTick(env);
+    ctx.waitUntil(reportTick(tick, startedMs));
+    // Beside the report, never inside it: the alert pass must not change what the dashboard records.
+    ctx.waitUntil(
+      tick.then(
+        (result) => raiseAlerts(env, { ok: true, result }, { hourly }),
+        (error: unknown) => raiseAlerts(env, { ok: false, error: error instanceof Error ? error.message : String(error) }, { hourly })
+      )
+    );
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return handleTbaWebhook(request, env, ctx, { runTick });

@@ -10,6 +10,7 @@
  */
 import type { D1Database } from "@cloudflare/workers-types";
 import type { LivePhaseFacts } from "./eventPhase.js";
+import { logFailure } from "./alerts.js";
 
 /** Rows older than this are pruned when an event completes. */
 export const INGEST_LOG_RETENTION_DAYS = 60;
@@ -228,7 +229,7 @@ export async function flushIngestLog(db: D1Database, buffer: IngestLogBuffer): P
     await db.prepare(INGEST_LOG_INSERT_SQL).bind(JSON.stringify(rows)).run();
     return rows.length;
   } catch (error) {
-    console.warn(JSON.stringify({ msg: "ingest-log-flush-failed", rows: rows.length, error: truncatedMessage(error) }));
+    logFailure("ingest-log-flush-failed", { rows: rows.length, error: truncatedMessage(error) });
     return 0;
   }
 }

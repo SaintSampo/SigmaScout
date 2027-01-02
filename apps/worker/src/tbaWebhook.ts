@@ -17,6 +17,7 @@ import { z } from "zod";
 import type { RunTickDeps, TickResult } from "./scheduled.js";
 import type { Env } from "./env.js";
 import { reportTick } from "./tickLog.js";
+import { markWebhookAccepted } from "./alerts.js";
 
 export const TBA_WEBHOOK_PATH = "/tba-webhook";
 
@@ -133,14 +134,14 @@ export async function handleTbaWebhook(request: Request, env: Env, ctx: Executio
     if (!data.success) return rejected(400, "Bad request", "event_key");
     const eventKey = data.data.event_key;
     console.log(JSON.stringify({ msg: "tba-webhook-accepted", messageType, eventKey }));
-    ctx.waitUntil(
-      reportTick(
-        deps.runTick(env, { onlyEventKeys: [eventKey], trigger: "webhook", deadlineMs: startedMs + WEBHOOK_TICK_DEADLINE_MS }),
-        startedMs,
-        { trigger: "webhook", eventKey },
-        now
-      )
+    const report = reportTick(
+      deps.runTick(env, { onlyEventKeys: [eventKey], trigger: "webhook", deadlineMs: startedMs + WEBHOOK_TICK_DEADLINE_MS }),
+      startedMs,
+      { trigger: "webhook", eventKey },
+      now
     );
+    // The mark lets the alert pass tell a quiet day from webhooks that stopped arriving.
+    ctx.waitUntil(Promise.all([report, markWebhookAccepted(env.DB, startedMs)]).then(() => undefined));
     return jsonResponse({ accepted: true });
   }
 

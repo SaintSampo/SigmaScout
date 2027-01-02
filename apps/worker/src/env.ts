@@ -18,4 +18,6 @@ export interface Env {
    * deploy time `--var` override may not carry it: unset falls back to `DEFAULT_LIVE_ALGORITHM_IDS`.
    */
   readonly LIVE_ALGORITHM_IDS?: string;
+  /** Secret. Where `alerts.ts` posts. Unset, alerts are only logged. */
+  readonly ALERT_WEBHOOK_URL?: string;
 }

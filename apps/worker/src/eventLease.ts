@@ -6,6 +6,7 @@
  * Worker safe: no zod at runtime, no Node built in.
  */
 import type { D1Database } from "@cloudflare/workers-types";
+import { logFailure } from "./alerts.js";
 
 /** The Workers cron wall time ceiling, so an older row belongs to a killed tick. */
 export const EVENT_LEASE_TTL_MS = 15 * 60 * 1000;
@@ -77,7 +78,7 @@ export async function releaseEventLeases(db: D1Database, tickId: string): Promis
   try {
     await db.prepare(EVENT_LEASE_RELEASE_SQL).bind(tickId).run();
   } catch (error) {
-    console.warn(JSON.stringify({ msg: "event-lease-release-failed", tickId, error: truncatedMessage(error) }));
+    logFailure("event-lease-release-failed", { tickId, error: truncatedMessage(error) });
   }
 }
 
@@ -104,6 +105,6 @@ export async function releaseFoldLease(db: D1Database, tickId: string): Promise<
   try {
     await db.prepare(EVENT_LEASE_RELEASE_KEY_SQL).bind(FOLD_LEASE_KEY, tickId).run();
   } catch (error) {
-    console.warn(JSON.stringify({ msg: "fold-lease-release-failed", tickId, error: truncatedMessage(error) }));
+    logFailure("fold-lease-release-failed", { tickId, error: truncatedMessage(error) });
   }
 }

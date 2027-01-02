@@ -28,6 +28,7 @@ import { sortEventKeys, type SubrequestCounter } from "./subrequestCounter.js";
 import { EVENT_CONCURRENCY, mapWithConcurrency } from "./boundedConcurrency.js";
 import { pollEventAlliances, pollEventRankings, type TbaClientContext } from "./tbaPoll.js";
 import type { Env } from "./env.js";
+import { logFailure } from "./alerts.js";
 
 /** D1 allows 100 bound parameters per statement; 90 keys per read leaves headroom. */
 const CURSOR_READ_KEYS_PER_STATEMENT = 90;
@@ -104,7 +105,7 @@ function alliancesProjection(artifact: EventArtifact): string {
 }
 
 function warnOfficialDataFailed(eventKey: string, endpoint: string, error: unknown): void {
-  console.warn(JSON.stringify({ msg: "official-data-failed", endpoint, eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+  logFailure("official-data-failed", { endpoint, eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
 }
 
 export async function runLiveEventPass(env: Env, counter: SubrequestCounter, options: LiveEventPassOptions): Promise<LiveEventPassResult> {
@@ -271,7 +272,7 @@ export async function runLiveEventPass(env: Env, counter: SubrequestCounter, opt
         await env.DB.prepare(INGEST_LOG_PRUNE_SQL).bind(cutoff).run();
       }
     } catch (error) {
-      console.warn(JSON.stringify({ msg: "live-event-pass-failed", eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+      logFailure("live-event-pass-failed", { eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
       live.ingest.failure(eventKey, "live-event-pass", error);
     }
   });

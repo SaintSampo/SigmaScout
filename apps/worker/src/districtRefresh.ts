@@ -66,6 +66,7 @@ import { readEventCursors, writeEventCursor, type EventCursor } from "./stateSto
 import type { SubrequestCounter } from "./subrequestCounter.js";
 import { pollDistrictRankings, pollEventAwards, type TbaClientContext, type TbaConditionalBody } from "./tbaPoll.js";
 import type { Env } from "./env.js";
+import { logFailure } from "./alerts.js";
 
 /**
  * District and event key shapes. Keys become TBA URL segments and R2 or D1 keys, so they are checked
@@ -270,7 +271,7 @@ export async function runDistrictRefresh(env: Env, counter: SubrequestCounter, t
   try {
     cursors = await readCursorRows(env.DB, counter, cursorKeys);
   } catch (err) {
-    console.warn(JSON.stringify({ msg: "district-cursor-read-failed", districts: due.size, error: err instanceof Error ? err.message : String(err) }));
+    logFailure("district-cursor-read-failed", { districts: due.size, error: err instanceof Error ? err.message : String(err) });
     return { districtsConsidered: due.size, districtsRefreshed: 0, districtsUnchanged: 0, districtsFailed: due.size };
   }
 
@@ -332,7 +333,7 @@ export async function runDistrictRefresh(env: Env, counter: SubrequestCounter, t
           awardsPoll = await pollEventAwards(tbaCtx, eventKey, cachedEtag);
         } catch (err) {
           awardsFailed.add(eventKey);
-          console.warn(JSON.stringify({ msg: "district-awards-poll-failed", districtKey, eventKey, reason: err instanceof Error ? err.message : String(err) }));
+          logFailure("district-awards-poll-failed", { districtKey, eventKey, reason: err instanceof Error ? err.message : String(err) });
           return;
         }
         if (awardsPoll.status === "not-modified") {
@@ -342,7 +343,7 @@ export async function runDistrictRefresh(env: Env, counter: SubrequestCounter, t
         const parsed = tbaEventAwardsResponseSchema.safeParse(awardsPoll.body);
         if (!parsed.success) {
           awardsFailed.add(eventKey);
-          console.warn(JSON.stringify({ msg: "district-awards-poll-failed", districtKey, eventKey, reason: "the awards response failed the schema" }));
+          logFailure("district-awards-poll-failed", { districtKey, eventKey, reason: "the awards response failed the schema" });
           return;
         }
         // A `null` body is TBA's "no awards structure yet": an empty list.
@@ -530,7 +531,7 @@ export async function runDistrictRefresh(env: Env, counter: SubrequestCounter, t
       console.log(JSON.stringify({ msg: "district-refreshed", districtKey, bytes, teams: candidate.teams.length }));
     } catch (err) {
       districtsFailed++;
-      console.warn(JSON.stringify({ msg: "district-refresh-failed", districtKey, error: err instanceof Error ? err.message : String(err) }));
+      logFailure("district-refresh-failed", { districtKey, error: err instanceof Error ? err.message : String(err) });
     }
   }
 
