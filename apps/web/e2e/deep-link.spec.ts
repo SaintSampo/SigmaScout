@@ -104,7 +104,7 @@ test.describe("Events deep link (year, algorithm, filter)", () => {
       const rowCount = await rows.count();
       expect(rowCount).toBeGreaterThan(0);
       for (let i = 0; i < rowCount; i++) {
-        await expect(rows.nth(i).locator(".event-chip")).toHaveText("Week 4");
+        await expect(rows.nth(i).locator(".chip")).toHaveText("Week 4");
         await expect(rows.nth(i).getByTestId("events-row-district")).toHaveText("New England");
       }
     } finally {

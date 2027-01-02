@@ -126,7 +126,7 @@ describe("MatchTable", () => {
       );
       const resultCell = screen.getByTestId("result-m1");
       expect(resultCell.textContent).toBe("");
-      expect(resultCell.querySelector(".result-chip")).toBeNull();
+      expect(resultCell.querySelector(".chip")).toBeNull();
       // The second robot reads `5199B`, never the raw key, and is not a link: it has no team page.
       const secondRobot = screen.getByTestId("team-unlinked-frc5199B");
       expect(secondRobot.textContent).toBe("5199B");
@@ -471,7 +471,7 @@ describe("MatchTable", () => {
       />);
     const confidence = screen.getByTestId("confidence-m1");
     const chip = within(confidence).getByText("Blue");
-    expect(chip.className).toContain("alliance-chip--blue");
+    expect(chip.className).toContain("chip--blue");
   });
 
   it("renders matches in the exact order passed, never re-sorted", () => {
@@ -780,10 +780,8 @@ describe("Header and body column order", () => {
     const headers = screen.getAllByRole("columnheader");
     const predictionHeader = headers[3];
     expect(predictionHeader?.classList.contains("match-table-rule")).toBe(true);
-    // tailwind-merge drops `text-role-label` when it shares a `cn()` call with
-    // the arbitrary muted text colour, and the header then renders at body
-    // size in primary ink. The rule class must never cost the header its type role.
-    expect(predictionHeader?.classList.contains("text-role-label")).toBe(true);
+    // The rule class must never cost the header the shared table head style.
+    expect(predictionHeader?.classList.contains("th-cell-label")).toBe(true);
     for (const header of headers) {
       if (header !== predictionHeader) {
         expect(header.classList.contains("match-table-rule")).toBe(false);

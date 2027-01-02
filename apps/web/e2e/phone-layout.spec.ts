@@ -85,7 +85,7 @@ test.describe("lists in place of tables", () => {
       // Each team is one row with its status beside its name. A tap opens its small table of points.
       const firstRow = page.getByTestId("ledger-list-row").first();
       await expect(firstRow).toBeVisible();
-      await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
+      await expect(firstRow.locator(".chip")).toBeVisible();
       await expect(list.getByText("Qual", { exact: true })).toHaveCount(0);
       await firstRow.getByTestId("ledger-list-toggle").click();
       await expect(firstRow.getByText("Qual", { exact: true })).toBeVisible();

@@ -17,7 +17,7 @@ import { MetricValue } from "@/components/MetricValue";
 import { TotalSigmaValue, totalColumnHeader, totalColumnWidth } from "@/components/TotalSigmaValue";
 import { EmptyState, RosterRatingsNote } from "@/components/StateViews";
 import { SkeletonRows } from "@/components/Skeletons";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TierKeyRow } from "@/components/team/TierKeyRow";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import {
@@ -376,8 +376,8 @@ export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string;
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">
       {!rosterOnly && <TierKeyRow />}
-      <div className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
+      <Surface className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+        <Table bare style={{ borderCollapse: "separate", borderSpacing: 0 }}>
           <TableHeader>
             <TableRow>
               {headers.map((label) => (
@@ -390,8 +390,8 @@ export function TeamsTabSkeleton({ algorithmId, season }: { algorithmId: string;
           <TableBody>
             <SkeletonRows rows={TEAMS_SKELETON_ROW_COUNT} columns={headers.length} />
           </TableBody>
-        </table>
-      </div>
+        </Table>
+      </Surface>
     </div>
   );
 }
@@ -481,12 +481,12 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
         <TeamsPhoneRows rows={sortedRows} season={season} algorithm={algorithmId as PublishedAlgorithmId} tierCuts={artifact.tierCuts} rosterOnly={rosterOnly} ratingsSeason={ratingsSeason} sortKey={activeSort?.key} sortKeys={[...visibleSortableIds]} onSortChange={(key) => setSort(key === "rank" ? null : { key, dir: "desc" })} />
       )}
       {!isNarrow && (
-      <div data-testid="teams-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-        <table
+      <Surface data-testid="teams-table-scroll" className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+        <Table
+          bare
           style={{
             // `fixed` keeps every column at its declared size.
             tableLayout: "fixed",
-            width: "100%",
             minWidth: table.getTotalSize(),
             borderCollapse: "separate",
             borderSpacing: 0,
@@ -552,8 +552,8 @@ export function TeamsTab({ artifact, algorithmId, season }: TeamsTabProps) {
               </TableRow>
             ))}
           </TableBody>
-        </table>
-      </div>
+        </Table>
+      </Surface>
       )}
     </div>
   );

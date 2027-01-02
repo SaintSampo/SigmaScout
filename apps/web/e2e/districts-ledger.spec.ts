@@ -386,7 +386,7 @@ test.describe("District Locks, 390px", () => {
     // Each team is one row with its status. A tap opens its points for each event.
     const firstRow = rows.first();
     await expect(firstRow).toHaveAttribute("data-group", "locked");
-    await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
+    await expect(firstRow.locator(".chip")).toBeVisible();
     await expect(list.getByText("Qual", { exact: true })).toHaveCount(0);
     await firstRow.getByTestId("ledger-list-toggle").click();
     await expect(firstRow.getByText("Qual", { exact: true })).toBeVisible();

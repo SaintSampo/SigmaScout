@@ -170,10 +170,10 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] One card, one table, one chip, one button, one `X ± Y` component. Done in the shared
       parts and in teams, events, compare, methodology, search and the ribbon. Two one-offs
       kept on purpose: the virtualised teams table and the tiered `X ± Y` table cell.
-- [ ] Finish that in the Locks, team, event and match code, which still carry their own
-      markup: raw `data-card` where `Surface` fits, `.event-chip`, `.lock-status-chip`,
-      `.locks-picker-pill`, `.alliance-chip` and `.result-chip` where `StatusChip` fits, raw
-      `<table>` shells, two hand printed `±`, and about 40 pixel text sizes in `districts/`.
+- [x] Finish that in the Locks, team, event and match code. Every card, chip, table shell
+      and `±` there now goes through the shared part, and no pixel text size is left. Kept by
+      hand, because no shared part has their shape: the Locks week and event step cards, the
+      stepper dots, the blue number cells and the show more links.
 - [x] Locks: one row per team (rank, team, status with chance, earned, likely range). Tap for
       detail. Rewind behind a button. One line of counts. Open on the teams near the cutoff.
       Built for the phone list. The desktop table keeps its shape and locked teams stay
@@ -190,10 +190,12 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [ ] Champ Locks counts that disagree. FIRST Michigan: the "Locked 84" pill against "83 of
       83 places, plus 2 prequalified" (the pill counts table rows, the card counts teams).
       Pacific Northwest: a finished season reads "20 of 21 places" and "2 still open".
-- [ ] Small things seen and left: the match page prints the match name twice on a phone; the
+- [ ] Small things seen and left: the
       header line wraps mid phrase on a phone ("The Blue / Alliance"); an unofficial event row
       is grey text at about 2.6 to 1 contrast; the rewound Champ Locks Source column wraps to
-      four lines; compare and the Simulation tab print ranges with an en dash.
+      four lines; compare and the Simulation tab print ranges with an en dash; desktop says
+      Win and Loss where the phone says Won and Lost; the probe scripts in `apps/web/reports`
+      still look for `.lock-status-chip`.
 - [ ] Run the deployed site Playwright specs after this reaches `main`. Several were updated
       to the new wording and layout and none could be run before a deploy.
 

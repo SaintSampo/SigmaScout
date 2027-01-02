@@ -20,6 +20,7 @@
  */
 import { payoutPercentiles } from "../../../../../packages/core/districts/pointSummary.js";
 import { Link } from "@tanstack/react-router";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { TableCell } from "@/components/ui/table";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import {
@@ -54,6 +55,7 @@ import {
   districtLedgerRangeWords,
 } from "./districtLedgerCopy.js";
 import type { LedgerRunProgress } from "./ledgerRunProgress.js";
+import { LockStatusChip } from "./LockStatusChip.js";
 import {
   districtPlayoffBestGuess,
   districtSelectionHeadline,
@@ -81,21 +83,6 @@ export const UNAVAILABLE_CELL_CLASS = "district-ledger-cell--unavailable";
 
 /** The first column. It scrolls with the table; it is not pinned. */
 const TEAM_CELL_CLASS = "bg-[var(--color-bg-surface)] align-middle";
-
-/** The status word always shows beside the colour. */
-const STATUS_CHIP_MODIFIER: Record<DistrictLedgerShownStatusKey, string> = {
-  prequalified: "lock-status-chip--prequalified",
-  locked: "lock-status-chip--locked",
-  // Styled by the Out of range rule in `theme.css`.
-  declined: "lock-status-chip--declined",
-  inRange: "lock-status-chip--in-range",
-  outOfRange: "lock-status-chip--out-of-range",
-  lockedOut: "lock-status-chip--locked-out",
-};
-
-export function statusChipClass(status: DistrictLedgerShownStatusKey): string {
-  return `lock-status-chip ${STATUS_CHIP_MODIFIER[status]}`;
-}
 
 /** Declined sits outside `DISTRICT_LEDGER_STATUS_LABELS` because tests iterate that record and Declined shows only on the Live view. */
 function shownStatusLabel(status: DistrictLedgerShownStatusKey): string {
@@ -133,10 +120,11 @@ export function StatusBadge({ status, chanceLine, awardLabel, placeholder }: Omi
   if (placeholder !== undefined) {
     return (
       <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
-        <span className="lock-status-chip lock-status-chip--withheld" title={placeholder.description}>
+        {/* A fixed least width, so the cell does not resize when the call lands. */}
+        <StatusChip tone="outline" className="min-w-[5.5rem] justify-center" title={placeholder.description}>
           {placeholder.label}
           <span className="sr-only">. {placeholder.description}</span>
-        </span>
+        </StatusChip>
       </div>
     );
   }
@@ -160,7 +148,7 @@ export function StatusBadge({ status, chanceLine, awardLabel, placeholder }: Omi
   }
   return (
     <div className="flex flex-col items-start gap-[var(--spacing-xs)]">
-      <span className={statusChipClass(status.status)}>{status.byAward ? (awardLabel ?? DISTRICT_LEDGER_LOCKED_AWARD_LABEL) : shownStatusLabel(status.status)}</span>
+      <LockStatusChip status={status.status}>{status.byAward ? (awardLabel ?? DISTRICT_LEDGER_LOCKED_AWARD_LABEL) : shownStatusLabel(status.status)}</LockStatusChip>
       {chanceLine !== undefined && (
         <span className="district-ledger-team-meta whitespace-nowrap" data-testid="district-ledger-chance">
           {chanceLine}
@@ -413,7 +401,7 @@ export function TeamCell({
     <TableCell rowSpan={Math.max(team.rowCount, 1)} data-testid="district-ledger-team-cell" className={TEAM_CELL_CLASS}>
       {/* The rank has its own slot so numbers and names line up. */}
       <div className="flex min-w-0 max-w-[212px] items-center gap-[var(--spacing-sm)]">
-        <span className="w-7 shrink-0 text-[13px] text-[var(--color-text-muted)] tabular-nums" data-testid="district-ledger-team-rank">
+        <span className="text-role-small w-7 shrink-0 text-[var(--color-text-muted)] tabular-nums" data-testid="district-ledger-team-rank">
           {String(team.position)}
         </span>
         <div className="flex min-w-0 flex-col">
@@ -483,9 +471,9 @@ export function CutoffStatLine({ cutoff }: { cutoff: LedgerCutoffView }) {
   const display = ledgerCutoffDisplay(cutoff);
   const predicted = cutoff.cutoff.kind === "predicted";
   const range = predicted && display.likelyText !== undefined && cutoff.likely !== undefined ? districtLedgerCutoffRange(cutoff.likely.p10, cutoff.likely.p90) : undefined;
-  const figure = "text-[20px] leading-tight font-semibold text-[var(--color-text-primary)] tabular-nums";
+  const figure = "text-role-heading text-[var(--color-text-primary)] tabular-nums";
   return (
-    <div data-testid="district-ledger-stat-line" className="flex flex-col gap-0.5 text-[13px] text-[var(--color-text-muted)]">
+    <div data-testid="district-ledger-stat-line" className="text-role-small flex flex-col gap-0.5 text-[var(--color-text-muted)]">
       <span className="flex flex-wrap items-baseline gap-x-[var(--spacing-sm)]">
         {display.label}{" "}
         {/* A range where there is one, never a single number that could read as a safe total. */}

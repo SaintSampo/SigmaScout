@@ -58,7 +58,7 @@ describe("endOfEventMetrics", () => {
 describe("EventSection", () => {
   it("shows the rating the team left this event with, in whole numbers, never another event's", async () => {
     await renderSection({ metricHistory: [row("2026casnv", 252.7, 49.6), row("2026cafr", 400, 63)] });
-    expect(screen.getByTestId("event-snapshot-2026casnv").textContent).toBe("Rating 253± 50");
+    expect(screen.getByTestId("event-snapshot-2026casnv").textContent).toBe("Rating 253 ± 50");
   });
 
   it("shows the three parts beside the rating, each tiered from its own row", async () => {
@@ -116,6 +116,7 @@ describe("EventSection", () => {
     expect(card.textContent).toContain("Qual 1");
     expect(card.textContent).toContain("Won");
     expect(card.textContent).toContain("We said Red 94%");
+    // `Rating` spaces the ± with a margin, so the text has no space before it.
     expect(card.textContent).toContain("said 235 ± 61");
     expect(card.textContent).toContain("360");
     expect(card.querySelector('[aria-label="Prediction correct"]')).not.toBeNull();

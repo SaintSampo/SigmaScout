@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/kit/PageHeader";
+import { Surface } from "@/components/kit/Surface";
 import { DEFAULT_EVENT_TAB, MatchSearchSchema } from "../lib/searchParams.js";
 import { eventKeyFromMatchKey, isValidMatchKey } from "../lib/matchKey.js";
 import { seasonFromEventKey } from "../lib/eventKey.js";
@@ -35,9 +36,9 @@ const MATCH_PAGE_EMPTY_STATE_BODY = "This usually means results haven't publishe
 function MatchPageSkeleton() {
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      <div data-testid="match-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Surface data-testid="match-table-scroll" className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <EventMatchTableSkeleton rowCount={1} />
-      </div>
+      </Surface>
     </div>
   );
 }
@@ -157,8 +158,8 @@ function MatchPageBody({
 
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      {/* `data.season`, the published field, not the `?year=` in the URL. A phone gets the match as a card. */}
-      <EventMatchList scrollTestId="match-table-scroll" rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
+      {/* `data.season`, the published field, not the `?year=` in the URL. A phone gets the match as a card, with no name: the page title has it. */}
+      <EventMatchList scrollTestId="match-table-scroll" named={false} rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
 
       {parsedVideo !== undefined && (
         // The label is the button's, so the whole row opens the video, not a 20px icon.

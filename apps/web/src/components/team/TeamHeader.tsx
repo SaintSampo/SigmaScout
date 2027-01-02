@@ -146,15 +146,15 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
                 <Rating size="hero" value={total.value} sigma={seasonMetrics[SIGMA_METRIC_KEY]?.value} />
               </div>
               {totalWords !== undefined && (
-                <span className={cn("mb-1 rounded-md px-2.5 py-1 text-[13px] font-semibold", `metric-tier--${totalTier}`)}>{totalWords}</span>
+                <span className={cn("text-role-small mb-1 rounded-md px-2.5 py-1 font-semibold", `metric-tier--${totalTier}`)}>{totalWords}</span>
               )}
             </div>
             {parts.length > 0 && (
               <div data-testid="team-rating-parts" className="grid w-full grid-cols-3 gap-[var(--spacing-sm)] md:w-auto md:grid-cols-[repeat(3,92px)]">
                 {parts.map((part) => (
                   <div key={part.key} title={tierWords(part.tier)} className={cn("rounded-lg px-2.5 py-2", part.tier === undefined ? "bg-[var(--color-bg-inset)]" : `metric-tier--${part.tier}`)}>
-                    <div className="text-[12px]">{part.label}</div>
-                    <div className="text-[18px] font-semibold tabular-nums">{part.metric === undefined ? "" : formatRatingNumber(part.metric.value)}</div>
+                    <div className="text-role-caption">{part.label}</div>
+                    <div className="text-[length:var(--type-subhead)] font-semibold tabular-nums">{part.metric === undefined ? "" : formatRatingNumber(part.metric.value)}</div>
                   </div>
                 ))}
               </div>

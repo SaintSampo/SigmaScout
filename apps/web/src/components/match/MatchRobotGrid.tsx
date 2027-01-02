@@ -47,9 +47,9 @@ const PER_CARD_BASIS_NOTE: Readonly<Record<PreMatchBasis, string>> = {
 
 const NO_PRE_MATCH_METRICS_NOTE = "No pre-match metrics for this team.";
 
-function robotNickname(artifact: MatchRobotRecord["artifact"], numberLabel: string): string {
-  if (artifact === undefined || artifact.nickname === "") return `Team ${numberLabel}`;
-  return artifact.nickname;
+/** A second robot with no name reads "Second robot", as it does on a phone. */
+function robotNickname(teamKey: string, artifact: MatchRobotRecord["artifact"], numberLabel: string): string {
+  return teamNickname(teamKey, artifact?.nickname) || `Team ${numberLabel}`;
 }
 
 interface MetricCellSpec {
@@ -139,10 +139,10 @@ function RobotCard({
   tierCuts: SeasonTierCuts | undefined;
 }) {
   const numberLabel = teamLabel(teamKey);
-  const nickname = robotNickname(record.artifact, numberLabel);
+  const nickname = robotNickname(teamKey, record.artifact, numberLabel);
 
   return (
-    <div data-testid={`robot-card-${teamKey}`} className={cn("data-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]")}>
+    <Surface data-testid={`robot-card-${teamKey}`} className="flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]">
       <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
         {/* Radix swaps to `AvatarFallback` if the image fails to load. */}
         <Avatar className="size-16 shrink-0 rounded-[var(--radius)] after:rounded-[var(--radius)]">
@@ -166,7 +166,7 @@ function RobotCard({
         <span className="text-role-label text-[var(--color-text-muted)]">{PER_CARD_BASIS_NOTE[record.preMatch.basis]}</span>
       )}
       <RobotMetricCells preMatch={record.preMatch} isPending={record.isPending} algorithm={algorithm} tierCuts={tierCuts} />
-    </div>
+    </Surface>
   );
 }
 

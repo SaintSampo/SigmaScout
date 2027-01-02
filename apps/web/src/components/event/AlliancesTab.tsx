@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import { InfoIcon } from "lucide-react";
 import type { DisplayMetric } from "@/components/MetricValue";
 import { TotalSigmaValue } from "@/components/TotalSigmaValue";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SkeletonRows } from "@/components/Skeletons";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import { TOTAL_KEY } from "@/lib/metricKeys";
@@ -407,8 +407,8 @@ export function AlliancesTabSkeleton({ algorithmId, season }: { algorithmId: str
   // Same headers as the live table, so nothing shifts when data lands.
   const headers = alliancesColumnHeaders(algorithmId);
   return (
-    <div data-testid="alliances-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
+    <Surface data-testid="alliances-table-scroll" className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Table bare style={{ tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
         <TableHeader>
           <TableRow>
             {headers.map((label) => (
@@ -421,8 +421,8 @@ export function AlliancesTabSkeleton({ algorithmId, season }: { algorithmId: str
         <TableBody>
           <SkeletonRows rows={ALLIANCES_SKELETON_ROW_COUNT} columns={headers.length} />
         </TableBody>
-      </table>
-    </div>
+      </Table>
+    </Surface>
   );
 }
 
@@ -491,12 +491,12 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
         </ul>
       )}
       {!isMobile && (
-      <div data-testid="alliances-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Surface data-testid="alliances-table-scroll" className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         {/*
           `width` is the exact sum of the column sizes, never `100%`: with a fixed
           layout, 100% would spread the spare room back over every column.
         */}
-        <table style={{ width: table.getTotalSize(), tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
+        <Table bare style={{ width: table.getTotalSize(), tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -527,8 +527,8 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
               </TableRow>
             ))}
           </TableBody>
-        </table>
-      </div>
+        </Table>
+      </Surface>
       )}
       {incompleteCount > 0 && (
         <div

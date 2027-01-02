@@ -53,6 +53,7 @@ import {
   type DistrictMilestoneEventStatus,
   type DistrictMilestoneWalkItem,
 } from "../../../../../packages/client/locks/districtMilestones.js";
+import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/lib/breakpoints";
 import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "../../../../../packages/client/locks/districtTimeline.js";
 
@@ -182,11 +183,15 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
   const chip = "flex min-w-0 flex-col items-start rounded-lg border px-[var(--spacing-sm)] py-1 text-left disabled:cursor-not-allowed disabled:opacity-50";
   const chipOn = "border-[var(--color-accent)] bg-[var(--locks-picker-accent-soft)]";
   const chipOff = "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]";
+  // The picker draws its own focus outline (`theme.css`), so the button's ring is off.
+  const pill =
+    "h-auto min-h-[34px] gap-1.5 rounded-full bg-[var(--color-bg-surface)] px-3 text-[length:var(--type-small)] font-normal text-[var(--color-text-muted)] focus-visible:ring-0 aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--locks-picker-accent-soft)] aria-pressed:font-semibold aria-pressed:text-[var(--color-accent)]";
+  const stepButton = "bg-[var(--color-bg-surface)] focus-visible:ring-0 [&_svg]:size-3.5 [&_svg]:fill-current";
   const stepLabel = "w-[72px] shrink-0 text-role-label text-[var(--color-text-muted)]";
 
   // Which moment the page shows, in words. A phone prints it under the title, where it stays when the rewind is closed.
   const readout = (
-    <span className="flex w-full min-w-0 flex-col text-[13px] md:w-auto md:flex-1" data-testid="locks-picker-readout">
+    <span className="text-role-small flex w-full min-w-0 flex-col md:w-auto md:flex-1" data-testid="locks-picker-readout">
       <span>{selection.kind === "start" ? LOCKS_PICKER_READOUT_START : selection.kind === "live" ? LOCKS_PICKER_READOUT_LIVE : locksPickerReadout(selectedTitle)}</span>
       {alsoThen.length > 0 && open && <span className="text-[var(--color-text-muted)]">{locksPickerAlsoThen(alsoThen)}</span>}
     </span>
@@ -198,31 +203,33 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
         <span className="font-semibold">{LOCKS_PICKER_TITLE}</span>
         <span className="locks-picker-spacer" />
         {isMobile && (
-          <button type="button" className="locks-picker-pill" data-testid="locks-picker-toggle" aria-expanded={openOnPhone} onClick={() => setOpenOnPhone((previous) => !previous)}>
+          <Button type="button" variant="outline" className={pill} data-testid="locks-picker-toggle" aria-expanded={openOnPhone} onClick={() => setOpenOnPhone((previous) => !previous)}>
             {openOnPhone ? LOCKS_PICKER_CLOSE_LABEL : LOCKS_PICKER_OPEN_LABEL}
-          </button>
+          </Button>
         )}
         {open && (
           <>
-            <button
+            <Button
               type="button"
-              className="locks-picker-pill"
+              variant="outline"
+              className={pill}
               data-testid="locks-picker-season-start"
               aria-pressed={selection.kind === "start"}
               onClick={() => onAtChange(DISTRICT_TIMELINE_SEASON_START_ID)}
             >
               {LOCKS_PICKER_SEASON_START}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="locks-picker-pill"
+              variant="outline"
+              className={pill}
               data-testid="locks-picker-live"
               aria-pressed={selection.kind === "live"}
               onClick={() => onAtChange(DISTRICT_TIMELINE_NOW_ID)}
             >
               <span className="locks-picker-live-dot" />
               {LOCKS_PICKER_LIVE}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -265,8 +272,8 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
                         onClick={() => first !== undefined && handleEventChange(first.input.eventKey)}
                         className={`${chip} flex-1 ${group === focusedGroup ? chipOn : chipOff}`}
                       >
-                        <span className="text-[13px] font-semibold whitespace-nowrap">{locksPickerWeekName(group)}</span>
-                        <span className="text-[11px] whitespace-nowrap text-[var(--color-text-muted)]">{locksPickerWeekSub(group.events.length, status)}</span>
+                        <span className="text-role-small font-semibold whitespace-nowrap">{locksPickerWeekName(group)}</span>
+                        <span className="text-role-micro whitespace-nowrap text-[var(--color-text-muted)]">{locksPickerWeekSub(group.events.length, status)}</span>
                       </button>
                     );
                   })}
@@ -285,8 +292,8 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
                       onClick={() => handleEventChange(event.input.eventKey)}
                       className={`${chip} ${event.input.eventKey === focusKey ? chipOn : chipOff}`}
                     >
-                      <span className="text-[13px] font-semibold whitespace-nowrap">{displayName(event.input)}</span>
-                      <span className="text-[11px] whitespace-nowrap text-[var(--color-text-muted)]">{reachedAt(event)}</span>
+                      <span className="text-role-small font-semibold whitespace-nowrap">{displayName(event.input)}</span>
+                      <span className="text-role-micro whitespace-nowrap text-[var(--color-text-muted)]">{reachedAt(event)}</span>
                     </button>
                   ))}
                 </div>
@@ -337,9 +344,11 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
           </div>
           <div className="locks-picker-row locks-picker-row--nav">
             <div className="locks-picker-nav">
-              <button
+              <Button
                 type="button"
-                className="locks-picker-ibtn"
+                variant="outline"
+                size="icon-lg"
+                className={stepButton}
                 data-testid="locks-picker-prev"
                 aria-label={LOCKS_PICKER_PREV_LABEL}
                 disabled={prev === undefined}
@@ -350,10 +359,12 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M11 2v12L3 8z" />
                 </svg>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="locks-picker-ibtn"
+                variant="outline"
+                size="icon-lg"
+                className={stepButton}
                 data-testid="locks-picker-next"
                 aria-label={LOCKS_PICKER_NEXT_LABEL}
                 disabled={next === undefined}
@@ -364,7 +375,7 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M5 2v12l8-6z" />
                 </svg>
-              </button>
+              </Button>
               {!isMobile && readout}
               <span className="locks-picker-next" data-testid="locks-picker-next-text">
                 {locksPickerNextText(next === undefined ? undefined : walkItemTitle(next, (eventKey) => model.byEvent.get(eventKey)?.input.isDcmp === true))}

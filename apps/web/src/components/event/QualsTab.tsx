@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { EmptyState } from "@/components/StateViews";
+import { Surface } from "@/components/kit/Surface";
 import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { isQualCompLevel, mergeEventMatches } from "../../../../../packages/client/eventMatchRows.js";
@@ -25,9 +26,9 @@ const QUALS_SKELETON_ROW_COUNT = 6;
 /** Pending state, with the populated tab's footprint so nothing jumps. */
 export function QualsTabSkeleton() {
   return (
-    <div data-testid="quals-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+    <Surface data-testid="quals-table-scroll" className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
       <EventMatchTableSkeleton rowCount={QUALS_SKELETON_ROW_COUNT} />
-    </div>
+    </Surface>
   );
 }
 

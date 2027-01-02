@@ -176,11 +176,11 @@ function Stat({ testId, label, value, unit, note, tone }: { testId: string; labe
   const ink = tone === "locked" ? "text-[var(--lock-status-locked-fg)]" : tone === "muted" ? "text-[var(--color-text-muted)]" : "";
   return (
     <Surface className="flex flex-col gap-0.5 px-[var(--spacing-md)] py-[var(--spacing-sm)]">
-      <span className="text-[13px] text-[var(--color-text-muted)]">{label}</span>
-      <span className={`text-[24px] leading-tight font-semibold tabular-nums ${ink}`}>
-        <span data-testid={testId}>{value}</span> <span className="text-[13px] font-normal text-[var(--color-text-muted)]">{unit}</span>
+      <span className="text-role-small text-[var(--color-text-muted)]">{label}</span>
+      <span className={`text-role-heading tabular-nums ${ink}`}>
+        <span data-testid={testId}>{value}</span> <span className="text-role-small text-[var(--color-text-muted)]">{unit}</span>
       </span>
-      {note !== undefined && <span className="text-[13px] text-[var(--color-text-muted)]">{note}</span>}
+      {note !== undefined && <span className="text-role-small text-[var(--color-text-muted)]">{note}</span>}
     </Surface>
   );
 }
@@ -215,7 +215,7 @@ export function LocksStats({
     const part = "whitespace-nowrap";
     return (
       <div data-testid="locks-stats" className="flex flex-col gap-[var(--spacing-sm)]">
-        <p className="flex flex-wrap gap-x-[var(--spacing-md)] gap-y-0.5 text-[14px] text-[var(--color-text-muted)] tabular-nums">
+        <p className="flex flex-wrap gap-x-[var(--spacing-md)] gap-y-0.5 text-[length:var(--type-data)] text-[var(--color-text-muted)] tabular-nums">
           <span className={part}>
             <b className="font-semibold text-[var(--lock-status-locked-fg)]" data-testid="locks-count-locked">
               {lockedOnPoints}
@@ -234,7 +234,7 @@ export function LocksStats({
             </b>{" "}
             out
           </span>
-          {lockedNote !== undefined && <span className="w-full text-[13px]">{lockedNote}</span>}
+          {lockedNote !== undefined && <span className="text-role-small w-full">{lockedNote}</span>}
         </p>
         <Surface className={cutoffCard}>
           <CutoffStatLine cutoff={cutoff} />
@@ -258,7 +258,7 @@ export function LocksStats({
 export function LocksKey({ isMobile = false }: { isMobile?: boolean }) {
   const swatch = "rounded-md bg-[var(--tier-rare-bg)] px-1.5 py-px font-semibold text-[var(--tier-rare-fg)]";
   return (
-    <div data-testid="locks-key" className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)] text-[13px] text-[var(--color-text-muted)]">
+    <div data-testid="locks-key" className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)] text-role-small text-[var(--color-text-muted)]">
       {!isMobile && (
         <span>
           <span className="font-semibold text-[var(--color-text-primary)]">151</span> {DISTRICT_LEDGER_KEY.final}
@@ -326,7 +326,7 @@ export function LocksFrame<T extends PlacedTeam>({
         renderList()
       ) : (
         // `bare`: one scroll box, which a wide screen drops so the header can stay in view (`theme.css`).
-        <div className="locks-table-scroll data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+        <Surface className="locks-table-scroll w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
           <Table bare className="district-ledger-table">
             <TableHeader>
               <TableRow>
@@ -361,7 +361,7 @@ export function LocksFrame<T extends PlacedTeam>({
               })}
             </TableBody>
           </Table>
-        </div>
+        </Surface>
       )}
       <p className="text-[var(--color-text-muted)]" data-testid={caveatTestId}>
         {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}

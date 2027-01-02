@@ -6,6 +6,7 @@ import { histBarHeight } from "../event/rankRows.js";
 import { bonusRpForSeason } from "@/lib/bonusRp";
 import { BonusRpDots } from "../team/BonusRpDots.js";
 import { CallBadge } from "../team/MatchTable.js";
+import { LockStatusChip } from "../districts/LockStatusChip.js";
 import { ALLIANCE_INK, Marks } from "./methodologyGraphics.js";
 import {
   READING_BONUS_EXAMPLE,
@@ -161,7 +162,7 @@ const GRAPHICS: Partial<Record<ReadingCardId, () => ReactNode>> = {
     </div>
   ),
   "rank-simulation": () => <RankGraphic />,
-  "locks-status": () => <Rows rows={READING_LOCKS_ROWS} term={(_, index) => <span className={`lock-status-chip lock-status-chip--${READING_LOCKS_ROWS[index]!.chip}`}>{READING_LOCKS_ROWS[index]!.term}</span>} />,
+  "locks-status": () => <Rows rows={READING_LOCKS_ROWS} term={(_, index) => <LockStatusChip status={READING_LOCKS_ROWS[index]!.chip}>{READING_LOCKS_ROWS[index]!.term}</LockStatusChip>} />,
 };
 
 /** `/methodology/reading`. All text comes from `readingContent.ts`. Each card's id is a URL hash. */

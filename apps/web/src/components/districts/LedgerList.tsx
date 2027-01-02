@@ -56,7 +56,7 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_38px_38px_38px_38px_44px]";
 
 function Cell({ cell, openCellId, onToggle }: { cell: ListCell; openCellId: string | undefined; onToggle: (cellId: string) => void }) {
   if (cell.kind === "final") return <span className="text-right font-semibold">{cell.text}</span>;
-  if (cell.kind === "words") return <span className="text-right text-[11px] text-[var(--color-text-muted)]">{cell.text}</span>;
+  if (cell.kind === "words") return <span className="text-role-micro text-right text-[var(--color-text-muted)]">{cell.text}</span>;
   return (
     <button
       type="button"
@@ -65,7 +65,7 @@ function Cell({ cell, openCellId, onToggle }: { cell: ListCell; openCellId: stri
       aria-expanded={openCellId === cell.id}
       onClick={() => onToggle(cell.id)}
       // A range is written short here ("15-20"): five number columns share a phone's width.
-      className="-my-2 min-h-[44px] text-right text-[12px] font-semibold whitespace-nowrap text-[var(--tier-rare-fg)] aria-expanded:underline"
+      className="text-role-label -my-2 min-h-[44px] text-right whitespace-nowrap text-[var(--tier-rare-fg)] aria-expanded:underline"
     >
       {cell.bold.replace(" to ", "-")}
     </button>
@@ -106,7 +106,7 @@ export function LedgerList({
         {items.map((item) => {
           if (item.kind === "zone") {
             return (
-              <li key="zone" data-testid="ledger-list-zone" className="border-y-2 border-dashed border-[var(--color-text-muted)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-[13px]">
+              <li key="zone" data-testid="ledger-list-zone" className="border-y-2 border-dashed border-[var(--color-text-muted)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] text-role-small">
                 {zone !== undefined && <ZoneWords zone={zone} />}
               </li>
             );
@@ -142,13 +142,13 @@ export function LedgerList({
               <div className="relative flex min-h-[56px] items-center gap-[var(--spacing-sm)] py-[var(--spacing-sm)] pr-[var(--spacing-md)] pl-[calc(var(--spacing-md)-4px)]">
                 {/* The whole row is the tap target. The button lies over the row, so the status chip stays plain markup. */}
                 <button type="button" data-testid="ledger-list-toggle" aria-expanded={open} aria-label={`${String(team.teamNumber)} ${team.nickname}`} onClick={toggleTeam} className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)]" />
-                <span className="w-6 shrink-0 text-[13px] text-[var(--color-text-muted)] tabular-nums">{team.position}</span>
+                <span className="text-role-small w-6 shrink-0 text-[var(--color-text-muted)] tabular-nums">{team.position}</span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">
                     <span className="font-semibold tabular-nums">{team.teamNumber}</span> <span className="text-[var(--color-text-muted)]">{team.nickname}</span>
                   </span>
                   {/* "pts", not "points": the full word cuts a three digit likely range short on a phone. */}
-                  <span className="truncate text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                  <span className="text-role-caption truncate text-[var(--color-text-muted)] tabular-nums">
                     {Math.round(team.earned)} pts{team.likely !== undefined && <span className="text-[var(--tier-rare-fg)]"> · likely {team.likely}</span>}
                   </span>
                 </span>
@@ -159,8 +159,8 @@ export function LedgerList({
               </div>
               {open && (
                 <div className="flex flex-col gap-[var(--spacing-sm)] pr-[var(--spacing-md)] pb-[var(--spacing-md)] pl-[calc(var(--spacing-md)-4px)]">
-                  <div className={`grid items-center gap-x-1 text-[13px] tabular-nums ${COLUMNS}`}>
-                    <div className="contents text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  <div className={`text-role-small grid items-center gap-x-1 tabular-nums ${COLUMNS}`}>
+                    <div className="text-role-micro contents font-semibold text-[var(--color-text-muted)]">
                       <span>Event</span>
                       <span className="text-right">Qual</span>
                       <span className="text-right">Pick</span>
@@ -172,7 +172,7 @@ export function LedgerList({
                       <div key={section.key} className="contents">
                         <span className="flex min-w-0 flex-col border-t border-dashed border-[var(--color-border)] py-1.5">
                           <span className="truncate font-medium">{section.title}</span>
-                          {section.note !== undefined && section.note !== "" && <span className="truncate text-[11px] text-[var(--color-text-muted)]">{section.note}</span>}
+                          {section.note !== undefined && section.note !== "" && <span className="text-role-micro truncate text-[var(--color-text-muted)]">{section.note}</span>}
                         </span>
                         {[...section.cells, section.total].map((cell, index) => (
                           <span key={index} className="grid items-center self-stretch border-t border-dashed border-[var(--color-border)] py-1.5">
@@ -191,7 +191,7 @@ export function LedgerList({
                     )}
                   </div>
                   {/* The detail scrolls inside itself: its chart can be wider than a phone. */}
-                  {team.detail !== undefined && <div className="min-w-0 overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-[var(--spacing-sm)]">{team.detail}</div>}
+                  {team.detail !== undefined && <Surface className="min-w-0 overflow-x-auto p-[var(--spacing-sm)]">{team.detail}</Surface>}
                   <Link to="/team/$teamNumber" params={{ teamNumber: String(team.teamNumber) }} search={{ year: season, algorithm, tab: "overview" }} className="tap-target inline-flex items-center self-start font-semibold text-[var(--color-accent)]">
                     {TEAM_PAGE_LABEL}
                   </Link>

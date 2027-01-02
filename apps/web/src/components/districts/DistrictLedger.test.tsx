@@ -894,14 +894,15 @@ describe("DistrictLedger — the three groups and their filter", () => {
     renderLedger(statusFixture());
 
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-row")).toHaveLength(5));
-    const red = [...document.querySelectorAll(".lock-status-chip--locked-out")];
+    const red = [...document.querySelectorAll('.chip[data-lock-status="lockedOut"]')];
     expect(red).toHaveLength(2);
     for (const element of red) {
       expect(element.textContent ?? "").toContain(DISTRICT_LEDGER_STATUS_LABELS.lockedOut);
       expect(element.closest('[data-testid="district-ledger-status-cell"]')).not.toBeNull();
     }
-    // No element on the tab carries the champ tab's own eliminated modifier.
-    expect(document.querySelectorAll(".lock-status-chip--eliminated")).toHaveLength(0);
+    // Out is muted, never the red of a loss.
+    expect(document.querySelectorAll(".chip--negative")).toHaveLength(0);
+    for (const element of red) expect(element.classList.contains("chip--muted")).toBe(true);
   });
 
   it("renders NO chip and the honest capacity copy when TBA published no capacity", async () => {
@@ -912,7 +913,7 @@ describe("DistrictLedger — the three groups and their filter", () => {
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-status-cell").length).toBe(2));
     for (const cell of screen.getAllByTestId("district-ledger-status-cell")) {
       expect(cell.textContent).toBe(DISTRICT_LEDGER_CAPACITY_NOT_PUBLISHED);
-      expect(cell.querySelector(".lock-status-chip")).toBeNull();
+      expect(cell.querySelector(".chip")).toBeNull();
     }
   });
 });
@@ -988,7 +989,7 @@ describe("DistrictLedger — the championship field on the Live view", () => {
     expect(choices()).toEqual(["All 5", "Locked 2", "Still open 0", "Out 3"]);
 
     const declinedCell = statusCellOf("frc101")!;
-    expect(declinedCell.querySelector(".lock-status-chip--declined")).not.toBeNull();
+    expect(declinedCell.querySelector('.chip[data-lock-status="declined"]')).not.toBeNull();
     expect(declinedCell.textContent).toBe(DISTRICT_LEDGER_DECLINED_LABEL);
     expect(within(declinedCell as HTMLElement).queryByTestId("district-ledger-chance")).toBeNull();
     // The late entry from below the line is in the field, so it reads Locked.
@@ -1012,7 +1013,7 @@ describe("DistrictLedger — the championship field on the Live view", () => {
     await waitFor(() => expect(screen.getByTestId("locks-picker-season-start").getAttribute("aria-pressed")).toBe("true"));
     await waitFor(() => expect(screen.getAllByTestId("district-ledger-row").length).toBeGreaterThan(0));
     expect(document.querySelectorAll('[data-testid="district-ledger-status-cell"][data-status="declined"]')).toHaveLength(0);
-    expect(document.querySelectorAll(".lock-status-chip--declined")).toHaveLength(0);
+    expect(document.querySelectorAll('.chip[data-lock-status="declined"]')).toHaveLength(0);
     // Before any event nobody has a place and nobody is out.
     expect(choices()).toEqual(["All 5", "Locked 0", "Still open 5", "Out 0"]);
   });

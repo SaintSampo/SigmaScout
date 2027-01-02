@@ -34,7 +34,7 @@ describe("/methodology/reading", () => {
   it("draws the tier pills and the Locks chips with the site's own classes", async () => {
     await renderRoute(ReadingRoute, "/methodology/reading");
     for (const tier of ["legendary", "epic", "rare", "common"]) expect(document.querySelector(`#tiers .metric-tier--${tier}`)).not.toBeNull();
-    for (const chip of ["locked", "in-range", "out-of-range", "locked-out"]) expect(document.querySelector(`#locks-status .lock-status-chip--${chip}`)).not.toBeNull();
+    for (const chip of ["locked", "inRange", "outOfRange", "lockedOut"]) expect(document.querySelector(`#locks-status .chip[data-lock-status="${chip}"]`)).not.toBeNull();
   });
 });
 

@@ -157,6 +157,14 @@ describe("MatchRobotGrid", () => {
     expect(/\d/.test(card.textContent!.replace("254", "").replace("No pre-match metrics for this team.", ""))).toBe(false);
   });
 
+  it("a second robot with no team file reads Second robot, the same words as the phone row", () => {
+    const byTeamKey = allResolved("before-this-match");
+    renderWithRouter(<MatchRobotGrid redTeams={[...RED_TEAMS.slice(0, 2), "frc971B"]} blueTeams={BLUE_TEAMS} byTeamKey={byTeamKey} season={SEASON} algorithm={ALGORITHM} />);
+    const card = screen.getByTestId("robot-card-frc971B");
+    expect(card.textContent).toContain("Second robot");
+    expect(card.textContent).not.toContain("Team 971B");
+  });
+
   it("a pending card renders a skeleton, not a blank — isPending true", () => {
     const byTeamKey = allResolved("before-this-match");
     byTeamKey.frc254 = { artifact: undefined, preMatch: undefined, isPending: true };

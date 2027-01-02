@@ -90,12 +90,12 @@ export const READING_TIER_ROWS: readonly { readonly tier: "legendary" | "epic" |
 
 const STATUS = DISTRICT_LEDGER_STATUS_LABELS;
 
-/** The four statuses in ledger order, with the chip class the ledger gives each. */
-export const READING_LOCKS_ROWS: readonly (ReadingRow & { readonly chip: string })[] = [
+/** The four statuses in ledger order, with the ledger status each chip is drawn as. */
+export const READING_LOCKS_ROWS: readonly (ReadingRow & { readonly chip: "locked" | "inRange" | "outOfRange" | "lockedOut" })[] = [
   { chip: "locked", term: STATUS.locked, meaning: "In, whatever happens." },
-  { chip: "in-range", term: STATUS.inRange, meaning: "The predicted total is at or above the predicted cutoff." },
-  { chip: "out-of-range", term: STATUS.outOfRange, meaning: "The predicted total is below the predicted cutoff." },
-  { chip: "locked-out", term: STATUS.lockedOut, meaning: "Out on points. The team can still get in if teams ahead of it decline." },
+  { chip: "inRange", term: STATUS.inRange, meaning: "The predicted total is at or above the predicted cutoff." },
+  { chip: "outOfRange", term: STATUS.outOfRange, meaning: "The predicted total is below the predicted cutoff." },
+  { chip: "lockedOut", term: STATUS.lockedOut, meaning: "Out on points. The team can still get in if teams ahead of it decline." },
 ];
 
 /** Each look a circle can have. `dot` is the `.bonus-dot` modifier that draws it. */

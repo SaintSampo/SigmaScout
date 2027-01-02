@@ -26,14 +26,11 @@ import {
   STATUS_STRIP_LABEL,
   type ContentChart,
   type DistrictLedgerSectionId,
-  type StatusKind,
 } from "./districtLedgerContent.js";
 import { BarChart, Flow } from "./methodologyGraphics.js";
+import { LockStatusChip } from "../districts/LockStatusChip.js";
 
 const NOTE_CLASS = "text-role-small text-[var(--color-text-muted)]";
-
-/** The Locks ledger's own chip classes, so a status looks here as it does there. */
-const STATUS_CHIP: Record<StatusKind, string> = { locked: "lock-status-chip--locked", inRange: "lock-status-chip--in-range", outOfRange: "lock-status-chip--out-of-range", lockedOut: "lock-status-chip--locked-out" };
 
 function Section({ id, children }: { id: DistrictLedgerSectionId; children: ReactNode }) {
   return (
@@ -55,7 +52,7 @@ function StatusStrip() {
       {STATUS_STRIP.map((segment) => (
         <div key={segment.kind} className={`flex gap-[3px] ${segment.kind === "outOfRange" ? "border-l-2 border-dashed border-[var(--color-text-primary)] pl-[5px]" : ""}`} style={{ flex: segment.teams }}>
           {Array.from({ length: segment.teams }, (_, index) => (
-            <span key={index} className={`${STATUS_CHIP[segment.kind]} h-6 flex-1 rounded-sm! p-0! before:hidden`} />
+            <LockStatusChip key={index} status={segment.kind} className="h-6 flex-1 rounded-sm! p-0! [&>svg]:hidden" />
           ))}
         </div>
       ))}
@@ -121,7 +118,7 @@ export function DistrictPointsPage() {
           <div className="grid grid-cols-1 gap-x-[var(--spacing-md)] gap-y-[var(--spacing-sm)] md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline">
             {STATUS_ROWS.map((row) => (
               <div key={row.kind} className="contents">
-                <span className={`lock-status-chip ${STATUS_CHIP[row.kind]} w-fit`}>{row.label}</span>
+                <LockStatusChip status={row.kind} className="w-fit">{row.label}</LockStatusChip>
                 <span className="text-role-body">{row.body}</span>
               </div>
             ))}
