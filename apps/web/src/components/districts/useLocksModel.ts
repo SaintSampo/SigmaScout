@@ -33,7 +33,7 @@ import { champLiveFetchKeys } from "../../../../../packages/client/locks/ledgerR
 import { predictedCutoff, type LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 import type { DistrictLedgerNavigate } from "./LedgerParts.js";
 import { ledgerRunProgress } from "./ledgerRunProgress.js";
-import { countTeams, cutoffZoneOf, teamGroupOf, useTeamLayout, type TeamFilter } from "./LocksChrome.js";
+import { countTeams, cutoffZoneOf, openGroupNote, teamGroupOf, useTeamLayout, type TeamFilter } from "./LocksChrome.js";
 import type { LocksTabLockedReport, LocksTier } from "./locksTabCounts.js";
 import { useAsOfRewind } from "./useAsOfRewind.js";
 import { useDistrictAdvancementChance } from "./useDistrictAdvancementChance.js";
@@ -394,6 +394,7 @@ export function useLocksView<T extends { readonly teamKey: string; readonly team
   }, [onLockedCount, districtKey, locked]);
 
   const counts = useMemo(() => countTeams(teams.map((team) => ({ group: teamGroupOf(statusOf(team.teamKey)) }))), [teams, statusOf]);
+  const openNote = useMemo(() => openGroupNote(teams.map((team) => ({ group: teamGroupOf(statusOf(team.teamKey)), hasOpenCategory: team.hasOpenCategory, projection: team.projection }))), [teams, statusOf]);
   const visibleTeams = useMemo(() => {
     const trimmed = model.query.trim();
     return trimmed.length === 0 ? teams : teams.filter((team) => String(team.teamNumber).startsWith(trimmed));
@@ -407,5 +408,5 @@ export function useLocksView<T extends { readonly teamKey: string; readonly team
   const layout = useTeamLayout(placed, zone, model.filter);
   // Whether a blue number is listed, so the key that explains it shows only then.
   const showsGuess = useMemo(() => placed.some((entry) => (model.filter === "all" || entry.group === model.filter) && entry.team.hasOpenCategory), [placed, model.filter]);
-  return { counts, visibleTeams, placed, zone, layout, showsGuess };
+  return { counts, openNote, visibleTeams, placed, zone, layout, showsGuess };
 }

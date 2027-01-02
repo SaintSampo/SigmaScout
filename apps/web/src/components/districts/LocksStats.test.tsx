@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LocksKey, LocksStats } from "./LocksChrome.js";
+import { LocksKey, LocksStats, openGroupNote } from "./LocksChrome.js";
+import { champTeamListed } from "./ChampLocksLedger.js";
 import type { LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 const FINAL: LedgerCutoffView = { cutoff: { kind: "final", points: 64, boundary: { above: 64, below: 64 } }, likely: undefined, districtOnly: false };
@@ -40,5 +41,39 @@ describe("LocksKey", () => {
     expect(text).toContain("A blue number is our guess: the range 8 of 10 runs land in.");
     expect(text).toContain("Tap a team to see how it could turn out.");
     expect(text).not.toContain("Click");
+  });
+});
+
+describe("openGroupNote", () => {
+  const team = (group: "locked" | "open" | "out", projection: number, hasOpenCategory = false) => ({ group, projection, hasOpenCategory });
+
+  it("names a tie on the cutoff once every total is final", () => {
+    // Pacific Northwest 2026: 20 locked, one place left, two teams level on 182.
+    expect(openGroupNote([team("locked", 230), team("open", 182), team("open", 182), team("out", 90)])).toBe("tied on 182 points, FIRST's tiebreakers decide");
+  });
+
+  it("says nothing while any team can still earn points, or when the open teams are not level", () => {
+    expect(openGroupNote([team("open", 182), team("open", 182), team("out", 90, true)])).toBeUndefined();
+    expect(openGroupNote([team("open", 182), team("open", 181)])).toBeUndefined();
+    expect(openGroupNote([team("locked", 230), team("open", 182)])).toBeUndefined();
+    expect(openGroupNote([team("locked", 230)])).toBeUndefined();
+  });
+});
+
+describe("champTeamListed", () => {
+  const noDcmpRow = { dcmpRow: { sources: [] } } as unknown as Parameters<typeof champTeamListed>[0];
+  const atDcmp = { dcmpRow: { sources: [{}] } } as unknown as Parameters<typeof champTeamListed>[0];
+
+  it("keeps a team that holds a place even with no championship row, so the pill and the card agree", () => {
+    // FIRST Michigan 2026: frc2834 is prequalified and did not play the district championship.
+    expect(champTeamListed(noDcmpRow, true, "prequalified")).toBe(true);
+    expect(champTeamListed(noDcmpRow, true, "locked")).toBe(true);
+  });
+
+  it("still drops a team outside the field that holds no place, and hides nobody before the championship", () => {
+    expect(champTeamListed(noDcmpRow, true, "lockedOut")).toBe(false);
+    expect(champTeamListed(noDcmpRow, true, "outOfRange")).toBe(false);
+    expect(champTeamListed(noDcmpRow, false, "lockedOut")).toBe(true);
+    expect(champTeamListed(atDcmp, true, "lockedOut")).toBe(true);
   });
 });

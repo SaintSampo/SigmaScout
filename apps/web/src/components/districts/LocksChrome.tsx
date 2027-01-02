@@ -143,6 +143,19 @@ export function countTeams(teams: readonly { readonly group: TeamGroup }[]): Rec
   return counts;
 }
 
+/**
+ * What to say about the Still open teams when nothing is left to play: every total in the
+ * district is final, so the only thing keeping them open is a tie on the cutoff. `undefined`
+ * while any team can still earn points, and when the open teams are not level.
+ */
+export function openGroupNote(teams: readonly { readonly group: TeamGroup; readonly hasOpenCategory: boolean; readonly projection: number }[]): string | undefined {
+  const open = teams.filter((team) => team.group === "open");
+  if (open.length < 2 || teams.some((team) => team.hasOpenCategory)) return undefined;
+  const totals = new Set(open.map((team) => Math.round(team.projection)));
+  if (totals.size !== 1) return undefined;
+  return `tied on ${String([...totals][0])} points, FIRST's tiebreakers decide`;
+}
+
 /** Find a team, and choose which of the three groups to show. A phone drops the counts from the pills: the line under them carries the same numbers, and four counted pills do not fit. */
 export function LocksToolbar({ query, onQueryChange, filter, onFilterChange, counts, isMobile = false }: { query: string; onQueryChange: (value: string) => void; filter: TeamFilter; onFilterChange: (filter: TeamFilter) => void; counts: TeamCounts; isMobile?: boolean }) {
   const count = (value: number) => (isMobile ? {} : { count: value });
@@ -188,6 +201,7 @@ function Stat({ testId, label, value, unit, note, tone }: { testId: string; labe
 /** Three counts and the cutoff. The cutoff is a range with a warning while predicted, one number once final. */
 export function LocksStats({
   counts,
+  openNote,
   lockedOnPoints,
   prequalified,
   capacity,
@@ -195,6 +209,8 @@ export function LocksStats({
   isMobile = false,
 }: {
   counts: TeamCounts;
+  /** See `openGroupNote`. Absent reads "can still get in". */
+  openNote?: string | undefined;
   /** Teams locked into the district's own places. The tab above shows the same number. */
   lockedOnPoints: number;
   /** In by FIRST's own rule. They take no district places, so they are counted beside them. */
@@ -235,6 +251,11 @@ export function LocksStats({
             out
           </span>
           {lockedNote !== undefined && <span className="text-role-small w-full">{lockedNote}</span>}
+          {openNote !== undefined && (
+            <span className="text-role-small w-full" data-testid="locks-open-note">
+              Still open: {openNote}
+            </span>
+          )}
         </p>
         <Surface className={cutoffCard}>
           <CutoffStatLine cutoff={cutoff} />
@@ -245,7 +266,7 @@ export function LocksStats({
   return (
     <div data-testid="locks-stats" className="grid grid-cols-3 gap-[var(--spacing-sm)] lg:grid-cols-[repeat(3,minmax(0,0.7fr))_minmax(0,1.9fr)]">
       <Stat testId="locks-count-locked" label="Locked in" value={lockedOnPoints} unit={lockedUnit} note={lockedNote} tone="locked" />
-      <Stat testId="locks-count-open" label={LOCKS_GROUP_LABELS.open} value={counts.open} unit="teams" note="can still get in" />
+      <Stat testId="locks-count-open" label={LOCKS_GROUP_LABELS.open} value={counts.open} unit="teams" note={openNote ?? "can still get in"} />
       <Stat testId="locks-count-out" label={LOCKS_GROUP_LABELS.out} value={counts.out} unit="teams" note="out on points" tone="muted" />
       <Surface className={`col-span-3 lg:col-span-1 ${cutoffCard}`}>
         <CutoffStatLine cutoff={cutoff} />
@@ -304,7 +325,7 @@ export function LocksFrame<T extends PlacedTeam>({
     changeAt: (id: string) => void;
   };
   runProgress: LedgerRunProgress | undefined;
-  view: { counts: TeamCounts; visibleTeams: readonly unknown[]; showsGuess: boolean; zone: CutoffZone; layout: { items: LayoutItem<T>[]; showMore: (group: TeamGroup) => void } };
+  view: { counts: TeamCounts; openNote: string | undefined; visibleTeams: readonly unknown[]; showsGuess: boolean; zone: CutoffZone; layout: { items: LayoutItem<T>[]; showMore: (group: TeamGroup) => void } };
   stats: Omit<Parameters<typeof LocksStats>[0], "counts" | "isMobile">;
   columns: readonly string[];
   /** One team's table rows, with its drawer row when open. */
@@ -319,7 +340,7 @@ export function LocksFrame<T extends PlacedTeam>({
         {runProgress !== undefined && <LedgerRunProgressBar progress={runProgress} />}
       </Surface>
       <LocksToolbar query={model.query} onQueryChange={model.setQuery} filter={model.filter} onFilterChange={model.setFilter} counts={view.counts} isMobile={model.isMobile} />
-      <LocksStats counts={view.counts} {...stats} isMobile={model.isMobile} />
+      <LocksStats counts={view.counts} openNote={view.openNote} {...stats} isMobile={model.isMobile} />
       {view.showsGuess && <LocksKey isMobile={model.isMobile} />}
       {view.visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
       {model.isMobile ? (

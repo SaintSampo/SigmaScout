@@ -187,9 +187,14 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] One wording for each idea: line, cutoff and zone; slots and places; Out and Locked out.
       Say once which range each bar and number shows. The words are cutoff, places and Out.
 - [x] Home: the Methodology button goes to the accuracy page. Plainer opening line.
-- [ ] Champ Locks counts that disagree. FIRST Michigan: the "Locked 84" pill against "83 of
-      83 places, plus 2 prequalified" (the pill counts table rows, the card counts teams).
-      Pacific Northwest: a finished season reads "20 of 21 places" and "2 still open".
+- [x] Champ Locks counts that disagree. FIRST Michigan: a prequalified team that skipped the
+      district championship was hidden from the table, so the Locked pill was one short of
+      the card. A team that holds a place now stays listed. Pacific Northwest: two teams are
+      level on 182 points for the last place, and every total is final. The card now says
+      so. The verdict itself is unchanged: the model does not break ties.
+- [ ] Break a tie on the cutoff. TBA publishes a rank that already applies the tiebreakers.
+      Locked is a promise, so check that rank against what FIRST did in past seasons before
+      using it. It changes published verdicts, so it needs a version bump.
 - [ ] Small things seen and left: the
       header line wraps mid phrase on a phone ("The Blue / Alliance"); an unofficial event row
       is grey text at about 2.6 to 1 contrast; the rewound Champ Locks Source column wraps to

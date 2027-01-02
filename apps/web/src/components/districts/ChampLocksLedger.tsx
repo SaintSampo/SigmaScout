@@ -26,7 +26,7 @@
  * plain string: `cn()` drops the role class.
  */
 import { LedgerList, likelyTotalWords, listCell, type ListCell, type ListTeam } from "./LedgerList.js";
-import { LocksFrame } from "./LocksChrome.js";
+import { LocksFrame, teamGroupOf } from "./LocksChrome.js";
 import { useCallback, useMemo } from "react";
 import type { LocksTabLockedReport } from "./locksTabCounts.js";
 import { EmptyState } from "@/components/StateViews";
@@ -276,6 +276,16 @@ function ChampDrawerRow({ columnCount, ...verdict }: Parameters<typeof ChampVerd
       </TableCell>
     </TableRow>
   );
+}
+
+/**
+ * Whether the table lists a team. Once the championship is selected, a team with no DCMP row
+ * leaves the table only (it stays in the run, the cutoff and the card). A team that holds a
+ * place stays listed either way: a prequalified team can skip its district championship, and
+ * hiding it left the Locked pill one short of the Locked card.
+ */
+export function champTeamListed(team: Parameters<typeof champTeamHiddenAtDcmp>[0], dcmpSelected: boolean, status: Parameters<typeof teamGroupOf>[0]): boolean {
+  return !champTeamHiddenAtDcmp(team, dcmpSelected) || teamGroupOf(status) === "locked";
 }
 
 /** Wrapped in a boundary so a throwing helper costs this tab, not the whole page. */
@@ -534,11 +544,9 @@ function ChampLocksLedgerContent({ artifact, algorithm, season, onLockedCount }:
     [rangeState, rows, statusOf, artifact.cmpSlots, statuses, champChanceState, champRunCurrent, champChanceRun]
   );
 
-  // Once the championship is selected, a team with no DCMP row leaves the table
-  // only. It stays in `rows.teams` for the run, cutoff and counts. Nobody is
-  // hidden while the field is not proven.
+  // Nobody is hidden while the field is not proven.
   const dcmpSelected = startedDcmpEventKeys.size > 0 && fieldProven;
-  const shownTeams = useMemo(() => rows.teams.filter((team) => !champTeamHiddenAtDcmp(team, dcmpSelected)), [rows.teams, dcmpSelected]);
+  const shownTeams = useMemo(() => rows.teams.filter((team) => champTeamListed(team, dcmpSelected, statusOf(team.teamKey))), [rows.teams, dcmpSelected, statusOf]);
   const view = useLocksView(model, { teams: shownTeams, statusOf, cutoff, districtKey: artifact.districtKey, locked: displayStatuses.counts.locked, onLockedCount });
 
   // One drawer across the table, held in the URL. An unknown team or cell reads
