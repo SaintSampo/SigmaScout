@@ -34,7 +34,8 @@ Published algorithm ids are `opr`, `epa` and `spr`. SPR is the premier algorithm
 - `pnpm test:corpus` runs the Locks walks and pricing replays that need the local corpus and local district
   artifacts. `pnpm test` skips them. It takes about 30 minutes; run it after a Locks change.
 - `pnpm --filter web dev` / `build` for the site. Pushing to `main` deploys it.
-- `pnpm worker:deploy` deploys the Worker. This is manual.
+- A push to `main` that touches the Worker deploys it from CI, unless an algorithm version
+  changed. Then the deploy is part of `pnpm rebaseline`. `pnpm worker:deploy` does it by hand.
 - `pnpm ingest`, `pnpm publish:seasons`, `pnpm rebaseline` for the offline pipeline.
 - After every push, check CI with `gh run list`.
 

@@ -98,7 +98,9 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [x] Derive season constants and script year ranges from the rule registries.
       `packages/wire/seasons.ts`. Two numbers are still set by hand: `NEWEST_LISTED_SEASON`
       there (what is published) and `CURRENT_SEASON` in the web app (what is revealed).
-- [ ] Deploy the Worker from CI, migrations first.
+- [x] Deploy the Worker from CI, migrations first. `.github/workflows/worker.yml`. It skips a
+      commit that changes an algorithm version (`scripts/workerDeployGate.ts`). The owner must
+      give the repository token Workers and D1 edit rights before the first run.
 
 ## 4. Backend correctness and speed
 

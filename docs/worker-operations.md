@@ -46,7 +46,13 @@ Run `pnpm` commands from the repo root. Run `npx wrangler` commands from `apps/w
 
 ## 3. Deploying the Worker
 
-Deploys are by hand. Pushing to `main` does not deploy the Worker.
+A push to `main` that touches the Worker or the code it shares deploys it from CI
+(`.github/workflows/worker.yml`): Worker tests, then D1 migrations, then the deploy. CI steps
+aside when the commit changes an algorithm version, because that deploy must be followed by a
+republish and a seed. Run `pnpm rebaseline` for those. `npx tsx scripts/workerDeployGate.ts`
+prints which case a commit is.
+
+By hand, the steps are the same:
 
 1. Apply D1 migrations first, then check the tables exist. A missing table is not a build
    error. It is a tick that fails or runs unguarded every minute.
@@ -68,8 +74,8 @@ Deploys are by hand. Pushing to `main` does not deploy the Worker.
    - `npx wrangler tail sigmascout-worker --format json` shows a `tick` line with `"ok":true`
      within a minute.
 
-A Worker change is not shipped until step 3 passes. The site deploys on push and the Worker does
-not, so the two can drift apart. If a deploy changes how district verdicts are computed, deploy
+A Worker change is not shipped until step 3 passes. After a CI deploy, check the run is green
+and look for the `tick` line. If a deploy changes how district verdicts are computed, deploy
 while no district event is between the end of its playoffs and its awards being posted.
 
 ## 4. Secrets
