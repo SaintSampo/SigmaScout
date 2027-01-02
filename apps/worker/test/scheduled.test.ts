@@ -1800,14 +1800,15 @@ describe("runTick - the ingest log", () => {
     expect(second.ingestRowsWritten).toBe(0);
     expect(d1.ingestLog.rows).toHaveLength(rowsAfterFirst);
     expect(d1.ingestLog.statementCount).toBe(statementsAfterFirst);
-    // 1 live windows + 1 roster cursors + 1 roster poll + 1 cursor + 1 poll (304)
+    // 1 live windows + 1 roster cursors + 1 cursor + 1 poll (304)
+    // (no roster poll: the roster is known and this is not a roster minute)
     // + 1 algorithms manifest + 1 tick state + 1 tick meta,
     // plus 1 for the live event pass's rankings poll. The stub answers
     // that poll with an empty body, so it writes nothing and logs nothing.
     // Plus 1 lease acquire
     // (one batch over the open window) and 1 lease release. A 304 tick never enters
     // Phase A, so it takes no fold lease.
-    expect(second.subrequestsUsed).toBe(11);
+    expect(second.subrequestsUsed).toBe(10);
   });
 
   it("with the log's table rejecting every insert the tick still advances and writes the same artifacts", async () => {

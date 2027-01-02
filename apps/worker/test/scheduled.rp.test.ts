@@ -59,7 +59,7 @@ import { breakdownOf, buildOfflineModule, matchKeyOf, talentOf, toMatchResult as
  * subrequests (measured with RP forced off and on: same count). If this has
  * to be raised, the passenger design is broken.
  *
- * WHAT THE 91 IS MADE OF. The final live tick folds `2026casj_qm4` (6 real
+ * WHAT THE 90 IS MADE OF. The final live tick folds `2026casj_qm4` (6 real
  * touched teams) under LIVE_ALGORITHM_IDS = "opr,epa,spr" (3 algorithms), and
  * the live-windows manifest carries TWO open windows (`PRIOR_EVENT_KEY` and
  * `LIVE_EVENT_KEY`). None of the parts below is RP.
@@ -68,8 +68,9 @@ import { breakdownOf, buildOfflineModule, matchKeyOf, talentOf, toMatchResult as
  *       pricing adds nothing: it is CPU, not I/O, and its state arrives in the
  *       read Phase A already made.
  *   36  Phase B's team artifacts: 3 algorithms x 6 teams x 2 (read + write).
- *    3  the roster pass: 1 multi-key cursor read + 2 conditional polls, one per
- *       open window, both 304 here. A 304 reads no state and writes no artifact.
+ *    2  the roster pass: 1 multi-key cursor read + 1 conditional poll, a 304. This
+ *       tick is not on a roster minute (`ROSTER_POLL_EVERY_MINUTES`), so only a
+ *       window with no roster etag yet is asked, and one of the two has none.
  *    1  the ingest log, written in ONE flush statement. A tick that folds
  *       nothing writes no row and spends none.
  *    4  the live event pass: a rankings poll and, because this fixture's
@@ -91,7 +92,7 @@ import { breakdownOf, buildOfflineModule, matchKeyOf, talentOf, toMatchResult as
  * parts. A mismatch means a subrequest is being spent somewhere the list does
  * not describe, so never re-pin to whatever the code happens to produce.
  */
-const SUBREQUESTS_PER_LIVE_TICK = 91;
+const SUBREQUESTS_PER_LIVE_TICK = 90;
 
 // Fixture — two events, one season, overlapping rosters.
 
