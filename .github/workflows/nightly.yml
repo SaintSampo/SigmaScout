@@ -1,0 +1,69 @@
+name: Nightly refresh
+
+# Once a night: bring the corpus up to date for the current year and republish the district
+# pages (or, before the game is known, the season's rosters). See scripts/nightly.ts.
+#
+# The corpus is a 600 MB SQLite file that git does not hold. It lives, gzipped, in a private R2
+# bucket: it is pulled at the start and pushed back at the end, so each night only fetches what
+# changed on TBA.
+#
+# Repository secrets: TBA_API_KEY, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID and
+# R2_SECRET_ACCESS_KEY (an R2 token that can write both the site bucket and the corpus bucket).
+# Repository variable: CORPUS_BUCKET, the private bucket's name. Until it is set, the job does
+# nothing.
+
+on:
+  schedule:
+    # 09:30 UTC. The last events in North America have ended, and the owner can read a failure over breakfast.
+    - cron: "30 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: vars.CORPUS_BUCKET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TBA_API_KEY: ${{ secrets.TBA_API_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      CORPUS_OBJECT: s3://${{ vars.CORPUS_BUCKET }}/corpus.sqlite.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # The tools load `.env` themselves. Here the secrets are already in the environment, so
+      # the file only has to exist.
+      - run: touch .env
+
+      - name: Pull the corpus
+        run: |
+          mkdir -p data
+          aws s3 cp "$CORPUS_OBJECT" data/corpus.sqlite.gz --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          gunzip data/corpus.sqlite.gz
+
+      - name: Ingest, publish, read back
+        run: npx tsx scripts/nightly.ts
+
+      # Only after a good run: a failed night must not replace a good corpus with a half written one.
+      - name: Push the corpus
+        run: |
+          gzip -k data/corpus.sqlite
+          aws s3 cp data/corpus.sqlite.gz "$CORPUS_OBJECT" --endpoint-url "$R2_ENDPOINT" --only-show-errors

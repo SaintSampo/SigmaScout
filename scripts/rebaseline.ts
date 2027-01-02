@@ -43,7 +43,7 @@ const SEED_DIR = "reports/publish";
 const SEED_FILES = ["seed-opr.sql", "seed-epa.sql", "seed-spr.sql", "seed-cursors.sql"] as const;
 /** The pre-publish manifest is parked here so a later `--from prune` knows what was superseded. */
 const SUPERSEDED_PATH = resolve(REPO_ROOT, SEED_DIR, "rebaseline-superseded.json");
-const INGEST_PASSES = ["", "--rankings-only", "--alliances-only", "--event-teams-only", "--awards-only"] as const;
+export const INGEST_PASSES = ["", "--rankings-only", "--alliances-only", "--event-teams-only", "--awards-only"] as const;
 
 interface ManifestAlgorithm {
   readonly id: string;

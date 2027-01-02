@@ -314,6 +314,25 @@ npx tsx --env-file=.env packages/harness/publishDistricts.ts --dry-run --no-bake
 pnpm verify:district-bake
 ```
 
+### The nightly run
+
+`.github/workflows/nightly.yml` runs `scripts/nightly.ts` at 09:30 UTC. For a season with game
+rules it ingests the current year and runs the district publish for that year. For a season
+listed for its rosters only it runs `pnpm publish:roster-seasons`. It never runs the full
+season publish. A failed night shows as a failed workflow run.
+
+It needs a private R2 bucket that holds the corpus, which git does not. To switch it on:
+
+1. Create a private bucket, for example `sigmascout-corpus`. Do not give it a public domain.
+2. Upload the corpus once: gzip `data/corpus.sqlite` and put it at `corpus.sqlite.gz`.
+3. In the GitHub repository settings add the secrets `TBA_API_KEY`, `R2_ACCESS_KEY_ID` and
+   `R2_SECRET_ACCESS_KEY` (an R2 token that can write the site bucket and the corpus bucket),
+   and the variable `CORPUS_BUCKET` with the bucket name. Until the variable is set the job
+   does nothing.
+
+The nightly corpus and the one on your machine are separate copies. Before a rebaseline, pull
+the nightly one or run the ingest step as usual.
+
 ## 12. A new season
 
 A season is "roster only" while its game rules are not registered in the code. The site lists
