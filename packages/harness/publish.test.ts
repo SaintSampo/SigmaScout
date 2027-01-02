@@ -100,6 +100,7 @@ import { putObject } from "./r2Client.js";
 import { openTempCorpus, putKeys, puts, seasonEvent, seasonMatch, unplayedMatch, useTempCorpus } from "./publishTestKit.js";
 import { PresimReuseMismatchError, type PresimReuseRecord, type PresimReuseStore } from "./presimReuse.js";
 import { PUBLISHED_SEASONS } from "../wire/seasons.js";
+import type { SeedIndex } from "../wire/seedBundle.js";
 // A mutable copy of the ceilings, so the ceiling-gate tests can lower one and restore it.
 vi.mock("./publishBudget.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("./publishBudget.js")>();
@@ -4162,6 +4163,25 @@ describe("publishSeasons — the seed rows are still emitted, and no event artif
     seedCorpus();
     await publishSeasons(db, { seasons: [SEASON_2024], algorithms: [opr, spr], bucket: "test-bucket", dryRun: false, skipState: false, computedAt: FIXTURE_SCHEDULE_CLOCK });
   }
+
+  it("uploads the same seed rows as a bundle for the Worker, index after chunks, and the manifests last of all", async () => {
+    await publish();
+    const keys = putKeys();
+    const indexAt = keys.findIndex((key) => /^v1\/seed\/[^/]+\/index\.json$/.test(key));
+    expect(indexAt).toBeGreaterThan(-1);
+    const index = JSON.parse(puts()[indexAt]!.body) as SeedIndex;
+    const chunkKeys = keys.filter((key) => key.startsWith(`v1/seed/${index.generation}/`) && !key.endsWith("index.json"));
+    expect(chunkKeys.length).toBe(index.algorithms.reduce((sum, algorithm) => sum + algorithm.chunks, 0));
+    for (const key of chunkKeys) expect(keys.indexOf(key)).toBeLessThan(indexAt);
+
+    const sprRows = puts(`v1/seed/${index.generation}/${spr.id}-`).flatMap((put) => JSON.parse(put.body) as StateRow[]);
+    expect(sprRows).toEqual(capturedSeedRows.get(spr.id));
+    expect(index.algorithms.find((algorithm) => algorithm.id === spr.id)!.rows).toBe(sprRows.length);
+
+    // The manifests announce the generation, so nothing may follow them.
+    expect(keys.slice(-2)).toEqual(["v1/manifest/live-windows.json", "v1/manifest/algorithms.json"]);
+    expect(indexAt).toBe(keys.length - 3);
+  });
 
   it("the D1 seed rows are still emitted, and the live SPR event with upcoming matches carries NO state block", async () => {
     await publish();

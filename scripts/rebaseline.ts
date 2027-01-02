@@ -1,6 +1,10 @@
 /**
  * One command re-baseline: ingest, Worker deploy, publish, D1 seed, verify, prune.
  *
+ * The Worker loads the seed itself within a minute or two of the publish (`seedLoader.ts`), so
+ * the seed step only waits for it. `--manual-seed` applies the SQL files with wrangler instead,
+ * for a Worker that did not load it.
+ *
  *   pnpm rebaseline                  (the whole chain, current season)
  *   pnpm rebaseline --year 2026
  *   pnpm rebaseline --skip-ingest --skip-deploy
@@ -26,6 +30,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { assertSafeToPublish } from "../packages/harness/publishGuard.js";
+import { SEED_STATUS_KEY, type SeedStatus } from "../packages/wire/seedBundle.js";
 
 const STEPS = ["ingest", "deploy", "publish", "seed", "verify", "prune"] as const;
 type Step = (typeof STEPS)[number];
@@ -95,6 +100,31 @@ export function seedCommand(file: string, repoRoot: string = REPO_ROOT): { reado
   };
 }
 
+/** How long the seed step waits for the Worker to report the new generation loaded. */
+const SEED_WAIT_MS = 15 * 60 * 1000;
+const SEED_POLL_MS = 15_000;
+
+/** Waits for the Worker's own load of the live generation. */
+async function awaitWorkerSeed(): Promise<void> {
+  const { generation } = await fetchManifest();
+  const deadline = Date.now() + SEED_WAIT_MS;
+  console.log(`\n[rebaseline:seed] waiting for the Worker to load generation ${generation}`);
+  for (;;) {
+    const response = await fetch(`${ARTIFACT_ORIGIN}/${SEED_STATUS_KEY}`, { cache: "no-store" });
+    if (response.ok) {
+      const status = (await response.json()) as SeedStatus;
+      if (status.generation === generation) {
+        console.log(`[rebaseline:seed] the Worker loaded ${status.rows} rows at ${status.loadedAt}`);
+        return;
+      }
+    }
+    if (Date.now() >= deadline) {
+      throw new StepFailure("seed", `the Worker has not loaded generation ${generation} after ${SEED_WAIT_MS / 60_000} minutes. Look for seed-load-failed in wrangler tail, or seed by hand: pnpm rebaseline --from seed --manual-seed`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, SEED_POLL_MS));
+  }
+}
+
 function seed(): void {
   for (const file of SEED_FILES) {
     const path = `${SEED_DIR}/${file}`;
@@ -160,6 +190,7 @@ async function main(): Promise<void> {
       "skip-ingest": { type: "boolean", default: false },
       "skip-deploy": { type: "boolean", default: false },
       "skip-prune": { type: "boolean", default: false },
+      "manual-seed": { type: "boolean", default: false },
       "allow-live-event": { type: "boolean", default: false },
       "allow-unpushed": { type: "boolean", default: false },
     },
@@ -192,7 +223,10 @@ async function main(): Promise<void> {
   if (wants("ingest")) ingest(year);
   if (wants("deploy")) run("deploy", "npx wrangler deploy", resolve(REPO_ROOT, "apps/worker"));
   if (wants("publish")) run("publish", ["pnpm publish:seasons", ...overrides].join(" "));
-  if (wants("seed")) seed();
+  if (wants("seed")) {
+    if (values["manual-seed"]) seed();
+    else await awaitWorkerSeed();
+  }
   if (wants("verify")) await verify(before);
   if (wants("prune")) await prune();
 

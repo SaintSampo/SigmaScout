@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { assertSafeToPublish } from "./publishGuard.js";
+import { chunkStateRows, SEED_BUNDLE_SCHEMA_VERSION, seedChunkKey, seedIndexKey, type SeedCursor, type SeedIndex } from "../wire/seedBundle.js";
 import {
   chainSeasonInputs,
   chainStart,
@@ -1065,6 +1066,8 @@ export function buildCompareArtifact(params: BuildCompareArtifactParams): Compar
 export { computeSizeStats, type PageKindSizeStats, type PublishedObjectRecord };
 
 const UPLOAD_HEADERS = { contentType: "application/json", cacheControl: "public, max-age=60" } as const;
+/** Read once by the Worker, under a key no later run reuses. */
+const SEED_OBJECT_HEADERS = { contentType: "application/json", cacheControl: "no-store" } as const;
 
 /**
  * Optional read only observer of every recorded artifact body, for instruments and tests. Called only
@@ -2756,17 +2759,9 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
     const algorithmsManifest = buildAlgorithmsManifest({ generation, computedAt, stateSeason: finalSeasonNumber });
     const liveWindowsKey = "v1/manifest/live-windows.json";
     const algorithmsManifestKey = "v1/manifest/algorithms.json";
-    if (!dryRun) {
-      await putObject(options.bucket, liveWindowsKey, JSON.stringify(liveWindows), {
-        contentType: "application/json",
-        cacheControl: "public, max-age=60",
-      });
-      await putObject(options.bucket, algorithmsManifestKey, JSON.stringify(algorithmsManifest), {
-        contentType: "application/json",
-        cacheControl: "public, max-age=60",
-      });
-    }
     manifestKeys.push(liveWindowsKey, algorithmsManifestKey);
+    const seedIndexAlgorithms: { id: string; chunks: number; rows: number }[] = [];
+    const seedCursors: SeedCursor[] = [];
 
     // Only the final season is seeded into D1.
     const algorithmIdsWithState: string[] = [];
@@ -2779,6 +2774,12 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
       emitSeedSql(rows, { algorithmId: algorithm.id, out: outPath });
       seedFiles.push(outPath);
       algorithmIdsWithState.push(algorithm.id);
+      // The same rows as objects, for the Worker to load itself.
+      const chunks = chunkStateRows(rows);
+      seedIndexAlgorithms.push({ id: algorithm.id, chunks: chunks.length, rows: rows.length });
+      if (!dryRun) {
+        for (const [index, chunk] of chunks.entries()) await putObject(options.bucket, seedChunkKey(generation, algorithm.id, index), JSON.stringify(chunk), SEED_OBJECT_HEADERS);
+      }
     }
 
     // The cursor and marker seed file goes last: cursors and permission to fold must land together.
@@ -2799,6 +2800,7 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
         );
       }
 
+      seedCursors.push(...cursorEntries);
       const cursorsOutPath = join(SEED_OUT_DIR, "seed-cursors.sql");
       emitCursorSeedSql({ generation, computedAt, algorithmIds: algorithmIdsWithState, cursors: cursorEntries, out: cursorsOutPath });
       seedFiles.push(cursorsOutPath);
@@ -2808,6 +2810,21 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
       const seedCommandsPath = join(SEED_OUT_DIR, "SEED-COMMANDS.txt");
       writeSeedCommandsFile({ databaseName: D1_DATABASE_NAME, seedFiles, out: seedCommandsPath });
       console.log(`publish: seed-commands: ${seedCommandsPath}`);
+    }
+
+    // The manifests go up last. They announce the generation: once the Worker sees it, it stops
+    // folding until it has loaded the seed, so the seed index must already be there.
+    if (!dryRun) {
+      const seedIndex: SeedIndex = { schemaVersion: SEED_BUNDLE_SCHEMA_VERSION, generation, computedAt, algorithms: seedIndexAlgorithms, cursors: seedCursors };
+      await putObject(options.bucket, seedIndexKey(generation), JSON.stringify(seedIndex), SEED_OBJECT_HEADERS);
+      await putObject(options.bucket, liveWindowsKey, JSON.stringify(liveWindows), {
+        contentType: "application/json",
+        cacheControl: "public, max-age=60",
+      });
+      await putObject(options.bucket, algorithmsManifestKey, JSON.stringify(algorithmsManifest), {
+        contentType: "application/json",
+        cacheControl: "public, max-age=60",
+      });
     }
   }
 

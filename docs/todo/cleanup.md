@@ -95,8 +95,13 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       fixtures only. The first real publish builds everything and writes the record; time the
       second one.
 - [ ] Skip uploads whose content did not change.
-- [ ] Publish to new keys and flip the manifest last, so folding is down for about a minute.
-- [ ] The Worker loads its own seed when it sees a new generation.
+- [x] Flip the manifest last, so folding is down for about a minute. The manifests are now the
+      last upload and the Worker seeds itself, so folding is off only while that load runs.
+      Publishing to new keys was not done: the guard already keeps a publish away from live
+      events, and new keys would add a fetch to every page load.
+- [x] The Worker loads its own seed when it sees a new generation. `apps/worker/src/seedLoader.ts`
+      and `packages/wire/seedBundle.ts`. Tested on fakes only. Watch the first real rebaseline:
+      the load is about 66,000 rows in batches of 250 and has never run against real D1.
 - [ ] Nightly GitHub Action: ingest, district publish, verify. Needs the corpus in R2.
 - [x] Derive season constants and script year ranges from the rule registries.
       `packages/wire/seasons.ts`. Two numbers are still set by hand: `NEWEST_LISTED_SEASON`

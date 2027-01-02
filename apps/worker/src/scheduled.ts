@@ -107,6 +107,7 @@ import { NO_OFFICIAL_DATA, readOpenWindowCursors, runLiveEventPass, type LiveEve
 import { refreshCalendar } from "./calendar.js";
 import type { Env } from "./env.js";
 import { raiseAlerts } from "./alerts.js";
+import { ensureSeeded } from "./seedLoader.js";
 import { logFailure } from "./failureLog.js";
 
 /** Stored as JSON in the `TICK_META_EVENT_KEY` cursor row, so a field can be added without a migration. */
@@ -2075,6 +2076,8 @@ export default {
     // Hourly, beside the tick: the calendar only changes windows hours away.
     if (new Date(controller.scheduledTime).getUTCMinutes() === 0) ctx.waitUntil(refreshCalendar(env));
     const hourly = new Date(controller.scheduledTime).getUTCMinutes() === 0;
+    // Beside the tick: with no event open the tick never reads the generation, and a publish lands then.
+    ctx.waitUntil(ensureSeeded(env));
     const tick = runTick(env);
     ctx.waitUntil(reportTick(tick, startedMs));
     // Beside the report, never inside it: the alert pass must not change what the dashboard records.

@@ -113,10 +113,16 @@ The one command is `pnpm rebaseline`. It runs six steps in this order:
 2. **deploy**: deploys the Worker. This comes before the publish on purpose. A new manifest can
    carry things an older Worker does not understand. A newer Worker on an older seed only stops
    folding until the seed lands.
-3. **publish**: runs `pnpm publish:seasons`. It writes every season to R2 and the seed files to
-   `reports/publish/`.
-4. **seed**: applies `seed-opr.sql`, `seed-epa.sql`, `seed-spr.sql`, then `seed-cursors.sql` to D1.
-   The cursors file must be last. It carries the marker that lets the Worker fold again.
+3. **publish**: runs `pnpm publish:seasons`. It writes every season to R2, then the seed as a
+   bundle under `v1/seed/<generation>/`, and the two manifests last. It also writes the seed as
+   SQL files to `reports/publish/`, as a fallback.
+4. **seed**: waits for the Worker. Every minute the Worker compares the published generation with
+   D1 and loads the bundle itself (`apps/worker/src/seedLoader.ts`). It logs `seed-loaded` and
+   writes `v1/manifest/seed-status.json`. Folding is off from the manifest upload until that
+   load ends, a minute or two. If the step times out after 15 minutes, look for
+   `seed-load-failed` in the tail. `pnpm rebaseline --from seed --manual-seed` applies the SQL
+   files with wrangler instead; the cursors file goes last because it carries the marker that
+   lets the Worker fold again.
 5. **verify**: checks the live manifest moved to the new generation.
 6. **prune**: deletes the algorithm versions the run replaced.
 
