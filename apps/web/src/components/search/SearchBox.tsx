@@ -12,6 +12,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { useIsMobile } from "@/lib/breakpoints";
 import { useAlgorithmVersion } from "@/components/ribbon/AlgorithmSelect";
 import { teamsQueryOptions } from "@/lib/api/teams";
+import { searchIndexQueryOptions } from "@/lib/api/searchIndex";
 import { isRealTeamKey } from "../../../../../packages/client/teamKey";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { buildSearchResults, type EventMatch, type TeamMatch } from "@/lib/search-index";
@@ -141,9 +142,11 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
   const [interacted, setInteracted] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // Enable the artifact this route already holds (deduped by query key). The other
-  // waits for focus or typing.
-  const teamsEnabled = version !== undefined && (isTeamsPage || interacted);
+  // Team names come from the small search index, fetched on focus or typing. The Teams page
+  // already holds the whole list (deduped by query key), so there it is used as it is. A season
+  // with no index falls back to the list.
+  const indexQuery = useQuery({ ...searchIndexQueryOptions(search.year), enabled: interacted && !isTeamsPage });
+  const teamsEnabled = version !== undefined && (isTeamsPage || (interacted && (indexQuery.data === null || indexQuery.isError)));
   const eventsEnabled = version !== undefined && (isEventsPage || interacted);
 
   const teamsQuery = useQuery({
@@ -161,12 +164,12 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
     () =>
       buildSearchResults({
         // Same real team rule as the Teams table: no nameless offseason B teams.
-        teams: (teamsQuery.data?.teams ?? []).filter((team) => isRealTeamKey(team.teamKey)),
+        teams: (teamsQuery.data?.teams ?? indexQuery.data ?? []).filter((team) => isRealTeamKey(team.teamKey)),
         events: eventsQuery.data?.events ?? [],
         query,
         eventsStatus,
       }),
-    [teamsQuery.data, eventsQuery.data, query, eventsStatus],
+    [teamsQuery.data, indexQuery.data, eventsQuery.data, query, eventsStatus],
   );
 
   // Keystroke latency: marks the end once results commit, for a measurement script.

@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { assertSafeToPublish } from "./publishGuard.js";
+import { buildSearchIndex, searchIndexKey } from "../wire/searchIndex.js";
 import { chunkStateRows, SEED_BUNDLE_SCHEMA_VERSION, seedChunkKey, seedIndexKey, type SeedCursor, type SeedIndex } from "../wire/seedBundle.js";
 import {
   chainSeasonInputs,
@@ -1148,6 +1149,12 @@ class BoundedUploader {
   /** A sidecar already in R2 from an earlier run: counted in the summary, not uploaded. */
   reuseSidecar(sidecar: ReusableSidecar): void {
     this.sidecarRecords.push({ key: sidecar.key, bytes: sidecar.bytes });
+  }
+
+  /** A small object that is not a page: no ceiling and no size record. */
+  publishUnbudgeted(key: string, body: string): Promise<void> {
+    if (this.dryRun) return Promise.resolve();
+    return this.#queue.enqueue(() => this.#put(key, body));
   }
 
   /** A district file: not a `PageKind`, so no ceiling and no size record. */
@@ -2481,6 +2488,10 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
         uploadWaitMs += performance.now() - start;
       };
       await publishTimed(() => uploader.publish("teams", teamsKey, JSON.stringify(teamsArtifact)));
+      // The search index is the same for every algorithm, so the first one writes it.
+      if (algorithm === options.algorithms[0]) {
+        await publishTimed(() => uploader.publishUnbudgeted(searchIndexKey(season), JSON.stringify(buildSearchIndex({ season, generation, computedAt, teams: teamsArtifact.teams }))));
+      }
 
       // --- events/{year}/{algorithm}@{version}.json ---
       // Re-stamped for this algorithm and re-validated.

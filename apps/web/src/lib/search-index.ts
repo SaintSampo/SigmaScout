@@ -6,7 +6,8 @@
  */
 import type { EventsArtifact, TeamsArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
-export type SearchTeamRow = TeamsArtifact["teams"][number];
+/** What a team match reads. Both the teams list and the search index supply it. */
+export type SearchTeamRow = Pick<TeamsArtifact["teams"][number], "teamKey" | "teamNumber" | "nickname">;
 
 export type SearchEventRow = EventsArtifact["events"][number];
 
