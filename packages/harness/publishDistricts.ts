@@ -237,6 +237,8 @@ const PLACEHOLDER_VERDICT: DistrictArtifact["teams"][number]["districtLock"] = {
 };
 
 export interface ComposeDistrictArtifactOptions {
+  /** The calendar year of the build, as on `RecomputeDistrictVerdictsOptions`. Defaults to the clock; tests pass it. */
+  readonly nowYear?: number;
   readonly season: number;
   readonly generation: string;
   readonly computedAt: string;
@@ -390,7 +392,7 @@ export function buildDistrictArtifact(options: ComposeDistrictArtifactOptions): 
   // The verdict pass is shared with the Worker. It needs each event's tier from `event_type`,
   // including events no team has a row for.
   const tierByEvent = new Map<string, DistrictTier>(events.map((e) => [e.eventKey, districtTierForEventType(e.eventType)]));
-  return recomputeDistrictVerdicts(seeded, { tierByEvent });
+  return recomputeDistrictVerdicts(seeded, { tierByEvent, ...(options.nowYear === undefined ? {} : { nowYear: options.nowYear }) });
 }
 
 export interface DistrictsIndexInputRow {

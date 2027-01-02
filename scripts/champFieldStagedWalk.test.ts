@@ -19,10 +19,9 @@
  *
  * Groups that read gitignored local data run only under `pnpm test:corpus`.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_FILES, REPO_ROOT, localArtifact, localDataAbsent } from "./localData.js";
+import { allSwitchesOff, FINISHED_STATE, NO_DISTRIBUTIONS, pnwFixture as fixtureFile, QUAL_TOTAL, takeBacks, withSwitch } from "./walkKit.js";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_FILES, localArtifact, localDataAbsent } from "./localData.js";
 import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts } from "../packages/wire/districtRankingsMerge.js";
 import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
@@ -86,71 +85,22 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   };
 });
 
-afterEach(() => {
-  ruleSwitch.fieldRuleOff = false;
-  ruleSwitch.finalsAllowanceOff = false;
-  ruleSwitch.statelessRowsOff = false;
-  ruleSwitch.creditOff = false;
-});
+afterEach(() => allSwitchesOff(ruleSwitch));
 
-/** Runs `body` with no secured playoff points credited. */
-function withCreditOff<T>(body: () => T): T {
-  ruleSwitch.creditOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.creditOff = false;
-  }
-}
+const withCreditOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "creditOff", body);
+const withStatelessRowsOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "statelessRowsOff", body);
+const withFieldRuleOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "fieldRuleOff", body);
+const withFinalsAllowanceOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "finalsAllowanceOff", body);
 
 /** Part of every walk cache key, so walks with the credit on and off never mix. */
 const creditKey = (): string => (ruleSwitch.creditOff ? "credit off" : "credit on");
-
-/** Runs `body` with the stateless row rule off. */
-function withStatelessRowsOff<T>(body: () => T): T {
-  ruleSwitch.statelessRowsOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.statelessRowsOff = false;
-  }
-}
-
-/** Runs `body` with the field rule off. */
-function withFieldRuleOff<T>(body: () => T): T {
-  ruleSwitch.fieldRuleOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.fieldRuleOff = false;
-  }
-}
-
-/** Runs `body` with the finals allowance off. */
-function withFinalsAllowanceOff<T>(body: () => T): T {
-  ruleSwitch.finalsAllowanceOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.finalsAllowanceOff = false;
-  }
-}
 
 type Team = DistrictArtifact["teams"][number];
 type Row = Team["eventPoints"][number];
 
 const NOW_YEAR = 2026;
-const STAMP = { generation: "champ-field-walk", computedAt: "2026-04-18T00:00:00.000Z" } as const;
-// The merge reads the clock's year when the rankings and state entry points recompute the
-// verdicts, and a walk of a 2026 championship read in a later year is a finished season.
-vi.useFakeTimers({ toFake: ["Date"] });
-vi.setSystemTime(new Date(STAMP.computedAt));
-const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
-const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
-
-const QUAL_TOTAL = 60;
-const FINISHED_STATE: DistrictEventState = { qualMatchesPlayed: QUAL_TOTAL, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
-const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map();
+// The year rides along: a 2026 championship read in a later year is a finished season.
+const STAMP = { generation: "champ-field-walk", computedAt: "2026-04-18T00:00:00.000Z", nowYear: NOW_YEAR } as const;
 
 /** The fixture with a finished state block on every row, at the verdict pass's fixed point. */
 const baseline: DistrictArtifact = recomputeDistrictVerdicts(
@@ -370,24 +320,6 @@ function fieldDistributions(
     }
   }
   return out;
-}
-
-/** Every team that held a place at one step and not at a later one. */
-function takeBacks(steps: readonly WalkStep[], series: (step: WalkStep) => ReadonlyMap<string, string>, held: (status: string) => boolean): string[] {
-  const lost: string[] = [];
-  for (const teamKey of series(steps[0]!).keys()) {
-    let heldAt = -1;
-    for (let index = 0; index < steps.length; index++) {
-      const status = series(steps[index]!).get(teamKey) ?? "absent";
-      if (held(status)) {
-        if (heldAt === -1) heldAt = index;
-      } else if (heldAt !== -1) {
-        lost.push(`${teamKey} ${series(steps[heldAt]!).get(teamKey)!} at "${steps[heldAt]!.label}", ${status} at "${steps[index]!.label}"`);
-        break;
-      }
-    }
-  }
-  return lost;
 }
 
 /** Every team whose Champ Locks floor is lower than at the step before. */

@@ -739,6 +739,8 @@ export interface ApplyDistrictRankingsOptions {
   readonly settledAwardEvents?: ReadonlySet<string>;
   /** Events whose list has been unchanged for 12 hours. A list missing a consuming award can raise the flag only if named here. */
   readonly longSettledAwardEvents?: ReadonlySet<string>;
+  /** As on `RecomputeDistrictVerdictsOptions`. */
+  readonly nowYear?: number;
 }
 
 /**
@@ -854,6 +856,7 @@ export function applyDistrictRankings(options: ApplyDistrictRankingsOptions): Di
     unexplainedDistrictCeiling,
     // A live path: a championship's first rows arrive with no state block.
     statelessChampionshipRowsOpen: true,
+    ...(options.nowYear === undefined ? {} : { nowYear: options.nowYear }),
   });
 }
 
@@ -872,6 +875,8 @@ export interface ApplyDistrictEventStateOptions {
   readonly settledAwardEvents?: ReadonlySet<string>;
   /** As on `ApplyDistrictRankingsOptions`. */
   readonly longSettledAwardEvents?: ReadonlySet<string>;
+  /** As on `RecomputeDistrictVerdictsOptions`. */
+  readonly nowYear?: number;
 }
 
 /**
@@ -920,5 +925,6 @@ export function applyDistrictEventState(options: ApplyDistrictEventStateOptions)
     unexplainedDistrictCeiling,
     // A live path: a championship's first rows arrive with no state block.
     statelessChampionshipRowsOpen: true,
+    ...(options.nowYear === undefined ? {} : { nowYear: options.nowYear }),
   });
 }

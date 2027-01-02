@@ -134,7 +134,8 @@ import {
   type DistrictLedgerCell,
   type DistrictStageFinality,
 } from "../../../../../packages/client/locks/districtLedgerRows.js";
-import { champLiveFetchKeys, useDistrictEventArtifacts, useDistrictLedgerData } from "./useDistrictLedgerData.js";
+import { useDistrictEventArtifacts, useDistrictLedgerData } from "./useDistrictLedgerData.js";
+import { champLiveFetchKeys } from "../../../../../packages/client/locks/ledgerRequestFacts.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
 import { districtMilestoneEvents } from "../../../../../packages/client/locks/districtMilestones.js";
 

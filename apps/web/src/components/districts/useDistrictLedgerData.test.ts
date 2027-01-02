@@ -13,7 +13,8 @@
  * that leaves the row count alone, the alliance count moving.
  */
 import { describe, expect, it } from "vitest";
-import { attachRequestFacts, champLiveFetchKeys, districtRunSignature, divisionedDcmpBracketFacts, securedElimForRequest } from "./useDistrictLedgerData.js";
+import { districtRunSignature } from "./useDistrictLedgerData.js";
+import { attachRequestFacts, champLiveFetchKeys, divisionedDcmpBracketFacts, securedElimForRequest } from "../../../../../packages/client/locks/ledgerRequestFacts.js";
 import { assembleAsOfDistrictEvents, assembleLiveDistrictEvents, assembleSimulatedDcmpBake } from "../../../../../packages/client/locks/districtRunAssembly.js";
 import type { AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
 import type { BracketSourceEvent, DistrictEventDistributions, DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";

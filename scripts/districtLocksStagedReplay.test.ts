@@ -41,7 +41,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_ABSOLUTE, LOCAL_DISTRICT_FILES, REPO_ROOT, localDataAbsent } from "./localData.js";
+import { allSwitchesOff, FINISHED_STATE, FIXTURE_DIR, NO_DISTRIBUTIONS, pnwFixture as fixtureFile, QUAL_TOTAL, takeBacks, withSwitch } from "./walkKit.js";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_ABSOLUTE, LOCAL_DISTRICT_FILES, localDataAbsent } from "./localData.js";
 import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/wire/districtRankingsMerge.js";
 import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
 import { maxEventPoints, type DistrictTier } from "../packages/core/districts/pointModel.js";
@@ -120,38 +121,11 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   };
 });
 
-afterEach(() => {
-  ruleSwitch.off = false;
-  ruleSwitch.hardeningOff = false;
-  ruleSwitch.creditOff = false;
-});
+afterEach(() => allSwitchesOff(ruleSwitch));
 
-function withCreditOff<T>(body: () => T): T {
-  ruleSwitch.creditOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.creditOff = false;
-  }
-}
-
-function withRuleOff<T>(body: () => T): T {
-  ruleSwitch.off = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.off = false;
-  }
-}
-
-function withHardeningOff<T>(body: () => T): T {
-  ruleSwitch.hardeningOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.hardeningOff = false;
-  }
-}
+const withCreditOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "creditOff", body);
+const withRuleOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "off", body);
+const withHardeningOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "hardeningOff", body);
 
 type Team = DistrictArtifact["teams"][number];
 type Row = Team["eventPoints"][number];
@@ -169,13 +143,7 @@ interface AwardEntry {
 const SEASON = 2026;
 const NOW_YEAR = 2026;
 const STAMP = { generation: "staged-replay", computedAt: "2026-04-05T00:00:00.000Z" } as const;
-const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
-const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
-
-/** Synthetic count of scheduled qualification matches. */
-const QUAL_TOTAL = 60;
 const QUAL_PLAYED_IN_PROGRESS = 50;
-const FINISHED_STATE: DistrictEventState = { qualMatchesPlayed: QUAL_TOTAL, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
 const NOT_STARTED_STATE: DistrictEventState = { qualMatchesPlayed: 0, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: false, playoffsDone: false, awardsPosted: false };
 
 /** The fixture with a finished state block on every row, at the verdict pass's fixed point. */
@@ -190,7 +158,6 @@ const districtEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) =>
 const dcmpEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) => team.eventPoints.filter((row) => row.tier === "dcmp").map((row) => row.eventKey)))].sort();
 const PNCMP = "2026pncmp";
 
-const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map();
 const ALL_OPEN: DistrictCategoryFinality = { qual: false, alliance: false, elim: false, award: false };
 const ALL_FINAL: DistrictCategoryFinality = { qual: true, alliance: true, elim: true, award: true };
 const QUAL_AND_ALLIANCE: DistrictCategoryFinality = { qual: true, alliance: true, elim: false, award: false };
@@ -320,24 +287,6 @@ function snapshot(label: string, artifact: DistrictArtifact, eventKey: string, d
     districtFloor,
     champFloor: new Map(champStatuses.floorByTeam ?? []),
   };
-}
-
-/** Every team that held a place at one step and did not at a later one, with both statuses and both steps named. */
-function takeBacks(steps: readonly WalkStep[], series: (step: WalkStep) => ReadonlyMap<string, string>, held: (status: string) => boolean): string[] {
-  const lost: string[] = [];
-  for (const teamKey of series(steps[0]!).keys()) {
-    let heldAt = -1;
-    for (let index = 0; index < steps.length; index++) {
-      const status = series(steps[index]!).get(teamKey) ?? "absent";
-      if (held(status)) {
-        if (heldAt === -1) heldAt = index;
-      } else if (heldAt !== -1) {
-        lost.push(`${teamKey} ${series(steps[heldAt]!).get(teamKey)!} at "${steps[heldAt]!.label}", ${status} at "${steps[index]!.label}"`);
-        break;
-      }
-    }
-  }
-  return lost;
 }
 
 /** One line per team whose floor is below the step before. Teams on only one step are not compared. */

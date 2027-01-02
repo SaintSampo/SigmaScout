@@ -1,15 +1,14 @@
 /**
  * `packages/harness/districtPricingState.ts`: the as-of predicates, tested purely over
  * hand-built event and match tables, and the real walk-forward replay, tested
- * against `data/corpus.sqlite` behind the `existsSync` plus explicit `it.skip`
- * guard `packages/core/districts/reconciliation.test.ts` established.
+ * against `data/corpus.sqlite` under `pnpm test:corpus` (see `scripts/localData.ts`).
  *
  * The corpus-guarded half is where the walk-forward boundary stops being an
  * argument and becomes a VALUE: zero matches of a still-ahead district event
  * enter the replayed stream, and none of an IN-PROGRESS event's matches played
  * at or after the instant do either.
  */
-import { existsSync } from "node:fs";
+import { CORPUS_PRESENT, localDataAbsent } from "../../scripts/localData.js";
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { openCorpusReadOnly, type Corpus } from "../ingest/db.js";
@@ -28,7 +27,7 @@ import { SigmaScoreAccumulator } from "../wire/sigmaScore.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
-const CORPUS_AVAILABLE = existsSync(CORPUS_PATH);
+const CORPUS_AVAILABLE = CORPUS_PRESENT;
 
 /** An in-memory corpus carrying only the `events` rows the predicate reads. */
 function eventsFixture(rows: ReadonlyArray<{ event_key: string; year: number; start_date: string | null }>): Corpus {
@@ -266,7 +265,7 @@ describe("finishedEventKeysAsOf — which events had played their last match by 
 
 describe("buildDistrictPricingState over the real corpus", () => {
   if (!CORPUS_AVAILABLE) {
-    it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
+    localDataAbsent(`${CORPUS_PATH} not found, run pnpm ingest:districts`);
     return;
   }
 
@@ -383,7 +382,7 @@ describe("buildDistrictPricingState over the real corpus", () => {
  */
 describe("buildDistrictPricingState with the Sigma carry, over the real corpus", () => {
   if (!CORPUS_AVAILABLE) {
-    it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
+    localDataAbsent(`${CORPUS_PATH} not found, run pnpm ingest:districts`);
     return;
   }
 
@@ -528,7 +527,7 @@ function playedBeforeAt(db: Corpus, season: number, asOf: string): number {
  */
 describe("buildDistrictPricingState with the RP cold-team prior, over the real corpus", () => {
   if (!CORPUS_AVAILABLE) {
-    it.skip(`skipped: ${CORPUS_PATH} not found — run the ingest pipeline (pnpm ingest:districts) first`, () => {});
+    localDataAbsent(`${CORPUS_PATH} not found, run pnpm ingest:districts`);
     return;
   }
 

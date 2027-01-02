@@ -17,7 +17,6 @@ import {
   EmptyLiveAlgorithmTierError,
   EVENT_SCOPED_ALGORITHM_IDS,
 } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import { artifactKey, asOfIndexKey, asOfLogKey } from "../../../packages/wire/pageArtifacts.js";
 import { AlgorithmsManifestSchema } from "../../../packages/wire/manifestSchemas.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
@@ -26,11 +25,10 @@ import { epa } from "../../../packages/core/algorithms/epa.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "../../../packages/core/algorithms/demoTeams.js";
 import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/wire/stateSnapshot.js";
 import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/wire/publishedAlgorithms.js";
-import type { Env } from "../src/env.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
 import { FakeD1Database } from "./support/fakeD1.js";
 import { FakeR2Bucket } from "./support/fakeR2.js";
-import { tickEnv, liveWindowsManifest, tbaMatch, makeTbaFetchStub, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
+import { tickEnv, tickManifests, algorithmsManifest, twoMatchEventRecord, tbaMatch, makeTbaFetchStub, NOW_MS, SEASON, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -61,8 +59,6 @@ function trackedLiveAlgorithmIds(): string[] {
   return parseLiveAlgorithmIds(trackedLiveAlgorithmIdsRaw());
 }
 
-// Fakes are copied from `scheduled.test.ts`, not shared, so a real divergence can show.
-
 // Versions come from the modules, never literals: artifact keys use `algorithm.version`.
 const PREMIER_TEST_VERSION = spr.version;
 
@@ -74,40 +70,15 @@ function testVersionFor(algorithmId: string): string {
   return version!;
 }
 
-function algorithmsManifest(ids: readonly string[] = ["opr"]): string {
-  const algorithms = ids.map((id) => {
-    const version = testVersionFor(id);
-    return { id, version, codeVersion: version.split("+")[0]!, paramSetName: version.split("+")[1] ?? "baseline" };
-  });
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
+function manifestAlgorithms(ids: readonly string[]) {
+  return ids.map((id) => ({ id, version: testVersionFor(id) }));
 }
 
 function makeManifests(windows: readonly WindowFixture[], algorithmIds: readonly string[] = ["opr", "epa", "spr"]): Map<string, string> {
-  return (
-    new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifest(algorithmIds)],
-    ])
-  );
+  return tickManifests(windows, manifestAlgorithms(algorithmIds));
 }
-
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
-const SEASON = 2026;
 
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
-
-/** One played match plus one unplayed "upcoming" match at a DIFFERENT pair of teams (mirrors `scheduled.test.ts`'s identically-named helper). */
-function twoMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
-  return {
-    etag,
-    eventType: 0,
-    season: SEASON,
-    matches: [
-      tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 }),
-      tbaMatch({ key: `${eventKey}_qm2`, eventKey, matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: Math.floor(NOW_MS / 1000) + 3600 }),
-    ],
-  };
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -673,7 +644,7 @@ describe("liveAlgorithmTier — the three decided misconfiguration behaviors", (
   });
 
   it("a live id absent from the algorithms manifest, leaving the filtered module map empty, throws EmptyLiveAlgorithmTierError", () => {
-    const manifest = AlgorithmsManifestSchema.parse(JSON.parse(algorithmsManifest(["opr"]))); // manifest publishes ONLY opr
+    const manifest = AlgorithmsManifestSchema.parse(JSON.parse(algorithmsManifest(manifestAlgorithms(["opr"])))); // manifest publishes ONLY opr
     expect(() => buildAlgorithmModules(manifest, ["spr"])).toThrow(EmptyLiveAlgorithmTierError);
   });
 });

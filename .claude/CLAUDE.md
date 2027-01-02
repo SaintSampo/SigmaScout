@@ -31,7 +31,7 @@ Published algorithm ids are `opr`, `epa` and `spr`. SPR is the premier algorithm
 
 - `pnpm test` and `pnpm typecheck` from the repo root. Also run `pnpm --filter web typecheck`:
   the root typecheck does not cover `apps/web`.
-- `pnpm test:corpus` runs the Locks walks that need the local corpus and local district
+- `pnpm test:corpus` runs the Locks walks and pricing replays that need the local corpus and local district
   artifacts. `pnpm test` skips them. It takes about 20 minutes; run it after a Locks change.
 - `pnpm --filter web dev` / `build` for the site. Pushing to `main` deploys it.
 - `pnpm worker:deploy` deploys the Worker. This is manual.

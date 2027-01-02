@@ -27,25 +27,25 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
       155 tests and about 2,000 lines removed. Still reading files on purpose: the five import
       walkers, the secrets check, the budget block in `docs/publish-budget.md`, the
       `wrangler.toml` check and the favicon wiring test.
-- [ ] `scripts/measureDistrictCutoff.ts` restates logic from `useDistrictLedgerData.ts`, and
-      nothing flags drift between them now. Make the script import the shared code.
+- [x] `scripts/measureDistrictCutoff.ts` restated logic from `useDistrictLedgerData.ts`. Both
+      now import it from `packages/client/locks/ledgerRequestFacts.ts`; the copies are gone.
 - [x] Remove the superseded calibration baselines (`-09g`, `-09h`) and the attribution record.
       `rp-attribution-2026-09.json` is deleted whole, with its schema and tests: nothing could
       write it any more. `docs/models/rp-attribution.md` keeps the figures. About 7,900 lines.
 - [x] De-duplicate `packages/harness/publish.test.ts` and the worker `scheduled.*` tests.
       About 2,600 lines shorter, same tests. Shared pieces: `packages/harness/publishTestKit.ts`
       and `apps/worker/test/support/`.
-- [ ] `scheduled.district.test.ts`, "publishes ONE MORE points slot once the live event's Impact
-      award is posted": the body never calls its inner function, so it asserts nothing. Fix or
-      delete. `liveAlgorithmTier.test.ts` still has its own copies of the shared tick fixtures.
+- [x] `liveAlgorithmTier.test.ts` uses the shared tick fixtures. The `scheduled.district.test.ts`
+      test flagged here as asserting nothing does assert; the flag was wrong.
 - [x] Fold the four staged walk tests in `scripts/` into one corpus command. `pnpm test:corpus`
       runs their local data groups (223 tests, about 20 minutes). `pnpm test` skips those groups
       and is about 20 minutes faster. The shared gate is `scripts/localData.ts`.
-- [ ] The walk helpers (`snapshot`, `takeBacks`, `floorDrops`, the rule switches) are still
-      declared per file in the staged walk tests. Share them.
-- [ ] Two tests broke when the year became 2027, because the merge reads the clock's year when
-      none is passed. Give `applyDistrictRankings` and `applyDistrictEventState` a `nowYear`
-      option so tests pass it in and no test needs a fake clock.
+- [x] The staged walk tests share `scripts/walkKit.ts`: the rule switches, `takeBacks` and the
+      PNW fixture. `snapshot` and `floorDrops` stay per file; they read different things.
+- [x] `applyDistrictRankings`, `applyDistrictEventState` and `buildDistrictArtifact` take a
+      `nowYear` option. The two tests that broke in 2027 pass it; no test fakes the clock.
+- [x] The real corpus groups in `districtPricingState.test.ts` (about 90 seconds, one near the
+      30 second limit) run under `pnpm test:corpus` now.
 - [x] `REBUILD_SPEC.md`, history comments in `pnpm-workspace.yaml` and `.gitignore`, one
       whitepaper format. The spec is deleted; its one lesson not already in `CLAUDE.md` moved
       there. The whitepaper keeps its `.tex` source; the built PDF is out of the repo.

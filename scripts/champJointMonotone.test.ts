@@ -41,6 +41,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { allSwitchesOff, withOnlySwitch } from "./walkKit.js";
 import { CORPUS_ABSOLUTE, CORPUS_PRESENT, DISTRICT_DETAIL_FILE, LOCAL_DISTRICT_FILES, REPO_ROOT, localArtifact, localDataAbsent } from "./localData.js";
 import { DistrictArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
 import { applyDistrictEventState, applyDistrictRankings, recomputeDistrictVerdicts, type DistrictEventAwardInput } from "../packages/wire/districtRankingsMerge.js";
@@ -120,34 +121,13 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   };
 });
 
-afterEach(() => {
-  ruleSwitch.awardedRuleOff = false;
-  ruleSwitch.stopRuleOff = false;
-  ruleSwitch.listedRuleOff = false;
-  ruleSwitch.paidRuleOff = false;
-  ruleSwitch.creditOff = false;
-});
+afterEach(() => allSwitchesOff(ruleSwitch));
 
 /** `"on"` is the shipped code; each other mode switches one thing off. Every cache key here includes the mode. */
 type RuleMode = "on" | "awardedRuleOff" | "stopRuleOff" | "listedRuleOff" | "paidRuleOff" | "creditOff";
 
-/** Runs `body` under a rule mode, and switches everything back on whatever happens. */
-function underRules<T>(mode: RuleMode, body: () => T): T {
-  ruleSwitch.awardedRuleOff = mode === "awardedRuleOff";
-  ruleSwitch.stopRuleOff = mode === "stopRuleOff";
-  ruleSwitch.listedRuleOff = mode === "listedRuleOff";
-  ruleSwitch.paidRuleOff = mode === "paidRuleOff";
-  ruleSwitch.creditOff = mode === "creditOff";
-  try {
-    return body();
-  } finally {
-    ruleSwitch.awardedRuleOff = false;
-    ruleSwitch.stopRuleOff = false;
-    ruleSwitch.listedRuleOff = false;
-    ruleSwitch.paidRuleOff = false;
-    ruleSwitch.creditOff = false;
-  }
-}
+/** Runs `body` under a rule mode. */
+const underRules = <T>(mode: RuleMode, body: () => T): T => withOnlySwitch(ruleSwitch, mode, body);
 
 const TEST_TIMEOUT_MS = 600_000;
 

@@ -10,6 +10,7 @@ export default defineConfig({
       "scripts/champJointMonotone.test.ts",
       "scripts/districtLocksStagedReplay.test.ts",
       "scripts/securedPlayoffCorpus.test.ts",
+      "packages/harness/districtPricingState.test.ts",
     ],
     environment: "node",
     env: { REQUIRE_LOCAL_DATA: "1" },
