@@ -23,7 +23,19 @@ export const EPA_DIFFERENCE_SECTION_HEADING = "Where they differ";
 export const EPA_HEAD_TO_HEAD_INTRO =
   "How often each site's EPA picked the match winner, and its Brier score. Lower Brier is better.";
 
-export const EPA_SAME_PARAGRAPH =
+/** What both sites do alike, one topic per row. */
+export const EPA_SAME_ROWS: readonly { readonly topic: string; readonly fact: string }[] = [
+  { topic: "Rating update", fact: "Both sites update ratings with the same formula." },
+  { topic: "Elimination matches", fact: "They count one third as much as qualification matches." },
+  { topic: "Win chance", fact: "Both sites use the same logistic win probability curve." },
+  { topic: "Fouls", fact: "Fouls are added back the same way." },
+  { topic: "New season", fact: "A team starts from 70 percent of last season and 30 percent of the season before, pulled 40 percent of the way back toward average." },
+  { topic: "Uncertainty", fact: "Neither site shows a ± range on EPA." },
+  { topic: "Bonus ranking points", fact: "Every team carries a rating for each one. The alliance adds its ratings and a curve turns the sum into a chance. Elimination matches leave those ratings alone." },
+];
+
+/** The same facts as one string, for the fact gate in the test. */
+export const EPA_SAME_PARAGRAPH = EPA_SAME_ROWS.map((row) => row.fact).join(" ");
   "Both sites update ratings with the same formula, count elimination matches one third as much as qualification matches, use the same logistic win probability curve, and add fouls back the same way. A new season starts from the same blend: 70 percent of last season, 30 percent of the season before, pulled 40 percent of the way back toward average. Neither site shows a ± range on EPA. Both sites also predict each bonus ranking point the same way. Every team carries a rating for it, the alliance adds its ratings, a curve turns the sum into a chance, and elimination matches leave those ratings alone.";
 
 /** The topic column has no header. */

@@ -8,10 +8,10 @@
  * every district event. Nothing is posted until the field is settled.
  */
 import { useMemo } from "react";
-import type { DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { DistrictStageFinality } from "./districtLedgerRows.js";
-import type { SimulatedDcmpBake, SimulatedDcmpField } from "./champLedgerRows.js";
-import { assembleSimulatedDcmpBake, simulatedDcmpBakeView, type AssembledSimulatedDcmpBake } from "./districtRunAssembly.js";
+import type { DistrictArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { SimulatedDcmpBake, SimulatedDcmpField } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { assembleSimulatedDcmpBake, simulatedDcmpBakeView, type AssembledSimulatedDcmpBake } from "../../../../../packages/client/locks/districtRunAssembly.js";
 import type { AsOfRewindView } from "./useAsOfRewind.js";
 import { useDistrictSimulationRun, type DistrictSimulationRunRequest, type DistrictSimulationRunState } from "./useDistrictSimulationRun.js";
 

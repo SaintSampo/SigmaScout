@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import type { MatchResult } from "../../core/algorithms/types.js";
-import { openCorpusReadOnly, selectMatchesChronological } from "../../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../../ingest/db.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const DEFAULT_BASELINE_PATH = join("data", "baselines", "level1-digest-2026-09.json");

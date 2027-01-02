@@ -1,5 +1,5 @@
 /**
- * The off-by-one gate for `epaWeekOne.ts` (quick task 260911-j2w Task 2).
+ * The off-by-one gate for `epaWeekOne.ts`.
  *
  * WHY THIS FILE EXISTS AT ALL. Statbotics' `backend/src/data/avg.py` filters
  * `m.week == 1`. This corpus stores TBA's week 0-INDEXED, so the same
@@ -18,7 +18,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "../../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../../ingest/db.js";
 import {
   EPA_FALLBACK_FOUL_RATE,
   EPA_WEEK_ONE_MIN_FOUL_OBS,
@@ -173,7 +173,7 @@ describe.skipIf(!CORPUS_AVAILABLE)("corpus-backed: week reaches the algorithm bo
 });
 
 // ---------------------------------------------------------------------------
-// The week-1 accumulator and its freeze rule (quick task 260911-j2w Task 3)
+// The week-1 accumulator and its freeze rule
 // ---------------------------------------------------------------------------
 
 describe("emptyEpaWeekOneState", () => {
@@ -279,7 +279,7 @@ describe("sealWeekOneIfPast", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE WEEK-1 FOUL / NO-FOUL SPLIT (quick task 260911-l2k Task 1)
+// THE WEEK-1 FOUL / NO-FOUL SPLIT
 // ---------------------------------------------------------------------------
 //
 // `avg.py` writes `year.foul_mean` and `year.no_foul_mean` from the SAME
@@ -299,7 +299,7 @@ describe("foulRateFrom", () => {
   it("REFUSES a zero no-foul mean rather than substituting a denominator of 1", () => {
     // Upstream guards with `(self.no_foul_mean or 1)`, silently turning a
     // degenerate divide into a rate of `foul_mean` itself. This project
-    // refuses instead (D-5), the `sealWeekOneIfPast` precedent.
+    // refuses instead, the `sealWeekOneIfPast` precedent.
     expect(foulRateFrom(0, 10)).toBeNull();
   });
 
@@ -424,7 +424,7 @@ describe("sealWeekOneIfPast — the foul record", () => {
   });
 
   it("noFoulMean + foulMean equals the raw score mean over the same population, by construction", () => {
-    // D-2: the foul side is taken from the SCORE, so the complement identity
+    // The foul side is taken from the SCORE, so the complement identity
     // `(1 + rate) * noFoulMean === scoreMean` holds exactly rather than
     // approximately. This is what makes the rate precisely the inflation from
     // a no-foul total to a real score.

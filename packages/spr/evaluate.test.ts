@@ -5,7 +5,7 @@
  * stream fails here rather than in a published number.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../corpus/db.js";
+import { openCorpusReadOnly } from "../ingest/db.js";
 import { isSurrogateAffected, loadMatches, type BprMatch } from "./data.js";
 import { runEval } from "./evaluate.js";
 import { DEFAULTS } from "./model.js";
@@ -185,10 +185,9 @@ describe("the loaded population", () => {
   });
 
   it.runIf(available)("loads official play only: no offseason (99) and no preseason Week 0 (100) match", () => {
-    // Until quick task 260919-368 this asserted the OPPOSITE for type 100, because the shared loader
-    // filtered on `is_offseason` (type 99 alone) and the point then was one population for every
-    // algorithm. It is still one population. It is now the official one, since Week 0 play must not
-    // feed an official calculation.
+    // Every algorithm is scored on one population, the official one. Filtering on `is_offseason`
+    // (type 99 alone) is not enough, since Week 0 play (type 100) must not feed an official
+    // calculation.
     expect(loaded.length).toBeGreaterThan(0);
     expect(loaded.filter((m) => m.eventType === 100)).toHaveLength(0);
     expect(loaded.filter((m) => m.eventType === 99)).toHaveLength(0);

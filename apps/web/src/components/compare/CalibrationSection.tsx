@@ -5,13 +5,15 @@
  * `calibrationCards.ts`.
  */
 import { useState } from "react";
+import { StatusChip } from "@/components/kit/StatusChip";
+import { Surface } from "@/components/kit/Surface";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COMPARE_SEASONS, type CompareCompLevelView } from "../../lib/api/compare.js";
 import { algorithmDisplayLabel } from "../ribbon/AlgorithmSelect.js";
 import { buildCalibrationCard, cardHeadlineSentence, fmtPct, niceCeil, SPARSE_N, type CalibrationCardModel } from "./calibrationCards.js";
 import { NO_USABLE_BINS_SENTENCE } from "./calibrationSeries.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 export const CALIBRATION_SECTION_TESTID = "compare-calibration-section";
 export const CALIBRATION_YEAR_SELECT_TESTID = "compare-calibration-year-select";
@@ -86,17 +88,13 @@ function MiniDeviationChart({ card, algorithmId, d }: { card: CalibrationCardMod
 function SparseTag() {
   // Neutral on purpose: tier colours never share a surface with the algorithm
   // colours (EPA violet would read as epic purple). `comparePalette.test.ts` checks it.
-  return (
-    <span className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[6px] text-role-label text-[var(--color-text-muted)]">
-      {CALIBRATION_SPARSE_TAG}
-    </span>
-  );
+  return <StatusChip tone="outline">{CALIBRATION_SPARSE_TAG}</StatusChip>;
 }
 
 function CalibrationCard({ algorithmId, card, d }: { algorithmId: PublishedAlgorithmId; card: CalibrationCardModel; d: number }) {
   const label = algorithmDisplayLabel(algorithmId);
   return (
-    <div data-testid={calibrationCardTestId(algorithmId)} className="event-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)] shadow-sm">
+    <Surface data-testid={calibrationCardTestId(algorithmId)} className="flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]">
       <div className="flex items-center gap-[var(--spacing-xs)]">
         <span aria-hidden="true" className="inline-block size-[10px] rounded-full" style={{ background: `var(--compare-algo-${algorithmId})` }} />
         <span className="text-role-label font-semibold text-[var(--color-text-primary)]">{label}</span>
@@ -141,7 +139,7 @@ function CalibrationCard({ algorithmId, card, d }: { algorithmId: PublishedAlgor
           </div>
         ))}
       </div>
-    </div>
+    </Surface>
   );
 }
 

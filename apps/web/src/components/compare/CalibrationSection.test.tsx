@@ -1,7 +1,7 @@
 /**
  * CalibrationSection — sketch 006-C card contract (2026-09-01 rebuild).
  * Component-level cases against the real committed 2026/2022 fixtures; the
- * route-level D-10 parity cases live in `compare.test.tsx`'s own calibration
+ * route-level parity cases live in `compare.test.tsx`'s own calibration
  * describe. Every expected string is recomputed through
  * `calibrationCards.ts` — the same pure model the component renders through
  * — never hand-typed.
@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import compare2026 from "../../routes/__fixtures__/compare-2026.json";
 import compare2022 from "../../routes/__fixtures__/compare-2022.json";
-import { CompareArtifactSchema, type CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { CompareArtifactSchema, type CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { algorithmDisplayLabel } from "../ribbon/AlgorithmSelect.js";
 import { buildCalibrationCard, cardHeadlineSentence, fmtPct, niceCeil, SPARSE_N } from "./calibrationCards.js";
 import { NO_USABLE_BINS_SENTENCE } from "./calibrationSeries.js";
@@ -119,12 +119,11 @@ describe("CalibrationSection — sketch 006-C cards", () => {
   });
 
   /**
-   * WR-07 step 3 (260902-post-phase08-ungoverned-ui/REVIEW.md): the
-   * empty-state sentence used to be a second string inlined in
-   * `CalibrationSection.tsx`, different from `calibrationSeries.ts`'s own
-   * `NO_USABLE_BINS_SENTENCE`. Asserted by IMPORTING the shared constant,
-   * never by restating its literal text — restating it would recreate the
-   * exact drift this finding is about.
+   * The empty-state sentence is `calibrationSeries.ts`'s own
+   * `NO_USABLE_BINS_SENTENCE`, never a second string inlined in
+   * `CalibrationSection.tsx`. Asserted by IMPORTING the shared constant,
+   * never by restating its literal text — restating it would let the two
+   * drift apart.
    */
   it("renders the shared NO_USABLE_BINS_SENTENCE, not a second inlined string, when the selected year has no artifact", () => {
     render(<CalibrationSection artifactsByYear={new Map([[2022, ARTIFACT_2022]])} compLevelView="combined" />);

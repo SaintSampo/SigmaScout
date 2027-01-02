@@ -1,6 +1,6 @@
 /**
  * `selectAllEventKeysForYear` / `normalizeEventAwardsAll` /
- * `eventAwardsAllEtagKey` tests (quick task 260912-5n8 T1), plus the
+ * `eventAwardsAllEtagKey` tests, plus the
  * delete-then-insert contract of `replaceEventAwardsAll` that the positional
  * primary key depends on.
  *
@@ -24,7 +24,7 @@ import {
   upsertEvent,
   type Corpus,
   type CorpusEventAwardAll,
-} from "../corpus/db.js";
+} from "./db.js";
 import { eventAwardsAllEtagKey, normalizeEventAwardsAll, selectAllEventKeysForYear } from "./awardsAll.js";
 import type { CorpusEvent } from "./normalize.js";
 import type { TbaEventAwardsResponse } from "./schemas.js";

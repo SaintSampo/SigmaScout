@@ -21,7 +21,7 @@
  * sibling directory and `--report` never pools the two.
  *
  * This script defines no model. At each position it calls what `DistrictLedger.tsx` calls at a
- * rewound stop, in the same order, and restates the hook's memos in `pricedRunAtStop`.
+ * rewound stop, in the same order, and runs the hook's memos as plain calls in `pricedRunAtStop`.
  *
  * Positions are season start and the last step of each competition week. A position with nothing
  * open prints the midpoint rule, so it counts as settled and is not scored.
@@ -43,7 +43,7 @@
  *   2. The printed 10 to 90 range holds the settled cutoff in 72% to 88% of positions.
  * The bars are registered before a run; do not move them to fit a result.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -56,8 +56,8 @@ import {
   asOfStartKey,
   type DistrictArtifact,
   type EventArtifact,
-} from "../packages/harness/pageArtifacts.js";
-import { AlgorithmsManifestSchema } from "../packages/harness/manifestSchemas.js";
+} from "../packages/wire/pageArtifacts.js";
+import { AlgorithmsManifestSchema } from "../packages/wire/manifestSchemas.js";
 import {
   AsOfIndexSchema,
   AsOfLogSchema,
@@ -66,30 +66,22 @@ import {
   asOfAtOrBefore,
   type AsOfCut,
   type AsOfIndex,
-} from "../packages/harness/asOfState.js";
+} from "../packages/wire/asOfState.js";
 import { advancementChances, type AdvancementChanceResult } from "../packages/core/districts/advancementChance.js";
-import { championshipShape } from "../packages/core/districts/finalsBracket.js";
 import type { DistrictTier } from "../packages/core/districts/pointModel.js";
 import {
-  DISTRICT_CATEGORIES,
   allDistrictTierEventKeys,
   buildDistrictLedgerRows,
-  dcmpBracketFactsAtPosition,
-  dcmpBracketFactsFor,
-  dcmpBracketMilestonesByTeam,
   deriveStageFromState,
   distributionsFromPreSim,
   distributionsFromResult,
   districtTierEvents,
   liveStageByEvent,
-  securedElimByTeamFor,
   tierEvents,
-  type DcmpBracketFacts,
   type DistrictEventDistributions,
   type DistrictLedgerGaps,
   type DistrictStageFinality,
-  type FieldBackup,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
+} from "../packages/client/locks/districtLedgerRows.js";
 import {
   buildDistrictTimeline,
   districtStageAtPosition,
@@ -97,16 +89,16 @@ import {
   eventsWithOpenCategoriesAt,
   timelineEventsOf,
   type DistrictTimeline,
-} from "../apps/web/src/components/districts/districtTimeline.js";
-import { districtMilestoneEvents } from "../apps/web/src/components/districts/districtMilestones.js";
-import { computeDistrictLedgerStatuses } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildAdvancementChanceRun, reconcileAdvancementChances } from "../apps/web/src/components/districts/districtLedgerChances.js";
+} from "../packages/client/locks/districtTimeline.js";
+import { districtMilestoneEvents } from "../packages/client/locks/districtMilestones.js";
+import { computeDistrictLedgerStatuses } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildAdvancementChanceRun, reconcileAdvancementChances } from "../packages/client/locks/districtLedgerChances.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { districtTierFinalVerdicts } from "./measureLedgerTenets.js";
-import { predictedCutoff, type ChampNoCallReason } from "../apps/web/src/components/districts/predictedCutoff.js";
-import { applyLedgerRangeState, districtRangeState } from "../apps/web/src/components/districts/ledgerRangeState.js";
-import { applyChampionshipFieldOverlay } from "../apps/web/src/components/districts/districtFieldOverlay.js";
-import { champTierEvents, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
+import { predictedCutoff, type ChampNoCallReason } from "../packages/client/locks/predictedCutoff.js";
+import { applyLedgerRangeState, districtRangeState } from "../packages/client/locks/ledgerRangeState.js";
+import { applyChampionshipFieldOverlay } from "../packages/client/locks/districtFieldOverlay.js";
+import { champTierEvents, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
 import {
   asOfCandidateEvents,
   asOfCutId,
@@ -116,17 +108,18 @@ import {
   type AsOfFetchers,
   type AsOfRewindInput,
   type AsOfRewindResult,
-} from "../apps/web/src/components/districts/asOfRewind.js";
-import { assembleAsOfDistrictEvents, districtRunSignature, type AssembledDistrictEvents } from "../apps/web/src/components/districts/districtRunAssembly.js";
-import { runAsOfEvent } from "../apps/web/src/workers/districtAsOfJob.js";
+} from "../packages/client/locks/asOfRewind.js";
+import { assembleAsOfDistrictEvents, districtRunSignature, type AssembledDistrictEvents } from "../packages/client/locks/districtRunAssembly.js";
+import { attachRequestFacts, divisionedDcmpBracketFacts, openEventKeys } from "../packages/client/locks/ledgerRequestFacts.js";
+import { runAsOfEvent } from "../packages/client/simulation/districtAsOfJob.js";
 import {
   isDistrictSimulationRequest,
   runDistrictSimulationJob,
   type DistrictSimulationEventEntry,
   type DistrictSimulationEventRequest,
-} from "../apps/web/src/workers/districtSimulationProtocol.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
-import { buildQualRows } from "../apps/web/src/lib/simulationInputs.js";
+} from "../packages/client/simulation/districtSimulationProtocol.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
+import { buildQualRows } from "../packages/client/simulation/simulationInputs.js";
 import { loadDistrictArtifacts, LOCAL_DISTRICT_DIR } from "./measureChampCutoff.js";
 
 /** The algorithm the District Locks tab pins its event artifacts and as-of objects to (`districtRunAssembly.ts`). */
@@ -198,16 +191,6 @@ function isAllFinal(stage: DistrictStageFinality | undefined): boolean {
   return stage !== undefined && stage.qual && stage.alliance && stage.elim && stage.award;
 }
 
-/** Events with an open category at the stop, sorted. Mirrors a private helper in `useDistrictLedgerData.ts`. */
-function openEventKeys(keys: readonly string[], stageByEvent: ReadonlyMap<string, DistrictStageFinality>): string[] {
-  return keys
-    .filter((eventKey) => {
-      const stage = stageByEvent.get(eventKey);
-      return stage !== undefined && DISTRICT_CATEGORIES.some((category) => !stage[category]);
-    })
-    .sort();
-}
-
 /** Thrown when an event artifact's `algorithmVersion` is not the run's: one version per run, never mixed. */
 export class EventArtifactVersionError extends Error {
   constructor(eventKey: string, found: string, expected: string) {
@@ -265,115 +248,6 @@ export function runSingleRequest(request: DistrictSimulationEventRequest, versio
   }
   memo.entries.set(key, outcome);
   return outcome;
-}
-
-type DcmpFactsRequest = NonNullable<Parameters<typeof dcmpBracketFactsAtPosition>[0]["request"]>;
-type RequestInput = DistrictSimulationEventRequest["input"];
-
-/**
- * Restates `securedElimForRequest` in `useDistrictLedgerData.ts`: node cannot import that module
- * (React and an `@/` alias). A digest test in `measureDistrictCutoff.test.ts` fails if the hook's
- * copy changes.
- */
-function securedElimForRequest(params: {
-  readonly eventArtifact: EventArtifact | undefined;
-  readonly season: number;
-  readonly tier: DistrictTier;
-  readonly playedElimMatches: RequestInput["playedElimMatches"];
-  readonly unresolvedMatchCount: number;
-}): ReadonlyMap<string, number> | undefined {
-  const { eventArtifact, playedElimMatches } = params;
-  if (eventArtifact === undefined || playedElimMatches === undefined || playedElimMatches.length === 0) return undefined;
-  if (params.unresolvedMatchCount !== 0) return undefined;
-  const rowId = (compLevel: string, setNumber: number, matchNumber: number): string => `${compLevel}|${String(setNumber)}|${String(matchNumber)}`;
-  const keyByRow = new Map<string, string>();
-  for (const match of eventArtifact.matches) {
-    if (match.compLevel !== "qm") keyByRow.set(rowId(match.compLevel, match.setNumber, match.matchNumber), match.matchKey);
-  }
-  const keys = new Set<string>();
-  for (const played of playedElimMatches) {
-    const matchKey = keyByRow.get(rowId(played.compLevel, played.setNumber, played.matchNumber));
-    if (matchKey === undefined) return undefined;
-    keys.add(matchKey);
-  }
-  const secured = securedElimByTeamFor(eventArtifact, params.season, params.tier, keys);
-  return secured.size === 0 ? undefined : secured;
-}
-
-/** Restates the hook's `attachRequestFacts` for a rewound stop (`live` false). */
-function attachRequestFactsRewound(
-  map: Map<string, DistrictEventDistributions>,
-  params: {
-    readonly requests: readonly DistrictSimulationEventRequest[];
-    readonly eventArtifacts: ReadonlyMap<string, EventArtifact>;
-    readonly season: number;
-    readonly stageByEvent: ReadonlyMap<string, DistrictStageFinality>;
-    readonly unresolvedEventKeys: ReadonlySet<string>;
-    readonly fieldBackupsByEvent?: ReadonlyMap<string, readonly FieldBackup[]> | undefined;
-  }
-): void {
-  for (const request of params.requests) {
-    const { eventKey, input } = request;
-    const existing = map.get(eventKey);
-    const unresolvedMatchCount = params.unresolvedEventKeys.has(eventKey) ? 1 : 0;
-    const playoffMilestoneByTeam =
-      existing?.playoffMilestoneByTeam !== undefined || input.knownAlliances === undefined
-        ? undefined
-        : dcmpBracketMilestonesByTeam(input.knownAlliances, input.playedElimMatches ?? []);
-    const dcmpBracket =
-      input.tier !== "dcmp"
-        ? undefined
-        : dcmpBracketFactsFor({
-            eventKey,
-            season: params.season,
-            tier: input.tier,
-            stage: params.stageByEvent.get(eventKey),
-            alliances: input.knownAlliances,
-            playedMatches: input.playedElimMatches ?? [],
-            unresolvedMatchCount,
-            fieldBackups: params.fieldBackupsByEvent?.get(eventKey),
-          });
-    const securedElimByTeam = securedElimForRequest({ eventArtifact: params.eventArtifacts.get(eventKey), season: params.season, tier: input.tier, playedElimMatches: input.playedElimMatches, unresolvedMatchCount });
-    if (playoffMilestoneByTeam === undefined && dcmpBracket === undefined && securedElimByTeam === undefined) continue;
-    map.set(eventKey, {
-      ...(existing ?? { eventKey, byTeam: new Map() }),
-      ...(playoffMilestoneByTeam === undefined ? {} : { playoffMilestoneByTeam }),
-      ...(dcmpBracket === undefined ? {} : { dcmpBracket }),
-      ...(securedElimByTeam === undefined ? {} : { securedElimByTeam }),
-    });
-  }
-}
-
-/** Restates the hook's `divisionedDcmpBracketFacts`. A rewound stop passes `finalsMayBeAbsent` false. */
-function divisionedDcmpBracketFacts(params: {
-  readonly artifact: DistrictArtifact;
-  readonly eventArtifacts: ReadonlyMap<string, EventArtifact>;
-  readonly stageByEvent: ReadonlyMap<string, DistrictStageFinality>;
-  readonly requestByKey: ReadonlyMap<string, DcmpFactsRequest>;
-}): Map<string, DcmpBracketFacts> {
-  const out = new Map<string, DcmpBracketFacts>();
-  const shape = championshipShape(dcmpEventKeysFor(params.artifact), false);
-  if (shape.kind !== "divisioned") return out;
-  const roles: readonly [string, "division" | "finals"][] = [
-    ...shape.divisionKeys.map((key) => [key, "division"] as [string, "division"]),
-    [shape.finalsKey, "finals"],
-  ];
-  for (const [eventKey, role] of roles) {
-    const eventArtifact = params.eventArtifacts.get(eventKey);
-    if (eventArtifact === undefined) continue;
-    const request = params.requestByKey.get(eventKey);
-    const facts = dcmpBracketFactsAtPosition({
-      eventKey,
-      season: params.artifact.year,
-      role,
-      ...(role === "finals" ? { expectedAllianceCount: shape.divisionKeys.length } : {}),
-      stage: params.stageByEvent.get(eventKey),
-      eventArtifact,
-      ...(request === undefined ? {} : { request }),
-    });
-    if (facts !== undefined) out.set(eventKey, facts);
-  }
-  return out;
 }
 
 export interface PricedRunParams {
@@ -449,7 +323,8 @@ export function pricedRunAtStop(params: PricedRunParams): PricedRun {
     if (entry.status === "ok") distributions.set(entry.eventKey, distributionsFromResult(entry.result));
     else if (entry.status === "baked") distributions.set(entry.eventKey, distributionsFromPreSim(entry));
   }
-  attachRequestFactsRewound(distributions, {
+  attachRequestFacts(distributions, {
+    live: false,
     requests: assembled.events,
     eventArtifacts,
     season: artifact.year,

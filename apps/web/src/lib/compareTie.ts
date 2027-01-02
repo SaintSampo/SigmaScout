@@ -4,7 +4,7 @@
  * cautious shortcut, as the artifact lacks the disagreement count a paired test
  * needs. When the bound cannot be computed, no leader is bolded.
  */
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
 
 export interface BrierCandidate {
   readonly algorithmId: PublishedAlgorithmId;

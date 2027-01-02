@@ -6,7 +6,7 @@ import { teamsQueryOptions } from "../lib/api/teams.js";
 import { markFirstRowsRendered, measureParseToPaint } from "../lib/perfMarks.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { GROUP_METRIC_KEYS, hasGroupedTeamsView, TOTAL_KEY } from "../lib/metricKeys.js";
-import { SIGMA_METRIC_KEY } from "../../../../packages/harness/sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../../../../packages/wire/sigmaScore.js";
 import { resolveSortKey } from "../lib/resolveSortKey.js";
 import { buildTeamRows, sortTeamRows } from "../components/teams-table/rowModel.js";
 import { sortableColumnIds, type TeamsTableView } from "../components/teams-table/columns.js";
@@ -17,7 +17,7 @@ import { TeamsBubbleChart } from "../components/teams-table/TeamsBubbleChart.js"
 import { PageHeader } from "@/components/kit/PageHeader";
 import { useIsMobile } from "@/lib/breakpoints";
 import { TeamsPhoneList } from "../components/teams-table/TeamsPhoneList.js";
-import { isRealTeamKey } from "../lib/teamKey.js";
+import { isRealTeamKey } from "../../../../packages/client/teamKey.js";
 import { TierKeyRow } from "../components/team/TierKeyRow.js";
 import { GameNotOutState, RosterRatingsNote } from "../components/StateViews.js";
 import { gameNotOutTeamsBody, isRosterOnlySeason } from "../lib/seasonGame.js";

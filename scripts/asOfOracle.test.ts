@@ -1,5 +1,5 @@
 /**
- * The as-of capture (quick task 261005-5g0), proven end to end on a fixture
+ * The as-of capture, proven end to end on a fixture
  * corpus (`packages/harness/fixtures/asOfFixtureCorpus.ts`), with the capture
  * run through the REAL publisher (`publishSeasons`, uploads intercepted):
  *
@@ -20,7 +20,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/ingest/db.js";
 import type { CorpusMatch } from "../packages/ingest/normalize.js";
 import { spr } from "../packages/core/algorithms/spr.js";
 import { DEMO_PSEUDO_TEAM_KEY, isDemoTeamKey } from "../packages/core/algorithms/demoTeams.js";
@@ -41,12 +41,12 @@ import {
   type AsOfSeason,
   type AsOfStart,
   type AsOfTeamTuple,
-} from "../packages/harness/asOfState.js";
-import { asOfCutAtMatch, resolveAsOf, type AsOfResolveTeam } from "../packages/harness/asOfLookup.js";
-import { buildAsOfPricer, priceRowsForSimulation } from "../packages/harness/asOfPricing.js";
-import { asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey } from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/asOfState.js";
+import { asOfCutAtMatch, resolveAsOf, type AsOfResolveTeam } from "../packages/wire/asOfLookup.js";
+import { buildAsOfPricer, priceRowsForSimulation } from "../packages/wire/asOfPricing.js";
+import { asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey } from "../packages/wire/pageArtifacts.js";
 import { asOfFixture } from "../packages/harness/fixtures/asOfFixtureCorpus.js";
-import { buildDistrictPricingState } from "./districtPricingState.js";
+import { buildDistrictPricingState } from "../packages/harness/districtPricingState.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

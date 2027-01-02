@@ -18,8 +18,10 @@
  * - `pnpm measure:district-cutoff` (District Locks; its range covers more than
  *   the target and is quoted as measured)
  *
- * The payout bars are the point formulas themselves, not measurements.
+ * The payout figures are the point formulas themselves, not measurements.
  */
+
+import { DISTRICT_LEDGER_STATUS_LABELS } from "../districts/districtLedgerCopy.js";
 
 export const DISTRICT_LEDGER_PAGE_TITLE = "Predicting district points";
 
@@ -42,7 +44,7 @@ export const DISTRICT_LEDGER_HEADINGS: Readonly<Record<DistrictLedgerSectionId, 
   "how-a-prediction-is-made": "How a prediction is made",
   "what-each-status-means": "What each status means",
   "the-predicted-cutoff": "The predicted cutoff",
-  "how-close-the-parts-are": "How close the parts are",
+  "how-close-the-parts-are": "How accurate each part is",
   "what-it-leaves-out": "What it leaves out",
 };
 
@@ -74,25 +76,22 @@ export const POINTS_INTRO =
 export interface PayoutCard {
   readonly title: string;
   readonly rule: string;
-  /** How the formula was checked against The Blue Alliance's own values. */
+  /** What the formula was checked against: The Blue Alliance's own values. */
   readonly checked: string;
   /** Points at one district event. Absent where the payout is a formula of two inputs. */
   readonly bars?: readonly ContentBar[];
 }
 
-/** Every payout bar shares this scale, so the four categories compare. */
-export const PAYOUT_AXIS_MAX = 30;
-
 export const PAYOUT_CARDS: readonly PayoutCard[] = [
   {
     title: "Qualification",
     rule: "Set by a team's qualification rank and the size of the field, from the game manual's formula.",
-    checked: "29,796 rows, 0 mismatches",
+    checked: "Checked on 29,796 rows, 0 mismatches",
   },
   {
     title: "Alliance selection",
     rule: "A captain or first pick earns 17 minus the alliance number. A second pick earns the alliance number.",
-    checked: "20,209 rows, 0 mismatches",
+    checked: "Checked on 20,209 rows, 0 mismatches",
     bars: [
       { label: "Captain or first pick, alliance 1", value: 16, display: "16" },
       { label: "Captain or first pick, alliance 8", value: 9, display: "9" },
@@ -103,7 +102,7 @@ export const PAYOUT_CARDS: readonly PayoutCard[] = [
   {
     title: "Playoffs",
     rule: "Final placement only. Fifth through eighth earn nothing.",
-    checked: "491 brackets and 10,547 rows, 0 mismatches",
+    checked: "Checked on 491 brackets and 10,547 rows, 0 mismatches",
     bars: [
       { label: "First", value: 30, display: "30" },
       { label: "Second", value: 20, display: "20" },
@@ -114,7 +113,7 @@ export const PAYOUT_CARDS: readonly PayoutCard[] = [
   {
     title: "Awards",
     rule: "Each team award won at the event pays once.",
-    checked: "29,871 rows, 0 mismatches",
+    checked: "Checked on 29,871 rows, 0 mismatches",
     bars: [
       { label: "Impact", value: 10, display: "10" },
       { label: "Engineering Inspiration or Rookie All Star", value: 8, display: "8" },
@@ -142,7 +141,7 @@ export const PREDICTION_STEPS: readonly { readonly title: string; readonly body:
 
 export const PREDICTION_NOTES: readonly string[] = [
   "A cell shows the middle run and the range 8 in 10 runs land in. A category whose points are posted shows the points earned, not a prediction.",
-  "A team's chance of qualifying is the share of 1,000 runs where its season total lands inside the slots. No chance is ever printed as 100 percent.",
+  "A team's chance of qualifying is the share of 1,000 runs where its season total lands inside the places. No chance is ever printed as 100 percent.",
 ];
 
 export const PREDICTION_LINKS: readonly { readonly to: "/methodology/alliance-picks" | "/methodology/awards"; readonly label: string }[] = [
@@ -157,10 +156,10 @@ export const PREDICTION_LINKS: readonly { readonly to: "/methodology/alliance-pi
 export type StatusKind = "locked" | "inRange" | "outOfRange" | "lockedOut";
 
 export const STATUS_ROWS: readonly { readonly kind: StatusKind; readonly label: string; readonly body: string; readonly guarantee: boolean }[] = [
-  { kind: "locked", label: "Locked", body: "In, whatever happens. Too few rivals can still pass the team or take its slot.", guarantee: true },
-  { kind: "inRange", label: "In range", body: "The team's predicted total is at or above the predicted cutoff.", guarantee: false },
-  { kind: "outOfRange", label: "Out of range", body: "The team's predicted total is below the predicted cutoff.", guarantee: false },
-  { kind: "lockedOut", label: "Locked out", body: "Out, whatever happens. The team cannot reach a slot.", guarantee: true },
+  { kind: "locked", label: DISTRICT_LEDGER_STATUS_LABELS.locked, body: "In, whatever happens. Too few rivals can still pass the team or take its place.", guarantee: true },
+  { kind: "inRange", label: DISTRICT_LEDGER_STATUS_LABELS.inRange, body: "The team's predicted total is at or above the predicted cutoff.", guarantee: false },
+  { kind: "outOfRange", label: DISTRICT_LEDGER_STATUS_LABELS.outOfRange, body: "The team's predicted total is below the predicted cutoff.", guarantee: false },
+  { kind: "lockedOut", label: DISTRICT_LEDGER_STATUS_LABELS.lockedOut, body: "Out on points. The team can still get in if teams ahead of it decline.", guarantee: false },
 ];
 
 /** The schematic strip: a district sorted by points, best first. */
@@ -174,8 +173,9 @@ export const STATUS_STRIP: readonly { readonly kind: StatusKind; readonly teams:
 export const STATUS_STRIP_LABEL = "A district sorted by points, best first. The dashed line is the predicted cutoff.";
 
 export const STATUS_NOTES: readonly string[] = [
-  "Locked and Locked out are guarantees. No prediction ever moves them.",
-  "A slot an award can still claim is held back until that award is posted, so a team is never Locked on it.",
+  `Only ${DISTRICT_LEDGER_STATUS_LABELS.locked} is a guarantee. ${DISTRICT_LEDGER_STATUS_LABELS.lockedOut} means out on points: teams ahead can still decline. No prediction ever moves either status.`,
+  "A place an award can still claim is held back until that award is posted, so a team is never Locked on it.",
+  "FIRST tiebreakers split teams level on points once none can earn more.",
 ];
 
 // ---------------------------------------------------------------------------
@@ -183,7 +183,7 @@ export const STATUS_NOTES: readonly string[] = [
 // ---------------------------------------------------------------------------
 
 export const CUTOFF_INTRO: readonly string[] = [
-  "In each run the line is the season total of the last team inside the slots. The predicted cutoff is the middle of those lines, and its likely range holds 8 in 10 of them.",
+  "In each run the cutoff is the season total of the last team inside the places. The predicted cutoff is the middle of those cutoffs, and its likely range holds 8 in 10 of them.",
   "Once every team has finished, the cutoff is the midpoint between the last team in and the first team out. That is the midpoint rule.",
 ];
 

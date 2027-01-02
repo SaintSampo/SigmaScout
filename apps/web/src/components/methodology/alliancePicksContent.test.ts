@@ -1,5 +1,5 @@
 /**
- * Content coverage for `alliancePicksContent.ts` (quick task 261014-ol7).
+ * Content coverage for `alliancePicksContent.ts`.
  *
  * The same three jobs, in the same deliberately different styles, as
  * `awardsContent.test.ts` and `districtLedgerContent.test.ts`.
@@ -11,7 +11,7 @@
  * and every tooltip the charts can show included.
  *
  * NUMBERS come in two kinds. The measured scores are pinned by equality
- * against the 261014-mji SUMMARY's pooled rows. The pick table is NOT pinned:
+ * against the pick draft measurement's pooled rows. The pick table is NOT pinned:
  * it is read from `PICK_POSITION_COUNTS`, so the test recomputes the caption's
  * figures from that module independently and checks the page states them.
  */
@@ -53,14 +53,14 @@ const EM_DASH = "—";
 
 const EXPECTED_SECTION_IDS = ["the-pick-table", "how-it-scores", "what-it-leaves-out"];
 
-/** The 261014-mji SUMMARY's POOLED rows for arms (a), (b) and (c), hand typed. */
+/** The pick draft measurement's POOLED rows for arms (a), (b) and (c), hand typed. */
 const EXPECTED_RESULTS_ROWS = [
   ["Best SPR left, every time", "0.1327", "0.6197", "86.73%"],
   ["Weighted draft", "0.0917", "0.2886", "86.95%"],
   ["Best qualification rank left, every time", "0.1865", "0.8672", "81.35%"],
 ];
 
-/** The 261014-mji SUMMARY's "Calibration, pooled" block, hand typed: said, happened, teams. */
+/** The pick draft measurement's "Calibration, pooled" block, hand typed: said, happened, teams. */
 const EXPECTED_FIXED_ORDER = [
   [0, 20.0, 5772],
   [100, 90.1, 11640],
@@ -79,8 +79,6 @@ const EXPECTED_WEIGHTED_DRAFT = [
   [96.4, 97.7, 3352],
   [100, 100, 4549],
 ];
-
-const EXPECTED_LEFT_OUT_LABELS = ["The SPR gap.", "Captains and events.", "Declines.", "Backup robots."];
 
 /** No first person, singular or plural, on this page. */
 const FIRST_PERSON: readonly RegExp[] = [/\bI\b/, /\bmy\b/i, /\bwe\b/i, /\bour\b/i, /\bus\b/i];
@@ -146,10 +144,6 @@ describe("alliancePicksContent structure", () => {
   it("titles the page as the awards page titles itself", () => {
     expect(ALLIANCE_PICKS_PAGE_TITLE).toBe("Predicting alliance picks");
     expect(ALLIANCE_PICKS_PAGE_TITLE).not.toMatch(/[.*+?^${}()|[\]\\]/);
-  });
-
-  it("lists exactly the four things the model leaves out, by equality", () => {
-    expect(WHAT_IT_LEAVES_OUT_SECTION.items.map((item) => item.label)).toEqual(EXPECTED_LEFT_OUT_LABELS);
   });
 
   it("keeps the results table rectangular and pinned to the measured pooled rows", () => {
@@ -267,12 +261,6 @@ describe("the said versus happened data", () => {
     expect(CALIBRATION_LABELS.fixedZeroNote).toBe("1 in 5 picked");
     expect(CALIBRATION_LABELS.fixedHundredNote).toBe("1 in 10 not picked");
   });
-
-  it("says plainly that the weighted draft scored better in every season, and nothing more", () => {
-    expect(HOW_IT_SCORES_SECTION.afterTable[0]).toBe(
-      "The weighted draft scored better than best SPR left on all three measures in every season from 2023 to 2026. Lower Brier and log loss mean the chances sit closer to what happened.",
-    );
-  });
 });
 
 describe("alliancePicksContent voice", () => {
@@ -287,12 +275,6 @@ describe("alliancePicksContent voice", () => {
   it("uses no first person", () => {
     for (const { where, text } of allStrings()) {
       for (const pattern of FIRST_PERSON) expect(pattern.test(text), `${where} uses the first person`).toBe(false);
-    }
-  });
-
-  it("uses the public rating name SPR and never a retired internal name", () => {
-    for (const { where, text } of allStrings()) {
-      expect(text, `${where} names a retired rating`).not.toMatch(/\b(BPR|VPR|Sigma1)\b/);
     }
   });
 

@@ -13,7 +13,7 @@
  *
  * It mutates production: it adds a live window, deletes D1 state and published
  * artifacts for the event, and redeploys the Worker twice. Always follow a rig
- * session with a re-baseline (docs/worker-operations.md "Re-baselining").
+ * session with a re-baseline (docs/worker-operations.md "Rebaseline / republish").
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,13 +26,13 @@ import { opr } from "../packages/core/algorithms/opr.js";
 import { epa } from "../packages/core/algorithms/epa.js";
 import { spr } from "../packages/core/algorithms/spr.js";
 import type { AlgorithmModule, MatchResult, Prediction, TeamMetric } from "../packages/core/algorithms/types.js";
-import { openCorpusReadOnly, selectMatchesChronological, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological, type Corpus } from "../packages/ingest/db.js";
 import { WalkForwardSimulator, type PredictionRecord } from "../packages/harness/replay.js";
 import { computePredictionStreamDigest } from "../packages/harness/predictionStreamDigest.js";
 import { buildAlgorithmsManifest, type AlgorithmsManifest } from "../packages/harness/manifests.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../packages/harness/publishedAlgorithms.js";
-import { roundMetric, roundProbability } from "../packages/harness/rounding.js";
-import { artifactKey } from "../packages/harness/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../packages/wire/publishedAlgorithms.js";
+import { roundMetric, roundProbability } from "../packages/wire/rounding.js";
+import { artifactKey } from "../packages/wire/pageArtifacts.js";
 import { deleteObject, getObject, putObject } from "../packages/harness/r2Client.js";
 
 const BUCKET = "sigmascout-artifacts";

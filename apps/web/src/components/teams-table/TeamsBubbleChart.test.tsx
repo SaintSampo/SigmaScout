@@ -1,8 +1,6 @@
 /**
- * Coverage for `TeamsBubbleChart.tsx` (Task 2, 260909-tom-PLAN.md, plus
- * Task 2, 260909-v5v-PLAN.md) — the eleven original behaviors plus the
- * twelve hover/click behaviors listed in 260909-v5v-PLAN.md's `<behavior>`
- * block, one test each.
+ * Coverage for `TeamsBubbleChart.tsx`: the eleven rendering behaviors plus the
+ * twelve hover/click behaviors, one test each.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -157,7 +155,7 @@ describe("TeamsBubbleChart", () => {
 });
 
 /**
- * Coverage for the "Colour by" segmented control (quick task 260917-mwi).
+ * Coverage for the "Colour by" segmented control.
  * `TINT_ROWS` deliberately disagrees between the Total tier and the Sigma
  * tier on every row, so a test that asserts the wrong axis's tiers fails
  * loudly rather than passing by coincidence.
@@ -262,8 +260,7 @@ describe("TeamsBubbleChart Colour by control", () => {
 });
 
 /**
- * Coverage for hover/click (Task 2, 260909-v5v-PLAN.md). Follows
- * `<test_strategy>` exactly: jsdom does no layout, so every test stubs the
+ * Coverage for hover/click: jsdom does no layout, so every test stubs the
  * svg's `getBoundingClientRect()` and derives the pointer target from the
  * ACTUAL rendered `d` attribute rather than recomputing the projection.
  */

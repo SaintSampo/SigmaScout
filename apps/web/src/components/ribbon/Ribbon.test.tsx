@@ -9,8 +9,8 @@ import { Ribbon } from "./Ribbon.js";
 /**
  * A real, minimal, self-contained route tree — NOT the app's own
  * `routeTree.gen.ts` (see `__root.test.tsx`'s identical reasoning: that file
- * is regenerated at build time and is not guaranteed to reflect this
- * plan's routes when `vitest run` executes before `vite build`). Mounts the
+ * is regenerated at build time and is not guaranteed to reflect the
+ * current routes when `vitest run` executes before `vite build`). Mounts the
  * real `Ribbon` at the root layout, exactly as `routes/__root.tsx` does, so
  * the active-link behaviour under test is real TanStack Router `Link`
  * matching, not a mock.
@@ -63,10 +63,9 @@ describe("Ribbon", () => {
     // 2026-09-01: the wordmark itself became a fourth link (home). Nav order
     // assertions read the four NAV links after it. 2026-09-04: an icon-only
     // GitHub repo link (no text content, aria-label only) is the sixth link
-    // overall. 2026-09-05 (quick task 260905-phf): slot three (then
+    // overall. 2026-09-05: slot three (then
     // Districts' predecessor slot) was renamed Compare -> Methodology, now a
-    // guide hub rather than a direct link to the accuracy tables. Revision R2
-    // (quick task 260905-lic Task R2b, user decision) then moved Districts
+    // guide hub rather than a direct link to the accuracy tables. Districts sits
     // ahead of Methodology: the fixed order is Teams, Events, Locks (the Districts route, renamed 2026-09-10),
     // Methodology.
     const links = screen.getAllByRole("link");

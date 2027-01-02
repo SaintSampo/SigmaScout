@@ -1,6 +1,5 @@
 /**
- * `preMatchMetrics` coverage (260909-tiq-PLAN.md Task 2's `<behavior>`
- * contract). The off-boundary property test is the assertion that catches
+ * `preMatchMetrics` coverage. The off-boundary property test is the assertion that catches
  * the off-by-one that would make the whole match page silently wrong.
  */
 import { describe, expect, it } from "vitest";

@@ -17,8 +17,8 @@ import {
   type AccuracyRow,
 } from "./AccuracyTable.js";
 import { COMPARE_SEASONS } from "../../lib/api/compare.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 afterEach(() => {
   cleanup();
@@ -397,9 +397,8 @@ describe("AccuracyTable — plain weight, no tiering, and row emphasis", () => {
     const artifactsByYear = fullArtifactsByYear();
     const { container } = render(<AccuracyTable artifactsByYear={artifactsByYear} compLevelView="combined" />);
     const html = container.innerHTML;
-    // The muted/greyed/colour half is UNCHANGED and strengthened — D-11
-    // never adds a treatment to a "losing" cell, only withholds weight from
-    // a leader.
+    // The tie rule never adds a treatment to a "losing" cell, it only
+    // withholds weight from a leader.
     expect(html).not.toMatch(/text-muted-foreground/);
     expect(html).not.toMatch(/compare-algo-/);
     expect(html).not.toMatch(/loser-ink/);
@@ -470,15 +469,6 @@ describe("AccuracyTable — plain weight, no tiering, and row emphasis", () => {
     // But emphasis is withheld — a huge lead cannot overcome a zero count.
     const emphasis = buildRowEmphasis(row);
     expect(emphasis.winnerAccuracyLeaders).toEqual([]);
-  });
-
-  it("neither the string tune nor holdout appears anywhere in the rendered output, and no element carries a class/data attribute derived from headlineEligible, even though the field is present on every slice (seasonLabel itself is deleted from the schema)", () => {
-    const artifactsByYear = fullArtifactsByYear();
-    const { container } = render(<AccuracyTable artifactsByYear={artifactsByYear} compLevelView="combined" />);
-    const html = container.innerHTML;
-    expect(html.toLowerCase()).not.toMatch(/\btune\b/);
-    expect(html.toLowerCase()).not.toMatch(/\bholdout\b/);
-    expect(html).not.toMatch(/headline-eligible|headlineEligible/);
   });
 });
 

@@ -6,7 +6,7 @@
  * derived from `at`, including which event the menu shows at Season start and
  * Live. Classes are plain strings, never through `cn()`.
  */
-import { useId, useMemo, type CSSProperties, type KeyboardEvent } from "react";
+import { useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   DISTRICT_LEDGER_MILESTONE_GROUPS,
   DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS,
@@ -29,6 +29,8 @@ import {
   LOCKS_PICKER_READOUT_LIVE,
   LOCKS_PICKER_READOUT_START,
   LOCKS_PICKER_TITLE,
+  LOCKS_PICKER_OPEN_LABEL,
+  LOCKS_PICKER_CLOSE_LABEL,
   LOCKS_PICKER_WEEK_LABEL,
   LOCKS_PICKER_GROUP_STATUS_WORDS,
   DISTRICT_LEDGER_MILESTONE_LONG_WORDS,
@@ -50,9 +52,10 @@ import {
   type DistrictMilestoneEventInput,
   type DistrictMilestoneEventStatus,
   type DistrictMilestoneWalkItem,
-} from "./districtMilestones.js";
+} from "../../../../../packages/client/locks/districtMilestones.js";
+import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/lib/breakpoints";
-import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "./districtTimeline.js";
+import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, type DistrictTimeline } from "../../../../../packages/client/locks/districtTimeline.js";
 
 const STOP_COUNT = DISTRICT_MILESTONE_KEYS.length;
 
@@ -151,6 +154,10 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
     focused?.status === "up" ? locksPickerUpCaption(focusedName) : focused?.status === "live" ? locksPickerLiveCaption(focusedName) : "";
 
   const isMobile = useIsMobile();
+  // A phone keeps the rewind behind one button, so the list starts on the first
+  // screen. A link to an earlier moment opens it, so the chosen stop is in view.
+  const [openOnPhone, setOpenOnPhone] = useState(at !== undefined && at !== DISTRICT_TIMELINE_NOW_ID);
+  const open = !isMobile || openOnPhone;
   const isDcmp = (eventKey: string): boolean => model.byEvent.get(eventKey)?.input.isDcmp === true;
   const focusedGroup = groups.find((group) => group.events.some((event) => event.input.eventKey === focusKey));
 
@@ -176,178 +183,207 @@ export function LocksMilestonePicker({ timeline, events, at, positionIndex, onAt
   const chip = "flex min-w-0 flex-col items-start rounded-lg border px-[var(--spacing-sm)] py-1 text-left disabled:cursor-not-allowed disabled:opacity-50";
   const chipOn = "border-[var(--color-accent)] bg-[var(--locks-picker-accent-soft)]";
   const chipOff = "border-[var(--color-border)] bg-[var(--color-bg-surface)] hover:bg-[var(--color-bg-inset)]";
+  // The picker draws its own focus outline (`theme.css`), so the button's ring is off.
+  const pill =
+    "h-auto min-h-[34px] gap-1.5 rounded-full bg-[var(--color-bg-surface)] px-3 text-[length:var(--type-small)] font-normal text-[var(--color-text-muted)] focus-visible:ring-0 aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--locks-picker-accent-soft)] aria-pressed:font-semibold aria-pressed:text-[var(--color-accent)]";
+  const stepButton = "bg-[var(--color-bg-surface)] focus-visible:ring-0 [&_svg]:size-3.5 [&_svg]:fill-current";
   const stepLabel = "w-[72px] shrink-0 text-role-label text-[var(--color-text-muted)]";
+
+  // Which moment the page shows, in words. A phone prints it under the title, where it stays when the rewind is closed.
+  const readout = (
+    <span className="text-role-small flex w-full min-w-0 flex-col md:w-auto md:flex-1" data-testid="locks-picker-readout">
+      <span>{selection.kind === "start" ? LOCKS_PICKER_READOUT_START : selection.kind === "live" ? LOCKS_PICKER_READOUT_LIVE : locksPickerReadout(selectedTitle)}</span>
+      {alsoThen.length > 0 && open && <span className="text-[var(--color-text-muted)]">{locksPickerAlsoThen(alsoThen)}</span>}
+    </span>
+  );
 
   return (
     <div className="locks-picker" data-testid="district-ledger-rewind" onKeyDown={handleKeyDown}>
       <div className="locks-picker-row">
         <span className="font-semibold">{LOCKS_PICKER_TITLE}</span>
         <span className="locks-picker-spacer" />
-        <button
-          type="button"
-          className="locks-picker-pill"
-          data-testid="locks-picker-season-start"
-          aria-pressed={selection.kind === "start"}
-          onClick={() => onAtChange(DISTRICT_TIMELINE_SEASON_START_ID)}
-        >
-          {LOCKS_PICKER_SEASON_START}
-        </button>
-        <button
-          type="button"
-          className="locks-picker-pill"
-          data-testid="locks-picker-live"
-          aria-pressed={selection.kind === "live"}
-          onClick={() => onAtChange(DISTRICT_TIMELINE_NOW_ID)}
-        >
-          <span className="locks-picker-live-dot" />
-          {LOCKS_PICKER_LIVE}
-        </button>
+        {isMobile && (
+          <Button type="button" variant="outline" className={pill} data-testid="locks-picker-toggle" aria-expanded={openOnPhone} onClick={() => setOpenOnPhone((previous) => !previous)}>
+            {openOnPhone ? LOCKS_PICKER_CLOSE_LABEL : LOCKS_PICKER_OPEN_LABEL}
+          </Button>
+        )}
+        {open && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className={pill}
+              data-testid="locks-picker-season-start"
+              aria-pressed={selection.kind === "start"}
+              onClick={() => onAtChange(DISTRICT_TIMELINE_SEASON_START_ID)}
+            >
+              {LOCKS_PICKER_SEASON_START}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={pill}
+              data-testid="locks-picker-live"
+              aria-pressed={selection.kind === "live"}
+              onClick={() => onAtChange(DISTRICT_TIMELINE_NOW_ID)}
+            >
+              <span className="locks-picker-live-dot" />
+              {LOCKS_PICKER_LIVE}
+            </Button>
+          </>
+        )}
       </div>
-      {/* A phone gets one menu: two rows of buttons do not fit. */}
-      {isMobile ? (
-        <div className="locks-picker-row">
-          <label className="locks-picker-lbl" htmlFor={selectId}>
-            {LOCKS_PICKER_EVENT_LABEL}
-          </label>
-          <select id={selectId} className="locks-picker-select" data-testid="locks-picker-event" value={focusKey ?? ""} onChange={(event) => handleEventChange(event.target.value)}>
-            {groups.map((group) => (
-              <optgroup key={group.id} label={locksPickerGroupLabel(group, groupStatus(group))}>
-                {group.events.map((event) => (
-                  <option key={event.input.eventKey} value={event.input.eventKey} disabled={event.status === "up"}>
-                    {locksPickerOptionLabel(displayName(event.input), event.status === "live")}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-      ) : (
+      {isMobile && readout}
+      {open && (
         <>
-          <div className="flex items-center gap-[var(--spacing-sm)]" role="group" aria-label={LOCKS_PICKER_WEEK_LABEL} data-testid="locks-picker-weeks">
-            <span className={stepLabel}>1 · {LOCKS_PICKER_WEEK_LABEL}</span>
-            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-              {groups.map((group) => {
-                const status = groupStatus(group);
-                const first = group.events.find((event) => event.status !== "up");
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    data-week={group.id}
-                    aria-pressed={group === focusedGroup}
-                    disabled={first === undefined}
-                    onClick={() => first !== undefined && handleEventChange(first.input.eventKey)}
-                    className={`${chip} flex-1 ${group === focusedGroup ? chipOn : chipOff}`}
-                  >
-                    <span className="text-[13px] font-semibold whitespace-nowrap">{locksPickerWeekName(group)}</span>
-                    <span className="text-[11px] whitespace-nowrap text-[var(--color-text-muted)]">{locksPickerWeekSub(group.events.length, status)}</span>
-                  </button>
-                );
-              })}
+          {/* A phone gets one menu: two rows of buttons do not fit. */}
+          {isMobile ? (
+            <div className="locks-picker-row">
+              <label className="locks-picker-lbl" htmlFor={selectId}>
+                {LOCKS_PICKER_EVENT_LABEL}
+              </label>
+              <select id={selectId} className="locks-picker-select" data-testid="locks-picker-event" value={focusKey ?? ""} onChange={(event) => handleEventChange(event.target.value)}>
+                {groups.map((group) => (
+                  <optgroup key={group.id} label={locksPickerGroupLabel(group, groupStatus(group))}>
+                    {group.events.map((event) => (
+                      <option key={event.input.eventKey} value={event.input.eventKey} disabled={event.status === "up"}>
+                        {locksPickerOptionLabel(displayName(event.input), event.status === "live")}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
-          </div>
-          <div className="flex items-center gap-[var(--spacing-sm)]" role="group" aria-label={LOCKS_PICKER_EVENT_LABEL} data-testid="locks-picker-event">
-            <span className={stepLabel}>2 · {LOCKS_PICKER_EVENT_LABEL}</span>
-            <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-              {(focusedGroup?.events ?? []).map((event) => (
+          ) : (
+            <>
+              <div className="flex items-center gap-[var(--spacing-sm)]" role="group" aria-label={LOCKS_PICKER_WEEK_LABEL} data-testid="locks-picker-weeks">
+                <span className={stepLabel}>1 · {LOCKS_PICKER_WEEK_LABEL}</span>
+                <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                  {groups.map((group) => {
+                    const status = groupStatus(group);
+                    const first = group.events.find((event) => event.status !== "up");
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        data-week={group.id}
+                        aria-pressed={group === focusedGroup}
+                        disabled={first === undefined}
+                        onClick={() => first !== undefined && handleEventChange(first.input.eventKey)}
+                        className={`${chip} flex-1 ${group === focusedGroup ? chipOn : chipOff}`}
+                      >
+                        <span className="text-role-small font-semibold whitespace-nowrap">{locksPickerWeekName(group)}</span>
+                        <span className="text-role-micro whitespace-nowrap text-[var(--color-text-muted)]">{locksPickerWeekSub(group.events.length, status)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex items-center gap-[var(--spacing-sm)]" role="group" aria-label={LOCKS_PICKER_EVENT_LABEL} data-testid="locks-picker-event">
+                <span className={stepLabel}>2 · {LOCKS_PICKER_EVENT_LABEL}</span>
+                <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                  {(focusedGroup?.events ?? []).map((event) => (
+                    <button
+                      key={event.input.eventKey}
+                      type="button"
+                      data-event={event.input.eventKey}
+                      aria-pressed={event.input.eventKey === focusKey}
+                      disabled={event.status === "up"}
+                      onClick={() => handleEventChange(event.input.eventKey)}
+                      className={`${chip} ${event.input.eventKey === focusKey ? chipOn : chipOff}`}
+                    >
+                      <span className="text-role-small font-semibold whitespace-nowrap">{displayName(event.input)}</span>
+                      <span className="text-role-micro whitespace-nowrap text-[var(--color-text-muted)]">{reachedAt(event)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          <div className="locks-picker-stepper" style={STEPPER_STYLE}>
+            <div className="locks-picker-groups">
+              {DISTRICT_LEDGER_MILESTONE_GROUPS.map((group) => (
+                <span key={group.label} data-stops={group.to - group.from} style={{ gridColumn: `${String(group.from)} / ${String(group.to)}` }}>
+                  {group.label}
+                </span>
+              ))}
+            </div>
+            <div className="locks-picker-track">
+              <div className="locks-picker-line">
+                <span className="locks-picker-line-fill" style={{ width: `${String(stops.fillStop >= 0 ? (stops.fillStop / (STOP_COUNT - 1)) * 100 : 0)}%` }} />
+              </div>
+              {(focused?.milestones ?? []).map((milestone, index) => (
                 <button
-                  key={event.input.eventKey}
+                  key={milestone.key}
                   type="button"
-                  data-event={event.input.eventKey}
-                  aria-pressed={event.input.eventKey === focusKey}
-                  disabled={event.status === "up"}
-                  onClick={() => handleEventChange(event.input.eventKey)}
-                  className={`${chip} ${event.input.eventKey === focusKey ? chipOn : chipOff}`}
+                  className={stops.done[index] === true ? "locks-picker-stop locks-picker-stop--done" : "locks-picker-stop"}
+                  aria-pressed={stops.pressed[index] === true}
+                  aria-label={locksPickerStopLabel(focusedName, milestone.key, milestone.happened)}
+                  disabled={!milestone.happened}
+                  data-milestone={milestone.key}
+                  onClick={() => onAtChange(milestone.atId)}
                 >
-                  <span className="text-[13px] font-semibold whitespace-nowrap">{displayName(event.input)}</span>
-                  <span className="text-[11px] whitespace-nowrap text-[var(--color-text-muted)]">{reachedAt(event)}</span>
+                  <span className="locks-picker-dot" />
+                  <span className="locks-picker-stop-label" data-short={DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS[milestone.key]}>
+                    {DISTRICT_LEDGER_MILESTONE_SUB_WORDS[milestone.key]}
+                  </span>
                 </button>
               ))}
+              <span
+                className="locks-picker-now"
+                data-testid="locks-picker-now"
+                hidden={stops.nowBoundary === null}
+                style={stops.nowBoundary === null ? undefined : { left: `calc(${String(stops.nowBoundary)} * 100% / ${String(STOP_COUNT)})` }}
+              >
+                {LOCKS_PICKER_NOW_MARK}
+              </span>
+            </div>
+            <p className="locks-picker-caption" data-testid="locks-picker-caption">
+              {caption}
+            </p>
+          </div>
+          <div className="locks-picker-row locks-picker-row--nav">
+            <div className="locks-picker-nav">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                className={stepButton}
+                data-testid="locks-picker-prev"
+                aria-label={LOCKS_PICKER_PREV_LABEL}
+                disabled={prev === undefined}
+                onClick={() => {
+                  if (prev !== undefined) onAtChange(walkItemAtId(prev));
+                }}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M11 2v12L3 8z" />
+                </svg>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-lg"
+                className={stepButton}
+                data-testid="locks-picker-next"
+                aria-label={LOCKS_PICKER_NEXT_LABEL}
+                disabled={next === undefined}
+                onClick={() => {
+                  if (next !== undefined) onAtChange(walkItemAtId(next));
+                }}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M5 2v12l8-6z" />
+                </svg>
+              </Button>
+              {!isMobile && readout}
+              <span className="locks-picker-next" data-testid="locks-picker-next-text">
+                {locksPickerNextText(next === undefined ? undefined : walkItemTitle(next, (eventKey) => model.byEvent.get(eventKey)?.input.isDcmp === true))}
+              </span>
             </div>
           </div>
         </>
       )}
-      <div className="locks-picker-stepper" style={STEPPER_STYLE}>
-        <div className="locks-picker-groups">
-          {DISTRICT_LEDGER_MILESTONE_GROUPS.map((group) => (
-            <span key={group.label} style={{ gridColumn: `${String(group.from)} / ${String(group.to)}` }}>
-              {group.label}
-            </span>
-          ))}
-        </div>
-        <div className="locks-picker-track">
-          <div className="locks-picker-line">
-            <span className="locks-picker-line-fill" style={{ width: `${String(stops.fillStop >= 0 ? (stops.fillStop / (STOP_COUNT - 1)) * 100 : 0)}%` }} />
-          </div>
-          {(focused?.milestones ?? []).map((milestone, index) => (
-            <button
-              key={milestone.key}
-              type="button"
-              className={stops.done[index] === true ? "locks-picker-stop locks-picker-stop--done" : "locks-picker-stop"}
-              aria-pressed={stops.pressed[index] === true}
-              aria-label={locksPickerStopLabel(focusedName, milestone.key, milestone.happened)}
-              disabled={!milestone.happened}
-              data-milestone={milestone.key}
-              onClick={() => onAtChange(milestone.atId)}
-            >
-              <span className="locks-picker-dot" />
-              <span className="locks-picker-stop-label" data-short={DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS[milestone.key]}>
-                {DISTRICT_LEDGER_MILESTONE_SUB_WORDS[milestone.key]}
-              </span>
-            </button>
-          ))}
-          <span
-            className="locks-picker-now"
-            data-testid="locks-picker-now"
-            hidden={stops.nowBoundary === null}
-            style={stops.nowBoundary === null ? undefined : { left: `calc(${String(stops.nowBoundary)} * 100% / ${String(STOP_COUNT)})` }}
-          >
-            {LOCKS_PICKER_NOW_MARK}
-          </span>
-        </div>
-        <p className="locks-picker-caption" data-testid="locks-picker-caption">
-          {caption}
-        </p>
-      </div>
-      <div className="locks-picker-row locks-picker-row--nav">
-        <div className="locks-picker-nav">
-          <button
-            type="button"
-            className="locks-picker-ibtn"
-            data-testid="locks-picker-prev"
-            aria-label={LOCKS_PICKER_PREV_LABEL}
-            disabled={prev === undefined}
-            onClick={() => {
-              if (prev !== undefined) onAtChange(walkItemAtId(prev));
-            }}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M11 2v12L3 8z" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="locks-picker-ibtn"
-            data-testid="locks-picker-next"
-            aria-label={LOCKS_PICKER_NEXT_LABEL}
-            disabled={next === undefined}
-            onClick={() => {
-              if (next !== undefined) onAtChange(walkItemAtId(next));
-            }}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M5 2v12l8-6z" />
-            </svg>
-          </button>
-          <span className="order-last flex w-full min-w-0 flex-col text-[13px] md:order-none md:w-auto md:flex-1" data-testid="locks-picker-readout">
-            <span>{selection.kind === "start" ? LOCKS_PICKER_READOUT_START : selection.kind === "live" ? LOCKS_PICKER_READOUT_LIVE : locksPickerReadout(selectedTitle)}</span>
-            {alsoThen.length > 0 && <span className="text-[var(--color-text-muted)]">{locksPickerAlsoThen(alsoThen)}</span>}
-          </span>
-          <span className="locks-picker-next" data-testid="locks-picker-next-text">
-            {locksPickerNextText(next === undefined ? undefined : walkItemTitle(next, (eventKey) => model.byEvent.get(eventKey)?.input.isDcmp === true))}
-          </span>
-        </div>
-      </div>
     </div>
   );
 }

@@ -13,17 +13,18 @@
  * that leaves the row count alone, the alliance count moving.
  */
 import { describe, expect, it } from "vitest";
-import { attachRequestFacts, champLiveFetchKeys, districtRunSignature, divisionedDcmpBracketFacts, securedElimForRequest } from "./useDistrictLedgerData.js";
-import { assembleAsOfDistrictEvents, assembleLiveDistrictEvents, assembleSimulatedDcmpBake } from "./districtRunAssembly.js";
-import type { AsOfRewindResult } from "./asOfRewind.js";
-import type { BracketSourceEvent, DistrictEventDistributions, DistrictStageFinality } from "./districtLedgerRows.js";
+import { districtRunSignature } from "./useDistrictLedgerData.js";
+import { attachRequestFacts, champLiveFetchKeys, divisionedDcmpBracketFacts, securedElimForRequest } from "../../../../../packages/client/locks/ledgerRequestFacts.js";
+import { assembleAsOfDistrictEvents, assembleLiveDistrictEvents, assembleSimulatedDcmpBake } from "../../../../../packages/client/locks/districtRunAssembly.js";
+import type { AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
+import type { BracketSourceEvent, DistrictEventDistributions, DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { buildDistrictEventSimulationInput, buildDistrictLedgerRows, dcmpBracketFactsFor, dcmpBracketMilestonesByTeam, securedElimByTeamFor } from "./districtLedgerRows.js";
-import { buildChampLedgerRows } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
+import { buildDistrictEventSimulationInput, buildDistrictLedgerRows, dcmpBracketFactsFor, dcmpBracketMilestonesByTeam, securedElimByTeamFor } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { buildChampLedgerRows } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
 import type { PlayedBracketMatch } from "../../../../../packages/core/districts/bracket.js";
-import { isDistrictSimulationRequest, type DistrictSimulationEventRequest } from "../../workers/districtSimulationProtocol.js";
+import { isDistrictSimulationRequest, type DistrictSimulationEventRequest } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
 import type { AllianceMemberRating } from "../../../../../packages/core/algorithms/simulation/allianceWinProbability.js";
 import type {
   DistrictAwardProfile,
@@ -34,7 +35,7 @@ import {
   EventArtifactSchema,
   type DistrictArtifact,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 
 function baselines(): DistrictLedgerEventInput["baselines"] {
   return [
@@ -150,7 +151,7 @@ describe("districtRunSignature", () => {
 });
 
 /**
- * THE DEFAULT PATH IS BYTE FOR BYTE TODAY'S (quick task 260925-xab).
+ * THE DEFAULT PATH IS BYTE FOR BYTE TODAY'S.
  *
  * `buildDistrictEventSimulationInput` gained an optional `tier`, and
  * `useDistrictLedgerData` gained the two options that feed it. The whole
@@ -284,7 +285,7 @@ describe("the tier option on the assembled per-event input", () => {
     const district = inputAt("district");
     const dcmp = inputAt("dcmp");
     // The district tier alone asks for the per run record, for the joint
-    // advancement draw (quick task 261014-qv2); the dcmp tier never does.
+    // advancement draw; the dcmp tier never does.
     const { recordEventTotalByRun, ...districtRest } = district;
     expect(recordEventTotalByRun).toBe(true);
     expect("recordEventTotalByRun" in dcmp).toBe(false);
@@ -292,7 +293,7 @@ describe("the tier option on the assembled per-event input", () => {
   });
 });
 
-describe("pointsFinalByEvent: both assemblies hand the run which of TBA's numbers are final (quick task 261009-vp9)", () => {
+describe("pointsFinalByEvent: both assemblies hand the run which of TBA's numbers are final", () => {
   const EVENT = "2026waplay";
   const roster = Array.from({ length: 24 }, (_unused, i) => `frc${String(400 + i)}`);
   const pmf = [0.25, 0.25, 0.25, 0.25];
@@ -431,7 +432,7 @@ describe("pointsFinalByEvent: both assemblies hand the run which of TBA's number
     });
   });
 
-  describe("the field backups travel beside the requests (quick task 261010-66y, R13)", () => {
+  describe("the field backups travel beside the requests", () => {
     const BACKUP = "frc999";
     /** The same event with alliance 1's third robot replaced on the field, in its one played set, by a team no pick list names. */
     const withBackup: EventArtifact = EventArtifactSchema.parse({
@@ -510,7 +511,7 @@ describe("pointsFinalByEvent: both assemblies hand the run which of TBA's number
       expect(assembled.signature).not.toBe(asOf().signature);
     });
 
-    it("carries the field backups of the stop's own played rows, outside the request and the signature (quick task 261010-66y, R13)", () => {
+    it("carries the field backups of the stop's own played rows, outside the request and the signature", () => {
       const BACKUP = "frc999";
       const withBackup: EventArtifact = EventArtifactSchema.parse({
         ...eventArtifact,
@@ -535,7 +536,7 @@ describe("pointsFinalByEvent: both assemblies hand the run which of TBA's number
   });
 });
 
-describe("districtRunSignature — the award only list (quick task 260927-vmb)", () => {
+describe("districtRunSignature — the award only list", () => {
   it("keeps exactly nine pipe separated segments for a request without an award only list", () => {
     expect(districtRunSignature(requestFor()).split("|")).toHaveLength(9);
   });
@@ -548,7 +549,7 @@ describe("districtRunSignature — the award only list (quick task 260927-vmb)",
   });
 });
 
-describe("the divisioned championship's facts and Live fetch set (quick task 261009-kt3)", () => {
+describe("the divisioned championship's facts and Live fetch set", () => {
   function repoFile(relative: string): string {
     let dir = resolve(process.cwd());
     for (;;) {
@@ -594,7 +595,7 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     expect(divisionedDcmpBracketFacts({ artifact: FIXTURE, eventArtifacts: new Map([[PARENT, eventArtifact(eight)]]), stageByEvent: new Map([[PARENT, open]]), requestByKey: new Map() }).size).toBe(0);
   });
 
-  it("hands a division's request field backups to its facts, where the backup joins its alliance (quick task 261010-66y, R13)", () => {
+  it("hands a division's request field backups to its facts, where the backup joins its alliance", () => {
     const eventArtifacts = new Map<string, EventArtifact>([
       ["2026pncmp1", eventArtifact(eight)],
       ["2026pncmp2", eventArtifact(eight)],
@@ -617,7 +618,7 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     expect([...refused.keys()]).toEqual(["2026pncmp2"]);
   });
 
-  it("keeps every started key of a divisioned championship fetched through the window and the finals (quick task 261010-66y, R15; the pins are unchanged by quick task 261010-d7r, which keeps them until EVERY event has finished)", () => {
+  it("keeps every started key of a divisioned championship fetched through the window and the finals", () => {
     const keys = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     const divisions = keys.slice(1);
     // THE WINDOW: every division started and finished, none in progress, the finals key on the rows and not started.
@@ -640,7 +641,7 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     expect(champLiveFetchKeys([], ["2026pncmp"], ["2026pncmp"])).toEqual([]);
   });
 
-  it("with finalsMayBeAbsent, division keys whose finals key is on no row keep every started key fetched until the finals key is on a row and every event has finished (quick task 261010-d7r, D2)", () => {
+  it("with finalsMayBeAbsent, division keys whose finals key is on no row keep every started key fetched until the finals key is on a row and every event has finished", () => {
     const keys = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     const divisions = keys.slice(1);
     // THE WINDOW with the finals key on no row: every division started and finished, none in progress. Only with
@@ -662,8 +663,8 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     // One or three division keys without the parent are not a divisioned shape even with the flag.
     expect(champLiveFetchKeys([], divisions.slice(0, 3), divisions.slice(0, 3), true)).toEqual([]);
     expect(champLiveFetchKeys([], divisions.slice(0, 1), divisions.slice(0, 1), true)).toEqual([]);
-    // THE FLAG CHANGES NOTHING where the finals key is on the rows, or at another shape: the rule of quick task
-    // 261010-d7r's finding F-B (every event finished) is the one rule on both sides.
+    // THE FLAG CHANGES NOTHING where the finals key is on the rows, or at another shape: the rule
+    // (every event finished) is the one rule on both sides.
     const cases: readonly (readonly [readonly string[], readonly string[], readonly string[]])[] = [
       [[], divisions, keys],
       [[], divisions.slice(0, 2), keys],
@@ -682,7 +683,7 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     }
   });
 
-  it("builds the division facts of a divisioned championship whose finals key is on no row only with finalsMayBeAbsent, and no finals entry (quick task 261010-d7r, D2)", () => {
+  it("builds the division facts of a divisioned championship whose finals key is on no row only with finalsMayBeAbsent, and no finals entry", () => {
     const NO_PARENT: DistrictArtifact = DistrictArtifactSchema.parse({
       ...DIVISIONED,
       teams: DIVISIONED.teams.map((team) => ({ ...team, eventPoints: team.eventPoints.filter((row) => row.eventKey !== PARENT), remainingEvents: team.remainingEvents.filter((row) => row.eventKey !== PARENT) })),
@@ -718,12 +719,12 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
     expect(champLiveFetchKeys(["2026pncmp"], ["2026pncmp"], ["2026pncmp"])).toEqual(["2026pncmp"]);
   });
 
-  it("keeps every started key of a divisioned championship fetched until EVERY one of its events has finished, the finals finished before a division included (quick task 261010-d7r, finding F-B)", () => {
+  it("keeps every started key of a divisioned championship fetched until EVERY one of its events has finished, the finals finished before a division included", () => {
     const keys = ["2026micmp", "2026micmp1", "2026micmp2", "2026micmp3", "2026micmp4"];
     // THE FINALS FINISHED WHILE A DIVISION HAS NOT: the finals' awards flag turned true before division 3's, so the
     // finals read finished (started, not in progress) and division 3 reads in progress. The joint proof still runs
-    // there and reads EVERY division's bracket, so every started key stays fetched. The rule of quick task
-    // 261010-66y returned division 3 alone here.
+    // there and reads EVERY division's bracket, so every started key stays fetched. Fetching only the
+    // events in progress would return division 3 alone here.
     expect(champLiveFetchKeys(["2026micmp3"], keys, keys)).toEqual(keys);
     expect(champLiveFetchKeys(["2026micmp1", "2026micmp3"], keys, keys)).toEqual(keys);
     expect(champLiveFetchKeys(["2026micmp3", "2026wabon"], [...keys, "2026wabon"], keys)).toEqual([...keys, "2026wabon"].sort());
@@ -740,11 +741,11 @@ describe("the divisioned championship's facts and Live fetch set (quick task 261
 });
 
 // ---------------------------------------------------------------------------
-// What the lock math reads of an event does not wait for the run (quick task
-// 261012-mw2): `attachRequestFacts` and `securedElimForRequest`.
+// What the lock math reads of an event does not wait for the run:
+// `attachRequestFacts` and `securedElimForRequest`.
 // ---------------------------------------------------------------------------
 
-describe("what the lock math reads of an event is laid on per run request, run landed or not (quick task 261012-mw2)", () => {
+describe("what the lock math reads of an event is laid on per run request, run landed or not", () => {
   // EVERY EXPECTED CREDIT BELOW IS WORKED BY HAND from TBA's pay rule as
   // `packages/core/districts/securedPlayoffPoints.ts` states it for 2024 on:
   // an alliance's table points (sf7 and sf8 pay 13, sf1 to sf6 pay 0) times
@@ -1100,7 +1101,7 @@ describe("what the lock math reads of an event is laid on per run request, run l
   });
 });
 
-describe("every DCMP tier request carries a DCMP award slate (quick task 261014-i8i)", () => {
+describe("every DCMP tier request carries a DCMP award slate", () => {
   const DIST = "2026wadist";
   const DCMP = "2026pncmp";
   const roster = Array.from({ length: 24 }, (_unused, i) => `frc${String(500 + i)}`);
@@ -1216,7 +1217,7 @@ describe("every DCMP tier request carries a DCMP award slate (quick task 261014-
     expect(assembled.signature).toContain("|awardSlate=single:");
   });
 
-  it("a district tier request from the same assembly carries a district slate (quick task 261014-qje, Q-01)", () => {
+  it("a district tier request from the same assembly carries a district slate", () => {
     const assembled = assembleLiveDistrictEvents({ artifact: districtArtifact, activeKeys: [DCMP], eventArtifacts, stageByEvent });
     expect(assembled.events).toHaveLength(1);
     const slate = assembled.events[0]!.input.awardSlate!;
@@ -1283,7 +1284,7 @@ describe("every DCMP tier request carries a DCMP award slate (quick task 261014-
     expect(isDistrictSimulationRequest(structuredClone(message(assembled.events)))).toBe(true);
     const event = assembled.events[0]!;
     const slate = event.input.awardSlate!;
-    // Every one of the five roles is accepted (quick task 261014-qje).
+    // Every one of the five roles is accepted.
     for (const role of ["district", "single", "division", "finals", "wholeChampionship"]) {
       expect(isDistrictSimulationRequest(message([{ ...event, input: { ...event.input, awardSlate: { ...slate, role } as never } }]))).toBe(true);
     }
@@ -1299,7 +1300,7 @@ describe("every DCMP tier request carries a DCMP award slate (quick task 261014-
     for (const bad of broken) expect(isDistrictSimulationRequest(message([{ ...event, input: { ...event.input, awardSlate: bad as never } }]))).toBe(false);
   });
 
-  it("a later district event's slate reads the earlier event's award finality at the stop, and the signature moves with it (quick task 261014-qje, Q-05)", () => {
+  it("a later district event's slate reads the earlier event's award finality at the stop, and the signature moves with it", () => {
     // Every roster team is also entered at LATE, a week 4 district event,
     // after DIST (week 2), where frc500 won Impact.
     const LATE = "2026walate";

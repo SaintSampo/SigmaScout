@@ -1,6 +1,5 @@
 /**
- * `parseMatchVideoKey`/`youTubeEmbedUrl` coverage (quick task 260906-7eu Task
- * 2, TDD RED). Every bullet in the plan's `<behavior>` block for these two
+ * `parseMatchVideoKey`/`youTubeEmbedUrl` coverage: every behavior of these two
  * functions, one test each.
  */
 import { describe, expect, it } from "vitest";

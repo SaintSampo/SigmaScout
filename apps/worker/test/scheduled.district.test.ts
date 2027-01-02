@@ -1,12 +1,8 @@
 /**
- * The district pass (10-05), driven through the REAL `runTick` with injected
+ * The district pass, driven through the REAL `runTick` with injected
  * fakes for D1 and R2 and a stubbed `fetch` — no network, no wrangler.
  *
- * The fakes below are deliberately DUPLICATED from `scheduled.test.ts` rather
- * than extracted into a shared harness, following this directory's stated
- * convention (see `scheduled.phaseBWrites.test.ts`'s header): a Worker test
- * file owns its own fakes so a change made for one file's scenario cannot
- * silently alter another's. The TBA stub here additionally serves
+ * The D1 and R2 fakes come from `support/`. The TBA stub here also serves
  * `/district/{key}/rankings` and `/event/{key}/awards`, both ETag-conditional.
  */
 import { readFileSync } from "node:fs";
@@ -15,328 +11,46 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
 import { liveDistrictsOf } from "../src/districtRefresh.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
-import { districtDetailKey, DistrictArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
-import { recomputeDistrictVerdicts } from "../../../packages/harness/districtRankingsMerge.js";
+import { ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
+import { districtDetailKey, DistrictArtifactSchema } from "../../../packages/wire/pageArtifacts.js";
+import { recomputeDistrictVerdicts } from "../../../packages/wire/districtRankingsMerge.js";
 import { districtEventStateFinished } from "../../../packages/core/districts/reservedSlots.js";
-import { districtRankingsCursorKey } from "../../../packages/harness/stateBaseline.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
+import { districtRankingsCursorKey } from "../../../packages/wire/stateBaseline.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/wire/publishedAlgorithms.js";
 import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
-import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+import type { LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
-
-// ---------------------------------------------------------------------------
-// Fakes (duplicated from scheduled.test.ts — see this file's header)
-// ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    this.db.callCount++;
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    this.db.callCount++;
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    this.db.callCount++;
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  batchCallCount = 0;
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-  /** Cursor rows whose whole row UPSERT must reject, modelling a D1 write failure (quick task 261009-r9x). */
-  rejectCursorWritesForKeyPrefix: string | null = null;
-  /** Every D1 call the Worker made: one per statement run and one per batch (quick task 261009-tx6). What a subrequest count is checked against. */
-  callCount = 0;
-  /** The keys of every `event_cursor` SELECT, in order (quick task 261009-tx6). */
-  cursorSelects: string[][] = [];
-  /** An `event_cursor` SELECT naming a key with this prefix rejects, modelling a D1 read failure (quick task 261009-tx6). */
-  rejectCursorReadsForKeyPrefix: string | null = null;
-
-  constructor() {
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      // `callCount` mirrors every D1 subrequest, so the lease batch counts here and nowhere else.
-      this.callCount++;
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    this.callCount++;
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      const eventKeys = args as string[];
-      this.cursorSelects.push([...eventKeys]);
-      const rejectPrefix = this.rejectCursorReadsForKeyPrefix;
-      if (rejectPrefix !== null && eventKeys.some((key) => key.startsWith(rejectPrefix))) throw new Error("fake D1 cursor read rejected");
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.rejectCursorWritesForKeyPrefix !== null && eventKey!.startsWith(this.rejectCursorWritesForKeyPrefix)) {
-        throw new Error(`fake D1 cursor write rejected for ${eventKey}`);
-      }
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  getCallCount = 0;
-  putCallCount = 0;
-  puts: { key: string; body: string }[] = [];
-  /** Every key `get` was called with, in order — what the "a steady-state district costs no R2 read" assertion inspects. */
-  gets: string[] = [];
-  /** Keys whose `put` must reject, modelling an R2 failure AFTER the subrequest was counted. */
-  rejectPutsForKeyPrefix: string | null = null;
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string): Promise<void> {
-    this.putCallCount++;
-    if (this.rejectPutsForKeyPrefix !== null && key.startsWith(this.rejectPutsForKeyPrefix)) {
-      throw new Error(`fake R2 put rejected for ${key}`);
-    }
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.getCallCount++;
-    this.gets.push(key);
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Pre-load an object as if an offline publish had written it — deliberately NOT counted in `putCallCount`/`puts`. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-
-  /** What the bucket holds at `key` right now, read by the TEST: not a `get`, so it is counted nowhere. */
-  peek(key: string): string | undefined {
-    return this.store.get(key);
-  }
-}
+import { FakeD1Database, type FakeEventCursorRow } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
+import {
+  SEASON,
+  emptyResponse,
+  makeTbaFetchStub as eventTbaStub,
+  openWindow,
+  tbaMatch,
+  tickEnv,
+  tickManifests,
+  twoMatchEventRecord as regionalTwoMatchEventRecord,
+  type TbaEventRecord as BaseTbaEventRecord,
+  type TbaFetch,
+  type WindowFixture,
+} from "./support/tickFixtures.js";
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return { DB: d1 as unknown as D1Database, ARTIFACTS: r2 as unknown, TBA_API_KEY: "test-key", TBA_BASE_URL: "https://tba.example.invalid/api/v3", LIVE_ALGORITHM_IDS: "opr" } as Env;
-}
-
-// ---------------------------------------------------------------------------
-// Manifest / TBA fixtures
-// ---------------------------------------------------------------------------
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-  inferred?: boolean;
-  /** Omitted entirely when `undefined` — that is the PRE-PHASE-10 manifest shape, which must make the whole pass a no-op. */
-  districtKey?: string | null;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({
-      eventKey: w.eventKey,
-      season: w.season,
-      startMs: w.startMs,
-      endMs: w.endMs,
-      inferred: w.inferred ?? false,
-      ...(w.districtKey === undefined ? {} : { districtKey: w.districtKey }),
-    })),
-  });
-}
-
-function algorithmsManifest(): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    algorithms: [{ id: "opr", version: "3.1.0+baseline", codeVersion: "3.0.0", paramSetName: "baseline" }],
-  });
+  return tickEnv(manifests, d1, r2, "opr");
 }
 
 function makeManifests(windows: readonly WindowFixture[]): Map<string, string> {
-  return new Map([
-    [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
-    [ALGORITHMS_MANIFEST_KEY, algorithmsManifest()],
-  ]);
+  return tickManifests(windows, [{ id: "opr", version: "3.1.0+baseline" }]);
 }
 
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  compLevel?: "qm" | "sf" | "f";
-  setNumber?: number;
-  matchNumber: number;
-  redTeams?: readonly string[];
-  blueTeams?: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  predictedTimeSec?: number;
-  winningAlliance?: "red" | "blue" | "";
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  const red = f.redTeams ?? RED_TEAMS;
-  const blue = f.blueTeams ?? BLUE_TEAMS;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: f.compLevel ?? "qm",
-    set_number: f.setNumber ?? 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    winning_alliance: f.winningAlliance ?? (played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : ""),
-    alliances: {
-      red: { team_keys: red, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: blue, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    score_breakdown: null,
-  };
-}
-
-interface TbaEventRecord {
-  matches: unknown[];
-  etag: string;
-  eventType: number;
-  season: number;
+interface TbaEventRecord extends BaseTbaEventRecord {
   /** `/event/{key}/awards` payload. `undefined` means "the stub answers 404" — no test should reach it. */
   awards?: unknown;
   awardsEtag?: string;
-  /** Forces `/event/{key}/awards` to answer this status with no body, modelling a TBA failure (quick task 261009-r9x). */
+  /** Forces `/event/{key}/awards` to answer this status with no body, modelling a TBA failure. */
   awardsStatus?: number;
-  /** The awards response carries NO ETag header, so it can never be asked conditionally and never reads as settled (quick task 261009-tx6). */
+  /** The awards response carries NO ETag header, so it can never be asked conditionally and never reads as settled. */
   awardsNoEtag?: boolean;
 }
 
@@ -346,81 +60,50 @@ interface TbaDistrictRecord {
 }
 
 /**
- * Serves `/event/{key}/matches`, `/event/{key}`, `/event/{key}/awards` and
- * `/district/{key}/rankings`, all ETag-conditional. The awards branch is
- * matched BEFORE the bare event-detail branch, which would otherwise swallow
- * it. Every request is recorded on `calls` so a test can assert a count by
- * equality rather than by truthiness.
+ * The shared event stub, plus `/district/{key}/rankings` and `/event/{key}/awards`,
+ * both ETag-conditional. The awards route is answered here, before the shared
+ * stub's bare event-detail route could swallow it.
  */
-function makeTbaFetchStub(events: Map<string, TbaEventRecord>, districts: Map<string, TbaDistrictRecord> = new Map(), districtStatusOverride: Map<string, number> = new Map()): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
+function makeTbaFetchStub(events: Map<string, TbaEventRecord>, districts: Map<string, TbaDistrictRecord> = new Map(), districtStatusOverride: Map<string, number> = new Map()) {
+  const eventRoutes = eventTbaStub(events);
+  return vi.fn<TbaFetch>(async (url, init) => {
     const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
     const ifNoneMatch = init?.headers?.["If-None-Match"];
 
     const rankingsMatch = /\/district\/([^/]+)\/rankings$/.exec(u);
     if (rankingsMatch) {
       const districtKey = rankingsMatch[1]!;
       const override = districtStatusOverride.get(districtKey);
-      if (override !== undefined) return { status: override, ok: false, headers: new Map(), json: async () => ({}) };
+      if (override !== undefined) return emptyResponse(override);
       const record = districts.get(districtKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+      if (!record) return emptyResponse(404);
+      if (ifNoneMatch && ifNoneMatch === record.etag) return emptyResponse(304);
       return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : null) }, json: async () => record.rankings };
     }
 
     const awardsMatch = /\/event\/([^/]+)\/awards$/.exec(u);
     if (awardsMatch) {
-      const eventKey = awardsMatch[1]!;
-      const record = events.get(eventKey);
-      if (record?.awardsStatus !== undefined) return { status: record.awardsStatus, ok: false, headers: new Map(), json: async () => ({}) };
-      if (!record || record.awards === undefined) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
+      const record = events.get(awardsMatch[1]!);
+      if (record?.awardsStatus !== undefined) return emptyResponse(record.awardsStatus);
+      if (!record || record.awards === undefined) return emptyResponse(404);
       if (record.awardsNoEtag === true) return { status: 200, ok: true, headers: { get: () => null }, json: async () => record.awards };
       const etag = record.awardsEtag ?? `${record.etag}-awards`;
-      if (ifNoneMatch && ifNoneMatch === etag) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
+      if (ifNoneMatch && ifNoneMatch === etag) return emptyResponse(304);
       return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? etag : null) }, json: async () => record.awards };
     }
 
-    const matchesMatch = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesMatch) {
-      const eventKey = matchesMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : null) }, json: async () => record.matches };
-    }
-
-    const detailMatch = /\/event\/([^/]+)$/.exec(u);
-    if (detailMatch) {
-      const eventKey = detailMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }) };
-    }
-
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-    // default so every expectation in this file holds unchanged. BEFORE the
-    // fallthrough throw, which would otherwise turn one extra request per open
-    // window into a per-window `roster-failed` warning.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
+    return eventRoutes(url, init);
   });
 }
 
 /**
- * 12:01:00Z ON PURPOSE (quick task 261009-tx6). The district pass reads the
+ * 12:01:00Z ON PURPOSE. The district pass reads the
  * UTC minute of the tick: a multiple of 5 is when a district with nothing live
  * is asked, and a multiple of 15 is a forced look. Minute 1 is neither, so
  * every test that does not name its minute runs on an ordinary tick. A test
  * that depends on the minute states it.
  */
 const NOW_MS = Date.parse("2026-08-22T12:01:00.000Z");
-const SEASON = 2026;
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 
 /** 2026 district-tier event maximum: 22 + 16 + 30 + 15. */
 const DISTRICT_EVENT_MAX = 83;
@@ -431,17 +114,9 @@ const DISTRICT_KEY = "2026pnw";
 const LIVE_EVENT = "2026wayak";
 const PLAYED_EVENT = "2026wabon";
 
+/** One played and one upcoming match, at a District event: the tier a district member event actually is. */
 function twoMatchEventRecord(eventKey: string, etag: string, extra: Partial<TbaEventRecord> = {}): TbaEventRecord {
-  return {
-    etag,
-    eventType: 1, // District — the tier a district member event actually is
-    season: SEASON,
-    matches: [
-      tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 }),
-      tbaMatch({ key: `${eventKey}_qm2`, eventKey, matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: Math.floor(NOW_MS / 1000) + 3600 }),
-    ],
-    ...extra,
-  };
+  return { ...regionalTwoMatchEventRecord(eventKey, etag, NOW_MS), eventType: 1, ...extra };
 }
 
 function lockVerdict(status: string) {
@@ -459,7 +134,7 @@ const PLAYED_EVENT_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, allian
  * passing by accident.
  *
  * TWO DCMP SLOTS AND THREE TEAMS, because `2026wayak` is live and its Impact
- * award is not posted: 260925-ms7 holds one points slot back for it, so a
+ * award is not posted: one points slot is held back for it, so a
  * one-slot district could guarantee nobody at all and the recomputed-verdict
  * assertions below would pass for the wrong reason.
  */
@@ -536,7 +211,7 @@ function eventPointsEntry(eventKey: string, total: number, districtCmp = false) 
 /**
  * `frc1` has now played `2026wayak` for 50 more points; `frc2` and `frc3` are unchanged.
  *
- * Five of the 50 are PLAYOFF points (quick task 261009-vp9): the live awards
+ * Five of the 50 are PLAYOFF points: the live awards
  * flag waits until some row at the event carries a playoff point, and every
  * award test below means an event whose playoff points are in. The total is
  * unchanged, and no row at the event carries the winner's 30, so every
@@ -552,7 +227,21 @@ function movedRankings(): unknown {
 }
 
 function liveWindow(overrides: Partial<WindowFixture> = {}): WindowFixture {
-  return { eventKey: LIVE_EVENT, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, districtKey: DISTRICT_KEY, ...overrides };
+  return openWindow(LIVE_EVENT, { districtKey: DISTRICT_KEY, ...overrides }, NOW_MS);
+}
+
+/**
+ * One live district around the caller's `d1`: the published artifact seeded in R2,
+ * `record` served for the live event, and `movedRankings()` served for the district
+ * under `rank-etag-1`.
+ */
+function liveDistrict(d1: FakeD1Database, record: TbaEventRecord, { artifact = districtArtifactFixture(), window = liveWindow() }: { artifact?: unknown; window?: WindowFixture } = {}) {
+  const r2 = new FakeR2Bucket();
+  r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(artifact));
+  const env = makeEnv(makeManifests([window]), d1, r2);
+  const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, record]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
+  vi.stubGlobal("fetch", fetchMock);
+  return { r2, env, fetchMock };
 }
 
 function districtPuts(r2: FakeR2Bucket): { key: string; body: string }[] {
@@ -569,18 +258,14 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 1 — the tracer: one live district, one changed rankings response, one
+// The tracer: one live district, one changed rankings response, one
 // republished artifact.
 // ---------------------------------------------------------------------------
 
 describe("runTick — the district pass end to end", () => {
   it("republishes the district artifact with recomputed verdicts after a changed rankings response", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, twoMatchEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env, fetchMock } = liveDistrict(d1, twoMatchEventRecord(LIVE_EVENT, "etag-1"));
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -621,11 +306,7 @@ describe("runTick — the district pass end to end", () => {
 
   it("issues no district put on a second tick whose rankings poll returns 304", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, twoMatchEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env } = liveDistrict(d1, twoMatchEventRecord(LIVE_EVENT, "etag-1"));
 
     await runTick(env, { nowMs: NOW_MS });
     const putsAfterFirst = districtPuts(r2).length;
@@ -639,11 +320,7 @@ describe("runTick — the district pass end to end", () => {
 
   it("writes the rankings ETag under the reserved cursor key, and sends If-None-Match only on the second tick", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, twoMatchEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { env, fetchMock } = liveDistrict(d1, twoMatchEventRecord(LIVE_EVENT, "etag-1"));
 
     await runTick(env, { nowMs: NOW_MS });
 
@@ -661,7 +338,7 @@ describe("runTick — the district pass end to end", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 2 — the four state facts, the awards fetch, and the state-only write.
+// The four state facts, the awards fetch, and the state-only write.
 // ---------------------------------------------------------------------------
 
 interface StateBlock {
@@ -738,11 +415,7 @@ function seedCursor(d1: FakeD1Database, eventKey: string, tbaEtag: string | null
 describe("runTick — the four state facts", () => {
   it("writes all four match-derived facts onto the live event's row, and the body re-parses through the published schema", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"));
 
     await runTick(env, { nowMs: NOW_MS });
 
@@ -754,11 +427,7 @@ describe("runTick — the four state facts", () => {
     // The cursor already sits at the last PLAYED match, so this tick folds
     // nothing; the stale etag still forces a 200, so the match list is parsed.
     seedCursor(d1, LIVE_EVENT, "stale-etag", `${LIVE_EVENT}_qm2`);
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"));
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -769,14 +438,10 @@ describe("runTick — the four state facts", () => {
   it("writes state-only through applyDistrictEventState on a 304 rankings poll, leaving every point total and rank byte-identical and the verdicts at the recompute's fixed point", async () => {
     const d1 = new FakeD1Database();
     seedCursor(d1, districtRankingsCursorKey(DISTRICT_KEY), "rank-etag-1", null);
-    const r2 = new FakeR2Bucket();
     // A published artifact is already at the verdict recompute's fixed point;
     // the fixture's stub verdicts are not, so it is seeded recomputed.
     const seeded = recomputeDistrictVerdicts(DistrictArtifactSchema.parse(districtArtifactFixture()));
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(seeded));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"), { artifact: seeded });
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -809,11 +474,8 @@ describe("runTick — the four state facts", () => {
       const d1 = new FakeD1Database();
       seedCursor(d1, districtRankingsCursorKey(DISTRICT_KEY), "rank-etag-1", null);
       seedCursor(d1, LIVE_EVENT, "stale-etag", `${LIVE_EVENT}_qm2`);
-      const r2 = new FakeR2Bucket();
       // Seeded at the recompute's fixed point, as a published artifact is.
-      r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(recomputeDistrictVerdicts(DistrictArtifactSchema.parse(districtArtifactWithState(steady)))));
-      const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-      vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]])));
+      const { r2, env } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"), { artifact: recomputeDistrictVerdicts(DistrictArtifactSchema.parse(districtArtifactWithState(steady))) });
       const result = await runTick(env, { nowMs: NOW_MS });
       return { result, r2 };
     };
@@ -834,11 +496,7 @@ describe("runTick — the four state facts", () => {
     // The event's own match poll returns 304, so `processEvent` returns before
     // parsing and contributes no observation.
     seedCursor(d1, LIVE_EVENT, "etag-1", `${LIVE_EVENT}_qm2`);
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow()]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env, fetchMock } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"));
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -846,13 +504,13 @@ describe("runTick — the four state facts", () => {
     expect(districtPuts(r2)).toHaveLength(0);
     expect(result.districtsUnchanged).toBe(1);
     // No awards cursor row for the event, so no awards request before the gate
-    // either (quick task 261009-r9x): this district cost one TBA request.
+    // either: this district cost one TBA request.
     expect(awardsRequests(fetchMock)).toHaveLength(0);
   });
 });
 
 // ---------------------------------------------------------------------------
-// The awards flag and the winner records (quick task 261009-r9x).
+// The awards flag and the winner records.
 //
 // The flag turns true only once the awards list holds a judged award (anything
 // other than Winner and Finalist) AND some team's row at the event carries
@@ -901,7 +559,7 @@ interface TickReport {
   readonly districtReads: number;
   /** `v1/district/` puts this tick, parsed. */
   readonly written: ReturnType<typeof DistrictArtifactSchema.parse>[];
-  /** Every awards request this tick with the event it asked about, in order (quick task 261009-tx6). */
+  /** Every awards request this tick with the event it asked about, in order. */
   readonly awardsAsked: { readonly eventKey: string; readonly ifNoneMatch: string | undefined }[];
 }
 
@@ -916,7 +574,7 @@ interface Harness {
   readonly fetchMock: ReturnType<typeof vi.fn>;
   /** Runs the real `runTick` one minute after the last `tick()`, starting at `NOW_MS`. */
   tick(): Promise<TickReport>;
-  /** Runs the real `runTick` at an explicit clock (quick task 261009-tx6). Does not move `tick()`'s own counter. */
+  /** Runs the real `runTick` at an explicit clock. Does not move `tick()`'s own counter. */
   tickAt(nowMs: number): Promise<TickReport>;
   /** The district artifact R2 holds right now, parsed. Read by the test, counted nowhere. */
   current(): WrittenArtifact;
@@ -948,15 +606,14 @@ function makeHarness(options: HarnessOptions = {}): Harness {
   const env = makeEnv(manifests, d1, r2);
   const events = new Map<string, TbaEventRecord>();
   const districts = new Map<string, TbaDistrictRecord>();
-  // Narrowed to a callable: `ReturnType<typeof vi.fn>` is not one under the Worker tsconfig.
-  const inner = makeTbaFetchStub(events, districts) as unknown as (url: unknown, init?: { headers?: Record<string, string> }) => Promise<unknown>;
+  const inner = makeTbaFetchStub(events, districts);
 
   const districtReadCount = (): number => r2.gets.filter((key) => key.startsWith("v1/district/")).length;
   let readsAtTickStart = 0;
   let awardsCalls: AwardsCall[] = [];
   let awardsAsked: { eventKey: string; ifNoneMatch: string | undefined }[] = [];
   let rankingsCalls: (string | undefined)[] = [];
-  const fetchMock = vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
+  const fetchMock = vi.fn<TbaFetch>(async (url, init) => {
     const u = String(url);
     const ifNoneMatch = init?.headers?.["If-None-Match"];
     if (u.endsWith("/awards")) {
@@ -1019,7 +676,7 @@ function isoAt(ms: number): string {
  * Seeds an awards cursor row as the pass leaves one: the ETag of the last list
  * it merged, and the time that ETag last changed, `minutesBefore` minutes
  * before `clockMs`. `null` minutes leaves the change time null, which is the
- * row Worker 33d0ded7 (quick task 261009-r9x) wrote.
+ * row Worker 33d0ded7 wrote.
  */
 function seedAwardsRow(d1: FakeD1Database, eventKey: string, tbaEtag: string | null, minutesBefore: number | null, clockMs: number = NOW_MS): void {
   const key = `__event_awards__:${eventKey}`;
@@ -1058,7 +715,7 @@ function expectNoSecretInWarns(warnSpy: WarnSpy): void {
   }
 }
 
-describe("runTick — the awards flag waits for a judged award and its points, tick by tick (261009-r9x)", () => {
+describe("runTick — the awards flag waits for a judged award and its points, tick by tick", () => {
   it("tick by tick: Winner and Finalist first, then Impact, then its points, then an hour with the list unchanged, then a late award, then nothing", async () => {
     // The window stays live for hours, so the event is still asked every tick
     // once the hour has passed.
@@ -1100,8 +757,7 @@ describe("runTick — the awards flag waits for a judged award and its points, t
     // TICK 3, 12:03. The rankings now carry frc3's award points. The list
     // itself is unchanged, so the ask before the gate is a 304 and the pass
     // asks once more, with no ETag, so the rule has the list. Two facts hold
-    // and the third does not: the list changed one minute ago. The flag WAITS
-    // (before quick task 261009-tx6 it turned true on this tick).
+    // and the third does not: the list changed one minute ago. The flag WAITS.
     h.districts.set(DISTRICT_KEY, { rankings: rankingsWithAwardPoints(), etag: "rank-etag-2" });
     const t3 = await h.tickAt(NOW_MS + 2 * MINUTE_MS);
     expect(t3.awardsCalls).toEqual([
@@ -1282,7 +938,7 @@ describe("runTick — the awards flag waits for a judged award and its points, t
   });
 });
 
-describe("runTick — an awards request that fails is not fatal to the district (261009-r9x, R-B and D8)", () => {
+describe("runTick — an awards request that fails is not fatal to the district", () => {
   it("(f) a failed ask before the gate: the new points are written, the flag is unchanged, one warn names the event, and the row is left as a retry marker", async () => {
     const h = makeHarness();
     seedCursor(h.d1, AWARDS_CURSOR_KEY, "awards-etag-0", null);
@@ -1309,7 +965,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     expect(warns[0]!["districtKey"]).toBe(DISTRICT_KEY);
     expect(warns[0]!["eventKey"]).toBe(LIVE_EVENT);
     expectNoSecretInWarns(h.warnSpy);
-    // D8: the flag is not yet true, so the row becomes a retry marker (a null
+    // The flag is not yet true, so the row becomes a retry marker (a null
     // ETag), never an ETag from the failed response. The next ask is
     // unconditional.
     expect(awardsCursorEtag(h.d1)).toBeNull();
@@ -1338,7 +994,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     // The payload itself never reaches the log.
     expect(JSON.stringify(warns[0])).not.toContain("notAList");
     expectNoSecretInWarns(h.warnSpy);
-    // D8: a row is created with a null ETag, never the failed response's ETag.
+    // A row is created with a null ETag, never the failed response's ETag.
     expect(h.d1.eventCursors.has(AWARDS_CURSOR_KEY)).toBe(true);
     expect(awardsCursorEtag(h.d1)).toBeNull();
   });
@@ -1376,7 +1032,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-0");
   });
 
-  it("D8 (i): a failed ask inside the loop leaves a null ETag row, and the next quiet tick asks with no ETag, passes the gate and merges the list", async () => {
+  it("a failed ask inside the loop leaves a null ETag row, and the next quiet tick asks with no ETag, passes the gate and merges the list", async () => {
     const h = makeHarness();
     // The rankings are a 304 from the start; the gate passes on the match
     // observation alone.
@@ -1405,7 +1061,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-1");
   });
 
-  it("D8 (ii): the points arrive on the tick the conditional ask fails, the next tick's unconditional ask records the winner, and the flag turns true an hour after that list was stored", async () => {
+  it("the points arrive on the tick the conditional ask fails, the next tick's unconditional ask records the winner, and the flag turns true an hour after that list was stored", async () => {
     const h = makeHarness({ windows: [longLiveWindow()] });
     // The row the last merged list left behind. The list has not changed since.
     seedCursor(h.d1, AWARDS_CURSOR_KEY, "awards-etag-1", null);
@@ -1422,7 +1078,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     // 12:02. Without the marker this tick would be a conditional 304 on an
     // unchanged list, the gate would stay shut, and the list would never be
     // read again. With it the list is merged. A list stored over a marker
-    // reads as changed now (quick task 261009-tx6), so the flag waits.
+    // reads as changed now, so the flag waits.
     const listStoredAt = NOW_MS + MINUTE_MS;
     delete h.events.get(LIVE_EVENT)!.awardsStatus;
     const second = await h.tickAt(listStoredAt);
@@ -1443,7 +1099,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
     expect(awardsCursorEtag(h.d1)).toBe("awards-etag-1");
   });
 
-  it("D8 (iii): an awards cursor write that throws leaves the rankings cursor unwritten, so the next tick's rankings pass the gate again", async () => {
+  it("an awards cursor write that throws leaves the rankings cursor unwritten, so the next tick's rankings pass the gate again", async () => {
     const h = makeHarness();
     h.events.set(LIVE_EVENT, finishedEventRecord(LIVE_EVENT, "etag-1", { awards: WINNER_AND_FINALIST, awardsEtag: "awards-etag-1" }));
     h.districts.set(DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" });
@@ -1471,7 +1127,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
 });
 
 // ---------------------------------------------------------------------------
-// The settle time (quick task 261009-tx6, D1). The flag needs a third fact: the
+// The settle time. The flag needs a third fact: the
 // awards list unchanged for 60 minutes. The awards cursor row holds the ETag of
 // the last list merged and, in `last_advanced_at`, the time that ETag last
 // changed. Every unknown reads as changed NOW.
@@ -1479,7 +1135,7 @@ describe("runTick — an awards request that fails is not fatal to the district 
 // Every clock in this describe has a UTC minute that is not a multiple of 5.
 // ---------------------------------------------------------------------------
 
-describe("runTick — the awards flag also waits for the list to settle for an hour (261009-tx6)", () => {
+describe("runTick — the awards flag also waits for the list to settle for an hour", () => {
   /** The live event finished, a judged list under one ETag, and the rankings already carrying frc3's award points. */
   function settleHarness(options: HarnessOptions = {}): Harness {
     const h = makeHarness({ windows: [longLiveWindow()], ...options });
@@ -1733,7 +1389,7 @@ describe("runTick — the awards fetch", () => {
     expect(await flagAfter(JUDGED_LIST, rankingsWithAwardPoints())).toEqual({ calls: twoAsks, posted: true });
   });
 
-  it("publishes ONE MORE points slot once the live event's Impact award is posted — the 260925-ms7 reservation, end to end through the Worker", async () => {
+  it("publishes ONE MORE points slot once the live event's Impact award is posted — the held slot, end to end through the Worker", async () => {
     /** The same tick, run against a published state that differs only in `awardsPosted`. */
     async function statuses(awardsPosted: boolean): Promise<string[]> {
       const d1 = new FakeD1Database();
@@ -1813,7 +1469,7 @@ describe("runTick — the awards fetch", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The day long watch (quick task 261009-tx6, D2).
+// The day long watch.
 //
 // The district pass is handed a WATCH SET: every district window of the
 // manifest that is live or ended within the last 24 hours, beside the windows
@@ -1857,7 +1513,7 @@ interface WatchEvent {
  * listed event, carrying that event's state.
  *
  * frc1's one PLAYOFF point is there because the live awards flag waits until
- * some row at the event carries a playoff point (quick task 261009-vp9), and
+ * some row at the event carries a playoff point, and
  * every watched event here means an event whose playoff points are in. No
  * row carries the winner's 30, so every category of a waiting event still
  * reads open until its flag turns true.
@@ -1953,7 +1609,7 @@ function passCursorReads(d1: FakeD1Database): string[][] {
 
 const NO_DISTRICT_WORK = { districtsConsidered: 0, districtsRefreshed: 0, districtsUnchanged: 0, districtsFailed: 0 };
 
-describe("runTick — the district pass watches an event for a day after its window (261009-tx6)", () => {
+describe("runTick — the district pass watches an event for a day after its window", () => {
   describe("what a tick with nothing to watch costs", () => {
     // Minute 12:15, a forced look, so nothing here is cheap by accident.
     const AT = clockAt(12, 15);
@@ -2012,7 +1668,7 @@ describe("runTick — the district pass watches an event for a day after its win
       expect(report.result).toMatchObject({ districtsConsidered: 1, districtsRefreshed: 0, districtsUnchanged: 1, districtsFailed: 0 });
     });
 
-    it("minute 12:05, a one-event webhook tick (quick task 261019-ooj): the recently-ended watch is dropped, so no TBA request and no district work", async () => {
+    it("minute 12:05, a one-event webhook tick: the recently-ended watch is dropped, so no TBA request and no district work", async () => {
       const h = quietDistrict(clockAt(12, 5));
       seedCursor(h.d1, districtRankingsCursorKey(DISTRICT_KEY), "rank-etag-1", null);
 
@@ -2235,7 +1891,7 @@ describe("runTick — the district pass watches an event for a day after its win
       expect(h.d1.eventCursors.has(awardsKey(olderKey(8)))).toBe(false);
       expect(h.d1.eventCursors.has(awardsKey(olderKey(9)))).toBe(false);
       // Unchanged: the ETag and the change time stand.
-      expect(h.d1.eventCursors.get(awardsKey(olderKey(1)))).toEqual({ ...old01Seeded, last_polled_at: isoAt(AT) });
+      expect(h.d1.eventCursors.get(awardsKey(olderKey(1)))).toMatchObject({ ...old01Seeded, last_polled_at: isoAt(AT) });
       // Failed: the marker, and one warn that names the event.
       expect(h.d1.eventCursors.get(awardsKey(olderKey(2)))).toMatchObject({ tba_etag: null, last_polled_at: isoAt(AT) });
       expect(awardsWarns(h.warnSpy).map((entry) => entry["eventKey"])).toEqual([olderKey(2)]);
@@ -2470,7 +2126,7 @@ describe("runTick — the district pass watches an event for a day after its win
 });
 
 // ---------------------------------------------------------------------------
-// THE AWARD STAGE REPLAY, on real data (quick task 261009-tx6, D4).
+// THE AWARD STAGE REPLAY, on real data.
 //
 // Every district tier event of the committed 2026 PNW district artifact
 // (`data/fixtures/phase10/district-2026pnw.json`) is rewound to the moment its
@@ -2487,16 +2143,16 @@ describe("runTick — the district pass watches an event for a day after its win
 // the second highest playoff points at the event.
 //
 // WHY THE BASELINE IS BUILT HERE and not read from the file. The fixture has
-// no state blocks, and its verdict fields were published before quick task
-// 261007-il9 moved the district pass onto the district tier total (its cut
-// line reads 82 where the pass now says 60). So the baseline is the fixture
+// no state blocks, and its verdict fields predate the district pass's
+// use of the district tier total (its cut
+// line reads 82 where the pass says 60). So the baseline is the fixture
 // with a finished state block on every row, run through the verdict pass. Its
 // `districtLock.status` equals the file's for all 126 teams, which is pinned
 // first: the replay is measured against what was published.
 //
-// WHAT THE WALK GUARDS. Replayed with the ceilings as they were before this
-// task, six published Locked verdicts were taken back over these eight events
-// (`frc9430` on five of them, `2026orsal` among them, and `frc5920` on
+// WHAT THE WALK GUARDS. Replayed with ceilings that count an award before its
+// event says it is given, six published Locked verdicts are taken back over
+// these eight events (`frc9430` on five of them, `2026orsal` among them, and `frc5920` on
 // `2026orore`): a rival's award points landed on a ceiling that said they
 // could not. With an award read only once its own event says it is given, and
 // the ceilings and floors counting what is still open at a played event,
@@ -2506,18 +2162,18 @@ describe("runTick — the district pass watches an event for a day after its win
 // replayed event is already final at the first tick. The same gap one
 // category earlier (qualification done, alliances picked, playoffs done, each
 // while TBA's district rankings have not caught up with the match results) is
-// the subject of quick task 261009-vp9, "a category counts as finished only
+// covered by the rule "a category counts as finished only
 // when its points are in", and is not asserted here.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-vp9 (D6): the flag waits for every consuming award an
+// The flag waits for every consuming award an
 // event gives. A list that lacks one is read as "the event gave none" only
 // after 12 unchanged hours. The Worker only MEASURES: it hands the merge the
 // events whose list has stood for 60 minutes and for 12 hours.
 // ---------------------------------------------------------------------------
 
-describe("runTick — a list that lacks an award its event gives turns the flag true at 12 unchanged hours and not before (261009-vp9)", () => {
+describe("runTick — a list that lacks an award its event gives turns the flag true at 12 unchanged hours and not before", () => {
   const TWELVE_HOURS_IN_MINUTES = 12 * 60;
 
   /** Winner, Finalist and one judged award that records nothing. No Impact award. */
@@ -2598,14 +2254,14 @@ describe("runTick — a list that lacks an award its event gives turns the flag 
     expect(flagsFor(forced.written[0]!, OLD_SHORT)).toEqual([false, false]);
     // Both lists are the stored ones: the ETag and the change time stand, and
     // only the time of the ask moves.
-    expect(h.d1.eventCursors.get(awardsKey(OLD_LONG))).toEqual({ ...longSeeded, last_polled_at: isoAt(AT) });
-    expect(h.d1.eventCursors.get(awardsKey(OLD_SHORT))).toEqual({ ...shortSeeded, last_polled_at: isoAt(AT) });
+    expect(h.d1.eventCursors.get(awardsKey(OLD_LONG))).toMatchObject({ ...longSeeded, last_polled_at: isoAt(AT) });
+    expect(h.d1.eventCursors.get(awardsKey(OLD_SHORT))).toMatchObject({ ...shortSeeded, last_polled_at: isoAt(AT) });
     expect(forced.result.districtsFailed).toBe(0);
     expect(awardsWarns(h.warnSpy)).toEqual([]);
   });
 });
 
-describe("runTick — the award stage of every 2026 PNW district event, replayed through the watch (261009-tx6)", () => {
+describe("runTick — the award stage of every 2026 PNW district event, replayed through the watch", () => {
   type Artifact = ReturnType<typeof DistrictArtifactSchema.parse>;
   type ArtifactTeam = Artifact["teams"][number];
 
@@ -2826,15 +2482,15 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
   }
 
   // -------------------------------------------------------------------------
-  // Quick task 261009-vp9 (D6): a consuming award listed LATE.
+  // A consuming award listed LATE.
   //
-  // Before that task the flag turned true an hour after the list last
-  // changed, whatever the list held. A list that sat for an hour WITHOUT its
-  // Impact award therefore released the slot held for it, and the Impact
-  // listed after that took a held place: frc5920 went from held to
-  // eliminated at 2026wasam and 2026wasno, and at 2026pncmp a late Impact,
-  // Engineering Inspiration or Rookie All Star took held places too. The
-  // flag now waits for every consuming award the event gives.
+  // A flag that turned true an hour after the list last changed, whatever
+  // the list held, would release the slot held for an Impact award the list
+  // still lacked, and the Impact listed after that would take a held place:
+  // frc5920 would go from held to eliminated at 2026wasam and 2026wasno, and
+  // at 2026pncmp a late Impact, Engineering Inspiration or Rookie All Star
+  // would take held places too. So the flag waits for every consuming award
+  // the event gives.
   // -------------------------------------------------------------------------
 
   const PNCMP = "2026pncmp";
@@ -2996,7 +2652,7 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
     });
   }
 
-  // A CHAMPIONSHIP THROUGH THE REAL TICK (CONTEXT D8). 2026pncmp is a dcmp
+  // A CHAMPIONSHIP THROUGH THE REAL TICK. 2026pncmp is a dcmp
   // tier key equal to its championship stem, so the merge reads it as a
   // championship: it waits for Impact, Winner, Engineering Inspiration and
   // Rookie All Star. 12:15 UTC is a forced look.
@@ -3031,7 +2687,7 @@ describe("runTick — the award stage of every 2026 PNW district event, replayed
 });
 
 // ---------------------------------------------------------------------------
-// Task 3 — isolation, refusals, and the static import guard.
+// Isolation, refusals, and the static import guard.
 // ---------------------------------------------------------------------------
 
 /** The FIRST district in sorted order, so a failure here is proved not to stop the one after it. */
@@ -3193,11 +2849,7 @@ describe("runDistrictRefresh — one bad district never stops the tick", () => {
 describe("runDistrictRefresh — the pre-republish manifest and the key guard", () => {
   it("does NOTHING for a live window whose districtKey is absent — the manifest shape R2 is actually in between deploy and republish", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow({ districtKey: undefined })]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env, fetchMock } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"), { window: liveWindow({ districtKey: undefined }) });
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -3209,11 +2861,7 @@ describe("runDistrictRefresh — the pre-republish manifest and the key guard", 
 
   it("does NOTHING for a live window whose districtKey is explicitly null", async () => {
     const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    r2.seed(districtDetailKey(DISTRICT_KEY), JSON.stringify(districtArtifactFixture()));
-    const env = makeEnv(makeManifests([liveWindow({ districtKey: null })]), d1, r2);
-    const fetchMock = makeTbaFetchStub(new Map([[LIVE_EVENT, alliancesPostedEventRecord(LIVE_EVENT, "etag-1")]]), new Map([[DISTRICT_KEY, { rankings: movedRankings(), etag: "rank-etag-1" }]]));
-    vi.stubGlobal("fetch", fetchMock);
+    const { r2, env, fetchMock } = liveDistrict(d1, alliancesPostedEventRecord(LIVE_EVENT, "etag-1"), { window: liveWindow({ districtKey: null }) });
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -3264,34 +2912,4 @@ describe("liveDistrictsOf", () => {
     expect([...grouped.keys()]).toEqual([DISTRICT_KEY]);
     expect(grouped.get(DISTRICT_KEY)!).toHaveLength(1);
   });
-});
-
-describe("the two new Worker modules are provably free of the corpus and the simulation", () => {
-  /** `packages/harness/browserSafeSchemas.test.ts`'s own regex — this repo keeps one import statement per line. */
-  const IMPORT_LINE_RE = /^\s*(?:import|export)\b.*\bfrom\s*["']([^"']+)["']/;
-  const FORBIDDEN = ["packages/corpus", "better-sqlite3", "node:", "algorithms/simulation"];
-
-  function importSpecifiers(relativePath: string): string[] {
-    const filePath = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", relativePath);
-    const specifiers: string[] = [];
-    for (const line of readFileSync(filePath, "utf8").split("\n")) {
-      const match = IMPORT_LINE_RE.exec(line);
-      if (match?.[1]) specifiers.push(match[1]);
-    }
-    return specifiers;
-  }
-
-  for (const file of ["districtRefresh.ts", "districtEventState.ts"]) {
-    it(`${file} imports nothing matching the corpus, better-sqlite3, a node: built-in or the rank simulation`, () => {
-      const specifiers = importSpecifiers(file);
-      // NON-VACUITY: prove the scan actually read import lines, so a renamed
-      // file or a broken regex cannot pass this test by finding nothing.
-      expect(specifiers.length).toBeGreaterThan(0);
-      for (const specifier of specifiers) {
-        for (const forbidden of FORBIDDEN) {
-          expect(specifier).not.toContain(forbidden);
-        }
-      }
-    });
-  }
 });

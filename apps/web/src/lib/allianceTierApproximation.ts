@@ -1,7 +1,7 @@
-import { tierFromCuts } from "../../../../packages/harness/tierCuts.js";
+import { tierFromCuts } from "../../../../packages/wire/tierCuts.js";
 import type { Tier } from "./tiers";
 import { TOTAL_KEY } from "./metricKeys";
-import type { SeasonTierCuts } from "../../../../packages/harness/pageArtifacts.js";
+import type { SeasonTierCuts } from "../../../../packages/wire/pageArtifacts.js";
 
 /**
  * An estimated tier for an alliance's combined total: a third of it, ranked

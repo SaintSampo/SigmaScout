@@ -10,9 +10,9 @@
  * It never throws: it runs before `writeTickMeta`. A failure is confined to one endpoint or one
  * event.
  */
-import { liveIngestCursorKey } from "../../../packages/harness/stateBaseline.js";
-import type { LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
-import { artifactKey, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { liveIngestCursorKey } from "../../../packages/wire/stateBaseline.js";
+import type { LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
+import { artifactKey, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 import { normalizeEventAlliances } from "../../../packages/ingest/alliances.js";
 import { normalizeEventRankings } from "../../../packages/ingest/rankings.js";
 import { tbaAllianceResponseSchema, tbaEventRankingsResponseSchema } from "../../../packages/ingest/schemas.js";
@@ -28,6 +28,7 @@ import { sortEventKeys, type SubrequestCounter } from "./subrequestCounter.js";
 import { EVENT_CONCURRENCY, mapWithConcurrency } from "./boundedConcurrency.js";
 import { pollEventAlliances, pollEventRankings, type TbaClientContext } from "./tbaPoll.js";
 import type { Env } from "./env.js";
+import { logFailure } from "./failureLog.js";
 
 /** D1 allows 100 bound parameters per statement; 90 keys per read leaves headroom. */
 const CURSOR_READ_KEYS_PER_STATEMENT = 90;
@@ -104,7 +105,7 @@ function alliancesProjection(artifact: EventArtifact): string {
 }
 
 function warnOfficialDataFailed(eventKey: string, endpoint: string, error: unknown): void {
-  console.warn(JSON.stringify({ msg: "official-data-failed", endpoint, eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+  logFailure("official-data-failed", { endpoint, eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
 }
 
 export async function runLiveEventPass(env: Env, counter: SubrequestCounter, options: LiveEventPassOptions): Promise<LiveEventPassResult> {
@@ -271,7 +272,7 @@ export async function runLiveEventPass(env: Env, counter: SubrequestCounter, opt
         await env.DB.prepare(INGEST_LOG_PRUNE_SQL).bind(cutoff).run();
       }
     } catch (error) {
-      console.warn(JSON.stringify({ msg: "live-event-pass-failed", eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+      logFailure("live-event-pass-failed", { eventKey, error: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
       live.ingest.failure(eventKey, "live-event-pass", error);
     }
   });

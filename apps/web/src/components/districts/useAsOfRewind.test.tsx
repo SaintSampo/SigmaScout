@@ -1,5 +1,5 @@
 /**
- * `useAsOfRewind` (quick task 261005-5g0): Live fetches nothing, a rewound stop
+ * `useAsOfRewind`: Live fetches nothing, a rewound stop
  * fetches through the query cache until resolved, and a refused fetch reads as
  * failed rather than as an unpublished object.
  */
@@ -7,10 +7,10 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ARTIFACTS, BBB, CANDIDATES, EVENTS, FIXTURE_VERSION, NOW_STAGES, OBJECTS, T0, TEAMS, asOfBodyFor, districtArtifact } from "./asOfTestFixtures.js";
+import { ARTIFACTS, BBB, CANDIDATES, EVENTS, FIXTURE_VERSION, NOW_STAGES, OBJECTS, T0, TEAMS, asOfBodyFor, districtArtifact } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import { EVENT_POLL_INTERVAL_MS } from "../../lib/liveEvent.js";
-import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "./asOfRewind.js";
-import { buildDistrictTimeline, districtStageAtPosition } from "./districtTimeline.js";
+import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
+import { buildDistrictTimeline, districtStageAtPosition } from "../../../../../packages/client/locks/districtTimeline.js";
 import { asOfRewindRefetchInterval, useAsOfRewind, type UseAsOfRewindOptions } from "./useAsOfRewind.js";
 
 function manifestBody() {
@@ -153,7 +153,7 @@ function nowOptions(eventArtifacts: UseAsOfRewindOptions["eventArtifacts"] = new
   };
 }
 
-describe("useAsOfRewind: the Now championship mode (quick task 261014-j4i)", () => {
+describe("useAsOfRewind: the Now championship mode", () => {
   const originalFetch = global.fetch;
   afterEach(() => {
     global.fetch = originalFetch;
@@ -216,7 +216,7 @@ describe("asOfRewindRefetchInterval (R1): an unavailable plan does not stick whi
     expect(asOfRewindRefetchInterval(ready, ARTIFACTS, liveNow)).toBe(false);
     expect(asOfRewindRefetchInterval(undefined, ARTIFACTS, liveNow)).toBe(false);
     expect(asOfRewindRefetchInterval(oneUnavailable, ARTIFACTS, finishedLater)).toBe(false);
-    // The fixture's 2026waaa holds ONE finals win, which since quick task 261017-doy reads as a
+    // The fixture's 2026waaa holds ONE finals win, which reads as a
     // final still in progress (best of three), so it is live an hour after its last row and polls.
     // A decided final, two red wins in the set, is over and never polls.
     const aaa = ARTIFACTS.get("2026waaa")!;

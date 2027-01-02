@@ -1,5 +1,5 @@
 /**
- * Route-level coverage for `/match/$matchKey` (260909-tiq-PLAN.md Task 1).
+ * Route-level coverage for `/match/$matchKey`.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/event.$eventKey.test.tsx` does — `Route.update({...})` mirrors
@@ -12,7 +12,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/wire/pageArtifacts.js";
 import { Route as MatchRouteImport } from "./match.$matchKey.js";
 
 function manifestResponse() {

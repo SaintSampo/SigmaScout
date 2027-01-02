@@ -2,7 +2,7 @@
  * Fetcher for the EPA vs Statbotics page. One file for all seasons, so it has
  * its own error classes (the shared ones need a year).
  */
-import { epaComparisonKey, EpaComparisonArtifactSchema, type EpaComparisonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { epaComparisonKey, EpaComparisonArtifactSchema, type EpaComparisonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { markArtifactParsed } from "../perfMarks.js";
 

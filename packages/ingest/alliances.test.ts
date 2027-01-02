@@ -1,14 +1,14 @@
 /**
- * tbaAllianceResponseSchema / normalizeEventAlliances tests (D-18.7, EVNT-05,
- * plan 07-03), from real-shaped TBA alliances fixtures per RESEARCH.md's
- * live-confirmed Open Question 2 probe. Mirrors `rankings.test.ts`'s
+ * tbaAllianceResponseSchema / normalizeEventAlliances tests, from
+ * real-shaped TBA alliances fixtures confirmed against the live API.
+ * Mirrors `rankings.test.ts`'s
  * fixture-factory structure — one factory per shape, each case states only
  * what it varies. The default fixture is a transcription of the real
- * `2022roe` response RESEARCH.md recorded, not an invention.
+ * `2022roe` response, not an invention.
  */
 import { describe, expect, it } from "vitest";
 import { normalizeEventAlliances, parseAllianceRecord } from "./alliances.js";
-import { parseAllianceRecord as parseAllianceRecordFromCorpus } from "../corpus/db.js";
+import { parseAllianceRecord as parseAllianceRecordFromCorpus } from "./db.js";
 import { tbaAllianceResponseSchema, type TbaAllianceEntry, type TbaAllianceResponse } from "./schemas.js";
 
 function allianceEntry(overrides: Partial<TbaAllianceEntry> = {}): TbaAllianceEntry {
@@ -204,7 +204,7 @@ describe("normalizeEventAlliances", () => {
   });
 });
 
-describe("parseAllianceRecord (moved here from the corpus module, quick task 261004-uyc)", () => {
+describe("parseAllianceRecord", () => {
   it("is null for a null status", () => {
     expect(parseAllianceRecord(null)).toBeNull();
   });

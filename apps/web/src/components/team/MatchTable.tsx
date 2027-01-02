@@ -1,13 +1,16 @@
 import { cn } from "@/lib/utils";
+import { Rating } from "@/components/kit/Rating";
+import { StatusChip } from "@/components/kit/StatusChip";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BonusRpDots } from "./BonusRpDots.js";
 import { Link } from "@tanstack/react-router";
-import { teamNumberFromKey } from "../../lib/teamKey.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { TeamLink } from "./TeamLink.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { allianceMarkPositions, axisTicks, MATCH_GEOMETRY, MATCH_ROW_GRID, PLOT_W, scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 import { bonusRpForSeason, bonusStatesFromFlags } from "../../lib/bonusRp.js";
 import { snapToDevicePixelPhase, useDevicePixelPhaseStep } from "../../lib/devicePixelGrid.js";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
-import { sortTimeToEpochMs } from "../../lib/liveEvent.js";
+import { sortTimeToEpochMs } from "../../../../../packages/client/eventMatchRows.js";
 // `rankingPoints/constants.ts` has no runtime imports, so it is safe in the browser bundle (checked by `browserSafeSchemas.test.ts`).
 import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
 
@@ -54,15 +57,6 @@ export function formatScheduledTime(sortTime: number): string {
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
   const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" }).format(date);
   return `${weekday} ${time}`;
-}
-
-/** The team number, or the raw key if it is not `frc{number}`. */
-export function teamNumberLabel(teamKey: string): string {
-  try {
-    return `${teamNumberFromKey(teamKey)}`;
-  } catch {
-    return teamKey;
-  }
 }
 
 export interface AllianceRowProps {
@@ -156,7 +150,7 @@ export function NoPrediction({ matchKey }: { matchKey: string }) {
 
 /** The predicted winner chip. */
 export function AllianceChip({ side }: { side: "red" | "blue" }) {
-  return <span className={cn("alliance-chip", side === "red" ? "alliance-chip--red" : "alliance-chip--blue")}>{side === "red" ? "Red" : "Blue"}</span>;
+  return <StatusChip tone={side}>{side === "red" ? "Red" : "Blue"}</StatusChip>;
 }
 
 /** Predicted score with bonus RP dots. Whole numbers only: the ± already shows a decimal would be false precision. */
@@ -185,9 +179,8 @@ export function PredictedScoreLine({
     <span className="flex items-center gap-[var(--spacing-xs)]">
             {/* Probabilities only: each dot picks its own tier. */}
       <BonusRpDots season={season} side={side} kind="predicted" matchKey={matchKey} probabilities={bonusRp} applicable={isBonusRpCompLevel(compLevel)} />
-      <span data-testid={`predicted-score-${matchKey}-${side}`} className="numeric-cell whitespace-nowrap text-[var(--color-text-primary)]">
-        {Math.round(score)}
-        {sd !== undefined && <span className="text-role-spread-suffix text-[var(--color-text-muted)]">{` ± ${Math.round(sd)}`}</span>}
+      <span data-testid={`predicted-score-${matchKey}-${side}`} className="numeric-cell text-[var(--color-text-primary)]">
+        <Rating size="cell" value={score} sigma={sd} />
       </span>
     </span>
   );
@@ -241,8 +234,8 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
   const blueLoses = played && match.actualWinner === "red";
 
   return (
-    <tr data-testid={`match-row-${match.matchKey}`} className={cn(tinted ? "match-row-tint" : "match-row-untinted")}>
-      <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
+    <TableRow data-testid={`match-row-${match.matchKey}`} className={cn(tinted ? "match-row-tint" : "match-row-untinted")}>
+      <TableCell className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className={cn("match-row-grid", "min-w-0")}>
           <Link
             to="/match/$matchKey"
@@ -256,52 +249,36 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__red")}>
             <span className={cn("match-alliance-nums", teamIsRed && "match-alliance-nums--mine match-alliance-nums--red")}>
               {match.redTeams.map((key) => (
-                <Link
-                  key={key}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(key) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")}
-                >
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")} />
               ))}
             </span>
           </span>
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__blue")}>
             <span className={cn("match-alliance-nums", teamIsBlue && "match-alliance-nums--mine match-alliance-nums--blue")}>
               {match.blueTeams.map((key) => (
-                <Link
-                  key={key}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(key) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")}
-                >
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")} />
               ))}
             </span>
           </span>
         </div>
-      </td>
+      </TableCell>
             {/* Empty when unplayed or when the team is on neither alliance. */}
-      <td data-testid={`result-${match.matchKey}`} className="w-[64px] px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
+      <TableCell data-testid={`result-${match.matchKey}`} className="w-[64px] px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className="match-row-grid">
           {played && teamOnRoster && (
             <span className="match-row-grid__both">
               {match.actualWinner === "tie" ? (
-                <span className="result-chip result-chip--tie">Tie</span>
+                <StatusChip tone="muted">Tie</StatusChip>
               ) : (match.actualWinner === "red" && teamIsRed) || (match.actualWinner === "blue" && teamIsBlue) ? (
-                <span className="result-chip result-chip--win">Win</span>
+                <StatusChip tone="positive">Win</StatusChip>
               ) : (
-                <span className="result-chip result-chip--loss">Loss</span>
+                <StatusChip tone="negative">Loss</StatusChip>
               )}
             </span>
           )}
         </div>
-      </td>
-      <td data-testid={`actual-${match.matchKey}`} className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
+      </TableCell>
+      <TableCell data-testid={`actual-${match.matchKey}`} className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className="match-row-grid">
           {played ? (
             <>
@@ -318,8 +295,8 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
             </span>
           )}
         </div>
-      </td>
-      <td data-testid={`predicted-score-${match.matchKey}`} className={cn("px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top", "match-table-rule")}>
+      </TableCell>
+      <TableCell data-testid={`predicted-score-${match.matchKey}`} className={cn("px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top", "match-table-rule")}>
         {prediction !== undefined && (
           <div className="match-row-grid">
             <span className="match-row-grid__red">
@@ -330,8 +307,8 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
             </span>
           </div>
         )}
-      </td>
-      <td data-testid={`confidence-${match.matchKey}`} className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
+      </TableCell>
+      <TableCell data-testid={`confidence-${match.matchKey}`} className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top">
         <div className="match-row-grid">
           <span className="match-row-grid__both">
             {prediction === undefined || confidence === undefined ? (
@@ -344,8 +321,8 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
             )}
           </span>
         </div>
-      </td>
-      <td className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] pl-[var(--spacing-lg)] align-top">
+      </TableCell>
+      <TableCell className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] pl-[var(--spacing-lg)] align-top">
                 {/* Kept even with no prediction so the row keeps its height. */}
         <div className="relative" style={{ width: PLOT_W, height: MATCH_GEOMETRY.PLOT_H }}>
           {prediction !== undefined && (
@@ -375,15 +352,15 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
             </>
           )}
         </div>
-      </td>
-      <td data-testid={`call-${match.matchKey}`} className="text-role-body px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top text-[var(--color-text-primary)]">
+      </TableCell>
+      <TableCell data-testid={`call-${match.matchKey}`} className="text-role-body px-[var(--spacing-sm)] py-[var(--spacing-xs)] align-top text-[var(--color-text-primary)]">
         <div className="match-row-grid">
           <span className="match-row-grid__both">
             <CallBadge played={played} coldStart={match.coldStart === true} winnerCorrect={winnerCorrect} />
           </span>
         </div>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -431,32 +408,33 @@ export const MATCH_ROW_GRID_STYLE = {
   "--match-line-h": `${MATCH_ROW_GRID.LINE_H}px`,
 } as const;
 
+/** The header row is not a row to pick, so it takes no hover tint. */
+export const MATCH_HEAD_ROW_CLASS = "hover:bg-transparent";
+/** The axis numbers keep their own spacing, so a tick stays centred on its mark. */
+export const MATCH_AXIS_HEAD_CLASS = "pl-[var(--spacing-lg)] tracking-normal";
+
 export function MatchTable({ matches, domain, teamKey, season, algorithm }: MatchTableProps) {
   return (
-    <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, ...MATCH_ROW_GRID_STYLE }}>
-      <thead>
-        <tr>
-          <th className="p-[var(--spacing-sm)] text-left">
-            <span className="text-role-label text-[var(--color-text-muted)]">Match</span>
-          </th>
-                    {/* No column here is sticky. */}
-          <th className="w-[64px] p-[var(--spacing-sm)] text-left">
-            <span className="text-role-label text-[var(--color-text-muted)]">Result</span>
-          </th>
-          <th className="text-role-label p-[var(--spacing-sm)] text-left text-[var(--color-text-muted)]">Actual</th>
-          <th className="match-table-rule text-role-label p-[var(--spacing-sm)] text-left text-[var(--color-text-muted)]">Prediction</th>
-          <th className="text-role-label p-[var(--spacing-sm)] text-left text-[var(--color-text-muted)]">Confidence</th>
-          <th className="p-[var(--spacing-sm)] pl-[var(--spacing-lg)] text-left">
+    <Table bare style={{ borderCollapse: "separate", borderSpacing: 0, ...MATCH_ROW_GRID_STYLE }}>
+      <TableHeader>
+        <TableRow className={MATCH_HEAD_ROW_CLASS}>
+          <TableHead>Match</TableHead>
+          {/* No column here is sticky. */}
+          <TableHead className="w-[64px]">Result</TableHead>
+          <TableHead>Actual</TableHead>
+          <TableHead className="match-table-rule">Prediction</TableHead>
+          <TableHead>Confidence</TableHead>
+          <TableHead className={MATCH_AXIS_HEAD_CLASS}>
             <AxisHeader domain={domain} />
-          </th>
-          <th className="text-role-label p-[var(--spacing-sm)] text-left text-[var(--color-text-muted)]">Call</th>
-        </tr>
-      </thead>
-      <tbody>
+          </TableHead>
+          <TableHead>Call</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {matches.map((match, index) => (
           <MatchRow key={match.matchKey} match={match} domain={domain} teamKey={teamKey} tinted={index % 2 === 1} season={season} algorithm={algorithm} />
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }

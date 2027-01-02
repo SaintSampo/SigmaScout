@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatScheduledTime, matchLabel, teamNumberLabel } from "../team/MatchTable.js";
-import { SIMULATION_DRAWS, type SimulationInputs } from "../../lib/simulationInputs.js";
-import type { EventMatchRow } from "./eventMatchAxis.js";
+import { formatScheduledTime, matchLabel } from "../team/MatchTable.js";
+import { teamLabel } from "../team/TeamLink.js";
+import { SIMULATION_DRAWS, type SimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
+import type { EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 /**
  * The start match picker. `SimulationTab` owns the selection. No Worker and no
@@ -93,7 +94,7 @@ function StartMatchSummary({ row, selected }: { row: EventMatchRow; selected: bo
           {row.redTeams.map((key, index) => (
             <span key={key}>
               {index > 0 ? " " : ""}
-              {teamNumberLabel(key)}
+              {teamLabel(key)}
             </span>
           ))}
         </span>
@@ -101,7 +102,7 @@ function StartMatchSummary({ row, selected }: { row: EventMatchRow; selected: bo
           {row.blueTeams.map((key, index) => (
             <span key={key}>
               {index > 0 ? " " : ""}
-              {teamNumberLabel(key)}
+              {teamLabel(key)}
             </span>
           ))}
         </span>

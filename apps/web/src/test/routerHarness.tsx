@@ -2,7 +2,7 @@
  * Shared router harness for component tests whose subject renders real
  * TanStack `Link`s (2026-09-01: roster numbers on the event match tables,
  * the team page's event-name heading). Derived from
- * `RankDistributionTable.test.tsx`'s 08-14 inline pattern with one
+ * `RankDistributionTable.test.tsx`'s inline pattern with one
  * deliberate difference: that pattern creates a fresh router per render, so
  * the initial route match resolves ASYNCHRONOUSLY and every assertion needs
  * an `await waitFor(...)` first. Here ONE module-level router is created and
@@ -31,12 +31,12 @@ function buildRouter() {
   const rootRoute = createRootRoute({ validateSearch: RootSearchSchema });
   const eventRoute = createRoute({ path: "/event/$eventKey", getParentRoute: () => rootRoute, component: RouteBody });
   const teamRoute = createRoute({ path: "/team/$teamNumber", getParentRoute: () => rootRoute, validateSearch: TeamSearchSchema, component: () => null });
-  // Quick task 260905-ttv: the rank cards' own `<Link to="/teams">` target —
+  // The rank cards' own `<Link to="/teams">` target —
   // registered here (never rendered as the initial route) so a subject that
   // links there resolves a real route in the tree rather than an unknown
   // path.
   const teamsRoute = createRoute({ path: "/teams", getParentRoute: () => rootRoute, validateSearch: TeamsSearchSchema, component: () => null });
-  // 260909-tiq-PLAN.md Task 3: the Match-column label's own `<Link
+  // The Match-column label's own `<Link
   // to="/match/$matchKey">` target, registered for the same reason the
   // `/teams` route above is — without it, every table test rendering the
   // new link fails to resolve a route.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, TeamsArtifactSchema, type EventsArtifact, type TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, TeamsArtifactSchema, type EventsArtifact, type TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { DEFAULT_EVENT_TAB } from "@/lib/searchParams";
 import { makeQueryClient } from "@/test/helpers";
 import { SearchBox } from "./SearchBox.js";
@@ -315,7 +315,7 @@ describe("SearchBox", () => {
   });
 
   // ---------------------------------------------------------------------
-  // 07-15-PLAN.md Task 2 — an event selection lands on the real event route
+  // An event selection lands on the real event route
   // ---------------------------------------------------------------------
 
   it("Test 5/6/7: an event selection navigates to the real event route, carrying the current year/algorithm and DEFAULT_EVENT_TAB, with no /events landing anywhere in the call", async () => {
@@ -348,7 +348,7 @@ describe("SearchBox", () => {
     });
 
     // No mocked navigate call in the event-selection path names the interim
-    // Events-list landing — the whole point of this task.
+    // Events-list landing.
     for (const navigateCall of mockNavigate.mock.calls) {
       expect((navigateCall[0] as { to?: string }).to).not.toBe("/events");
     }

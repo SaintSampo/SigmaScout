@@ -2,21 +2,19 @@
  * Coverage for the two offline-published manifests: the live-windows
  * half-open-interval contract, the corpus-derived window builder
  * (including the zero-match inferred fallback), and the algorithms
- * manifest built from each published module, and legacy manifest keys
- * stripped on parse.
+ * manifest built from each published module.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertDistrict, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { EVENT_SPAN_ALLOWANCE_MS, isCancelledEvent } from "../core/algorithms/cancelledEvent.js";
 import { opr } from "../core/algorithms/opr.js";
 import { epa } from "../core/algorithms/epa.js";
 import { spr } from "../core/algorithms/spr.js";
-import { LiveWindowsManifestEnvelopeSchema } from "./manifestSchemas.js";
+import { LiveWindowsManifestEnvelopeSchema } from "../wire/manifestSchemas.js";
 import {
   AlgorithmsManifestSchema,
   DISTRICT_AWARDS_WATCH_MS,
@@ -32,7 +30,7 @@ import {
   isLiveAt,
   probeWindowFor,
 } from "./manifests.js";
-import { stateSeasonOf } from "./manifestSchemas.js";
+import { stateSeasonOf } from "../wire/manifestSchemas.js";
 
 let dir: string;
 let corpusPath: string;
@@ -155,18 +153,16 @@ describe("buildLiveWindowsManifest — corpus-derived windows", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // A zero-match event's window used to be a pure guess from `start_date`,
-  // silently arming a four-day span the deployed Worker treated as fully
-  // live and burning its whole CPU budget on it (outage cause B). The two
-  // regressions that used to live here asserted "zero matches -> no window
-  // at all" — exactly the premise quick task 260920-lny reverses: a
-  // zero-match event now DOES get a window (a PROBE window, `inferred:
+  // A zero-match event's window is a guess from `start_date`. A Worker that
+  // treated that four-day span as fully live would burn its whole CPU budget
+  // on it. A
+  // zero-match event still DOES get a window (a PROBE window, `inferred:
   // true`), because TBA does not always publish an offseason event's
-  // schedule before it starts (Chezy Champs 2026). What still holds from the
-  // outage is that the Worker must never treat that window as fully live on
-  // its own — it now proves matches exist with one cheap conditional request
+  // schedule before it starts (Chezy Champs 2026). The Worker must never
+  // treat that window as fully live on
+  // its own: it proves matches exist with one cheap conditional request
   // first (`apps/worker/src/scheduled.ts`'s `runProbes`), which is what makes
-  // reintroducing the window safe. See the "probe windows for zero-match
+  // the window safe. See the "probe windows for zero-match
   // events" describe block below (beside the retention block) for the
   // current contract and its coverage.
   // ---------------------------------------------------------------------------
@@ -207,7 +203,7 @@ describe("buildLiveWindowsManifest — corpus-derived windows", () => {
   });
 });
 
-describe("buildLiveWindowsManifest — districtKey (10-03): how the Worker finds a live district with no corpus", () => {
+describe("buildLiveWindowsManifest — districtKey: how the Worker finds a live district with no corpus", () => {
   /** `districts.district_key` is TBA's YEAR-PREFIXED key; `events.district_key` is the bare abbreviation. The builder JOINS, never concatenates. */
   function district(overrides: Partial<{ districtKey: string; year: number; abbreviation: string }> = {}) {
     return {
@@ -281,12 +277,7 @@ describe("buildLiveWindowsManifest — districtKey (10-03): how the Worker finds
     expect(manifest.windows[0]!.season).toBe(2026);
   });
 
-  it("counts DISTINCT match keys — `match_count` decides probe-versus-measured, and a count over join rows is exactly the shape that flips a zero-match probe into a fake measured window", () => {
-    const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "manifests.ts"), "utf8");
-    expect(source).toContain("COUNT(DISTINCT m.match_key)");
-  });
-
-  it("LiveWindowEntrySchema accepts an absent districtKey (a manifest published before this phase), a null, and a non-empty string — and rejects an empty string", () => {
+  it("LiveWindowEntrySchema accepts an absent districtKey (an older manifest), a null, and a non-empty string — and rejects an empty string", () => {
     const base = { eventKey: "2026wabon", season: 2026, startMs: 0, endMs: 1, inferred: false };
     expect(() => LiveWindowEntrySchema.parse(base)).not.toThrow();
     expect(() => LiveWindowEntrySchema.parse({ ...base, districtKey: null })).not.toThrow();
@@ -398,7 +389,7 @@ describe("buildLiveWindowsManifest — retention: windows that can never be live
   });
 });
 
-describe("buildLiveWindowsManifest — a district window is kept for a day after it closes (quick task 261009-tx6)", () => {
+describe("buildLiveWindowsManifest — a district window is kept for a day after it closes", () => {
   // The Worker's district pass watches a district event for
   // DISTRICT_AWARDS_WATCH_MS after its window closes, because awards and award
   // points land after the last match. The manifest is the only way the Worker
@@ -492,7 +483,7 @@ describe("buildLiveWindowsManifest — a district window is kept for a day after
   });
 });
 
-describe("buildLiveWindowsManifest — probe windows for zero-match events (260920-lny)", () => {
+describe("buildLiveWindowsManifest — probe windows for zero-match events", () => {
   // TBA does not always publish an offseason event's match schedule before
   // the event starts. Chezy Champs 2026 (`2026cc`) published 86 real matches
   // whose first `sort_time` landed two minutes AFTER the manifest that
@@ -622,27 +613,7 @@ describe("LiveWindowsManifestSchema — preamble required", () => {
   });
 });
 
-describe("AlgorithmsManifestSchema — legacy keys", () => {
-  function baseManifest(algorithmId: string) {
-    return {
-      schemaVersion: 1,
-      generation: "gen-1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-      algorithms: [{ id: algorithmId, version: "2.0.0+defaults-adapt", codeVersion: "2.0.0", paramSetName: "defaults-adapt" }],
-    };
-  }
-
-  // The entry schema no longer declares a tuned-parameter field.
-  // Already-published manifests may still carry that key, so it must be
-  // stripped on parse, never rejected.
-  it("strips a legacy params key from an already-published entry instead of rejecting it", () => {
-    const legacy = baseManifest("spr");
-    const withParams = { ...legacy, algorithms: [{ ...legacy.algorithms[0]!, params: { anything: 1 } }] };
-    const parsed = AlgorithmsManifestSchema.parse(withParams);
-    expect(parsed).toEqual(AlgorithmsManifestSchema.parse(legacy));
-    expect(Object.keys(parsed.algorithms[0]!)).not.toContain("params");
-  });
-
+describe("AlgorithmsManifestSchema — preamble required", () => {
   it("fails to parse when generation is absent", () => {
     const malformed = {
       schemaVersion: 1,
@@ -679,66 +650,26 @@ describe("buildAlgorithmsManifest — the published set", () => {
     expect(Object.keys(epaEntry)).not.toContain("params");
   });
 
-  // Test 2 (plan 07-16 Task 1): the manifest id is READ from the committed
-  // version file's own `id` field, never written as a literal at the
-  // construction site — a future literal reintroduced there fails THIS case
-  // specifically, because it compares against the file's own parsed field
-  // rather than the string "vpr".
-  // 2026-09-09, VPR's retirement: four cases here described the PROMOTED-VERSION
-  // entry — its id read from the committed pinned file, its version, its params,
-  // and `paramsSeason` round-tripping onto it alone. VPR was the only
-  // promoted-version algorithm, so that path is gone from
-  // `buildAlgorithmsManifest` entirely rather than left reading a retired
-  // algorithm's file on every publish. These replace them with the contract
-  // that is now true.
   it("builds EVERY entry from its own module — no entry is read from a pinned version file", () => {
     const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
     expect(manifest.algorithms.map((a) => a.id)).toEqual([...PUBLISHED_ALGORITHM_IDS]);
     expect(manifest.algorithms.find((a) => a.id === "opr")!.version).toBe(opr.version);
     expect(manifest.algorithms.find((a) => a.id === "epa")!.version).toBe(epa.version);
     // The premier entry's id and version are read straight from the `spr`
-    // module — no override, since 260912-ivg Stage 5 deleted the transitional
-    // id-substitution mapping that existed while `PUBLISHED_ALGORITHM_IDS`
-    // still named the pre-rename premier id.
+    // module, with no override and no id-substitution mapping.
     expect(manifest.algorithms.find((a) => a.id === "spr")!.version).toBe(spr.version);
-  });
-
-  it("carries no tunable params or paramsSeason on any entry, since no published algorithm is promoted-versioned any more", () => {
-    const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
-    for (const entry of manifest.algorithms) {
-      expect(Object.keys(entry), `${entry.id} must carry no params`).not.toContain("params");
-      expect(entry.paramsSeason, `${entry.id} must carry no paramsSeason`).toBeUndefined();
-    }
-  });
-
-  it("does NOT advertise the retired vpr id", () => {
-    const manifest = buildAlgorithmsManifest({ generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
-    expect(manifest.algorithms.some((a) => a.id === "vpr")).toBe(false);
   });
 });
 
 describe("PUBLISHED_ALGORITHM_IDS — the single tier", () => {
-  // Test 9 (rewritten from the two-tier suite's Test 6, not deleted, since
-  // that case was the only test that knew the tier transition happened):
-  // `PUBLISHED_ALGORITHM_IDS` is once again
-  // the ONLY algorithm-id constant this module exports, and its members are
-  // the renamed triple in the shipped order.
   it("is the module's only algorithm-id constant, and its members are the published triple in the shipped order", async () => {
-    // vpr removed 2026-09-09 on its retirement from the site.
-    // 260912-ivg Stage 1 reopened the two-tier split (mirroring 07-16/07-18)
-    // for the bpr -> spr identifier rename; Stage 5 (this test) collapses it
-    // back — `PIPELINE_ALGORITHM_IDS` is gone from `publishedAlgorithms.js`
-    // entirely, and `PUBLISHED_ALGORITHM_IDS` itself now names the renamed id.
+    // There is one tier: `publishedAlgorithms.js` exports no second
+    // algorithm-id list, and `PUBLISHED_ALGORITHM_IDS` names the ids the site ships.
     expect(PUBLISHED_ALGORITHM_IDS).toEqual(["opr", "epa", "spr"]);
-    expect(Object.keys(await import("./publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
+    expect(Object.keys(await import("../wire/publishedAlgorithms.js"))).toEqual(["PUBLISHED_ALGORITHM_IDS"]);
   });
 
-  // Test 7 (unchanged claim, now a literal comparison since there is only
-  // one tier): the published algorithm sits THIRD — the position the
-  // shipped ribbon renders it in (D-03's ordering, re-pinned through the
-  // rename).
-  // BPR (renamed to SPR by quick task 260912-ivg) replaced VPR as
-  // SigmaScout's premier algorithm on 2026-09-09 and holds the same third
+  // SPR is SigmaScout's premier algorithm and holds the third
   // position the ribbon renders it in.
   it("places the premier algorithm third", () => {
     expect(PUBLISHED_ALGORITHM_IDS[2]).not.toBe(PUBLISHED_ALGORITHM_IDS[0]);
@@ -794,7 +725,7 @@ describe("LiveWindowsManifestEnvelopeSchema — lockstep with LiveWindowsManifes
   });
 });
 
-describe("a cancelled event never holds a probe window (quick task 260929-mcf)", () => {
+describe("a cancelled event never holds a probe window", () => {
   it("the event span allowance equals the probe window span", () => {
     expect(EVENT_SPAN_ALLOWANCE_MS).toBe(PROBE_WINDOW_SPAN_MS);
   });

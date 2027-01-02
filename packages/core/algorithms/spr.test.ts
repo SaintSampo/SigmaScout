@@ -15,7 +15,7 @@ import { spr, correctionsOf, sprTeamFromRating, SPR_PARAMS, type SprPhaseTeamSta
 import { accuracyCall, scoreSet } from "../scoring/brier.js";
 import type { MatchResult, UpcomingMatch } from "./types.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "./demoTeams.js";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { buildSeasonStream } from "../../harness/replay.js";
 
 const SIX = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"];
@@ -333,7 +333,7 @@ function breakdownJson(
 const sortedTeams = (state: SprState): [string, SprTeamState][] =>
   [...state.teams.entries()].sort(([a], [b]) => a.localeCompare(b));
 
-describe("spr scoring target excludes adjustPoints from the target (requirement a)", () => {
+describe("spr scoring target excludes adjustPoints from the target", () => {
   const runOnce = (redScore: number, adjustPoints: number): SprState =>
     spr.update(
       spr.initState(SIX),
@@ -366,7 +366,7 @@ describe("spr scoring target excludes adjustPoints from the target (requirement 
   );
 });
 
-describe("spr scoring target: malformed breakdown yields adjust = 0, never skips the update (requirement b, port half)", () => {
+describe("spr scoring target: malformed breakdown yields adjust = 0, never skips the update (port half)", () => {
   const MALFORMED: readonly (string | null)[] = [
     null,
     "{not json",
@@ -428,17 +428,17 @@ describe("spr — off-season demo team and placeholder exclusion (demoTeams.ts)"
 });
 
 /**
- * 260920-qgg: `frc4414` after `2026cc_qm69` published `total` 316.31 against
- * phases summing to 141.4, because TBA's offseason `adjustPoints` omission
- * made every offseason breakdown `kind: "malformed"`, so `foldPhases`
- * (`spr.ts`) skipped the match entirely while `update`'s `total` kept
- * folding through the lenient `correctionsOf`. Replayed here against the
+ * TBA omits `adjustPoints` from offseason breakdowns. If that omission made
+ * a breakdown `kind: "malformed"`, `foldPhases` (`spr.ts`) would skip the
+ * match while `update`'s `total` kept folding through the lenient
+ * `correctionsOf`: `frc4414` after `2026cc_qm69` would read `total` 316.31
+ * against phases summing to 141.4. Replayed here against the
  * real corpus, seeded through a NON-cold-start `carrySeason` — a state
  * straight from `initState` has a null `season`, and `foldPhases` returns
  * unchanged for a null season, so a test written without the carry would
  * pass vacuously whether or not this fix exists.
  */
-describe("spr phase folding survives an offseason breakdown missing only adjustPoints (260920-qgg)", () => {
+describe("spr phase folding survives an offseason breakdown missing only adjustPoints", () => {
   const CORPUS_PATH = "data/corpus.sqlite";
 
   if (!existsSync(CORPUS_PATH)) {
@@ -497,7 +497,7 @@ describe("spr phase folding survives an offseason breakdown missing only adjustP
     const phaseSum = phaseAuto + phaseTeleop + phaseEndgame;
     // eslint-disable-next-line no-console
     console.log(
-      `[spr phase 260920-qgg] frc4414 @ 2026cc_qm69: total=${total.toFixed(2)} phaseSum=${phaseSum.toFixed(2)} ` +
+      `[spr phase sum] frc4414 @ 2026cc_qm69: total=${total.toFixed(2)} phaseSum=${phaseSum.toFixed(2)} ` +
         `(auto=${phaseAuto.toFixed(2)}, teleop=${phaseTeleop.toFixed(2)}, endgame=${phaseEndgame.toFixed(2)})`
     );
     // The three independently-filtered phase EWMAs need not sum to the

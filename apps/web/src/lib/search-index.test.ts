@@ -7,10 +7,6 @@ function team(overrides: Partial<SearchTeamRow> = {}): SearchTeamRow {
     teamKey: `frc${overrides.teamNumber ?? 1114}`,
     teamNumber: 1114,
     nickname: "Simbotics",
-    record: { wins: 7, losses: 3, ties: 0 },
-    metrics: { total: { value: 50 } },
-    eventCount: 1,
-    matchCount: 10,
     ...overrides,
   };
 }

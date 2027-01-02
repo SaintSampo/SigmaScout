@@ -3,8 +3,8 @@
  * Epic [75, 95), Legendary [95, 100].
  */
 
-import { publishedTierForPercentile, type SeasonTierCuts } from "../../../../packages/harness/pageArtifacts.js";
-import { tierFromCuts, type Tier } from "../../../../packages/harness/tierCuts.js";
+import { publishedTierForPercentile, type SeasonTierCuts } from "../../../../packages/wire/pageArtifacts.js";
+import { tierFromCuts, type Tier } from "../../../../packages/wire/tierCuts.js";
 
 export type { Tier };
 

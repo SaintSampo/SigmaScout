@@ -15,9 +15,9 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import type { BracketSourceEvent } from "../apps/web/src/components/districts/districtLedgerRows.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
+import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
 import { bracketFromCorpus, CORPUS_PATH } from "./measureChampJointLocks.js";
 import { districtTierFinalVerdicts } from "./measureLedgerTenets.js";
 import {
@@ -51,7 +51,7 @@ function loadPin(): { artifact: DistrictArtifact; bracket: BracketSourceEvent } 
   }
 }
 
-describe("District Locks takes no lock back: 2026cthar frc2067 (261009-uhb)", () => {
+describe("District Locks takes no lock back: 2026cthar frc2067", () => {
   if (!NE_AVAILABLE || !CORPUS_AVAILABLE) {
     it.skip(GATE_MESSAGE, () => {});
     return;

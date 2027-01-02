@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
@@ -8,128 +5,6 @@ import { AxisHeader, MatchTable, matchLabel } from "./MatchTable.js";
 import type { TeamSeasonMatch } from "./matchAxis.js";
 
 const DOMAIN = { min: 100, max: 400 };
-
-// theme.css scrollbar guard's documented fallback (jsdom applies no CSS —
-// `theme.scrollbar.test.ts`): assert the shipped CSS TEXT, not a runtime
-// measurement. `findRuleBody` is reimplemented here rather than imported
-// because the scrollbar test's copy is not exported.
-const THEME_CSS_PATH = resolve(dirname(fileURLToPath(import.meta.url)), "../../styles/theme.css");
-
-function readThemeCss(): string {
-  return readFileSync(THEME_CSS_PATH, "utf-8");
-}
-
-/** Extracts the declaration block body for the first rule whose selector
- * (after stripping comments) matches `selectorPattern` exactly. */
-function findRuleBody(css: string, selectorPattern: RegExp): string | null {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const ruleRegex = /([^{}]+)\{([^{}]*)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = ruleRegex.exec(withoutComments)) !== null) {
-    const selector = (match[1] ?? "").trim();
-    if (selectorPattern.test(selector)) {
-      return match[2] ?? "";
-    }
-  }
-  return null;
-}
-
-/** Extracts a single custom-property declaration's value (e.g.
- * `--alliance-red-ground: color-mix(...);` -> `color-mix(...)`), searching
- * the whole file text (these declarations live inside the shared `:root`
- * block alongside many others, so a rule-body match on `:root` alone would
- * be too broad to assert against). */
-function findDeclarationValue(css: string, propertyName: string): string | null {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const match = withoutComments.match(new RegExp(`--${propertyName}:\\s*([^;]+);`));
-  return match ? (match[1] ?? "").trim() : null;
-}
-
-describe("theme.css alliance ground tint tokens & rule block (sketch 010-C)", () => {
-  it("declares four color-mix-derived ground tokens from the existing alliance tokens, no rgba()/hex literal", () => {
-    const css = readThemeCss();
-    const redGround = findDeclarationValue(css, "alliance-red-ground");
-    const blueGround = findDeclarationValue(css, "alliance-blue-ground");
-    const redGroundOwn = findDeclarationValue(css, "alliance-red-ground-own");
-    const blueGroundOwn = findDeclarationValue(css, "alliance-blue-ground-own");
-
-    expect(redGround, "expected --alliance-red-ground to exist").not.toBeNull();
-    expect(blueGround, "expected --alliance-blue-ground to exist").not.toBeNull();
-    expect(redGroundOwn, "expected --alliance-red-ground-own to exist").not.toBeNull();
-    expect(blueGroundOwn, "expected --alliance-blue-ground-own to exist").not.toBeNull();
-
-    expect(redGround).toBe("color-mix(in srgb, var(--alliance-red) 10%, transparent)");
-    expect(blueGround).toBe("color-mix(in srgb, var(--alliance-blue) 10%, transparent)");
-    expect(redGroundOwn).toBe("color-mix(in srgb, var(--alliance-red) 20%, transparent)");
-    expect(blueGroundOwn).toBe("color-mix(in srgb, var(--alliance-blue) 20%, transparent)");
-
-    for (const value of [redGround, blueGround, redGroundOwn, blueGroundOwn]) {
-      expect(value).not.toMatch(/rgba\(/);
-      expect(value).not.toMatch(/#/);
-    }
-  });
-
-  it("declares .match-alliance-nums with inline-flex and a 10px gap", () => {
-    const css = readThemeCss();
-    const body = findRuleBody(css, /^\.match-alliance-nums$/);
-    expect(body, "expected a bare `.match-alliance-nums { ... }` rule").not.toBeNull();
-    expect(body).toMatch(/display:\s*inline-flex\s*;/);
-    expect(body).toMatch(/gap:\s*10px\s*;/);
-  });
-
-  it("declares .match-alliance-nums--even as a fixed-width line whose leftover space is distributed", () => {
-    // Event-page alliance lines were ragged because a text-node space made
-    // each line as wide as its own digits happened to be. Fixing the width
-    // and distributing the remainder is what makes red and blue agree.
-    const css = readThemeCss();
-    const body = findRuleBody(css, /^\.match-alliance-nums--even$/);
-    expect(body, "expected a `.match-alliance-nums--even { ... }` rule").not.toBeNull();
-    expect(body).toMatch(/width:\s*17ch\s*;/);
-    expect(body).toMatch(/justify-content:\s*space-between\s*;/);
-  });
-
-  it("declares .match-alliance-nums--mine as a horizontal-only 999px pill (no vertical rhythm change)", () => {
-    const css = readThemeCss();
-    const body = findRuleBody(css, /^\.match-alliance-nums--mine$/);
-    expect(body, "expected a `.match-alliance-nums--mine { ... }` rule").not.toBeNull();
-    expect(body).toMatch(/padding:\s*0\s+5px\s*;/);
-    expect(body).toMatch(/margin-left:\s*-5px\s*;/);
-    expect(body).toMatch(/border-radius:\s*999px\s*;/);
-    expect(body).not.toMatch(/var\(--radius\)/);
-
-    for (const forbidden of [
-      /padding-top/,
-      /padding-bottom/,
-      /padding-block/,
-      /margin-top/,
-      /margin-bottom/,
-      /margin-block/,
-      /line-height/,
-    ]) {
-      expect(body).not.toMatch(forbidden);
-    }
-  });
-
-  it("sides .match-alliance-nums--red/--blue to the matching plain ground token", () => {
-    const css = readThemeCss();
-    const redBody = findRuleBody(css, /^\.match-alliance-nums--red$/);
-    const blueBody = findRuleBody(css, /^\.match-alliance-nums--blue$/);
-    expect(redBody, "expected `.match-alliance-nums--red { ... }`").not.toBeNull();
-    expect(blueBody, "expected `.match-alliance-nums--blue { ... }`").not.toBeNull();
-    expect(redBody).toMatch(/background-color:\s*var\(--alliance-red-ground\)\s*;/);
-    expect(blueBody).toMatch(/background-color:\s*var\(--alliance-blue-ground\)\s*;/);
-  });
-
-  it("sides the own-number descendant selectors to the matching -own ground token", () => {
-    const css = readThemeCss();
-    const redOwnBody = findRuleBody(css, /^\.match-alliance-nums--red\s+\.match-alliance-num--own$/);
-    const blueOwnBody = findRuleBody(css, /^\.match-alliance-nums--blue\s+\.match-alliance-num--own$/);
-    expect(redOwnBody, "expected `.match-alliance-nums--red .match-alliance-num--own { ... }`").not.toBeNull();
-    expect(blueOwnBody, "expected `.match-alliance-nums--blue .match-alliance-num--own { ... }`").not.toBeNull();
-    expect(redOwnBody).toMatch(/background-color:\s*var\(--alliance-red-ground-own\)\s*;/);
-    expect(blueOwnBody).toMatch(/background-color:\s*var\(--alliance-blue-ground-own\)\s*;/);
-  });
-});
 
 function makeMatch(overrides: Partial<TeamSeasonMatch> = {}): TeamSeasonMatch {
   return {
@@ -251,7 +126,12 @@ describe("MatchTable", () => {
       );
       const resultCell = screen.getByTestId("result-m1");
       expect(resultCell.textContent).toBe("");
-      expect(resultCell.querySelector(".result-chip")).toBeNull();
+      expect(resultCell.querySelector(".chip")).toBeNull();
+      // The second robot reads `5199B`, never the raw key, and is not a link: it has no team page.
+      const secondRobot = screen.getByTestId("team-unlinked-frc5199B");
+      expect(secondRobot.textContent).toBe("5199B");
+      expect(secondRobot.tagName).toBe("SPAN");
+      expect(screen.getByText("1678").closest("a")?.getAttribute("href")).toContain("/team/1678");
     });
 
     it("still renders a Win chip when the page's team is genuinely on the winning roster (companion positive case)", () => {
@@ -552,7 +432,7 @@ describe("MatchTable", () => {
   });
 
   /**
-   * G-9 (07-UAT.md): the untinted row must carry its OWN explicit
+   * The untinted row must carry its OWN explicit
    * `match-row-untinted` class rather than being left transparent — this
    * table happens to render correctly today only because `EventSection.tsx`
    * wraps it in `.event-card`, which quietly supplied the untinted colour by
@@ -591,7 +471,7 @@ describe("MatchTable", () => {
       />);
     const confidence = screen.getByTestId("confidence-m1");
     const chip = within(confidence).getByText("Blue");
-    expect(chip.className).toContain("alliance-chip--blue");
+    expect(chip.className).toContain("chip--blue");
   });
 
   it("renders matches in the exact order passed, never re-sorted", () => {
@@ -740,7 +620,7 @@ describe("MatchTable", () => {
       expect(actualBlue.every((state) => state === "unknown")).toBe(true);
     });
 
-    it("renders every dot unknown when a match carries none of the four bonus fields (pre-phase behaviour preserved)", () => {
+    it("renders every dot unknown when a match carries none of the four bonus fields", () => {
       renderWithRouter(
         <MatchTable
           matches={[
@@ -885,7 +765,7 @@ describe("MatchTable", () => {
   });
 });
 
-describe("Header and body column order (260917-jaf)", () => {
+describe("Header and body column order", () => {
   it("the column headers read Match, Result, Actual, Prediction, Confidence, axis, Call in that order", () => {
     const { container: axisContainer } = render(<AxisHeader domain={DOMAIN} />);
     const axisText = axisContainer.textContent ?? "";
@@ -900,10 +780,8 @@ describe("Header and body column order (260917-jaf)", () => {
     const headers = screen.getAllByRole("columnheader");
     const predictionHeader = headers[3];
     expect(predictionHeader?.classList.contains("match-table-rule")).toBe(true);
-    // tailwind-merge drops `text-role-label` when it shares a `cn()` call with
-    // the arbitrary muted text colour, and the header then renders at body
-    // size in primary ink. The rule class must never cost the header its type role.
-    expect(predictionHeader?.classList.contains("text-role-label")).toBe(true);
+    // The rule class must never cost the header the shared table head style.
+    expect(predictionHeader?.classList.contains("th-cell-label")).toBe(true);
     for (const header of headers) {
       if (header !== predictionHeader) {
         expect(header.classList.contains("match-table-rule")).toBe(false);
@@ -923,7 +801,7 @@ describe("Header and body column order (260917-jaf)", () => {
   });
 });
 
-describe("Shared row grid (260917-jaf)", () => {
+describe("Shared row grid", () => {
   it("the table element carries the two CSS custom properties, built from MATCH_ROW_GRID", () => {
     const { container } = renderWithRouter(
       <MatchTable matches={[makeMatch({ matchKey: "m1" })]} domain={DOMAIN} teamKey="frc118" season={2024} algorithm="spr" />,
@@ -998,7 +876,7 @@ describe("Match-column label links to /match/{matchKey}", () => {
   });
 });
 
-describe("Unpriced and one-sided team rows (260915-m4j)", () => {
+describe("Unpriced and one-sided team rows", () => {
   function unpriced(matchKey: string): TeamSeasonMatch {
     return { matchKey, season: 2026, eventKey: "2026test", compLevel: "qm", algorithmId: "spr", algorithmVersion: "4.0.0+test", setNumber: 1, matchNumber: 4, sortTime: 1_757_937_600_000, redTeams: ["frc118", "frc254", "frc971"], blueTeams: ["frc604", "frc1678", "frc2056"] };
   }

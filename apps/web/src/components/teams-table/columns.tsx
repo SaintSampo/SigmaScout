@@ -11,8 +11,8 @@ import { metricDisplayLabel } from "@/lib/metricLabels";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import { isRosterOnlySeason, rosterRatingHeader } from "@/lib/seasonGame";
 import { EVENT_COUNT_SORT_KEY, WIN_RATE_SORT_KEY, type TeamRow } from "./rowModel";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { usesSigmaScore } from "../../../../../packages/harness/sigmaScore.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { usesSigmaScore } from "../../../../../packages/wire/sigmaScore.js";
 
 /** The leading pinned columns. */
 export const PINNED_COLUMN_IDS = ["rank", "teamNumber", "nickname"] as const;
@@ -215,7 +215,7 @@ export function buildColumns(
             {info.getValue()}
           </Link>
           {!isNarrow && info.row.original.region !== undefined && (
-            <span data-testid="teams-cell-region" className="shrink-0 text-[13px] text-[var(--color-text-muted)]">
+            <span data-testid="teams-cell-region" className="shrink-0 text-role-small text-[var(--color-text-muted)]">
               {info.row.original.region}
             </span>
           )}

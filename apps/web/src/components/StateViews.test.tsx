@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { EmptyState, ErrorState } from "./StateViews.js";
 
-// No jest-dom matcher dependency in this workspace (05-01's fetch-boundary
+// No jest-dom matcher dependency in this workspace (the fetch-boundary
 // tests don't render components) — `getByText`/`getByRole` already throw
 // when nothing matches, and `queryByText` returns `null` when absent, so
 // plain vitest assertions are sufficient without adding a new dependency.

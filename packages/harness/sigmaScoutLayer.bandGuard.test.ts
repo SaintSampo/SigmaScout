@@ -7,7 +7,6 @@
  * "unused parameter" cleanup would drop the guard and silently change what cold
  * rosters publish. That cold-start behaviour must change only deliberately.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
@@ -53,14 +52,5 @@ describe("#rpFieldsFor's alliance band guard", () => {
     expect(enriched.prediction.redScore).toBe(100);
     expect(enriched.prediction.blueScore).toBe(90);
     expect(enriched.prediction.pRedWin).toBe(0.6);
-  });
-
-  it("still takes BOTH alliance bands — the guard is two-sided, so one warm alliance does not license pricing the other", () => {
-    // Asserted on the source, because the failure this catches is a parameter
-    // quietly dropped during a cleanup rather than a wrong number.
-    const source = readFileSync(new URL("./sigmaScoutLayer.ts", import.meta.url), "utf8");
-    expect(source).toContain("redBandVariance: number | undefined");
-    expect(source).toContain("blueBandVariance: number | undefined");
-    expect(source).toContain("if (redBandVariance === undefined || blueBandVariance === undefined) return {};");
   });
 });

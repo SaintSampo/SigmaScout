@@ -19,7 +19,7 @@
  */
 import { parseArgs } from "node:util";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { openCorpusReadOnly, selectMatchesChronological, selectScheduledMatches, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological, selectScheduledMatches, type Corpus } from "../packages/ingest/db.js";
 import { TOTAL_METRIC_KEY, type AlgorithmModule, type MatchResult, type Prediction, type UpcomingMatch } from "../packages/core/algorithms/types.js";
 import type { SprState } from "../packages/core/algorithms/spr.js";
 import { DEMO_PSEUDO_TEAM_KEY, isDemoTeamKey } from "../packages/core/algorithms/demoTeams.js";
@@ -28,7 +28,7 @@ import { corpusColdStartIndex } from "../packages/harness/corpusColdStart.js";
 import { buildSeasonStream, WalkForwardSimulator } from "../packages/harness/replay.js";
 import { seasonBoundaryFor } from "../packages/harness/seasonBoundary.js";
 import { SigmaScoutLayer } from "../packages/harness/sigmaScoutLayer.js";
-import type { SigmaSeasonCarry } from "../packages/harness/sigmaCarry.js";
+import type { SigmaSeasonCarry } from "../packages/wire/sigmaCarry.js";
 import { cancelledEventKeysForSeason } from "../packages/harness/publish.js";
 import { AsOfSeasonCapture, type AsOfSeasonCaptureResult } from "../packages/harness/asOfCapture.js";
 import {
@@ -42,11 +42,11 @@ import {
   type AsOfIndex,
   type AsOfLog,
   type AsOfTeamTuple,
-} from "../packages/harness/asOfState.js";
-import { asOfCutAtMatch, resolveAsOf, type AsOfResolveResult, type AsOfResolveTeam } from "../packages/harness/asOfLookup.js";
-import { buildAsOfPricer } from "../packages/harness/asOfPricing.js";
+} from "../packages/wire/asOfState.js";
+import { asOfCutAtMatch, resolveAsOf, type AsOfResolveResult, type AsOfResolveTeam } from "../packages/wire/asOfLookup.js";
+import { buildAsOfPricer } from "../packages/wire/asOfPricing.js";
 import { AS_OF_FAMILIES, percentileOf, type AsOfFamily } from "../packages/harness/publishBudget.js";
-import { buildDistrictPricingState, resolveDistrictPricingAlgorithm } from "./districtPricingState.js";
+import { buildDistrictPricingState, resolveDistrictPricingAlgorithm } from "../packages/harness/districtPricingState.js";
 
 const DEFAULT_CORPUS = "data/corpus.sqlite";
 /** The seasons `pnpm publish:seasons` publishes, in replay order (2021 has no corpus season). */

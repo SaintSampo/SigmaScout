@@ -1,4 +1,4 @@
-# The replay rig's fixture-serving Worker (plan 04-07, D-20). A SEPARATE
+# The replay rig's fixture-serving Worker. A SEPARATE
 # deployment from the production `sigmascout-worker` (`wrangler.toml`) — this
 # config exists ONLY so `scripts/replayRig.ts` can point the production
 # Worker's `TBA_BASE_URL` at a real HTTPS endpoint serving recorded,
@@ -12,8 +12,7 @@ compatibility_date = "2026-08-22"
 
 # A *.workers.dev URL cannot be reached by fetch() FROM another Worker
 # (Cloudflare's own workers.dev zone intercepts the request and returns 404
-# rather than routing it to the target script — discovered running this
-# plan's own real rig experiment, see the SUMMARY). A custom-domain route on
+# rather than routing it to the target script). A custom-domain route on
 # the SAME zone R2's custom domain already uses (sigmascout.org) does not
 # have that restriction.
 routes = [

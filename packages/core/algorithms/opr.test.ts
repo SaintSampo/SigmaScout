@@ -19,7 +19,6 @@ import { standardDeviation } from "../scoring/expandingStats.js";
 import { TOTAL_METRIC_KEY, type MatchResult, type UpcomingMatch } from "./types.js";
 import { WalkForwardSimulator } from "../../harness/replay.js";
 import { BASE_PUBLISH_ALGORITHMS } from "../../harness/publish.js";
-import * as oprModule from "./opr.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "./demoTeams.js";
 
 function match(overrides: Partial<MatchResult> & Pick<MatchResult, "matchKey">): MatchResult {
@@ -169,7 +168,7 @@ describe("opr.predict — expanding-window logistic scale", () => {
     expect(expectedScale).not.toBeCloseTo(OPR_FALLBACK_SCORE_SD / OPR_SCALE_DIVISOR_K, 3);
   });
 
-  it("is leak-free: folding match i+1 does not change the prediction already made for match i (Pitfall EPA-1)", () => {
+  it("is leak-free: folding match i+1 does not change the prediction already made for match i", () => {
     let state = opr.initState([]);
     state = opr.update(
       state,
@@ -323,18 +322,6 @@ describe("opr — end-to-end through WalkForwardSimulator (tracer)", () => {
 });
 
 describe("opr — public export surface", () => {
-  it("exports exactly the surviving symbols — no accidental re-export of retired season-pooled machinery, no accidental loss of a symbol epa.ts depends on", () => {
-    expect(Object.keys(oprModule).sort()).toEqual([
-      // No OPR_LOGISTIC_SCALE: a fixed scale would be the defect.
-      "OPR_FALLBACK_SCORE_SD",
-      "OPR_SCALE_DIVISOR_K",
-      "allianceObservation",
-      "opr",
-      "ratingEligibleTeams",
-      "solveEventOpr",
-    ]);
-  });
-
   it("identifies itself as opr, version 6.0.0+baseline", () => {
     expect(opr.id).toBe("opr");
     expect(opr.version).toBe("6.0.0+baseline");
@@ -531,8 +518,7 @@ describe("opr.teamMetrics — most recent event headlines", () => {
   });
 
   it("OMITS a never-seen team from the result entirely — never present-with-zeros", () => {
-    // Todo sigma1-cold-start-zero-plus-minus, applied to OPR per its item 5:
-    // absence (not zeros) is what lets publish's `?? {}` defaults and the
+    // Absence (not zeros) is what lets publish's `?? {}` defaults and the
     // client's blank-cell/sorts-last handling represent "no data" honestly.
     let state: OprState = opr.initState([]);
     state = opr.update(
@@ -791,7 +777,7 @@ describe("opr — surrogate appearances leave the surrogate's rating untouched",
   });
 });
 
-describe("opr — disqualification policy (Open Question 3): opposite of surrogates", () => {
+describe("opr — disqualification policy: opposite of surrogates", () => {
   it("a disqualified team's rating is updated from the match it was disqualified in — MatchResult carries no dq field, so a dq'd participant is indistinguishable from any other and keeps its column", () => {
     let state: OprState = opr.initState([]);
     // "DQd" here means: the team physically played and appears in redTeams

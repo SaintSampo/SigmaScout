@@ -1,6 +1,6 @@
 /**
  * The verdict drawer's three components (sketch 025 variant
- * A, quick task 261006-lxp), rendered directly over synthetic data: a two lump
+ * A), rendered directly over synthetic data: a two lump
  * grand total on 0..425, a qualification lump at the 22 point cap, and a five
  * row playoff list with a zero row.
  */
@@ -125,7 +125,7 @@ describe("DistrictPointHistogram as an SVG", () => {
 
     const legend = within(plot).getByTestId("district-hist-legend");
     expect(legend.children).toHaveLength(5);
-    expect(legend.textContent).toBe("how often each total came up8 of 10 runs land heremiddlethe linewhere the line lands in 8 of 10 runs");
+    expect(legend.textContent).toBe("how often each total came up8 of 10 runs land heremiddlecutoffwhere the cutoff lands in 8 of 10 runs");
   });
 
   it("anchors the cutoff label at its end, 5 left of the line, within 80 of the right edge", () => {
@@ -242,7 +242,7 @@ describe("DistrictOutcomeList as labelled chance bars", () => {
     expect(document.querySelector('[data-outcome="captain"] .district-ledger-verdict-outcomes__points')!.textContent).toBe("27 to 48 pts");
   });
 
-  it("renders nothing for an empty row list, so no empty labelled list reaches a screen reader (261007-3ik)", () => {
+  it("renders nothing for an empty row list, so no empty labelled list reaches a screen reader", () => {
     render(<DistrictOutcomeList rows={[]} label="Playoff outcomes" testId="district-ledger-drawer-outcomes" />);
     expect(screen.queryByTestId("district-ledger-drawer-outcomes")).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
@@ -340,7 +340,7 @@ describe("VerdictDrawer", () => {
     expect([...source.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["~39", "44% picked"]);
   });
 
-  it("reads as the headline and tiles alone for an alliance already placed fifth to eighth (261007-3ik)", () => {
+  it("reads as the headline and tiles alone for an alliance already placed fifth to eighth", () => {
     const model: VerdictModel = {
       eyebrow: "Playoffs · 4915 Spartronics",
       headline: "Out before the top four in 100 of 100 runs.",

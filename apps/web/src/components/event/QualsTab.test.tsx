@@ -3,11 +3,11 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
 import { afterEach } from "vitest";
 import { QualsTab, QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
-import type { EventMatch, EventUpcomingMatch } from "./eventMatchAxis.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventMatch, EventUpcomingMatch } from "../../../../../packages/client/eventMatchRows.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
- * QualsTab.test.tsx (07-12-PLAN.md Task 3) — the D-13 merge, the D-12
+ * QualsTab's coverage: the played/upcoming merge, the
  * per-tab domain, the empty state and the sibling-scroll-region structure,
  * as consumed through the actual `QualsTab` component. Fixtures are
  * hand-written `EventArtifact`-shaped objects.
@@ -171,12 +171,11 @@ describe("Empty state", () => {
 });
 
 describe("Scroll-region siblinghood (structural half)", () => {
-  // 07-UAT.md G-4: this assertion used to pin `touch-pan-x`, which is the
-  // defect itself — `touch-action: pan-x` permits ONLY horizontal panning,
-  // so a vertical touch gesture starting on this element was never handed to
-  // the page's own scroller (a real phone reported "hard to scroll up and
-  // down... have to do it very precisely"). Updated to assert `touch-pan-xy`
-  // (a custom utility, `apps/web/src/styles/theme.css`, for
+  // `touch-pan-x` would be a defect here: `touch-action: pan-x` permits ONLY
+  // horizontal panning, so a vertical touch gesture starting on this element
+  // is never handed to the page's own scroller (a real phone reported "hard
+  // to scroll up and down... have to do it very precisely"). This asserts
+  // `touch-pan-xy` (a custom utility, `apps/web/src/styles/theme.css`, for
   // `touch-action: pan-x pan-y pinch-zoom`), which restores vertical page
   // scroll and pinch-zoom while `overscroll-x-contain` — unchanged, asserted
   // below — keeps horizontal panning trapped inside this scroller.

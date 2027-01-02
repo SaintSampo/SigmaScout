@@ -29,7 +29,7 @@ At the first District Championship played in divisions (FIM, NE, ONT or TX, Apri
 
 Before the 2027 season is registered, and after its first event:
 
-8. **The playoff pay rule (quick task 261012-mw2).** A team still in a playoff bracket is credited the playoff points its wins have already secured. That rests on TBA's district playoff pay rule, read from TBA's public source and fitted exactly to every paid value of 2023 to 2026 (11,991 of 11,991). It is declared per season in `packages/core/districts/securedPlayoffPoints.ts`, and a season cannot be registered for brackets without declaring one. Before declaring 2027's, read the 2027 manual's district playoff points section and check it still pays by wins the same way. After the first finished 2027 district event is in the corpus, run `REQUIRE_LOCAL_DATA=1 npx vitest run scripts/securedPlayoffCorpus.test.ts` once: it must read 0 above and 0 below. That test does not run in CI (it needs the local corpus), so this one local run is the check.
+8. **The playoff pay rule (quick task 261012-mw2).** A team still in a playoff bracket is credited the playoff points its wins have already secured. That rests on TBA's district playoff pay rule, read from TBA's public source and fitted exactly to every paid value of 2023 to 2026 (11,991 of 11,991). It is declared per season in `packages/core/districts/securedPlayoffPoints.ts`, and a season cannot be registered for brackets without declaring one. Before declaring 2027's, read the 2027 manual's district playoff points section and check it still pays by wins the same way. After the first finished 2027 district event is in the corpus, run `pnpm test:corpus` once: it must read 0 above and 0 below. That test does not run in CI (it needs the local corpus), so this one local run is the check.
 9. **A corrected playoff result.** If TBA corrects a playoff match result after posting it, a credit can fall and a lock resting on it could be withdrawn. Nothing measures how often that happens. If it ever does, note the event.
 
 Any live day:
@@ -38,7 +38,7 @@ Any live day:
 
 Once the first 2027 District Championship has a registered team, and before it starts:
 
-11. **The Now DCMP simulation (quick task 261014-j4i).** It has never run on real data: every 2026 championship had started when it shipped. Open that district's Champ Locks tab at Now (no `at` in the URL). Locked and In range teams should show four numeric DCMP cells, other teams "out of range" or the em dash, and no cell should read "not yet priced" once the table settles. If "not yet priced" stays, check that 2027 is in `AS_OF_PRICEABLE_SEASONS` (`apps/web/src/components/districts/asOfRewind.ts`; it follows the 2027 RP rule module). During a live district event the DCMP cells go pending with the district cells each refresh and should come back within seconds.
+11. **The Now DCMP simulation (quick task 261014-j4i).** It has never run on real data: every 2026 championship had started when it shipped. Open that district's Champ Locks tab at Now (no `at` in the URL). Locked and In range teams should show four numeric DCMP cells, other teams "out of range" or the em dash, and no cell should read "not yet priced" once the table settles. If "not yet priced" stays, check that 2027 is in `AS_OF_PRICEABLE_SEASONS` (`packages/client/locks/asOfRewind.ts`; it follows the 2027 RP rule module). During a live district event the DCMP cells go pending with the district cells each refresh and should come back within seconds.
 
 ## Operator rules that go with this
 

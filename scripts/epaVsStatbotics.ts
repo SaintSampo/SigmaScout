@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator, type MultiAlgorithmPredictionRecord } from "../packages/harness/replay.js";
 import { seasonBoundaryFor } from "../packages/harness/seasonBoundary.js";
 import { epa, type EpaState } from "../packages/core/algorithms/epa.js";

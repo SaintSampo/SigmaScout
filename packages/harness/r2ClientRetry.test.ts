@@ -3,10 +3,10 @@ import { deleteObject, putObject } from "./r2Client.js";
 import { getObjectIfExists } from "./r2Client.js";
 
 /**
- * Retry behaviour for R2 writes (plan 05-02 deviation, 2026-08-24).
+ * Retry behaviour for R2 writes.
  *
- * A full publish makes ~55,000 sequential PUTs. Before the retry loop, one
- * transient 5xx aborted the entire run — which is what happened on
+ * A full publish makes ~55,000 sequential PUTs. Without the retry loop, one
+ * transient 5xx aborts the entire run — which is what happened on
  * 2026-08-24 (`PUT "v1/team/frc8285/2022/opr@..." failed with status 500`)
  * with R2 verified healthy either side of it. These tests pin the policy:
  * transient classes retry, permanent ones fail fast, and the loop terminates.
@@ -116,7 +116,7 @@ describe("putObject retry policy", () => {
 });
 
 /**
- * deleteObject retry policy (quick task 260912-tay). docs/publish-budget.md's git history
+ * deleteObject retry policy. docs/publish-budget.md's git history
  * records "two transient R2 500s" interrupting a past single-shot delete pass;
  * a census-driven cleanup issues ~228K single-key DELETEs, so the delete path
  * now shares the PUT path's transient-retry policy. 404 stays a success (S3
@@ -196,7 +196,7 @@ describe("deleteObject retry policy", () => {
 });
 
 /**
- * getObjectIfExists (quick task 261009-ul3). The district publisher reads what is
+ * getObjectIfExists. The district publisher reads what is
  * published before it uploads, and it has to tell "no object yet" (a first
  * publish) from "the read failed" (refuse the run). So a 404 is a value here,
  * never a throw, and the transient classes are retried before anything is

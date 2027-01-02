@@ -3,14 +3,12 @@ import { expect } from "@playwright/test";
 
 /**
  * The one driver that takes a Playwright page from an event URL to a
- * completed simulation (08-15-PLAN.md Task 1) — open the Simulation tab,
+ * completed simulation: open the Simulation tab,
  * select a start match, press Run, wait for completion, return the measured
  * elapsed. Shared so no two specs can diverge in what "a completed run"
  * means.
  *
- * Every literal here is read out of shipped source and paired with a grep
- * proving it appears verbatim in the component that renders it — see this
- * plan's Task 1 acceptance criteria. This module carries no `.spec.`
+ * Every literal here is read out of shipped source. This module carries no `.spec.`
  * segment in its filename, so it matches no project's `testMatch` and is
  * never collected as a test itself.
  */
@@ -65,7 +63,7 @@ export async function selectStartMatch(page: Page, index: number): Promise<void>
 
 /**
  * Records `Date.now()`, presses the run control, waits for its completion
- * state with a timeout generous enough for the phase's worst case (78 teams
+ * state with a timeout generous enough for the worst case (78 teams
  * x 130 remaining matches x 1000 draws), records `Date.now()` again and
  * returns the elapsed milliseconds — the wall-clock the caller can print
  * beside the event key, roster size and remaining-match count.

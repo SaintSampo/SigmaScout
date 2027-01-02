@@ -1,5 +1,5 @@
 /**
- * The presim rookie rule (SPR 9.0.0, quick task 260928-p8i): a presim sidecar rates a roster team with
+ * The presim rookie rule (SPR 9.0.0): a presim sidecar rates a roster team with
  * no Sigma belief with SPR's unseen-team total and the prior-only Sigma at that total, read at the same
  * instant as the sidecar's SPR state. The pre-event arm freezes that map at snapshot time. It rides the
  * `sigmaCarry` switch, so `sigmaCarry: false` rebuilds the pre-9.0.0 refusal.
@@ -17,12 +17,12 @@ import type { AlgorithmModule, MatchResult } from "../core/algorithms/types.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { spr } from "../core/algorithms/spr.js";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { WalkForwardSimulator } from "./replay.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import { publishSeasons, rookieRuleRatings, snapshotRankingPointFillerInputs } from "./publish.js";
-import { PublishedPreScheduleArtifactSchema } from "./pageArtifacts.js";
+import { PublishedPreScheduleArtifactSchema } from "../wire/pageArtifacts.js";
 
 vi.mock("./r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),
@@ -233,7 +233,7 @@ describe("publishSeasons presim sidecars under the rookie rule", () => {
         skipState: true,
         preScheduleFromSeason: 2024,
         generation: "presim-rookie-test",
-        // Inside the unplayed 2024sch event's span (start 2024-04-01): in progress, so not cancelled (quick task 260929-mcf).
+        // Inside the unplayed 2024sch event's span (start 2024-04-01): in progress, so not cancelled.
         computedAt: "2024-04-02T00:00:00.000Z",
         ...(sigmaCarry === undefined ? {} : { sigmaCarry }),
       });

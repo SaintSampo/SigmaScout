@@ -9,46 +9,28 @@ dist/
 data/*
 !data/baselines/
 !data/diagnostics/
-# Phase 10 fixtures: the district artifact and index are read by committed
-# tests (champLedgerRows, champLedgerStatus, predictedCutoff, districtBudget)
-# and must exist on CI. The per-event and presim artifacts stay local-only.
+# The district fixtures are read by committed tests and must exist on CI.
+# The per event and presim artifacts stay local.
 !data/fixtures/
 data/fixtures/phase10/event-*.json
 data/fixtures/phase10/presim-*.json
 reports/
 
-# wrangler local dev state (D1/KV/R2 emulation) — generated, machine-local,
-# never the source of truth (the source of truth is the live database
-# migrations apply against — see apps/worker/migrations/).
+# wrangler local dev state. Generated, never the source of truth.
 .wrangler/
 
-# apps/web generated output (plan 05-01) — dist/ above already matches these
-# at any depth, but listed explicitly for clarity plus the two not yet covered.
+# apps/web generated output.
 apps/web/dist/
 apps/web/src/routeTree.gen.ts
 apps/web/test-results/
 
-# TanStack Router/Start plugin scratch space. Transient, hash-named files
-# written DURING a build or test run and removed again — the same class as
-# .wrangler/ above. Untracked-but-not-ignored, it was showing up in every
-# `git status` and, worse, was being walked by a whole-repo sweep test that
-# asserted an exact marker-exemption cap (that test is deleted; 260913-nvn).
-# Files appearing and vanishing mid-run under a test that counts lines across
-# the tree is a flake generator.
+# TanStack Router plugin scratch files, written during a build or test run.
 apps/web/.tanstack/
 apps/web/playwright-report/
 
-
-# GSD executor worktrees. Created under .claude/worktrees/ during phase
-# execution and normally removed by the cleanup wave — but removal fails on
-# Windows whenever an executor left a dev/preview server running inside the
-# tree, which is how 11 orphaned worktrees (1.1GB) accumulated through Phase 6.
-# Ignoring them keeps a failed cleanup from showing up as ~1200 untracked
-# files. They hold no unmerged work: the cleanup wave strips the .git file
-# before it fails, so anything committed there is already merged.
+# Agent worktrees. Removal can fail on Windows and leave a tree behind.
 .claude/worktrees/
 
-# Scratch measurement scripts from quick tasks (experiments/<task-id>/) — throwaway
-# replay rigs and their logs. Kept locally as the evidence behind a SUMMARY's numbers,
-# never committed: they import deep into packages/ and would rot silently.
+# Scratch measurement scripts and their logs. They import deep into packages/ and are
+# kept local so they cannot rot in the repo.
 experiments/

@@ -354,7 +354,7 @@ describe("simulateRanks — Test 12: the corpus's measured worst case runs", () 
     const start = performance.now();
     const result = simulateRanks(remainingMatches, baselines, 1000, mulberry32(2024));
     const durationMs = performance.now() - start;
-    // eslint-disable-next-line no-console -- SUMMARY.md records this measured duration per the plan's <output> spec
+    // eslint-disable-next-line no-console -- the measured duration is worth seeing in the test log
     console.log(`Test 12 measured duration: ${durationMs.toFixed(2)}ms (78 teams, 135 matches, 1000 draws)`);
 
     expect(result.rankHistograms.size).toBe(teamCount);
@@ -785,8 +785,7 @@ describe("simulateRanks — Test 21: mixed input is valid", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tests 22 onward: the optional per-draw `onDraw` hook (phase 10, plan 10-01).
-// Every case below is ADDITIVE — no test above this line was modified. The
+// Tests 22 onward: the optional per-draw `onDraw` hook. The
 // hook's whole contract is "hands out the draw's finishing order, changes
 // nothing", so these are structured as parity assertions against the
 // four-argument form plus one correlation assertion that the order handed out

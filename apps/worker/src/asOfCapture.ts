@@ -25,7 +25,7 @@
 import { spr, type SprState } from "../../../packages/core/algorithms/spr.js";
 import type { AlgorithmModule, MatchResult } from "../../../packages/core/algorithms/types.js";
 import type { RpRuleModule } from "../../../packages/core/rankingPoints/constants.js";
-import { layerPricesRankingPoints } from "../../../packages/harness/sigmaScore.js";
+import { layerPricesRankingPoints } from "../../../packages/wire/sigmaScore.js";
 import {
   applyAsOfFold,
   AsOfIndexSchema,
@@ -48,8 +48,8 @@ import {
   type AsOfSigmaSource,
   type AsOfStamp,
   type AsOfTeamTuple,
-} from "../../../packages/harness/asOfState.js";
-import { asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/harness/pageArtifacts.js";
+} from "../../../packages/wire/asOfState.js";
+import { asOfIndexKey, asOfLogKey, asOfSeasonKey } from "../../../packages/wire/pageArtifacts.js";
 import { readArtifactObject, readArtifactObjectWithEtag, writeAsOfObject } from "./artifactWriter.js";
 import type { Env } from "./env.js";
 import type { SubrequestCounter } from "./subrequestCounter.js";

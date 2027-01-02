@@ -5,7 +5,7 @@
  * other non-ok status still throws.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { districtPreSimKey } from "../../../../../packages/harness/pageArtifacts.js";
+import { districtPreSimKey } from "../../../../../packages/wire/pageArtifacts.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 import { districtPreSimQueryOptions, fetchDistrictPreSimArtifact } from "./districtLedger.js";
 

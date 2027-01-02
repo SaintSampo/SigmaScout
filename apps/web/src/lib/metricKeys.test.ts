@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hasGroupedTeamsView, metricKeysFor, teamsSortKeyUniverse, TOTAL_KEY } from "./metricKeys.js";
 import { CURRENT_SEASON, DEFAULT_SEASON, EXCLUDED_SEASONS, FIRST_SEASON, SEASONS } from "./seasons.js";
 import { componentMapForSeason } from "../../../../packages/core/algorithms/breakdown/index.js";
-import { NEWEST_GAME_SEASON } from "../../../../packages/harness/rosterOnlySeason.js";
+import { NEWEST_GAME_SEASON } from "../../../../packages/wire/rosterOnlySeason.js";
 import { isRosterOnlySeason } from "./seasonGame.js";
 
 describe("metricKeysFor", () => {

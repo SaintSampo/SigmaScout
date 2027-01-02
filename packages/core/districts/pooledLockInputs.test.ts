@@ -122,11 +122,11 @@ describe("pooledLockInputs", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-uhb: the pool nets out the playoff points an event has
+// The pool nets out the playoff points an event has
 // already handed out and that are already counted in team floors.
 // ---------------------------------------------------------------------------
 
-describe("pooledLockInputs nets out the playoff points already in floors (261009-uhb)", () => {
+describe("pooledLockInputs nets out the playoff points already in floors", () => {
   /** Qualification and alliance selection final, Playoffs and awards open: a playoff round stop. */
   const OPEN_PLAYOFFS: DistrictCategoryFinality = { qual: true, alliance: true, elim: false, award: false };
   /** Only the Playoffs category open. */

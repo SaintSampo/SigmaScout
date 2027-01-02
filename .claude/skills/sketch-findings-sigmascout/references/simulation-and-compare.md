@@ -14,8 +14,8 @@ Decisions from sketches 005, 006 and 007 (2026-08-30), all validated against **r
 **The band's edges are CONTINUOUS, not integer ranks.** This is the decision. Treat rank `r` as
 occupying `[r-0.5, r+0.5)` with its probability mass spread uniformly inside, making the CDF
 piecewise-linear and the quantile continuous — R's default (type-7) estimator on binned data, not a
-bespoke smoothing. Reference implementation is `continuousQuantile()` in
-`sources/005-rank-distribution/index.html`.
+bespoke smoothing. The shipped implementation is `continuousQuantile()` in
+`apps/web/src/lib/simQuantile.ts`.
 
 Bounded by construction: an edge can never fall below `0.5` or above `N+0.5`, so a band never implies
 a rank that cannot exist.
@@ -116,7 +116,7 @@ Recorded as **D-11 in `08-CONTEXT.md`**. Does not affect SC-3, which is measured
 ## Data notes for implementers
 
 - **RP distributions are SPR-only.** OPR and EPA publish neither `redRpPmf` nor `redScoreVarianceOwn`
-  (`publishesRankingPoints` in `packages/harness/sigmaScore.ts`, developer decision 2026-09-13). The
+  (`publishesRankingPoints` in `packages/wire/sigmaScore.ts`, developer decision 2026-09-13). The
   Simulation tab cannot run on them.
 - **Played event matches carry `redRpPmf`/`blueRpPmf` too** (Phase 8 D-03, ~84 bytes/match). Before
   that only `upcoming[]` did, which kept the simulation from rewinding into played matches. The
@@ -132,5 +132,3 @@ Recorded as **D-11 in `08-CONTEXT.md`**. Does not affect SC-3, which is measured
 ## Origin
 
 Synthesized from sketches: 005, 006, 007.
-Source files available in: `sources/005-rank-distribution/`, `sources/006-calibration-curve/`,
-`sources/007-compare-table/` — each carries its real `data.js` alongside the HTML.

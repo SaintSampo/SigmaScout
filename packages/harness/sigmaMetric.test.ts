@@ -7,9 +7,9 @@
 import { describe, expect, it } from "vitest";
 import { TOTAL_METRIC_KEY, type TeamMetrics } from "../core/algorithms/types.js";
 import { sigmaMetricByTeam, sigmaWindowIndices, SIGMA_WINDOW_MIN_HALF_WIDTH } from "./sigmaMetric.js";
-import { publishedTierForPercentile } from "./pageArtifacts.js";
+import { publishedTierForPercentile } from "../wire/pageArtifacts.js";
 import { percentileRanks } from "./percentiles.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 /**
  * A small named LCG, deterministic across runs (never `Math.random`), used
@@ -38,9 +38,9 @@ function median(values: readonly number[]): number {
 /**
  * THE SUPERSEDED SCHEME, kept ONLY as a labelled contrast for the two tests
  * below -- never live code, never imported by `sigmaMetric.ts`. Reproduces
- * the pre-260917-jzh behaviour exactly: each team's residual is its figure
- * minus the MEDIAN figure of a clamped rating-rank window centred on it (the
- * same clamp `expectedSigmaByTeam` used before this task removed it), and
+ * the superseded behaviour exactly: each team's residual is its figure
+ * minus the MEDIAN figure of a clamped rating-rank window centred on it (a
+ * clamp `expectedSigmaByTeam` does not use), and
  * every residual is then ranked with ONE GLOBAL `percentileRanks` call. That
  * global rank over a LOCALLY centred residual is exactly the defect: the
  * residual's LEVEL is normalized per window, but its SPREAD is not, so a

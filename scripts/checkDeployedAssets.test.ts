@@ -1,5 +1,5 @@
 /**
- * Offline coverage for the post-deploy asset check (quick task 260917-hul).
+ * Offline coverage for the post-deploy asset check.
  *
  * NO NETWORK: `checkDeployedAssets` takes its `fetch` as an argument, so every
  * verdict here is driven by a fake edge that can serve one thing bare and a
@@ -7,7 +7,7 @@
  * what the real edge did on 2026-09-17.
  */
 import { describe, expect, it, vi } from "vitest";
-import { checkDeployedAssets, extractAssetUrls, failureMessages, formatReport, main, type FetchLike } from "./checkDeployedAssets.js";
+import { checkDeployedAssets, extractAssetUrls, extractChunkUrls, failureMessages, formatReport, main, type FetchLike } from "./checkDeployedAssets.js";
 
 const BASE = "https://sigmascout.org";
 const JS = `${BASE}/assets/index-B2Zy6h0g.js`;
@@ -291,5 +291,31 @@ describe("main", () => {
 
   it("refuses an unknown flag rather than silently ignoring it", async () => {
     await expect(main(["--purge"])).rejects.toThrow();
+  });
+});
+
+describe("page chunks the document does not list", () => {
+  const TEAMS = `${BASE}/assets/teams-B3R5wsQv.js`;
+  const WORKER = `${BASE}/assets/simulation.worker-DMIjVUn0.js`;
+  const FONT = `${BASE}/assets/inter-latin-wght-normal-Dx4kXJAl.woff2`;
+  const ENTRY: Served = { ...JS_OK, body: 'const m=["assets/teams-B3R5wsQv.js"];import("./teams-B3R5wsQv.js");new Worker(new URL("/assets/simulation.worker-DMIjVUn0.js",import.meta.url));' };
+  const STYLE: Served = { ...CSS_OK, body: "@font-face{src:url(/assets/inter-latin-wght-normal-Dx4kXJAl.woff2) format('woff2')}" };
+  const FONT_OK: Served = { contentType: "font/woff2", cfCacheStatus: "HIT", etag: '"font-a"', body: "" };
+
+  it("extractChunkUrls finds chunks, Workers and fonts however they are spelled, once each", () => {
+    expect(extractChunkUrls(ENTRY.body!, BASE)).toEqual([TEAMS, WORKER]);
+    expect(extractChunkUrls(STYLE.body!, BASE)).toEqual([FONT]);
+    expect(extractChunkUrls('fetch("https://data.sigmascout.org/v1/teams/2026.json")', BASE)).toEqual([]);
+  });
+
+  it("checks every file a script or stylesheet names, and fails on a poisoned page chunk", async () => {
+    const assets = { [JS]: { plain: ENTRY, origin: ENTRY }, [CSS]: { plain: STYLE, origin: STYLE }, [WORKER]: { plain: JS_OK, origin: JS_OK }, [FONT]: { plain: FONT_OK, origin: FONT_OK } };
+    const healthy = await checkDeployedAssets({ base: BASE, fetchImpl: healthyEdge({ ...assets, [TEAMS]: { plain: JS_OK, origin: JS_OK } }).fetchImpl });
+    expect(healthy.ok).toBe(true);
+    expect(healthy.assets.map((asset) => asset.url).sort()).toEqual([JS, PRELOAD, CSS, TEAMS, WORKER, FONT].sort());
+
+    const poisoned = await checkDeployedAssets({ base: BASE, fetchImpl: healthyEdge({ ...assets, [TEAMS]: { plain: JS_OK, origin: SPA_FALLBACK } }).fetchImpl });
+    expect(poisoned.ok).toBe(false);
+    expect(failureMessages(poisoned).some((message) => message.includes("teams-B3R5wsQv.js"))).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * 05-07-PLAN.md Task 3's own listed test coverage: a control change writes
+ * Test coverage: a control change writes
  * the expected filter patch; clearing invokes the clear callback; the
  * trigger badge/accessible-name reflect the active count; a dimension with
  * no distinct values renders disabled; the two layouts render their own
@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { EventFilters, weekFilterLabel } from "./EventFilters";
 import { useFilterSheetStore } from "@/stores/filterSheet";
 import type { EventFilters as EventFiltersModel, EventRow } from "./filterModel";

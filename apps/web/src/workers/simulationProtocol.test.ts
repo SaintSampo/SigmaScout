@@ -8,19 +8,19 @@ import {
   MAX_SIMULATION_MATCHES,
   INVALID_REQUEST_ERROR_NAME,
   runSimulationJob,
-} from "./simulationProtocol.js";
-import type { SimulationRequest, SimulationOutboundMessage, SimulationResultMessage } from "./simulationProtocol.js";
+} from "../../../../packages/client/simulation/simulationProtocol.js";
+import type { SimulationRequest, SimulationOutboundMessage, SimulationResultMessage } from "../../../../packages/client/simulation/simulationProtocol.js";
 import { createSimulationWorker } from "./createSimulationWorker.js";
 import { simulateRanks, mulberry32 } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
 import type { SimMatchInput, SimTeamBaseline } from "../../../../packages/core/algorithms/simulation/rankSimulation.js";
 
 /**
- * Task 1's shared fixture: 6 teams across 3 matches, three-team alliances
+ * The shared fixture: 6 teams across 3 matches, three-team alliances
  * each side, pmfs with mass spread across all 5 outcomes (never a
  * one-outcome-forced pmf — Test 3 exists specifically to confirm this
  * fixture actually spreads, so Tests 1 and 4 aren't vacuously true). This
- * plan's subject is plumbing, not distribution realism — 08-03 owns fixture
- * realism for the math itself.
+ * file's subject is plumbing, not distribution realism — the rank
+ * simulation's own tests own fixture realism for the math itself.
  */
 function buildFixture(): { matches: SimMatchInput[]; baselines: SimTeamBaseline[] } {
   const baselines: SimTeamBaseline[] = [
@@ -59,7 +59,7 @@ describe("simulationProtocol — TRACER: the real round trip", () => {
   const collected: SimulationOutboundMessage[] = [];
 
   // One real round trip, shared by Tests 1-3 so they assert against the
-  // SAME collected array per the plan's <behavior> text, not merely an
+  // SAME collected array, not merely an
   // equivalent one recomputed per test.
   beforeAll(async () => {
     const handle = installMockWorker({
@@ -215,9 +215,8 @@ describe("simulationProtocol — chunking equivalence and clone survival", () =>
     }
     if (resultMessage === undefined) throw new Error("round trip produced no result message");
 
-    // Printed for the SUMMARY per the plan's explicit instruction: record
-    // which branch cloneMessage()/this direct assertion takes under this
-    // jsdom environment.
+    // Printed to show which branch cloneMessage()/this direct assertion
+    // takes under this jsdom environment.
     // eslint-disable-next-line no-console
     console.log(`typeof structuredClone: ${typeof structuredClone}`);
 
@@ -243,7 +242,7 @@ describe("simulationProtocol — chunking equivalence and clone survival", () =>
       // Documented fallback per this file's own header comment and
       // mockWorker.ts's cloneMessage(): if structuredClone is unavailable
       // in this environment, the assertion is not silently dropped — it is
-      // recorded as a skipped comparison, explicit in the SUMMARY.
+      // an explicit skipped comparison.
       expect(typeof structuredClone).toBe("undefined");
     }
   });
@@ -390,7 +389,7 @@ describe("simulationProtocol — input validation and error translation, asserte
   it("P8: a throw from the core (an unknown team key) is translated into exactly one error message — no result, no progress after it, no stack field", () => {
     const { matches, baselines } = buildFixture();
     // Name a team in the first match's red alliance that is absent from
-    // baselines — 08-03's simulateRanks raises UnknownTeamKeyError for
+    // baselines — simulateRanks raises UnknownTeamKeyError for
     // exactly this shape, rather than silently dropping the team from the
     // accumulation and producing a plausible-but-wrong result.
     const firstMatch = matches[0]!;
@@ -412,9 +411,7 @@ describe("simulationProtocol — input validation and error translation, asserte
     const only = emitted[0];
     expect(only?.type).toBe("error");
     if (only?.type === "error") {
-      // Asserted against the landed name (08-03's rankSimulation.ts), not
-      // this plan's guess — recorded in the SUMMARY per the plan's
-      // instruction if it ever differs.
+      // Asserted against the real error name from rankSimulation.ts.
       expect(only.name).toBe("UnknownTeamKeyError");
       expect(only.message).toContain("frcUnknown");
       expect(only as unknown as Record<string, unknown>).not.toHaveProperty("stack");

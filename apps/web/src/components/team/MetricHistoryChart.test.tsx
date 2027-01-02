@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import MetricHistoryChart, { BAND_FILL, BAND_FILL_OPACITY, LINE_STROKE } from "./MetricHistoryChart.js";
 import { METRIC_HISTORY_LEGEND_HEIGHT_PX } from "./metricHistorySeries.js";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 function row(overrides: {
   matchKey: string;
@@ -46,7 +46,7 @@ describe("MetricHistoryChart", () => {
 
     // Spread is the algorithm's own confidence and must never reach the
     // screen. These rows carry no published sigma, so no band renders.
-    expect(container.querySelectorAll(".recharts-area").length).toBe(0);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(0);
   });
 
   it("renders zero Area elements and no variance/spread copy when no row carries sigma (OPR/EPA)", () => {
@@ -56,7 +56,7 @@ describe("MetricHistoryChart", () => {
     ];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="opr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    expect(container.querySelectorAll(".recharts-area").length).toBe(0);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(0);
     expect(container.textContent?.toLowerCase()).not.toContain("variance");
     expect(container.textContent?.toLowerCase()).not.toContain("spread");
   });
@@ -68,18 +68,17 @@ describe("MetricHistoryChart", () => {
     ];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="opr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    expect(container.querySelectorAll(".recharts-area").length).toBe(0);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(0);
   });
 
   it("renders a single point with no line segment for a one-match team-season (E9 zero-one-many)", () => {
     const rows = [row({ matchKey: "m1", eventKey: "2024casj", matchIndex: 0, value: 100, sigma: 4 })];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    // Recharts never draws a curve path for a single-point Line series —
-    // only the dot renders. Zero curve elements IS "no line path with more
+    // A run of one match has no segment to draw — only the dot renders. Zero curve elements IS "no line path with more
     // than one coordinate pair" (there is no path element to have one).
-    expect(container.querySelectorAll(".recharts-line-curve").length).toBe(0);
-    expect(container.querySelectorAll(".recharts-line-dots").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll("[data-part=\"line\"]").length).toBe(0);
+    expect(container.querySelectorAll("[data-part=\"dots\"]").length).toBeGreaterThan(0);
   });
 
   it("renders many points as an ordinary line-plus-band, for spr rows carrying sigma", () => {
@@ -90,8 +89,8 @@ describe("MetricHistoryChart", () => {
     ];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    expect(container.querySelectorAll(".recharts-line-curve").length).toBe(1);
-    expect(container.querySelectorAll(".recharts-area").length).toBe(1);
+    expect(container.querySelectorAll("[data-part=\"line\"]").length).toBe(1);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(1);
     expect(container.textContent?.toLowerCase()).not.toContain("variance");
     expect(container.textContent?.toLowerCase()).not.toContain("spread");
   });
@@ -154,19 +153,18 @@ describe("MetricHistoryChart", () => {
     ];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    expect(container.querySelectorAll(".recharts-area").length).toBe(1);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(1);
   });
 
   it("renders a plain labelled axis and zero line elements for a zero-match team-season (E9 empty)", () => {
     const { container } = render(<MetricHistoryChart rows={[]} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    expect(container.querySelectorAll(".recharts-cartesian-axis").length).toBe(2);
-    expect(container.querySelectorAll(".recharts-line").length).toBe(0);
+    expect(container.querySelectorAll("[data-part=\"axis\"]").length).toBe(2);
+    expect(container.querySelectorAll("[data-part=\"line\"]").length).toBe(0);
   });
 
   it("uses only theme tokens, never a hardcoded hex literal, in the rendered inline styles/attrs", () => {
-    // A structural proxy for the source-file grep acceptance criterion —
-    // confirms no rendered fill/stroke attribute is a bare hex literal. Uses
+    // Confirms no rendered fill/stroke attribute is a bare hex literal. Uses
     // a real sigma so the band's fill token is actually rendered, not just
     // the line's.
     const rows = [
@@ -206,9 +204,9 @@ describe("MetricHistoryChart", () => {
 
     // Four distinct events -> four alternating ReferenceArea bands, one
     // continuous line/band across all 62 points, no thrown error.
-    expect(container.querySelectorAll(".recharts-reference-area").length).toBe(4);
-    expect(container.querySelectorAll(".recharts-line-curve").length).toBe(1);
-    expect(container.querySelectorAll(".recharts-area").length).toBe(1);
+    expect(container.querySelectorAll("[data-part=\"event-band\"]").length).toBe(4);
+    expect(container.querySelectorAll("[data-part=\"line\"]").length).toBe(1);
+    expect(container.querySelectorAll("[data-part=\"band\"]").length).toBe(1);
   });
 
   it("renders no float-noise Y-axis tick labels for an extreme, negative domain", () => {
@@ -216,7 +214,7 @@ describe("MetricHistoryChart", () => {
     // total alongside a small positive one, the exact domain shape that
     // surfaced Recharts' own floating-point interval-arithmetic noise
     // (e.g. "-1349.99999997") before this fix's `tickFormatter`. Sigma
-    // (quick task 260913-m45) now stands in for the retired spread-based
+    // now stands in for the retired spread-based
     // band fixture, since band edges are what stretched this domain.
     const rows = [
       row({ matchKey: "m1", eventKey: "2024casj", matchIndex: 0, value: -1354.13, sigma: 155.53 }),
@@ -225,11 +223,11 @@ describe("MetricHistoryChart", () => {
     ];
     const { container } = render(<MetricHistoryChart rows={rows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    const ticks = Array.from(container.querySelectorAll(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value"));
+    const ticks = Array.from(container.querySelectorAll("[data-part=\"y-tick\"]"));
     expect(ticks.length).toBeGreaterThan(0);
     for (const tick of ticks) {
       // At most 2 decimal places (this project's own display-metric
-      // precision, packages/harness/rounding.ts's ROUNDING_RULE.metric) —
+      // precision, packages/wire/rounding.ts's ROUNDING_RULE.metric) —
       // never a long float tail.
       expect(tick.textContent ?? "").toMatch(/^-?\d+(\.\d{1,2})?$/);
     }
@@ -248,8 +246,8 @@ describe("MetricHistoryChart", () => {
     const { container: extremeContainer } = render(<MetricHistoryChart rows={extremeRows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
     const { container: normalContainer } = render(<MetricHistoryChart rows={normalRows} algorithmId="spr" season={2024} eventNameByKey={EVENT_NAMES} />);
 
-    const extremeWidth = Number(extremeContainer.querySelector(".recharts-yAxis .recharts-cartesian-axis-line")?.getAttribute("width"));
-    const normalWidth = Number(normalContainer.querySelector(".recharts-yAxis .recharts-cartesian-axis-line")?.getAttribute("width"));
+    const extremeWidth = Number(extremeContainer.querySelector("[data-axis=\"y\"]")?.getAttribute("data-width"));
+    const normalWidth = Number(normalContainer.querySelector("[data-axis=\"y\"]")?.getAttribute("data-width"));
 
     expect(extremeWidth).toBeGreaterThan(normalWidth);
     // The extreme label ("-1354.13", 8 characters) must not be narrower than
@@ -266,15 +264,15 @@ describe("MetricHistoryChart", () => {
    * reproduced the clamp arithmetic would pass against a broken component.
    */
   function tickValues(container: HTMLElement): number[] {
-    return Array.from(container.querySelectorAll(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value"))
+    return Array.from(container.querySelectorAll("[data-part=\"y-tick\"]"))
       .map((tick) => Number(tick.textContent))
       .filter((value) => Number.isFinite(value));
   }
 
   it("Y axis includes zero for an all-positive series — the baseline is 0, not the data minimum", () => {
     // Values nowhere near zero: pre-change the domain floor was 114 (the
-    // lowest band edge), so 0 was nowhere on the axis. Sigma (quick task
-    // 260913-m45) is what now stretches the domain past the data — the top
+    // lowest band edge), so 0 was nowhere on the axis. Sigma
+    // is what stretches the domain past the data — the top
     // tick must be at or above the band's own upper edge (124 + 5 = 129).
     const rows = [
       row({ matchKey: "m1", eventKey: "2024casj", matchIndex: 0, value: 118, sigma: 4 }),
@@ -348,8 +346,7 @@ describe("MetricHistoryChart", () => {
 
     // A single point still renders (Total exists on the row); no assertion
     // needs a second series — MetricHistoryChart has no per-component Line
-    // at all, verified structurally by MetricHistoryChart.tsx's own
-    // acceptance criteria (no `metricKeysFor` import).
-    expect(container.querySelectorAll(".recharts-line-dots").length).toBeGreaterThan(0);
+    // at all (it has no `metricKeysFor` import).
+    expect(container.querySelectorAll("[data-part=\"dots\"]").length).toBeGreaterThan(0);
   });
 });

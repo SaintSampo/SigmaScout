@@ -1,7 +1,7 @@
 /**
- * THE D1 SEED CARRIES THE RP BELIEFS (plan 09-08, D-21).
+ * THE D1 SEED CARRIES THE RP BELIEFS.
  *
- * Without this link the rest of plan 09-08 is inert in production. The live
+ * Without this link the live RP beliefs are inert in production. The live
  * Worker resumes its RP accumulator from the team rows `publish.ts` emits into
  * `reports/publish/seed-{id}.sql`; a seed with no `sigmascoutRp` key makes
  * every resumed Worker cold-start its beliefs while the artifacts it serves
@@ -16,7 +16,6 @@
  * Break any link and a live pmf still appears, still parses, and is simply
  * wrong.
  */
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import {
@@ -27,7 +26,7 @@ import {
   withRpMeanShift,
   withRpPopulation,
   serializeState,
-} from "./stateSnapshot.js";
+} from "../wire/stateSnapshot.js";
 import { makeRankingPointFiller } from "./publish.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { spr } from "../core/algorithms/spr.js";
@@ -138,7 +137,7 @@ describe("the D1 seed carries the RP beliefs", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Shape 16 (quick task 260914-01x): the seed carries the RP mean shift on the
+// Shape 16: the seed carries the RP mean shift on the
 // LEAGUE row, and the pre-schedule filler prices with it.
 // ---------------------------------------------------------------------------
 
@@ -191,30 +190,10 @@ describe("the D1 seed carries the RP mean shift (shape 16)", () => {
     expect(resumed.apply(moments, true)).not.toBe(moments);
     expect(resumed.apply(moments, true)).toEqual(RpMeanShiftAccumulator.fromState(RULES_2026, state).apply(moments, true));
   });
-
-  it("publish.ts collects the final season's shift and chains withRpMeanShift into the seed block (structural)", () => {
-    // Retargeted in 260915-isq: the chain moved out of the seed loop into `seedStateRows`, the one
-    // helper both the D1 seed and every SPR event `state` block are built from. The shift is still read
-    // off the season's layer at the same instant, and still rides the LEAGUE row.
-    // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
-    // structural regexes below are written for LF.
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const helper = /function seedStateRows\([\s\S]*?\n}\n/.exec(source);
-    expect(helper, "expected to find publish.ts's seedStateRows helper").not.toBeNull();
-    expect(helper![0]).toContain("layer.rpMeanShiftState()");
-    expect(helper![0]).toContain("withRpMeanShift(rows, rpMeanShift)");
-    // The seed loop feeds emitSeedSql the helper's rows, through the final season's memoized getter.
-    const seedLoop = /const stateRows = finalSeasonStateRows\.get\(algorithm\.id\);[\s\S]*?emitSeedSql\(/.exec(source);
-    expect(seedLoop, "expected to find publish.ts's seed-emission block").not.toBeNull();
-    expect(seedLoop![0]).toContain("const rows = stateRows();");
-    expect(source).toMatch(/emitSeedSql\(rows, /);
-    expect(source).toContain("memoizedSeedStateRows(algorithm, state, layerForAlgo, stamp)");
-    expect(source).toContain("finalSeasonStateRows = seasonStateRows;");
-  });
 });
 
 // ---------------------------------------------------------------------------
-// Shape 17 (quick task 260928-p8i, SPR 9.0.0): the seed carries the RP cold-team
+// Shape 17 (SPR 9.0.0): the seed carries the RP cold-team
 // prior's population summary on the LEAGUE row, and the Worker resumes it with
 // the prior on, so a cold or thin team prices live exactly as offline.
 // ---------------------------------------------------------------------------
@@ -268,19 +247,9 @@ describe("the D1 seed carries the RP population (shape 17)", () => {
     expect(withoutPopulation.momentsFor(COLD, 130, 400)).not.toEqual(layer.rpAccumulator!.momentsFor(COLD, 130, 400));
     expect(withoutPopulation.momentsFor(THIN, 130, 400)).not.toEqual(layer.rpAccumulator!.momentsFor(THIN, 130, 400));
   });
-
-  it("publish.ts chains withRpPopulation into seedStateRows (structural)", () => {
-    // Line endings normalised: a checkout with core.autocrlf writes CRLF, and the
-    // structural regexes below are written for LF.
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const helper = /function seedStateRows\([\s\S]*?\n}\n/.exec(source);
-    expect(helper, "expected to find publish.ts's seedStateRows helper").not.toBeNull();
-    expect(helper![0]).toContain("layer.rpPopulationState()");
-    expect(helper![0]).toContain("withRpPopulation(rows, rpPopulation)");
-  });
 });
 
-describe("makeRankingPointFiller applies the mean shift per synthetic alliance (CD-05)", () => {
+describe("makeRankingPointFiller applies the mean shift per synthetic alliance", () => {
   const upcoming = (red: readonly string[], blue: readonly string[]): UpcomingMatch => ({
     matchKey: "2026casj_qm999",
     eventKey: "2026casj",

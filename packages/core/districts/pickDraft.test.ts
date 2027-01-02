@@ -20,7 +20,7 @@ const NEWEST = TABLE_SEASONS[TABLE_SEASONS.length - 1]!;
 
 const sumLeftToRight = (values: readonly number[]): number => values.reduce((x, y) => x + y, 0);
 
-describe("pickPositionPmfForSeason, the shipped weighted pick draft's one source (quick task 261014-ol6)", () => {
+describe("pickPositionPmfForSeason, the shipped weighted pick draft's one source", () => {
   it("is each table's counts over its total, exactly, for every season with a table", () => {
     for (const season of TABLE_SEASONS) {
       const counts = PICK_POSITION_COUNTS[season]!;
@@ -102,8 +102,7 @@ function fixedRankingInput(overrides: Partial<DistrictLedgerEventInput> = {}): D
     baselines,
     ratings,
     awardProfiles,
-    // Every district tier event whose awards are open carries an award slate
-    // since quick task 261014-qje (Q-01).
+    // Every district tier event whose awards are open carries an award slate.
     awardSlate: buildDistrictAwardSlate({ season: 2026, awardField: baselines.map((baseline) => ({ teamKey: baseline.teamKey })), eligibility: [] }),
     ...overrides,
   };
@@ -117,7 +116,7 @@ function announcedAlliances(): SuppliedAlliance[] {
   }));
 }
 
-describe("DistrictLedgerResult.randomDraft, the flag that the picks were drawn (quick task 261014-ol6)", () => {
+describe("DistrictLedgerResult.randomDraft, the flag that the picks were drawn", () => {
   const PMF_2026 = pickPositionPmfForSeason(2026)!;
 
   it("is true for a run at a fixed ranking with the 2026 pmf and no announced alliances", () => {

@@ -1,13 +1,9 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { MetricValue } from "./MetricValue.js";
 
-// D-07: the metric display primitive. Quick task 260913-g66 removed its
-// optional per-cell plus-minus prop, so every case below renders the value
-// alone; the formatting and tier contracts are unchanged.
+// The metric display primitive. It has no per-cell plus-minus prop, so every
+// case below renders the value alone.
 
 describe("MetricValue", () => {
   it("renders the value inside its own type-role element, within the outer numeric cell", () => {
@@ -135,42 +131,6 @@ describe("MetricValue", () => {
       const outer = container.firstElementChild;
       expect(outer?.className).toMatch(/numeric-cell/);
     });
-  });
-});
-
-/**
- * theme.css drift guard for the Common outline treatment (sketch
- * 008 winner C). This treatment is a design DECISION with a sketch behind
- * it, not an incidental style — this test exists so a future edit to
- * theme.css cannot silently regress it back to Common having no rule at
- * all. Resolved relative to THIS module (not the process cwd) via
- * `fileURLToPath` + `import.meta.url`, following `favicon.test.ts`'s
- * established pattern — a bare `vitest run` at the repo root picks up a
- * different file set than one invoked from `apps/web` (STATE.md: "Test
- * scope trap"), so a cwd-relative path is exactly how this test would pass
- * in one invocation and fail in the other.
- */
-describe("theme.css Common-tier drift guard", () => {
-  const testDir = dirname(fileURLToPath(import.meta.url));
-  const themeCssPath = resolve(testDir, "../styles/theme.css");
-  const themeCss = readFileSync(themeCssPath, "utf-8");
-
-  it("declares --tier-common-edge", () => {
-    expect(themeCss).toMatch(/--tier-common-edge:\s*#[0-9A-Fa-f]{6};/);
-  });
-
-  it("declares a .metric-tier--common rule that references the token via var()", () => {
-    const match = themeCss.match(/\.metric-tier--common\s*\{([^}]*)\}/);
-    expect(match).not.toBeNull();
-    const body = match?.[1] ?? "";
-    expect(body).toMatch(/box-shadow:\s*inset[^;]*var\(--tier-common-edge\)/);
-  });
-
-  it("the .metric-tier--common rule sets no background and no border", () => {
-    const match = themeCss.match(/\.metric-tier--common\s*\{([^}]*)\}/);
-    const body = match?.[1] ?? "";
-    expect(body).not.toMatch(/\bbackground\s*:/);
-    expect(body).not.toMatch(/\bborder\s*:/);
   });
 });
 

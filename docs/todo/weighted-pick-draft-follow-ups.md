@@ -12,11 +12,11 @@ Shipped 2026-10-14 (origin/main 789bd6e6): every Locks simulation draws each all
 
 ## 1. Live season: events priced from a sidecar are still drawn independently (do before 2027 week 1)
 
-The joint draw needs each event's total per team per run. Events the browser simulates or bakes have it; an unstarted event in a LIVE season is priced from a published presim sidecar, which holds only marginals. So at a live season start the cutoff range for those events falls back to the independent draw and runs wide again (the weighted draft alone read 194 of 205, 95%). The offseason is unaffected (no sidecar is bake eligible). Fix options: add per run totals to the sidecar (an artifact change: version bump and republish), or bake those events in the browser. The fallback is visible in `independentEventKeys` (`apps/web/src/components/districts/districtLedgerChances.ts`).
+The joint draw needs each event's total per team per run. Events the browser simulates or bakes have it; an unstarted event in a LIVE season is priced from a published presim sidecar, which holds only marginals. So at a live season start the cutoff range for those events falls back to the independent draw and runs wide again (the weighted draft alone read 194 of 205, 95%). The offseason is unaffected (no sidecar is bake eligible). Fix options: add per run totals to the sidecar (an artifact change: version bump and republish), or bake those events in the browser. The fallback is visible in `independentEventKeys` (`packages/client/locks/districtLedgerChances.ts`).
 
 ## 2. The Champ Locks champ run draws district points independently
 
-Only the Champ tab's district run (its field chances) reads the joint draw; the champ run itself still draws each team's district points on its own, and the core refuses joint input in champ mode (`packages/core/districts/advancementChance.ts`). Decide whether to extend the joint draw there, and measure with `scripts/measureChampCutoff.ts` and `measureLocksInRange.ts` first.
+Only the Champ tab's district run (its field chances) reads the joint draw; the champ run itself still draws each team's district points on its own, and the core refuses joint input in champ mode (`packages/core/districts/advancementChance.ts`). Decide whether to extend the joint draw there, and measure with `scripts/measureChampCutoff.ts` first.
 
 ## 3. The District Locks table runs wider than its container at desktop width
 

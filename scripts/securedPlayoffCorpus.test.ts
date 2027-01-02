@@ -1,6 +1,6 @@
 /**
- * THE CORPUS HALF of the playoff pay rule and the secured minimum (quick task
- * 261012-mw2, CONTEXT D1, D2 and D5): the rule against every playoff value
+ * THE CORPUS HALF of the playoff pay rule and the secured minimum:
+ * the rule against every playoff value
  * TBA has paid, and the secured minimum at every position of every bracket.
  *
  *   "It is mission critical that no team is told they are locked at any stop,
@@ -16,7 +16,7 @@
  * prefix before.
  *
  * THE SEASONS COME FROM `BRACKET_REGISTERED_SEASONS`, and no last year is
- * written into this file (orchestrator addendum D7). A season registered
+ * written into this file. A season registered
  * later is read without an edit here: its events join the gates, the fit
  * table files them under the season's DECLARED rule, and the pinned counts
  * below then fail until they are read again, which is the point. Test 7
@@ -26,20 +26,20 @@
  *
  * WHAT EACH TEST HOLDS:
  *
- *   1. THE FIT TABLE (D1). `playoffPointsPaid` over each event's whole rows
+ *   1. THE FIT TABLE. `playoffPointsPaid` over each event's whole rows
  *      against TBA's own `elim_points`, per rule and per kind of event, with
  *      every count pinned. The rows are mapped to alliances HERE by TBA's own
  *      reading (the first of the side's three robots that a pick list names),
  *      so this test shares no mapping with the tab.
- *   2. THE GATE ON THE RULE (D2). `securedPlayoffPoints` at every prefix, in
+ *   2. THE GATE ON THE RULE. `securedPlayoffPoints` at every prefix, in
  *      schedule order and in clock order, every bracket size.
- *   3. THE GATE ON THE TAB'S OWN READER (D2). `securedElimByTeamFor`, the
+ *   3. THE GATE ON THE TAB'S OWN READER. `securedElimByTeamFor`, the
  *      rows module's reader and the one function a Locks tab's credit comes
  *      from, at every prefix of every eight alliance event, with the tab's
  *      own mapping of a side to its alliance.
  *   4. THE FACTS THE READING RESTS ON, counted: tied rows, Finals overtime,
  *      disqualified sides, sets with two decisive rows, robots no list names.
- *   5. WHAT THE RULE IS NOT: the reading this task started from (the
+ *   5. WHAT THE RULE IS NOT: a share by matches played (the
  *      placement value times the matches a robot played over the matches its
  *      alliance played) against the same paid values.
  *   6. THE CELL NEVER PROMISES MORE THAN ITS OWN RUN DRAWS. An open Playoffs
@@ -54,7 +54,7 @@
  *      gates 1, 2 and 3. A registered season the corpus holds no finished
  *      bracket of is printed by name and not failed: its declared rule is
  *      not measured yet.
- *   8. THE PLAYOFF POOL'S BOUND AND WHAT IT RESTS ON (quick task 261013-lve).
+ *   8. THE PLAYOFF POOL'S BOUND AND WHAT IT RESTS ON.
  *      The pooled lock's playoff pool must never be below what an event can
  *      pay. `pointPool.ts` derives the most this pay rule can pay one eight
  *      alliance event (`mostPlayoffPointsPaid`). Here the rule's own total
@@ -67,18 +67,17 @@
  *      fifth robot paid on one alliance would make the bound too small, and
  *      this test is what would say so.
  *
- * LOCAL DATA GATED. `data/corpus.sqlite` is gitignored. Where it is absent
- * this file skips with a message, and with `REQUIRE_LOCAL_DATA=1` in the
- * environment it FAILS instead, so a gate run can never pass by skipping.
+ * LOCAL DATA GATED. `data/corpus.sqlite` is gitignored, so the corpus groups run
+ * only under `pnpm test:corpus`, where a missing corpus fails.
  * `packages/core/districts/securedPlayoffPoints.test.ts` is the pure half
  * that runs everywhere.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import { DistrictArtifactSchema, EventArtifactSchema } from "../packages/harness/pageArtifacts.js";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, REPO_ROOT, localDataAbsent } from "./localData.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
+import { DistrictArtifactSchema, EventArtifactSchema } from "../packages/wire/pageArtifacts.js";
 import { BRACKET_REGISTERED_SEASONS, bracketRoundOfSet, bracketSetIdFor } from "../packages/core/districts/bracket.js";
 import { simulateDistrictEvent } from "../packages/core/districts/ledgerSimulation.js";
 import { MOST_PLAYOFF_POINTS_PAID_BY_RULE, MOST_ROBOTS_PAID_PER_ALLIANCE, PLAYOFF_POOL, ROBOTS_CREDITED_PER_WIN } from "../packages/core/districts/pointPool.js";
@@ -92,25 +91,12 @@ import {
   tierEvents,
   type BracketSourceEvent,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { awardSlateMember } from "../apps/web/src/components/districts/districtRunAssembly.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { awardSlateMember } from "../packages/client/locks/districtRunAssembly.js";
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CORPUS_ABSOLUTE = join(REPO_ROOT, "data", "corpus.sqlite");
 const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
 const FIXTURE_DISTRICT = join(FIXTURE_DIR, "district-2026pnw.json");
 const FIXTURE_EVENTS = ["2026orore", "2026orsal", "2026orwil", "2026waahs", "2026wabon", "2026wasam", "2026wasno", "2026wayak"] as const;
-
-/** One skipped test naming what is missing, or with `REQUIRE_LOCAL_DATA=1` one FAILING test. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
 
 interface EventRow {
   readonly event_key: string;
@@ -292,7 +278,7 @@ function everyRobot(event: LoadedEvent): Set<string> {
 }
 
 /**
- * The playoff pool's bound against the corpus, measured 2026-10-13 (quick task 261013-lve, pinned as the run
+ * The playoff pool's bound against the corpus, measured 2026-10-13 (pinned as the run
  * showed): the pay rule's total over every robot of every eight alliance event in base points, by value; how many
  * robots a decisive row credits; how many robots of an alliance hold a win; how many an alliance list names.
  */
@@ -324,14 +310,14 @@ interface FitCounts {
   noDistrictRow: number;
 }
 
-describe("the playoff pay rule and the secured minimum against the corpus (quick task 261012-mw2)", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+describe("the playoff pay rule and the secured minimum against the corpus", () => {
+  if (!CORPUS_PRESENT) {
     localDataAbsent("data/corpus.sqlite absent (gitignored local data)");
     return;
   }
   const loaded = load();
 
-  // WHICH SEASONS EACH GATE COMPARED (orchestrator addendum D7): per season, the events at which a gate held at least
+  // WHICH SEASONS EACH GATE COMPARED: per season, the events at which a gate held at least
   // one value against a payment of TBA's. The three gates below fill these as they run, and the last test of this
   // group reads them. `ran` says which gates ran in this process, so a filtered run cannot pass the season test empty.
   const comparedEvents = { fit: new Map<number, number>(), rule: new Map<number, number>(), reader: new Map<number, number>() };
@@ -340,7 +326,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
     bySeason.set(season, (bySeason.get(season) ?? 0) + 1);
   };
 
-  it("D1, the fit table: the rule equals what TBA paid at every team of every event, with nothing above and nothing below", () => {
+  it("the fit table: the rule equals what TBA paid at every team of every event, with nothing above and nothing below", () => {
     const table = new Map<string, FitCounts>();
     const off: string[] = [];
     for (const event of loaded.events) {
@@ -393,7 +379,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
     });
   });
 
-  it("D2, the gate on the rule: at every prefix of every event's decisive rows, in schedule order and in clock order, no secured minimum is above the final payment and none is lower than before", () => {
+  it("the gate on the rule: at every prefix of every event's decisive rows, in schedule order and in clock order, no secured minimum is above the final payment and none is lower than before", () => {
     let positions = 0;
     let teamPositions = 0;
     let credited = 0;
@@ -447,7 +433,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
     expect({ events: loaded.events.length, positions, teamPositions, credited, alreadyFinal }).toEqual({ events: 507, positions: 16094, teamPositions: 222863, credited: 90965, alreadyFinal: 116871 });
   });
 
-  it("D2, the gate on the tab's own reader: securedElimByTeamFor at every prefix of every eight alliance event, in clock order, credits listed picks only and never above the final payment", () => {
+  it("the gate on the tab's own reader: securedElimByTeamFor at every prefix of every eight alliance event, in clock order, credits listed picks only and never above the final payment", () => {
     let events = 0;
     let positions = 0;
     let credits = 0;
@@ -659,7 +645,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
     expect({ satOut, equal, above, below }).toEqual({ satOut: 694, equal: 359, above: 156, below: 179 });
   });
 
-  it("the playoff pool's bound and what it rests on (quick task 261013-lve): no event's rule total is above the bound of its season's rule, no decisive row credits more than three robots, no alliance is paid at more than four", () => {
+  it("the playoff pool's bound and what it rests on: no event's rule total is above the bound of its season's rule, no decisive row credits more than three robots, no alliance is paid at more than four", () => {
     const totalsByKind = new Map<string, Map<number, number>>();
     const over: string[] = [];
     const wideRows: string[] = [];
@@ -822,7 +808,7 @@ describe("the playoff pay rule and the secured minimum against the corpus (quick
 /** The eight fixture events at their five round stops, measured 2026-10-12 (pinned as the run showed). */
 const CELL_PINS = { stops: 40, cells: 268 };
 
-describe("an open Playoffs cell never reads at least more than its own run draws (quick task 261012-mw2, D4)", () => {
+describe("an open Playoffs cell never reads at least more than its own run draws", () => {
   const missing = [FIXTURE_DISTRICT, ...FIXTURE_EVENTS.map((eventKey) => join(FIXTURE_DIR, `event-${eventKey}.json`))].filter((path) => !existsSync(path));
   if (missing.length > 0) {
     localDataAbsent(`${String(missing.length)} of 9 fixtures absent under data/fixtures/phase10 (gitignored local data)`);
@@ -855,7 +841,7 @@ describe("an open Playoffs cell never reads at least more than its own run draws
           conditionOnPlayedElims: false,
           asOfPlayedElimMatchKeys: playedKeys,
           tier: "district",
-          // The award slate the tab's assembly attaches at the stop (quick task 261014-qje, Q-01).
+          // The award slate the tab's assembly attaches at the stop.
           ...awardSlateMember(district, stageByEvent, "district", { eventKey }),
         });
         if (!built.ok) throw new Error(`${eventKey} round ${String(round)}: the tab's input builder refused (${built.reason})`);

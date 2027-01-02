@@ -1,5 +1,5 @@
 /** The teams artifact fetcher. */
-import { artifactKey, TeamsArtifactSchema, type TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { artifactKey, TeamsArtifactSchema, type TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { markArtifactParsed } from "../perfMarks.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";

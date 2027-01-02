@@ -7,17 +7,18 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useIsMobile } from "@/lib/breakpoints";
 import { useAlgorithmVersion } from "@/components/ribbon/AlgorithmSelect";
 import { teamsQueryOptions } from "@/lib/api/teams";
-import { isRealTeamKey } from "@/lib/teamKey";
+import { searchIndexQueryOptions } from "@/lib/api/searchIndex";
+import { isRealTeamKey } from "../../../../../packages/client/teamKey";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { buildSearchResults, type EventMatch, type TeamMatch } from "@/lib/search-index";
 import { markSearchKeystroke, markSearchResultsRendered, measureSearchKeystrokeToRender } from "@/lib/perfMarks";
 import { DEFAULT_EVENT_TAB, type YearChangeableSearch } from "@/lib/searchParams";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /**
  * As in `Ribbon.tsx`: mounted on every route with varying targets, so a narrow
@@ -68,9 +69,9 @@ function EventResultItem({ event, onSelect }: { event: EventMatch; onSelect: () 
       </span>
       {/* A null week has no chip. */}
       {event.week !== null && (
-        <Badge variant="secondary" className="shrink-0">
+        <StatusChip tone="neutral" className="shrink-0">
           Week {event.week}
-        </Badge>
+        </StatusChip>
       )}
     </CommandItem>
   );
@@ -141,9 +142,11 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
   const [interacted, setInteracted] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // Enable the artifact this route already holds (deduped by query key). The other
-  // waits for focus or typing.
-  const teamsEnabled = version !== undefined && (isTeamsPage || interacted);
+  // Team names come from the small search index, fetched on focus or typing. The Teams page
+  // already holds the whole list (deduped by query key), so there it is used as it is. A season
+  // with no index falls back to the list.
+  const indexQuery = useQuery({ ...searchIndexQueryOptions(search.year), enabled: interacted && !isTeamsPage });
+  const teamsEnabled = version !== undefined && (isTeamsPage || (interacted && (indexQuery.data === null || indexQuery.isError)));
   const eventsEnabled = version !== undefined && (isEventsPage || interacted);
 
   const teamsQuery = useQuery({
@@ -161,12 +164,12 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
     () =>
       buildSearchResults({
         // Same real team rule as the Teams table: no nameless offseason B teams.
-        teams: (teamsQuery.data?.teams ?? []).filter((team) => isRealTeamKey(team.teamKey)),
+        teams: (teamsQuery.data?.teams ?? indexQuery.data ?? []).filter((team) => isRealTeamKey(team.teamKey)),
         events: eventsQuery.data?.events ?? [],
         query,
         eventsStatus,
       }),
-    [teamsQuery.data, eventsQuery.data, query, eventsStatus],
+    [teamsQuery.data, indexQuery.data, eventsQuery.data, query, eventsStatus],
   );
 
   // Keystroke latency: marks the end once results commit, for a measurement script.
@@ -227,7 +230,7 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
           // On a phone, a button opening a dialog: an inline dropdown would sit under the keyboard.
           <button
             type="button"
-            className={`flex h-11 items-center gap-[var(--spacing-sm)] rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] text-left text-sm text-[var(--color-text-muted)] ${className ?? "w-64"}`}
+            className={`flex h-11 items-center gap-[var(--spacing-sm)] rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] text-left text-role-body text-[var(--color-text-muted)] ${className ?? "w-64"}`}
             onClick={() => setDialogOpen(true)}
           >
             <SearchIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -261,7 +264,7 @@ export function SearchBox({ tone = "page", className }: SearchBoxProps = {}) {
     tone === "ribbon"
       ? // `h-9` and `py-0` collapse `Command`'s own base `p-1`'s vertical
         // component to 0, leaving the `h-full` from `INPUT_GROUP_SEAM_FIX` to fill.
-        `h-9 py-0 overflow-visible rounded-md border border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[var(--ribbon-ink)] [&_input]:h-full [&_input]:text-[15px] [&_input]:text-[var(--ribbon-ink)] [&_input]:placeholder:text-[var(--ribbon-ink-muted)] ${INPUT_GROUP_SEAM_FIX}`
+        `h-9 py-0 overflow-visible rounded-md border border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[var(--ribbon-ink)] [&_input]:h-full [&_input]:text-[length:var(--type-lead)] [&_input]:text-[var(--ribbon-ink)] [&_input]:placeholder:text-[var(--ribbon-ink-muted)] ${INPUT_GROUP_SEAM_FIX}`
       : // `h-11`: an explicit height is required because `h-full` on a
         // still auto height root has nothing to resolve against.
         `h-11 py-0 overflow-visible rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] ${INPUT_GROUP_SEAM_FIX}`;

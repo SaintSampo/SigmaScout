@@ -3,13 +3,12 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
 import { ElimsTab, ElimsTabSkeleton } from "./ElimsTab.js";
 import { QualsTab, QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
-import type { EventMatch, EventUpcomingMatch } from "./eventMatchAxis.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventMatch, EventUpcomingMatch } from "../../../../../packages/client/eventMatchRows.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
- * ElimsTab.test.tsx (07-13-PLAN.md) — 07-VALIDATION.md's Wave 0 EVNT-06 test
- * file. Task 1 covers filtering, ordering, the D-13 merge, the D-12 per-tab
- * domain, the bonus-RP negative and the tab's structure. Task 2 adds the
+ * ElimsTab's coverage: filtering, ordering, the played/upcoming merge, the
+ * per-tab domain, the bonus-RP negative, the tab's structure, the
  * empty state, adjacency/boundary cases and the anti-drift comparison
  * against QualsTab. Fixtures are hand-written `EventArtifact`-shaped object
  * literals, mirroring `QualsTab.test.tsx`'s own factory pattern — never a
@@ -48,7 +47,7 @@ function makeUpcomingMatch(overrides: Record<string, unknown> = {}): EventUpcomi
     pRedWin: 0.55,
     predictedRedScore: 115,
     predictedBlueScore: 105,
-    // Quick task 260913-g66: an upcoming SPR row carries the published Match
+    // An upcoming SPR row carries the published Match
     // Band too, under the renamed keys.
     redMatchBandVariance: 144,
     blueMatchBandVariance: 169,
@@ -151,7 +150,7 @@ describe("Ordering", () => {
   });
 
   /**
-   * The measured `2022ilpe` shape (07-13-PLAN.md `measured_ground_truth`):
+   * The measured `2022ilpe` shape:
    * played `qf1m1 qf2m1 qf3m1 qf4m1 qf1m2 qf2m2 qf3m2 qf4m2 qf3m3 sf1m1
    * sf2m1 sf1m2 sf2m2 f1m1 f1m2` and upcoming `qf2m3 qf4m3 sf2m3`, merging
    * to the 18-row sequence below with the three upcoming rows interleaved
@@ -321,7 +320,7 @@ describe("Bonus-RP dots — the tab's defining negative", () => {
   });
 });
 
-describe("Playoff rows render whenever they exist (quick task 261004-uyc)", () => {
+describe("Playoff rows render whenever they exist", () => {
   it("an artifact with semifinal rows in upcoming and no alliances key renders the elims table with those rows", () => {
     const upcoming = [
       makeUpcomingMatch({ matchKey: "sf1m1", compLevel: "sf", setNumber: 1, matchNumber: 1 }),

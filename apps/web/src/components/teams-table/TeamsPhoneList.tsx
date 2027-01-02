@@ -4,7 +4,7 @@ import { Surface } from "@/components/kit/Surface";
 import { formatRating, formatRatingNumber } from "@/lib/formatRating";
 import { TOTAL_KEY } from "@/lib/metricKeys";
 import { metricDisplayLabel } from "@/lib/metricLabels";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { isRosterOnlySeason } from "@/lib/seasonGame";
 import { EVENT_COUNT_SORT_KEY, WIN_RATE_SORT_KEY, type TeamRow } from "./rowModel.js";
 
@@ -86,12 +86,12 @@ export function TeamsPhoneList({
                   data-testid="teams-phone-row"
                   className={`grid min-h-[56px] ${grid} items-center gap-x-[var(--spacing-sm)] px-[var(--spacing-md)] py-[var(--spacing-sm)]`}
                 >
-                  {!rosterOnly && <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">{row.rank}</span>}
+                  {!rosterOnly && <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">{row.rank}</span>}
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">
                       <span className="font-semibold tabular-nums">{row.teamNumber}</span> <span className="text-[var(--color-text-muted)]">{row.nickname}</span>
                     </span>
-                    <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                    <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">
                       {rosterOnly ? (
                         `${row.eventCount ?? 0} ${row.eventCount === 1 ? "event" : "events"}`
                       ) : (

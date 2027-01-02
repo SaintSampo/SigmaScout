@@ -9,14 +9,20 @@ events and predictions the way Statbotics does, with honest uncertainty: ratings
 ## How it fits together
 
 - `apps/web`: React 19 + Vite + Tailwind 4 single page app on Cloudflare Pages. TanStack Router
-  (URL search params hold all shareable state), TanStack Query, Recharts. It only reads
+  (URL search params hold all shareable state), TanStack Query, charts drawn as plain SVG. It only reads
   precomputed JSON from R2 at `data.sigmascout.org`.
 - `apps/worker`: one Cloudflare Worker. A cron every minute plus a TBA webhook fold new match
   results, keep per team state in D1, and rewrite the affected JSON in R2.
 - `packages/core`: the algorithms (`opr`, `epa`, `spr`), ranking points, district points and Locks.
+- `packages/client`: what the browser computes and the scripts replay: the Locks ledger logic
+  (`locks/`) and the simulation inputs and Worker message shapes (`simulation/`). No React.
 - `packages/spr`: the research copy of SPR and its frozen parameters.
-- `packages/ingest`, `packages/corpus`: TBA into a local SQLite corpus (`data/corpus.sqlite`).
-- `packages/harness`: walk forward replay, scoring, and the offline publisher to R2.
+- `packages/wire`: the published file shapes and the logic the Worker and the browser share with
+  the publisher. Nothing in it may need Node.
+- `packages/ingest`: the TBA client and schemas, and the local SQLite corpus
+  (`db.ts`, `data/corpus.sqlite`).
+- `packages/harness`: offline only. Walk forward replay, scoring, and the publishers to R2
+  (`publish.ts` for seasons, `publishDistricts.ts` for districts).
 - `scripts/`: operations (publish, prune, rebaseline), verification, and backtests.
 
 Published algorithm ids are `opr`, `epa` and `spr`. SPR is the premier algorithm.
@@ -25,8 +31,11 @@ Published algorithm ids are `opr`, `epa` and `spr`. SPR is the premier algorithm
 
 - `pnpm test` and `pnpm typecheck` from the repo root. Also run `pnpm --filter web typecheck`:
   the root typecheck does not cover `apps/web`.
+- `pnpm test:corpus` runs the Locks walks and pricing replays that need the local corpus and local district
+  artifacts. `pnpm test` skips them. It takes about 30 minutes; run it after a Locks change.
 - `pnpm --filter web dev` / `build` for the site. Pushing to `main` deploys it.
-- `pnpm worker:deploy` deploys the Worker. This is manual.
+- A push to `main` that touches the Worker deploys it from CI, unless an algorithm version
+  changed. Then the deploy is part of `pnpm rebaseline`. `pnpm worker:deploy` does it by hand.
 - `pnpm ingest`, `pnpm publish:seasons`, `pnpm rebaseline` for the offline pipeline.
 - After every push, check CI with `gh run list`.
 
@@ -44,6 +53,8 @@ data a number is reported on.
 - Ship a model change only when winner accuracy and Brier both improve.
 - Any change to published numbers ships under a new algorithm version.
 - Improve the model itself. Never blend or ensemble EPA with SPR.
+- Never give a model more hidden structure than its observations can pin down. An earlier
+  per team model with four hidden parts collapsed because it only ever saw alliance scores.
 - Closed, do not propose again: gradient boosted models, elimination match weighting, the PCM
   model, further BPR tuning, folding matches in the browser.
 

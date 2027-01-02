@@ -2,18 +2,15 @@ import { test, expect } from "@playwright/test";
 import { openSimulationTab, runSimulation, selectStartMatch, SIMULATION_TEST_IDS } from "./support/simulation.js";
 
 /**
- * S3's 78-team render and performance evidence at `2023cur`, across both
- * widths, and (added by Task 2) S1's 134-row picker nested-scroll evidence
- * at `2022oncmp` with the `2024wvrox` offseason control (08-15-PLAN.md).
+ * S3's largest-roster render and performance evidence, across both
+ * widths, and S1's start-match picker evidence at the largest slate, with
+ * the `2024wvrox` offseason control.
  *
  * Runs against the LOCAL origin only (`local-phone-390`'s `testMatch`,
- * `playwright.config.ts`) — this is unshipped Phase 8 code, so only a
- * local-origin project can be green at execution time, reading real
- * published R2 bytes through `vite.config.ts`'s `preview.proxy['/v1']`
- * (PD-04). No selector in this file is invented: every literal is read out
- * of shipped source and paired with a grep proving it appears verbatim in
- * the component that renders it (this plan's Task 1/Task 2 acceptance
- * criteria).
+ * `playwright.config.ts`), reading real
+ * published R2 bytes through `vite.config.ts`'s `preview.proxy['/v1']`.
+ * No selector in this file is invented: every literal is read out
+ * of shipped source.
  */
 
 /**
@@ -38,7 +35,7 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
     await page.setViewportSize({ width: 1440, height: 900 });
     await openSimulationTab(page, S3_EVENT_KEY);
     // Start match 1 simulates every one of the event's 125
-    // qualification matches — the phase's genuine worst case.
+    // qualification matches — the genuine worst case.
     await selectStartMatch(page, 0);
     const elapsedMs = await runSimulation(page);
 
@@ -46,20 +43,18 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
     await expect(rows.first()).toBeVisible();
     expect(await rows.count(), "the rank-distribution table must render exactly one row per event team").toBe(S3_TEAM_COUNT);
 
-    // Exactly ONE rank axis element in the whole table — a per-row scale is
-    // the shape sketch 005 had rejected on sight.
+    // Exactly ONE rank axis element in the whole table, never a per-row scale.
     expect(await page.getByTestId("rank-axis-ticks").count()).toBe(1);
 
     // The measured slot pitch — the plot's rendered width divided by the
-    // team count — within a 0.5px tolerance of PLOT_W / teamCount, turning
-    // UI-SPEC's stated "~6px per rank position" into a measurement.
+    // team count — within a 0.5px tolerance of PLOT_W / teamCount.
     const firstPlot = page.locator('[data-testid^="rank-plot-"]').first();
     const plotBox = await firstPlot.boundingBox();
     if (plotBox === null) throw new Error("rank plot cell has no bounding box");
     const measuredPitch = plotBox.width / S3_TEAM_COUNT;
     const expectedPitch = PLOT_W / S3_TEAM_COUNT;
     expect(measuredPitch, `measured slot pitch ${measuredPitch}px must not fall under the designed floor ${expectedPitch}px`).toBeGreaterThanOrEqual(expectedPitch - 0.5);
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
+    // eslint-disable-next-line no-console -- printed so the measured figure can be recorded.
     console.log(`[simulation-tab] measured slot pitch at ${S3_TEAM_COUNT} teams: ${measuredPitch.toFixed(2)}px (PLOT_W/N = ${expectedPitch.toFixed(2)}px)`);
 
     let maxDistinctBarPositions = 0;
@@ -98,18 +93,17 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
 
     expect(maxDistinctBarPositions, "at least one row must show five or more distinct bar positions, proving the table shows distributions rather than identical blocks").toBeGreaterThanOrEqual(5);
 
-    // D-05's prohibition made observable: no rank cell ever renders a
-    // plus-or-minus glyph. U+00B1.
+    // No rank cell ever renders a plus-or-minus glyph. U+00B1.
     const tableText = (await page.locator('[data-testid="rank-distribution-table-scroll"]').innerText()).trim();
     expect(tableText).not.toContain("±");
 
     expect(elapsedMs, `measured elapsed ${elapsedMs}ms must clear a generous ceiling — only a real hang or a pathological regression trips this`).toBeLessThan(60_000);
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's SC-2 obligation, complementing 08-13's representative capture.
+    // eslint-disable-next-line no-console -- printed so the measurement can be recorded.
     console.log(`[simulation-tab] worst-case measurement: event=${S3_EVENT_KEY} teamCount=${S3_TEAM_COUNT} remainingMatches=${S3_REMAINING_MATCHES} elapsedMs=${elapsedMs}`);
 
     const shot = testInfo.outputPath(`simulation-tab-${S3_EVENT_KEY}-${S3_TEAM_COUNT}-rows-desktop.png`);
     await page.screenshot({ path: shot, fullPage: true });
-    // eslint-disable-next-line no-console -- Task 4's checkpoint names this exact path for the human judgement call.
+    // eslint-disable-next-line no-console -- printed so a person can open the screenshot and judge it.
     console.log(`[simulation-tab] desktop screenshot: ${shot}`);
   });
 
@@ -138,12 +132,12 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
     expect(plotBox.width / S3_TEAM_COUNT, "each rank slot must keep at least 1.5px at phone width").toBeGreaterThanOrEqual(1.5);
 
     expect(elapsedMs).toBeLessThan(60_000);
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's SC-2 obligation.
+    // eslint-disable-next-line no-console -- printed so the measurement can be recorded.
     console.log(`[simulation-tab] worst-case measurement (390px): event=${S3_EVENT_KEY} teamCount=${S3_TEAM_COUNT} remainingMatches=${S3_REMAINING_MATCHES} elapsedMs=${elapsedMs}`);
 
     const shot = testInfo.outputPath(`simulation-tab-${S3_EVENT_KEY}-${S3_TEAM_COUNT}-rows-phone.png`);
     await page.screenshot({ path: shot, fullPage: true });
-    // eslint-disable-next-line no-console -- Task 4's checkpoint names this exact path for the human judgement call.
+    // eslint-disable-next-line no-console -- printed so a person can open the screenshot and judge it.
     console.log(`[simulation-tab] phone screenshot: ${shot}`);
   });
 });
@@ -154,8 +148,7 @@ test.describe("S3 — the rank-distribution table at its largest real roster (20
  * no row list to overflow: the facts worth pinning are that both controls span
  * the whole slate and that the panel never pushes the page sideways at 390px.
  * The target is the 2026 season's largest slate. It was chosen when the
- * simulation sidecars existed from 2026 on; every season has them since quick
- * task 261005-kzs.
+ * simulation sidecars existed from 2026 on; every season has them now.
  */
 const S1_EVENT_KEY = "2026mrcmp";
 const S1_MATCH_COUNT = 132;
@@ -186,9 +179,8 @@ const S1_CONTROL_EVENT_KEY = "2024wvrox";
 const SIMULATION_UNAVAILABLE_HEADING = "Rank simulation isn't available for this event";
 
 test.describe("S1 offseason — 2024wvrox, the largest qualification slate in the corpus (135 rows), renders a picker and not the unavailable state", () => {
-  // Offseason (TBA event type 99) became a base tier RP event in quick task 261004-uyc, so the RP
-  // algorithm now emits pmfs here and hasSimulatableRankInputs is true. This case was the control
-  // for the opposite claim; it is expected GREEN only after the republish that ships spr 10.0.0.
+  // Offseason (TBA event type 99) is a base tier RP event, so the RP
+  // algorithm emits pmfs here and hasSimulatableRankInputs is true.
   test("the event-type gate, made legible: TBA event type 99 is in EVENT_TYPE_TIERS, so the RP algorithm emits pmfs here, so hasSimulatableRankInputs is true and a picker renders instead of the unavailable branch", async ({ page }) => {
     await page.goto(`/event/${S1_CONTROL_EVENT_KEY}?algorithm=spr&tab=simulation`, { waitUntil: "networkidle" });
     await expect(page.getByText(SIMULATION_UNAVAILABLE_HEADING)).toHaveCount(0);

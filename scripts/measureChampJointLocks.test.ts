@@ -10,10 +10,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import { jointLockBound } from "../packages/core/districts/champJointLock.js";
-import type { BracketSourceEvent } from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { bracketFromCorpus, bracketsFromCorpus, championshipStops, CORPUS_PATH, dcmpStops, statusesAtChampionshipStop, statusesAtStop, sweepJoint } from "./measureChampJointLocks.js";
 
 const FNC_PATH = "data/local-publish/districts/v1__district__2026fnc.json";
@@ -84,7 +84,7 @@ function fncBracket(): BracketSourceEvent {
   };
 }
 
-describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
+describe("measureChampJointLocks: the FNC 2026 pins", () => {
   if (!FNC_AVAILABLE) {
     it.skip(`skipped: ${FNC_PATH} is absent (gitignored local publish output)`, () => {});
     return;
@@ -99,7 +99,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
   };
   const finalStatus = new Map(artifact.teams.map((team) => [team.teamKey, team.champLock.status] as const));
 
-  it("builds every stop of D4", () => {
+  it("builds every DCMP stop", () => {
     expect(stops.map((stop) => stop.label)).toEqual([
       "Alliances final",
       "Round 1",
@@ -167,7 +167,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
     }
   });
 
-  it("the sweep's stop records carry the secured minimums in floors and the headers checked, and the artifact as published breaks nothing (quick task 261012-mw2)", () => {
+  it("the sweep's stop records carry the secured minimums in floors and the headers checked, and the artifact as published breaks nothing", () => {
     const sweep = sweepJoint(artifact, bracket);
     expect(sweep.violations).toEqual([]);
     // A secured minimum counts only where the Playoffs are open with no exact settled value: none before
@@ -184,7 +184,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
     ]);
   });
 
-  it("creditAbovePaid bites: with frc4561 paid 30 on a copy of the artifact, the sweep reports its secured minimum above the payment at six stops (quick task 261012-mw2)", () => {
+  it("creditAbovePaid bites: with frc4561 paid 30 on a copy of the artifact, the sweep reports its secured minimum above the payment at six stops", () => {
     // An in memory copy with frc4561's championship playoff points lowered from 90 to 30, below what the rows
     // secure from Round 2 on (39 after sf8, 60 after sf11, 90 after the Finals).
     const dcmpKey = "2026nccmp";
@@ -230,7 +230,7 @@ describe("measureChampJointLocks: the FNC 2026 pins (D5)", () => {
 const KT3_PATHS = ["fim", "ne", "ca"].map((district) => `data/local-publish/districts/v1__district__2026${district}.json`);
 const KT3_AVAILABLE = KT3_PATHS.every((path) => existsSync(path)) && existsSync(CORPUS_PATH);
 
-describe("measureChampJointLocks: the FIM, NE and CA 2026 pins (261009-kt3, D7)", () => {
+describe("measureChampJointLocks: the FIM, NE and CA 2026 pins", () => {
   if (!KT3_AVAILABLE) {
     it.skip(`skipped: the 2026 fim, ne or ca district artifact or ${CORPUS_PATH} is absent (gitignored local data)`, () => {});
     return;
@@ -250,7 +250,7 @@ describe("measureChampJointLocks: the FIM, NE and CA 2026 pins (261009-kt3, D7)"
     db.close();
   }
 
-  it("the 2026nccmp rows written out for the FNC pins are the corpus rows: the lists, each side's three robots and the winner, match for match (quick task 261012-mw2)", () => {
+  it("the 2026nccmp rows written out for the FNC pins are the corpus rows: the lists, each side's three robots and the winner, match for match", () => {
     if (fncCorpusBracket === undefined) throw new Error("no corpus bracket for 2026nccmp");
     const shape = (bracket: BracketSourceEvent) => ({
       alliances: (bracket.alliances ?? []).map((alliance) => ({ allianceNumber: alliance.allianceNumber, picks: [...alliance.picks] })),
@@ -338,7 +338,7 @@ describe("measureChampJointLocks: the FIM, NE and CA 2026 pins (261009-kt3, D7)"
     });
   }
 
-  it("D3: at FIM 2026 Divisions final, every team with a finals row has its finals points out of its floor (frc27 at 445 minus 90)", () => {
+  it("at FIM 2026 Divisions final, every team with a finals row has its finals points out of its floor (frc27 at 445 minus 90)", () => {
     const { artifact, brackets } = loaded.get("fim")!;
     const stop = championshipStops(artifact, brackets).find((entry) => entry.label === "Divisions final, finals not started")!;
     const model = statusesAtChampionshipStop(artifact, stop, brackets, false);

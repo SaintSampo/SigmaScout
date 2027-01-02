@@ -291,7 +291,7 @@ describe("RpMomentsAccumulator — beliefsByTeam/fromBeliefs, the live Worker's 
  * Candidate R items 1 to 4. Every expected value is computed here from the
  * observation lists, never by calling into the module under test.
  */
-describe("RpMomentsAccumulator rpColdPrior (260928-n6i-PREREG.md)", () => {
+describe("RpMomentsAccumulator rpColdPrior", () => {
   const BLUE = ["frc4", "frc5", "frc6"];
   const COLD = ["frc900", "frc901", "frc902"];
 

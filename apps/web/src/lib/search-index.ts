@@ -4,9 +4,10 @@
  * and `includes`. Compare with `toLowerCase`, never locale aware methods, so
  * results do not vary by browser or OS locale.
  */
-import type { EventsArtifact, TeamsArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { EventsArtifact, TeamsArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
-export type SearchTeamRow = TeamsArtifact["teams"][number];
+/** What a team match reads. Both the teams list and the search index supply it. */
+export type SearchTeamRow = Pick<TeamsArtifact["teams"][number], "teamKey" | "teamNumber" | "nickname">;
 
 export type SearchEventRow = EventsArtifact["events"][number];
 

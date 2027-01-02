@@ -1,29 +1,24 @@
 /**
- * The counted live standings, moved into the tick by quick task 260923-3w7.
+ * The counted live standings, which the tick computes.
  *
- * This file is `apps/web/src/lib/liveStandings.test.ts` (260921-q2s) carried
- * over: the same cases, the same hand-computed expectations, against the same
- * arithmetic in its new home. Two things changed with the move and nothing
- * else did:
+ * The cases carry hand-computed expectations. Two things shape them:
  *
- *   - the `artifact.live !== undefined` trigger is gone (nothing emits a `live`
- *     block since 260923-3w6), so the cases that pinned it are replaced by the
- *     structural trigger this module actually has: a played qualification row;
- *   - the browser fixtures parsed through `EventArtifactSchema`; here the
- *     inputs are plain objects, because this module takes the narrow row shapes
- *     it reads and never a whole artifact.
+ *   - the trigger is structural: a played qualification row. Nothing emits a
+ *     `live` block to key on;
+ *   - the inputs are plain objects, because this module takes the narrow row
+ *     shapes it reads and never a whole artifact.
  *
  * The final describe pins the wiring in `mergeEventArtifact`, which is the only
  * caller.
  */
 import { describe, expect, it } from "vitest";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventArtifact } from "../../../packages/wire/pageArtifacts.js";
 import { mergeEventArtifact } from "../src/artifactMerge.js";
 import { deriveEventStandings, withCountedStandings, type StandingsMatchRow, type StandingsTeamRow } from "../src/liveStandings.js";
 
 // The season win and tie points the artifact publishes. The counted standings no
-// longer read them (quick task 261004-uyc), but the merge fixture carries them to
+// longer read them, but the merge fixture carries them to
 // prove that: the counted rp must not move with them.
 const RP_OUTCOME_RP = { win: 2, tie: 1 };
 
@@ -42,8 +37,8 @@ function team(teamKey: string, overrides: Partial<StandingsTeamRow> = {}): Stand
 describe("deriveEventStandings — the counted tally", () => {
   // A played row's `actualRedRp` / `actualBlueRp` are TBA's reported ranking
   // points for the match, the alliance's TOTAL (win or tie points and bonuses
-  // included). The tally credits that value once and adds nothing to it (quick
-  // task 261004-uyc; before it the season's win points were added on top).
+  // included). The tally credits that value once and adds nothing to it:
+  // adding the season's win points on top would count them twice.
 
   it("three played qualification rows yield exact win/loss/tie counts and rp averages, ranked descending, unaffected by a playoff row", () => {
     const result = deriveEventStandings({
@@ -240,7 +235,7 @@ describe("mergeEventArtifact wiring", () => {
       // The standings are deliberately WRONG for these rows: a stale rank is
       // exactly what the tick corrects, while the artifact carries the tick
       // counted marker. Without the marker the same rows are TBA's own and are
-      // never counted over (quick task 261004-uyc), which the case below pins.
+      // never counted over, which the case below pins.
       ...(marker ? { standings: { source: "tick-counted", ranked: true } } : {}),
       teams: [
         { teamKey: "frc1", teamNumber: 1, nickname: "One", metrics: {}, rank: 1, record: { wins: 9, losses: 9, ties: 9 }, rp: 99 },
@@ -275,7 +270,7 @@ describe("mergeEventArtifact wiring", () => {
     ]);
   });
 
-  it("rows carrying TBA's ranks and no marker are returned unchanged: a count never overwrites official standings (quick task 261004-uyc)", () => {
+  it("rows carrying TBA's ranks and no marker are returned unchanged: a count never overwrites official standings", () => {
     const existing = existingArtifact(false);
     const merged = mergeEventArtifact({
       existing,

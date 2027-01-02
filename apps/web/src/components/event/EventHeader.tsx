@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/kit/PageHeader";
 import { hasOutOfBandWeek } from "@/components/events-list/filterModel.js";
 import { isValidEventKey } from "../../lib/eventKey.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /** A literal origin, so no event key can change the scheme or host. */
 export const TBA_EVENT_URL_PREFIX = "https://www.thebluealliance.com/event/";

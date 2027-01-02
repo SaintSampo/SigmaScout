@@ -1,6 +1,6 @@
 /**
- * Route-level coverage for `/methodology/acknowledgments` (quick task
- * 260905-tor). Builds a small, self-contained route tree the same way
+ * Route-level coverage for `/methodology/acknowledgments`.
+ * Builds a small, self-contained route tree the same way
  * `methodology.vpr.test.tsx`/`methodology.index.test.tsx` do — the REAL
  * exported `Route` object from `methodology.acknowledgments.tsx` is under
  * test.
@@ -35,7 +35,7 @@ describe("/methodology/acknowledgments", () => {
   });
 
   // Iterates the exported constant — never a hand-typed second copy of the
-  // names/hrefs, per this task's own instruction.
+  // names/hrefs.
   for (const entry of ACKNOWLEDGMENTS_ENTRIES) {
     it(`renders a heading and outbound link for "${entry.name}" pointing at ${entry.href}`, async () => {
       await renderMethodologyAcknowledgments();

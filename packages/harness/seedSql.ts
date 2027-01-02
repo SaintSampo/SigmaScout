@@ -4,8 +4,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { StateRow } from "./stateSnapshot.js";
-import { isReservedEventCursorKey, stateBaselineEventKey } from "./stateBaseline.js";
+import type { StateRow } from "../wire/stateSnapshot.js";
+import { isReservedEventCursorKey, stateBaselineEventKey } from "../wire/stateBaseline.js";
 
 /** `state_json` is arbitrary JSON text, so every string field is escaped. */
 function escapeSqlString(value: string): string {
@@ -125,7 +125,7 @@ export class ReservedEventCursorKeyError extends Error {
   constructor(readonly eventKey: string) {
     super(
       `emitCursorSeedSql: cursor event key "${eventKey}" collides with a reserved event_cursor key ` +
-        `(the tick-meta sentinel or the state-baseline marker prefix, see packages/harness/stateBaseline.ts) — ` +
+        `(the tick-meta sentinel or the state-baseline marker prefix, see packages/wire/stateBaseline.ts) — ` +
         `refusing to emit a row that would clobber scheduler bookkeeping.`
     );
     this.name = "ReservedEventCursorKeyError";
@@ -207,7 +207,7 @@ export function writeSeedCommandsFile(options: WriteSeedCommandsFileOptions): vo
   const { databaseName, seedFiles, out } = options;
   const lines: string[] = [
     "# Applying these files out of order suspends folding rather than corrupting state.",
-    '# See docs/worker-operations.md\'s "Re-baselining" section.',
+    '# See docs/worker-operations.md\'s "Rebaseline / republish" section.',
     ...seedFiles.map((file) => `npx wrangler d1 execute ${databaseName} --remote --env-file .env --file ${file}`),
   ];
   mkdirSync(dirname(out), { recursive: true });

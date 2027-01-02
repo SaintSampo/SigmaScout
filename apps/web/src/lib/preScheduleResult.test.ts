@@ -1,5 +1,5 @@
 /**
- * `decodePreScheduleResult`'s own coverage (quick task 260905-tll Task 5).
+ * `decodePreScheduleResult`'s own coverage.
  *
  * The load-bearing case is the second one: the decoded result is fed to the
  * SHIPPED `buildRankDistributionRows` — the same builder the live client
@@ -12,7 +12,7 @@ import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
   PublishedPreScheduleArtifactSchema,
   type PublishedPreScheduleArtifact,
-} from "../../../../packages/harness/pageArtifacts.js";
+} from "../../../../packages/wire/pageArtifacts.js";
 import { decodePreScheduleResult } from "./preScheduleResult.js";
 import { buildRankDistributionRows } from "../components/event/rankRows.js";
 

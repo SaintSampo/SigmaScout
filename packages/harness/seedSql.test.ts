@@ -1,5 +1,5 @@
 /**
- * Quick task 260920-q75, Task 2: the offline seed's fourth file
+ * The offline seed's fourth file
  * (`emitCursorSeedSql`) and its companion `SEED-COMMANDS.txt` writer
  * (`writeSeedCommandsFile`).
  *
@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emitCursorSeedSql, emitSeedSql, ReservedEventCursorKeyError, writeSeedCommandsFile } from "./seedSql.js";
-import { districtRankingsCursorKey, eventAwardsCursorKey, isReservedEventCursorKey, liveIngestCursorKey } from "./stateBaseline.js";
-import type { StateRow } from "./stateSnapshot.js";
+import { districtRankingsCursorKey, eventAwardsCursorKey, isReservedEventCursorKey, liveIngestCursorKey } from "../wire/stateBaseline.js";
+import type { StateRow } from "../wire/stateSnapshot.js";
 
 type SqliteDb = InstanceType<typeof Database>;
 
@@ -214,7 +214,7 @@ describe("emitCursorSeedSql — reserved-key refusal (fallback: string match, no
     ).toThrow(ReservedEventCursorKeyError);
   });
 
-  // The two phase-10 shapes (plan 10-05): the district pass keeps a district's
+  // The two reserved shapes: the district pass keeps a district's
   // `/district/{key}/rankings` ETag and an event's `/event/{key}/awards` ETag in
   // `event_cursor` under reserved keys. This guard is what stops a seed pass
   // from clobbering either one and sending the next tick a full payload it
@@ -244,7 +244,7 @@ describe("emitCursorSeedSql — reserved-key refusal (fallback: string match, no
   });
 });
 
-describe("emitCursorSeedSql — the live ingest state key (quick task 261004-uyc)", () => {
+describe("emitCursorSeedSql — the live ingest state key", () => {
   it("names the reserved key and is recognised as reserved", () => {
     expect(liveIngestCursorKey("2026vari")).toBe("__live_ingest__:2026vari");
     expect(isReservedEventCursorKey(liveIngestCursorKey("2026vari"))).toBe(true);

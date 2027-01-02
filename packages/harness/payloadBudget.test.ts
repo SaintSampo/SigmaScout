@@ -18,7 +18,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../ingest/db.js";
 import { opr } from "../core/algorithms/opr.js";
 import { buildEventArtifact, buildTeamSeasonArtifact } from "./publish.js";
 import {
@@ -143,7 +143,7 @@ describe("published payload budget", () => {
     }
   });
 
-  it("an asOf section, once a run has written one, carries every family it holds consistently and mirrors AS_OF_BUDGET_MAX_BYTES (quick task 261005-5g0)", () => {
+  it("an asOf section, once a run has written one, carries every family it holds consistently and mirrors AS_OF_BUDGET_MAX_BYTES", () => {
     // Absent until the first publish after the as-of capture landed. A run whose seasons have no played match
     // writes no INDEX or LOG, so a family may be absent; every family present must be consistent.
     if (budget.asOf === undefined) return;
@@ -181,7 +181,7 @@ describe("published payload budget", () => {
     ).toBeLessThan(TEAM_PAGE_ABSOLUTE_MAX_BYTES);
   });
 
-  it("event page (the republish target) stays at or under EVENT_PAGE_ABSOLUTE_MAX_BYTES, reachable in isolation regardless of ledger #11's state", () => {
+  it("event page (the republish target) stays at or under EVENT_PAGE_ABSOLUTE_MAX_BYTES, reachable in isolation", () => {
     const entry = budget.pages.event!;
     expect(
       entry.maxBytes,

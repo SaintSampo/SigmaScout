@@ -1,6 +1,6 @@
 /**
  * `scripts/liveReport.ts`: the pure report core and the CLI's guarded paths
- * (quick task 261004-uyc). No wrangler, no filesystem: the CLI takes its effects
+ *. No wrangler, no filesystem: the CLI takes its effects
  * as an injected `CliIo`.
  */
 import { describe, expect, it } from "vitest";

@@ -43,7 +43,7 @@ describe("resolveYears", () => {
 /**
  * The two PAIRED statistics, pinned on a hand-computed fixture.
  *
- * These are exported so a design-era contrast (quick task 260909-25z) and a
+ * These are exported so a design-era contrast and a
  * 2023-2026 run compute the SAME quantity with the SAME code. That reuse is only
  * worth anything if the quantity itself is pinned, so these cases fix what the
  * numerator and denominator of each statistic actually contain — in particular

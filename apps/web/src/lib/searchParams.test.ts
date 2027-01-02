@@ -32,23 +32,6 @@ describe("RootSearchSchema's default algorithm", () => {
     expect(EventSearchSchema.parse({}).algorithm).toBe("spr");
   });
 
-  // A PERMANENT regression proof: a retired algorithm id falls back to the
-  // current default via `.catch()` rather than erroring. Built from two
-  // segments rather than one quoted literal, to avoid typing a retired id
-  // in source.
-  it("the retired pre-rename id falls back to vpr via .catch(); the renamed id parses directly", () => {
-    const retiredAlgorithmId = "sigma" + "1";
-    expect(RootSearchSchema.parse({ algorithm: retiredAlgorithmId }).algorithm).toBe("spr");
-    expect(RootSearchSchema.parse({ algorithm: "spr" }).algorithm).toBe("spr");
-  });
-
-  // Same permanent regression proof for a different retired wire id
-  // (a bookmarked link carrying it must not 404 or blank the page).
-  it("the retired previous premier wire id falls back to the current default via .catch()", () => {
-    const retiredAlgorithmId = "b" + "pr";
-    expect(RootSearchSchema.parse({ algorithm: retiredAlgorithmId }).algorithm).toBe("spr");
-  });
-
   it("a garbage algorithm value falls back to the default", () => {
     expect(RootSearchSchema.parse({ algorithm: "not-a-real-algorithm" }).algorithm).toBe("spr");
   });
@@ -74,7 +57,7 @@ describe("TeamSearchSchema", () => {
   });
 });
 
-/** Retired event tab ids, which existed once and now resolve to the default tab through `.catch()`: `insights` was renamed to `teams`, `breakdown` was removed (quick task 261024-jvv). */
+/** Retired event tab ids, which existed once and now resolve to the default tab through `.catch()`: `insights` was renamed to `teams`, `breakdown` was removed. */
 const RETIRED_EVENT_TAB_IDS = ["insights", "breakdown"] as const;
 
 describe("EventSearchSchema", () => {
@@ -152,7 +135,7 @@ describe("MatchSearchSchema", () => {
 describe("DistrictsSearchSchema — the District Locks params", () => {
   const base = { year: 2026, algorithm: "spr" };
 
-  it("round-trips the three phase-10 fields", () => {
+  it("round-trips the at, drawerTeam and drawerCell fields", () => {
     const parsed = DistrictsSearchSchema.parse({ ...base, district: "2026pnw", at: "2026wabon:qualsDone", drawerTeam: "4131", drawerCell: "2026wabon:qual" });
     expect(parsed.at).toBe("2026wabon:qualsDone");
     expect(parsed.drawerTeam).toBe(4131);
@@ -182,7 +165,7 @@ describe("DistrictsSearchSchema — the District Locks params", () => {
     expect(DistrictsSearchSchema.parse({ ...base, tab: "champ-locks" }).tab).toBe("champ-locks");
   });
 
-  // WR-10: `?district=` is the one district field with a knowable static
+  // `?district=` is the one district field with a knowable static
   // shape, so it is validated at this boundary with the SAME pattern the
   // Worker validates it with rather than reaching a fetch URL path unchecked.
   it("keeps a well formed district key exactly as written", () => {

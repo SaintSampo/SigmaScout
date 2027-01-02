@@ -35,7 +35,7 @@ function RangeGraphic() {
       <div role="img" aria-label={SPR_RANGE_LABEL} className={`${TRACK_CLASS} h-[18px]`}>
         <Band top={2} from={at(rating - sigma)} to={at(rating + sigma)} soft="var(--loser-ink)" ink="var(--color-text-primary)" />
       </div>
-      <div aria-hidden="true" className="relative h-4 text-[12px] tabular-nums text-[var(--color-text-muted)]">
+      <div aria-hidden="true" className="relative h-4 text-role-caption tabular-nums text-[var(--color-text-muted)]">
         {[rating - sigma, rating, rating + sigma].map((value) => (
           <span key={value} className={`absolute -translate-x-1/2 ${value === rating ? "font-semibold text-[var(--color-text-primary)]" : ""}`} style={{ left: `${at(value)}%` }}>
             {value}
@@ -50,7 +50,7 @@ function MatchBandsGraphic() {
   return (
     <figure data-testid="spr-match-bands" className={`${GRAPHIC_CLASS} flex flex-col gap-[var(--spacing-xs)]`}>
       <Surface className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[var(--spacing-sm)] p-[var(--spacing-md)]">
-        <div aria-hidden="true" className="flex flex-col text-[12px] font-semibold leading-[15px]">
+        <div aria-hidden="true" className="flex flex-col text-[length:var(--type-label)] font-semibold leading-[15px]">
           <span style={{ color: "var(--alliance-red)" }}>{SPR_MATCH_BANDS.red}</span>
           <span style={{ color: "var(--alliance-blue)" }}>{SPR_MATCH_BANDS.blue}</span>
         </div>
@@ -59,7 +59,7 @@ function MatchBandsGraphic() {
           <Band top={17} from={38} to={80} soft="var(--alliance-blue-soft)" ink="var(--alliance-blue)" />
         </div>
       </Surface>
-      <figcaption className="text-[13px] text-[var(--color-text-muted)]">{SPR_MATCH_BANDS.caption}</figcaption>
+      <figcaption className="text-role-small text-[var(--color-text-muted)]">{SPR_MATCH_BANDS.caption}</figcaption>
     </figure>
   );
 }

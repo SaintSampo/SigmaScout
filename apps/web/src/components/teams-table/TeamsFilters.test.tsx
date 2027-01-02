@@ -1,5 +1,5 @@
 /**
- * Quick task 260905-ttv, Task 2's own listed test coverage: three labelled
+ * `TeamsFilters` coverage: three labelled
  * selects render with an "All ..." option each; choosing a value/choosing
  * "All" reports the expected patch; district options display through
  * `districtDisplayName`; a dimension with zero options renders disabled;

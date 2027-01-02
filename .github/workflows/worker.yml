@@ -1,0 +1,66 @@
+name: Deploy the Worker
+
+# Deploys the live Worker when its code changes on main: tests, then D1 migrations, then the
+# deploy. It steps aside when the commit changes an algorithm version, because that deploy has
+# to be followed by a republish and a seed, which is `pnpm rebaseline` on the owner's machine.
+#
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit and D1: Edit) and
+# CLOUDFLARE_ACCOUNT_ID. The token the Pages deploy uses may not carry those two permissions.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/worker/**"
+      - "packages/core/**"
+      - "packages/wire/**"
+      - "packages/ingest/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, in push order. Never cancel one that is part way through.
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter worker typecheck
+      - run: npx vitest run apps/worker
+
+      - name: May CI deploy this commit?
+        id: gate
+        run: npx tsx scripts/workerDeployGate.ts
+
+      # Migrations first: a Worker that reads a table it does not have fails every minute.
+      - name: Apply D1 migrations
+        if: steps.gate.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/worker
+          command: d1 migrations apply sigmascout-state --remote
+
+      - name: Deploy
+        if: steps.gate.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/worker
+          command: deploy

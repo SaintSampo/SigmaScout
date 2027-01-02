@@ -3,7 +3,7 @@ import { PICK_POSITION_COUNTS } from "./pickPositionTables.js";
 
 const sum = (a: readonly number[]) => a.reduce((x, y) => x + y, 0);
 
-describe("PICK_POSITION_COUNTS, the weighted pick draft's tables (quick task 261014-ol6)", () => {
+describe("PICK_POSITION_COUNTS, the weighted pick draft's tables", () => {
   it("is walk forward: every season's table ends the season before it", () => {
     for (const [season, table] of Object.entries(PICK_POSITION_COUNTS)) {
       expect(table.seasonsTo).toBe(Number(season) - 1);
@@ -11,8 +11,8 @@ describe("PICK_POSITION_COUNTS, the weighted pick draft's tables (quick task 261
     }
   });
 
-  it("holds the turns quick task 261014-mji scored, season by season", () => {
-    // Turn counts and position 1 shares as printed by the measurement (261014-mji-SUMMARY.md).
+  it("holds the turns the measurement scored, season by season", () => {
+    // Turn counts and position 1 shares as printed by the measurement.
     const measured: Record<number, [number, number, number]> = {
       2023: [4016, 29.5, 23.0],
       2024: [4896, 31.3, 23.6],

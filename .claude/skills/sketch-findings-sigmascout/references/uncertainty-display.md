@@ -160,7 +160,7 @@ TEAM-05 and the event-page match intervals.
 
 The bands pages draw today do not read those fields. Match rows draw the published Match Band,
 `redMatchBandVariance`/`blueMatchBandVariance` (quick task 260913-g66, SPR only), and the Alliances tab
-builds its band from the same Sigma Score helpers in `packages/harness/sigmaScore.ts`. OPR and EPA
+builds its band from the same Sigma Score helpers in `packages/wire/sigmaScore.ts`. OPR and EPA
 publish neither the own variance nor the Match Band.
 
 ## Open questions
@@ -176,4 +176,3 @@ publish neither the own variance nor the Match Band.
 
 Synthesized from sketches: 001 (findings only — its visual direction was superseded), 003 (winner:
 variant C).
-Source files: `sources/003-alliance-axes/`

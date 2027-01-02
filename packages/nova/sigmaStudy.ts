@@ -13,8 +13,8 @@
  * Usage: npx tsx packages/nova/sigmaStudy.ts design|test [arms.json]
  */
 import { readFileSync } from "node:fs";
-import { SigmaScoreAccumulator } from "../harness/sigmaScore.js";
-import { acrossSigmaBoundary, seasonOwnPopulation } from "../harness/sigmaCarry.js";
+import { SigmaScoreAccumulator } from "../wire/sigmaScore.js";
+import { acrossSigmaBoundary, seasonOwnPopulation } from "../wire/sigmaCarry.js";
 import { DESIGN, HOLDOUT } from "./run.js";
 import { EvenSigma, OwnSigma, type SigmaEstimator, type SigmaObservation, type SigmaOptions } from "./sigma.js";
 import { pearson, spearman } from "./sigmaSim.js";

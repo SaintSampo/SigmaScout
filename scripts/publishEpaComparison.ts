@@ -11,7 +11,7 @@ import {
   EpaComparisonArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EpaComparisonArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/pageArtifacts.js";
 import { putObject } from "../packages/harness/r2Client.js";
 import type { EpaVsStatboticsReport } from "./epaVsStatbotics.js";
 

@@ -9,7 +9,7 @@ import {
   asOfLogKey,
   asOfSeasonKey,
   asOfStartKey,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import {
   AsOfIndexSchema,
   AsOfLogSchema,
@@ -19,7 +19,7 @@ import {
   type AsOfLog,
   type AsOfSeason,
   type AsOfStart,
-} from "../../../../../packages/harness/asOfState.js";
+} from "../../../../../packages/wire/asOfState.js";
 import { artifactUrl } from "../artifactOrigin.js";
 import { seasonFromEventKey } from "../eventKey.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";

@@ -14,7 +14,7 @@ import {
   AlgorithmsManifestSchema,
   type AlgorithmManifestEntry,
   type AlgorithmsManifest,
-} from "../packages/harness/manifestSchemas.js";
+} from "../packages/wire/manifestSchemas.js";
 import { putObject } from "../packages/harness/r2Client.js";
 
 // Constants

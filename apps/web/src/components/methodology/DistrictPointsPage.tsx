@@ -12,7 +12,6 @@ import {
   DISTRICT_LEDGER_HEADINGS,
   DISTRICT_LEDGER_LEAD,
   DISTRICT_LEDGER_LIMITS,
-  PAYOUT_AXIS_MAX,
   PAYOUT_CARDS,
   POINTS_INTRO,
   POINTS_NOTE,
@@ -27,19 +26,11 @@ import {
   STATUS_STRIP_LABEL,
   type ContentChart,
   type DistrictLedgerSectionId,
-  type StatusKind,
 } from "./districtLedgerContent.js";
-import { BarChart, FactCard, Flow } from "./methodologyGraphics.js";
+import { BarChart, Flow } from "./methodologyGraphics.js";
+import { LockStatusChip } from "../districts/LockStatusChip.js";
 
-const NOTE_CLASS = "text-[13px] text-[var(--color-text-muted)]";
-
-/** The Locks pages' own status colours. The two predictions are plain: only a guarantee gets a colour. */
-const STATUS_STYLE: Record<StatusKind, { background: string; color: string }> = {
-  locked: { background: "var(--lock-status-locked-bg)", color: "var(--lock-status-locked-fg)" },
-  inRange: { background: "var(--color-bg-inset)", color: "var(--color-text-primary)" },
-  outOfRange: { background: "var(--color-bg-inset)", color: "var(--color-text-muted)" },
-  lockedOut: { background: "var(--lock-status-eliminated-bg)", color: "var(--lock-status-eliminated-fg)" },
-};
+const NOTE_CLASS = "text-role-small text-[var(--color-text-muted)]";
 
 function Section({ id, children }: { id: DistrictLedgerSectionId; children: ReactNode }) {
   return (
@@ -54,14 +45,6 @@ function Chart({ chart, testId }: { chart: ContentChart; testId?: string }) {
   return <BarChart groups={chart.groups} max={chart.max} caption={chart.caption} testId={testId} />;
 }
 
-function StatusChipLabel({ kind, children }: { kind: StatusKind; children: ReactNode }) {
-  return (
-    <span className="inline-flex w-fit rounded-full px-2 py-0.5 text-[12px] leading-[1.5] font-semibold whitespace-nowrap" style={STATUS_STYLE[kind]}>
-      {children}
-    </span>
-  );
-}
-
 /** A district as a row of teams, best first, with the cutoff between the two predictions. */
 function StatusStrip() {
   return (
@@ -69,7 +52,7 @@ function StatusStrip() {
       {STATUS_STRIP.map((segment) => (
         <div key={segment.kind} className={`flex gap-[3px] ${segment.kind === "outOfRange" ? "border-l-2 border-dashed border-[var(--color-text-primary)] pl-[5px]" : ""}`} style={{ flex: segment.teams }}>
           {Array.from({ length: segment.teams }, (_, index) => (
-            <span key={index} className="h-6 flex-1 rounded-sm" style={{ background: STATUS_STYLE[segment.kind].background, border: `1px solid ${STATUS_STYLE[segment.kind].color}` }} />
+            <LockStatusChip key={index} status={segment.kind} className="h-6 flex-1 rounded-sm! p-0! [&>svg]:hidden" />
           ))}
         </div>
       ))}
@@ -85,26 +68,29 @@ export function DistrictPointsPage() {
 
       <Section id="where-points-come-from">
         <p className="text-role-body">{POINTS_INTRO}</p>
-        <div className="grid grid-cols-1 gap-[var(--spacing-sm)] md:grid-cols-2" data-testid="district-points-payouts">
-          {PAYOUT_CARDS.map((card) => (
-            <FactCard key={card.title} title={card.title} note={`Checked: ${card.checked}`}>
-              <span className="text-[14px] text-[var(--color-text-muted)]">{card.rule}</span>
-              {card.bars !== undefined && (
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(72px,38%)_24px] items-center gap-x-[var(--spacing-sm)] gap-y-[6px]">
-                  {card.bars.map((bar) => (
-                    <div key={bar.label} className="contents">
-                      <span className="text-[14px] leading-tight">{bar.label}</span>
-                      <span aria-hidden="true" className="h-3 rounded-full bg-[var(--color-bg-inset)]">
-                        <span className="block h-3 rounded-full bg-[var(--loser-ink)]" style={{ width: `${(bar.value / PAYOUT_AXIS_MAX) * 100}%`, minWidth: 3 }} />
-                      </span>
-                      <span className="text-right text-[14px] font-semibold tabular-nums">{bar.display}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </FactCard>
-          ))}
-        </div>
+        <Surface data-testid="district-points-payouts">
+          <dl className="grid grid-cols-1 md:grid-cols-[150px_minmax(0,1fr)_auto]">
+            {PAYOUT_CARDS.map((card) => (
+              <div key={card.title} className="grid grid-cols-subgrid gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)] border-t border-[var(--color-border)] p-[var(--spacing-md)] first:border-t-0 md:col-span-3 md:items-baseline md:py-[var(--spacing-sm)]">
+                <dt className="font-semibold">{card.title}</dt>
+                <dd className="flex flex-col gap-[var(--spacing-xs)] text-role-body">
+                  <span>{card.rule}</span>
+                  {card.bars !== undefined && (
+                    <span className="grid w-fit grid-cols-[auto_auto] gap-x-[var(--spacing-md)] text-[var(--color-text-muted)]">
+                      {card.bars.map((bar) => (
+                        <span key={bar.label} className="contents">
+                          <span>{bar.label}</span>
+                          <span className="text-right font-semibold tabular-nums text-[var(--color-text-primary)]">{bar.display}</span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </dd>
+                <dd className={NOTE_CLASS}>{card.checked}</dd>
+              </div>
+            ))}
+          </dl>
+        </Surface>
         <p className={NOTE_CLASS}>{POINTS_NOTE}</p>
       </Section>
 
@@ -132,8 +118,8 @@ export function DistrictPointsPage() {
           <div className="grid grid-cols-1 gap-x-[var(--spacing-md)] gap-y-[var(--spacing-sm)] md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline">
             {STATUS_ROWS.map((row) => (
               <div key={row.kind} className="contents">
-                <StatusChipLabel kind={row.kind}>{row.label}</StatusChipLabel>
-                <span className="text-[14px]">{row.body}</span>
+                <LockStatusChip status={row.kind} className="w-fit">{row.label}</LockStatusChip>
+                <span className="text-role-body">{row.body}</span>
               </div>
             ))}
           </div>
@@ -151,7 +137,7 @@ export function DistrictPointsPage() {
             {paragraph}
           </p>
         ))}
-        <div className="text-[13px] font-semibold">{CUTOFF_MISS_HEADING}</div>
+        <div className="text-role-small font-semibold">{CUTOFF_MISS_HEADING}</div>
         <div className="grid grid-cols-1 gap-[var(--spacing-sm)] md:grid-cols-2" data-testid="district-points-cutoff-miss">
           {CUTOFF_MISS_CHARTS.map((chart) => (
             <Chart key={chart.groups[0]!.heading} chart={chart} />

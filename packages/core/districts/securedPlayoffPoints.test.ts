@@ -1,5 +1,5 @@
 /**
- * The pure half of `securedPlayoffPoints.ts` (quick task 261012-mw2): the pay
+ * The pure half of `securedPlayoffPoints.ts`: the pay
  * rule on hand built brackets, the secured minimum against an INDEPENDENT
  * enumeration of every way the bracket can still go, and every refusal. No
  * local data: this file runs everywhere, CI included.

@@ -2,11 +2,14 @@ import { bonusRpForSeason, bonusStatesFromFlags } from "../../lib/bonusRp.js";
 import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
 import { BonusRpDots } from "./BonusRpDots.js";
 import { Link } from "@tanstack/react-router";
+import { Rating } from "@/components/kit/Rating";
 import { StatusChip } from "@/components/kit/StatusChip";
 import { cn } from "@/lib/utils";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { CallBadge, formatScheduledTime, matchBandSd, matchLabel, teamNumberLabel } from "./MatchTable.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { CallBadge, formatScheduledTime, matchBandSd, matchLabel } from "./MatchTable.js";
+import { ExplainLink } from "../methodology/ExplainLink.js";
+import { TeamLink } from "./TeamLink.js";
 import { scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 
 type Side = "red" | "blue";
@@ -33,7 +36,7 @@ export type MatchCardMatch = Pick<TeamSeasonMatch, "matchKey" | "compLevel" | "s
 export function StripCaption({ hasBands }: { hasBands: boolean }) {
   return (
     <p className="text-role-label text-[var(--color-text-muted)]">
-      {hasBands && "The soft bar is where we expected the score to land. "}The line is our best guess. The ring is what happened.
+      {hasBands && "The soft bar is where we expected the score to land. "}The line is our best guess. The ring is what happened. <ExplainLink card="match-row" />
     </p>
   );
 }
@@ -61,9 +64,10 @@ function StripMarks({ side, top, predicted, sd, actual, domain }: { side: Side; 
 
 /**
  * One match as a phone card, on the same score scale as the table. With
- * `teamKey` it bolds that team and says Won or Lost.
+ * `teamKey` it bolds that team and says Won or Lost. `named={false}` is for the
+ * match's own page, where the page title already says which match this is.
  */
-export function MatchCard({ match, domain, teamKey, season, algorithm }: { match: MatchCardMatch; domain: AxisDomain; teamKey?: string; season: number; algorithm: PublishedAlgorithmId }) {
+export function MatchCard({ match, domain, teamKey, season, algorithm, named = true }: { match: MatchCardMatch; domain: AxisDomain; teamKey?: string; season: number; algorithm: PublishedAlgorithmId; named?: boolean }) {
   const played = match.actualWinner !== undefined;
   const mySide: Side | undefined = teamKey === undefined ? undefined : match.redTeams.includes(teamKey) ? "red" : match.blueTeams.includes(teamKey) ? "blue" : undefined;
   const prediction = teamRowPrediction(match);
@@ -77,9 +81,11 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
   return (
     <li data-testid={`match-card-${match.matchKey}`} className="flex flex-col gap-[var(--spacing-sm)] border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
       <div className="flex items-center gap-[var(--spacing-sm)]">
-        <Link to="/match/$matchKey" params={{ matchKey: match.matchKey }} search={{ year: season, algorithm }} className="tap-target inline-flex items-center font-semibold text-[var(--color-text-primary)] hover:underline">
-          {matchLabel(match)}
-        </Link>
+        {named && (
+          <Link to="/match/$matchKey" params={{ matchKey: match.matchKey }} search={{ year: season, algorithm }} className="tap-target inline-flex items-center font-semibold text-[var(--color-text-primary)] hover:underline">
+            {matchLabel(match)}
+          </Link>
+        )}
         {/* A team on neither roster gets no result, never a guessed loss. */}
         {played && mySide !== undefined && (
           <StatusChip tone={match.actualWinner === "tie" ? "neutral" : match.actualWinner === mySide ? "positive" : "negative"}>
@@ -87,11 +93,11 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
           </StatusChip>
         )}
         {!played && match.sortTime !== undefined && <span className="text-role-label text-[var(--color-text-muted)]">{formatScheduledTime(match.sortTime)}</span>}
-        <span className="flex-1" />
+        {named && <span className="flex-1" />}
         {prediction === undefined || confidence === undefined ? (
           <span className="text-role-label text-[var(--color-text-muted)]">No prediction</span>
         ) : (
-          <span className="text-[13px] text-[var(--color-text-muted)]">
+          <span className="text-role-small whitespace-nowrap text-[var(--color-text-muted)]">
             {played ? "We said " : "We say "}
             <span className="font-semibold" style={{ color: SIDE_INK[prediction.predictedWinner] }}>
               {prediction.predictedWinner === "red" ? "Red" : "Blue"} {matchConfidencePercent(confidence)}%
@@ -105,15 +111,18 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
         {sides.map(({ side, teams, predicted, sd, actual }) => (
           <div key={side} className="contents">
             <span className="size-2.5 rounded-sm" style={{ background: SIDE_INK[side] }} aria-label={side === "red" ? "Red" : "Blue"} role="img" />
-            <span className="flex gap-[var(--spacing-sm)] tabular-nums">
+            {/* Three long names wrap to a second line before they can reach the prediction. */}
+            <span className="flex min-w-0 flex-wrap gap-x-[var(--spacing-sm)] tabular-nums">
               {teams.map((key) => (
-                <Link key={key} to="/team/$teamNumber" params={{ teamNumber: teamNumberLabel(key) }} search={{ year: season, algorithm, tab: "overview" }} className={cn("py-1 text-[var(--color-text-primary)] hover:underline", key === teamKey && "font-semibold")}>
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("py-1 text-[var(--color-text-primary)]", key === teamKey && "font-semibold")} />
               ))}
             </span>
-            <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
-              {predicted !== undefined && `${played ? "said" : "about"} ${Math.round(predicted)}${sd === undefined ? "" : ` ± ${Math.round(sd)}`}`}
+            <span className="text-role-small whitespace-nowrap text-[var(--color-text-muted)] tabular-nums">
+              {predicted !== undefined && (
+                <>
+                  {played ? "said" : "about"} <Rating className="text-role-small font-normal" value={predicted} sigma={sd} />
+                </>
+              )}
             </span>
             <span className={cn("min-w-8 text-right font-semibold tabular-nums", played && match.actualWinner !== side && match.actualWinner !== "tie" && "text-[var(--loser-ink)]")}>{actual}</span>
           </div>
@@ -122,7 +131,7 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
 
       {/* Qualification only: playoffs award no bonus RP. */}
       {bonusCount > 0 && isBonusRpCompLevel(match.compLevel) && (
-        <div data-testid={`match-card-bonus-${match.matchKey}`} className="flex items-center gap-[var(--spacing-md)] text-[13px] text-[var(--color-text-muted)]">
+        <div data-testid={`match-card-bonus-${match.matchKey}`} className="text-role-small flex flex-wrap items-center gap-x-[var(--spacing-md)] text-[var(--color-text-muted)]">
           <span>{played ? "Bonus points earned" : "Bonus points likely"}</span>
           {(["red", "blue"] as const).map((side) =>
             played ? (

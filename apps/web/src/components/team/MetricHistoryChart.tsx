@@ -1,14 +1,14 @@
 /**
- * The Metric History chart: Total by match, with a ± Sigma band for SPR.
- * Default export so Recharts is imported lazily.
+ * The Metric History chart: Total by match, with a ± Sigma band for SPR. Plain SVG, drawn by
+ * hand: it is the site's one line chart, and a chart library cost more to load than the rest
+ * of the team page.
  *
- * No `ResponsiveContainer`: its `ResizeObserver` never fires under jsdom, so the
- * width is measured by hand with a fallback.
+ * Every mark is placed by the two scales below, so nothing can drift out of line with an axis.
+ * The width is measured by hand with a fallback, because jsdom reports none.
  */
 import { useLayoutEffect, useRef, useState } from "react";
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, XAxis, YAxis } from "recharts";
 import { TOTAL_KEY } from "@/lib/metricKeys";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
 import { buildMetricSeries, detectEventBands, drawsSigmaBand, METRIC_HISTORY_LEGEND_HEIGHT_PX, niceYAxis, sigmaBandFor } from "./metricHistorySeries.js";
 
 /** Exported so the legend swatches and tests use the same tokens. The band is passive, so it is not the accent colour. */
@@ -62,21 +62,41 @@ function truncateEventLabel(name: string, bandWidthPx: number): string {
   return name.length > maxChars ? `${name.slice(0, maxChars - 1)}…` : name;
 }
 
-/** A custom label so the truncated name can carry a `<title>` with the full one. */
-function eventBandLabel(fullName: string) {
-  return function EventBandLabel(props: { viewBox?: { x: number; y: number; width: number; height: number } }) {
-    const { viewBox } = props;
-    if (viewBox === undefined) return null;
-    const { x, y, width } = viewBox;
-    return (
-      <g>
-        <title>{fullName}</title>
-        <text x={x + width / 2} y={y + 14} textAnchor="middle" fontSize={12} fill="var(--color-text-muted)">
-          {truncateEventLabel(fullName, width)}
-        </text>
-      </g>
-    );
-  };
+const MARGIN = { top: 24, right: 16, bottom: 24, left: 8 } as const;
+const X_AXIS_HEIGHT_PX = 30;
+const TICK_LENGTH_PX = 6;
+const DOT_RADIUS_PX = 2.5;
+/** Below this spacing the dots run together and only thicken the line, so they are left out. */
+const MIN_DOT_SPACING_PX = 6;
+/** A band narrower than this has no room for even a cut down name. Its full name stays in the `<title>`. */
+const MIN_LABELLED_BAND_PX = 34;
+/** About one X tick per this many pixels. */
+const X_TICK_SPACING_PX = 56;
+
+/** Whole number ticks at a 1, 2 or 5 step, never more than fit. */
+function xAxisTicks(min: number, max: number, plotWidth: number): number[] {
+  const wanted = Math.max(2, Math.floor(plotWidth / X_TICK_SPACING_PX));
+  const rough = Math.max(1, (max - min) / wanted);
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].map((m) => m * magnitude).find((candidate) => candidate >= rough) ?? 10 * magnitude);
+  const ticks: number[] = [];
+  for (let tick = Math.ceil(min / step) * step; tick <= max; tick += step) ticks.push(tick);
+  return ticks;
+}
+
+/** Splits a series at its gaps, so a missing value breaks the line and the band. */
+function runsOf<T>(items: readonly T[], present: (item: T) => boolean): T[][] {
+  const runs: T[][] = [];
+  let current: T[] = [];
+  for (const item of items) {
+    if (present(item)) current.push(item);
+    else if (current.length > 0) {
+      runs.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) runs.push(current);
+  return runs;
 }
 
 /** Event background bands, then the Sigma band, then the line, so later marks paint on top. */
@@ -109,8 +129,6 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
     eventKey: point.eventKey,
   }));
 
-  const xDomain: [number, number] | [string, string] = points.length === 0 ? [0, 1] : ["dataMin", "dataMax"];
-
     // All values on the Y axis: the line and both band edges.
   const yAxisDomainValues: number[] = [];
   for (const datum of data) {
@@ -140,44 +158,110 @@ export default function MetricHistoryChart({ rows, algorithmId, eventNameByKey }
     yAxisWidth = computeYAxisWidth([...yAxisDomainValues, yMaxExtended, yMinExtended, ...axis.ticks]);
   }
 
+  // Geometry. Half a match of room on each side, so the first and last event bands are whole.
+  const plotLeft = MARGIN.left + yAxisWidth;
+  const plotRight = Math.max(plotLeft + 1, width - MARGIN.right);
+  const plotTop = MARGIN.top;
+  const plotBottom = CHART_HEIGHT - MARGIN.bottom - X_AXIS_HEIGHT_PX;
+  const xMin = points.length === 0 ? 0 : points[0]!.x - 0.5;
+  const xMax = points.length === 0 ? 1 : points[points.length - 1]!.x + 0.5;
+  const [yMin, yMax] = yDomain ?? [0, 1];
+  const xScale = (x: number): number => plotLeft + ((x - xMin) / (xMax - xMin)) * (plotRight - plotLeft);
+  const yScale = (y: number): number => plotBottom - ((y - yMin) / (yMax - yMin)) * (plotBottom - plotTop);
+  const xTicks = points.length === 0 ? [] : xAxisTicks(Math.ceil(xMin), Math.floor(xMax), plotRight - plotLeft);
+
+  const lineRuns = runsOf(data, (datum) => datum.value !== null);
+  const dotsFit = (plotRight - plotLeft) / Math.max(1, data.length) >= MIN_DOT_SPACING_PX;
+  // A run of one match has no segment, so its dot is the whole mark and always shows.
+  const dotted = lineRuns.filter((run) => dotsFit || run.length === 1).flat();
+  const bandRuns = runsOf(data, (datum) => datum.band !== null);
+  const path = (coordinates: readonly (readonly [number, number])[]): string => coordinates.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`).join("");
+
   return (
     <>
       <div ref={containerRef} className="h-[280px] w-full" data-testid="metric-history-chart">
-        <ComposedChart width={width} height={CHART_HEIGHT} data={data} margin={{ top: 24, right: 16, bottom: 24, left: 8 }}>
-          <CartesianGrid stroke="var(--color-border)" strokeOpacity={0.4} />
-          {points.length > 0 &&
-            bands.map((band, index) => (
-              <ReferenceArea
-                key={`${band.eventKey}-${band.index}`}
-                x1={band.startX - 0.5}
-                x2={band.endX + 0.5}
-                ifOverflow="visible"
-                fill={index % 2 === 1 ? "var(--color-bg-surface)" : "transparent"}
-                fillOpacity={0.7}
-                stroke="none"
-                label={eventBandLabel(eventNameByKey[band.eventKey] ?? band.eventKey)}
-              />
+        <svg width={width} height={CHART_HEIGHT} role="img" aria-label="Total by match">
+          <g data-part="grid" stroke="var(--color-border)" strokeOpacity={0.4}>
+            {(yTicks ?? []).map((tick) => (
+              <line key={`h${tick}`} x1={plotLeft} x2={plotRight} y1={yScale(tick)} y2={yScale(tick)} />
             ))}
-          <XAxis
-            dataKey="x"
-            type="number"
-            domain={xDomain}
-            allowDecimals={false}
-            tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
-            label={{ value: "Match sequence", position: "insideBottom", offset: -8, fill: "var(--color-text-muted)", fontSize: 12 }}
-          />
-          <YAxis
-            domain={yDomain}
-            ticks={yTicks}
-            width={yAxisWidth}
-            tickFormatter={formatYAxisTick}
-            tick={{ fill: "var(--color-text-muted)", fontSize: 12 }}
-            label={{ value: "Total", angle: -90, position: "insideLeft", fill: "var(--color-text-muted)", fontSize: 12 }}
-          />
-                    {/* The band may dip below zero for a low Total with a wide Sigma. That is the honest ±1 SD; do not clamp it. */}
-          {drawBand && <Area dataKey="band" stroke="none" fill={BAND_FILL} fillOpacity={BAND_FILL_OPACITY} connectNulls={false} isAnimationActive={false} />}
-          {points.length > 0 && <Line dataKey="value" stroke={LINE_STROKE} strokeWidth={LINE_WIDTH_PX} connectNulls={false} isAnimationActive={false} />}
-        </ComposedChart>
+            {xTicks.map((tick) => (
+              <line key={`v${tick}`} x1={xScale(tick)} x2={xScale(tick)} y1={plotTop} y2={plotBottom} />
+            ))}
+          </g>
+
+          {bands.map((band, index) => {
+            const left = xScale(band.startX - 0.5);
+            const bandWidth = xScale(band.endX + 0.5) - left;
+            const fullName = eventNameByKey[band.eventKey] ?? band.eventKey;
+            return (
+              <g key={`${band.eventKey}-${band.index}`} data-part="event-band">
+                <title>{fullName}</title>
+                <rect x={left} y={plotTop} width={bandWidth} height={plotBottom - plotTop} fill={index % 2 === 1 ? "var(--color-bg-surface)" : "transparent"} fillOpacity={0.7} />
+                {bandWidth >= MIN_LABELLED_BAND_PX && (
+                  <text x={left + bandWidth / 2} y={plotTop + 14} textAnchor="middle" fontSize={12} fill="var(--color-text-muted)">
+                    {truncateEventLabel(fullName, bandWidth)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          <g data-part="axis" data-axis="x" fill="var(--color-text-muted)" fontSize={12}>
+            <line x1={plotLeft} x2={plotRight} y1={plotBottom} y2={plotBottom} stroke="var(--color-text-muted)" />
+            {xTicks.map((tick) => (
+              <g key={tick}>
+                <line x1={xScale(tick)} x2={xScale(tick)} y1={plotBottom} y2={plotBottom + TICK_LENGTH_PX} stroke="var(--color-text-muted)" />
+                <text x={xScale(tick)} y={plotBottom + TICK_LENGTH_PX + 12} textAnchor="middle">
+                  {tick}
+                </text>
+              </g>
+            ))}
+            <text x={(plotLeft + plotRight) / 2} y={CHART_HEIGHT - MARGIN.bottom + 12} textAnchor="middle">
+              Match sequence
+            </text>
+          </g>
+
+          <g data-part="axis" data-axis="y" data-width={yAxisWidth} fill="var(--color-text-muted)" fontSize={12}>
+            <line x1={plotLeft} x2={plotLeft} y1={plotTop} y2={plotBottom} stroke="var(--color-text-muted)" />
+            {(yTicks ?? []).map((tick) => (
+              <g key={tick}>
+                <line x1={plotLeft - TICK_LENGTH_PX} x2={plotLeft} y1={yScale(tick)} y2={yScale(tick)} stroke="var(--color-text-muted)" />
+                <text data-part="y-tick" x={plotLeft - TICK_LENGTH_PX - 2} y={yScale(tick)} dy="0.355em" textAnchor="end">
+                  {formatYAxisTick(tick)}
+                </text>
+              </g>
+            ))}
+            <text transform={`translate(${MARGIN.left + 12},${(plotTop + plotBottom) / 2}) rotate(-90)`} textAnchor="middle">
+              Total
+            </text>
+          </g>
+
+          {/* The band may dip below zero for a low Total with a wide Sigma. That is the honest ±1 SD; do not clamp it. */}
+          {drawBand && bandRuns.length > 0 && (
+            <g data-part="band" fill={BAND_FILL} fillOpacity={BAND_FILL_OPACITY}>
+              {bandRuns.map((run) => (
+                <path
+                  key={run[0]!.matchKey}
+                  d={`${path([...run.map((datum) => [xScale(datum.x), yScale(datum.band![1])] as const), ...[...run].reverse().map((datum) => [xScale(datum.x), yScale(datum.band![0])] as const)])}Z`}
+                />
+              ))}
+            </g>
+          )}
+
+          {lineRuns
+            .filter((run) => run.length > 1)
+            .map((run) => (
+              <path key={run[0]!.matchKey} data-part="line" fill="none" stroke={LINE_STROKE} strokeWidth={LINE_WIDTH_PX} strokeLinejoin="round" d={path(run.map((datum) => [xScale(datum.x), yScale(datum.value!)] as const))} />
+            ))}
+          {dotted.length > 0 && (
+            <g data-part="dots" fill={LINE_STROKE}>
+              {dotted.map((datum) => (
+                <circle key={datum.matchKey} cx={xScale(datum.x)} cy={yScale(datum.value!)} r={DOT_RADIUS_PX} />
+              ))}
+            </g>
+          )}
+        </svg>
       </div>
             {/* Only shown with the band it labels. Fixed height, shared with the tab's skeleton, to avoid layout shift. */}
       {drawBand && (

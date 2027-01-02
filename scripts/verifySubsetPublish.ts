@@ -19,7 +19,7 @@ import {
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type TeamSeasonArtifact,
-} from "../packages/harness/pageArtifacts.js";
+} from "../packages/wire/pageArtifacts.js";
 
 /** A copy of `apps/web/src/lib/artifactOrigin.ts`, which reads `import.meta.env` and cannot load in Node. */
 export const DEFAULT_ARTIFACT_ORIGIN = "https://data.sigmascout.org";
@@ -132,7 +132,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The pure all-unplayed elimination slate: zero played elimination rows against 60 upcoming ef " +
       "rows across 20 sets. Offseason, so only a publish that includes offseason events reaches it. " +
-      "event_type 99 (Offseason) is a base tier RP event (quick task 261004-uyc), so isRpEligibleEventType " +
+      "event_type 99 (Offseason) is a base tier RP event, so isRpEligibleEventType " +
       "holds and it expects pmfs on its 38 played qm rows, partial under SPR, while still carrying actual-RP.",
     expectMatches: 38,
     expectUpcoming: 60,
@@ -165,7 +165,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "A named no-ranking event, one of the exact three the no-ranking fallback was measured and " +
       "written around. Offseason, zero ranking rows. event_type 99 (Offseason) is a base tier RP event " +
-      "(quick task 261004-uyc), so isRpEligibleEventType holds and it expects pmfs on its 58 played qm rows, " +
+      ", so isRpEligibleEventType holds and it expects pmfs on its 58 played qm rows, " +
       "partial under SPR, while still carrying actual-RP.",
     expectMatches: 62,
     expectUpcoming: 0,
@@ -215,7 +215,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "Three shapes in one: offseason, zero ranking rows (the no-ranking fallback banner), and " +
       "five alliances of exactly two picks (the incomplete-sum rule on every row). event_type 99 " +
-      "(Offseason) is a base tier RP event (quick task 261004-uyc), so isRpEligibleEventType holds and it " +
+      "(Offseason) is a base tier RP event, so isRpEligibleEventType holds and it " +
       "expects pmfs on its 16 played qm rows, partial under SPR, while still carrying actual-RP.",
     expectMatches: 26,
     expectUpcoming: 0,
@@ -234,7 +234,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The true corpus quals maximum (135 qualification rows) and the " +
       "live-observed absent alliance name case — an alliance carrying declines/picks/status but no name key. " +
-      "event_type 99 (Offseason) is a base tier RP event (quick task 261004-uyc), so isRpEligibleEventType " +
+      "event_type 99 (Offseason) is a base tier RP event, so isRpEligibleEventType " +
       "holds and it expects pmfs on its 135 played qm rows, partial under SPR, while still carrying actual-RP.",
     expectMatches: 154,
     expectUpcoming: 0,
@@ -271,7 +271,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
       "expectAlliances is empty, confirmed live " +
       "against TBA (GET /event/2025isios/alliances -> 200, []) as real production state, " +
       "not a data defect. " +
-      "event_type 99 (Offseason) is a base tier RP event (quick task 261004-uyc), so isRpEligibleEventType " +
+      "event_type 99 (Offseason) is a base tier RP event, so isRpEligibleEventType " +
       "holds and it expects pmfs on its 43 played qm rows, partial under SPR, while still carrying actual-RP.",
     expectMatches: 43,
     expectUpcoming: 25,
@@ -288,7 +288,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The empty-alliances case: an EMPTY alliances array was live-observed here — a valid 200 with [], on an " +
       "event that ran 83 qualification matches and published 62 rankings. event_type 99 (Offseason) is " +
-      "a base tier RP event (quick task 261004-uyc), so isRpEligibleEventType holds and it expects pmfs on " +
+      "a base tier RP event, so isRpEligibleEventType holds and it expects pmfs on " +
       "its 83 played qm rows, partial under SPR, while still carrying actual-RP.",
     expectMatches: 113,
     expectUpcoming: 0,
@@ -338,8 +338,8 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The empty-alliances case, second season: the other live-observed empty-alliances event, so the [] case is proven in two " +
       "seasons. Also 5 upcoming qualification rows against 120 played — the quals merge in a third " +
-      "season and a different ratio. event_type 99 (Offseason) is a base tier RP event (quick task " +
-      "261004-uyc), so isRpEligibleEventType holds and it expects pmfs on its 120 played qm rows, " +
+      "season and a different ratio. event_type 99 (Offseason) is a base tier RP event, " +
+      "so isRpEligibleEventType holds and it expects pmfs on its 120 played qm rows, " +
       "partial under SPR, while still carrying actual-RP.",
     expectMatches: 120,
     expectUpcoming: 5,
@@ -380,7 +380,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The same no-variance state at a different column set — the third arm, so flipping " +
       "?algorithm= on ONE real event page shows three real, differently-shaped artifacts. publishesRankingPoints() " +
-      "is true for spr and epa, and since epa@14.0.0 (quick task 260929-mat) EPA prices every qualification row " +
+      "is true for spr and epa, and since epa@14.0.0 EPA prices every qualification row " +
       "at an RP-eligible event from its own bonus RP slots, with no cold-start gap, so all 72 played qm rows " +
       "carry both pmfs (expected, not yet live-measured: owed after the republish).",
     expectMatches: 87,
@@ -398,7 +398,7 @@ export const PUBLISHED_SUBSET: readonly SubsetEntry[] = [
     note:
       "The third named no-ranking-fallback event. " +
       "Offseason, zero ranking rows, zero alliances. Corpus-measured: 47 qm + 13 sf + 2 f played, 0 scheduled, " +
-      "25-team roster. event_type 99 (Offseason) is a base tier RP event (quick task 261004-uyc), so this entry " +
+      "25-team roster. event_type 99 (Offseason) is a base tier RP event, so this entry " +
       "expects pmfs on its 47 played qm rows, partial under SPR, while still carrying actual-RP — this is also the " +
       "summed-RP fallback's own proof case (0 teams carry EventTeamSchema.rp on this offseason-with-zero-rankings " +
       "event, so the fallback branch reads its 47 rows' actualRedRp/actualBlueRp directly).",
@@ -937,7 +937,7 @@ async function verifyOneEntry(
 }
 
 const PLAYOFF_COMP_LEVELS = new Set(["ef", "qf", "sf", "f"]);
-/** Never allowed on a playoff row. See `TeamSeasonMatchSchema` in packages/harness/pageArtifacts.ts. */
+/** Never allowed on a playoff row. See `TeamSeasonMatchSchema` in packages/wire/pageArtifacts.ts. */
 const BONUS_RP_OWN_PROPERTIES = ["redBonusRp", "blueBonusRp", "actualRedBonusRp", "actualBlueBonusRp"] as const;
 
 export interface TeamMetricCensusRow {

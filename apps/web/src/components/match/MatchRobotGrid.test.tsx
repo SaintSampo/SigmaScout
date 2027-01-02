@@ -1,6 +1,5 @@
 /**
- * `MatchRobotGrid` coverage (260909-tiq-PLAN.md Task 2's `<behavior>`
- * contract) — a PURE function of its props, so this test needs no query
+ * `MatchRobotGrid` coverage — a PURE function of its props, so this test needs no query
  * client, only the shared router harness for the team-number `Link`.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,9 +9,9 @@ import { MatchRobotGrid, type MatchRobotRecord } from "./MatchRobotGrid.js";
 import { MetricValue } from "@/components/MetricValue";
 import { totalColumnHeader } from "@/components/TotalSigmaValue";
 import { tierForPercentile } from "../../lib/tiers.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Radix's `Avatar` resolves an `AvatarImage`'s loading status by constructing
@@ -158,6 +157,14 @@ describe("MatchRobotGrid", () => {
     expect(/\d/.test(card.textContent!.replace("254", "").replace("No pre-match metrics for this team.", ""))).toBe(false);
   });
 
+  it("a second robot with no team file reads Second robot, the same words as the phone row", () => {
+    const byTeamKey = allResolved("before-this-match");
+    renderWithRouter(<MatchRobotGrid redTeams={[...RED_TEAMS.slice(0, 2), "frc971B"]} blueTeams={BLUE_TEAMS} byTeamKey={byTeamKey} season={SEASON} algorithm={ALGORITHM} />);
+    const card = screen.getByTestId("robot-card-frc971B");
+    expect(card.textContent).toContain("Second robot");
+    expect(card.textContent).not.toContain("Team 971B");
+  });
+
   it("a pending card renders a skeleton, not a blank — isPending true", () => {
     const byTeamKey = allResolved("before-this-match");
     byTeamKey.frc254 = { artifact: undefined, preMatch: undefined, isPending: true };
@@ -200,7 +207,7 @@ describe("MatchRobotGrid", () => {
   });
 
   /**
-   * Quick task 260917-2f4: "for SPR, Sigma should be stored and displayed
+   * The rule: "for SPR, Sigma should be stored and displayed
    * anywhere Total is". The per-robot Total cell reads its Sigma from the SAME
    * `metricHistory` row the Total itself came from (`preMatch.metrics`), so
    * both halves of the pill share one as-of instant — never the season-final
@@ -311,11 +318,11 @@ describe("MatchRobotGrid", () => {
   });
 
   /**
-   * Quick task 260920-qzf: a `live`-block-derived row carries a value but no
+   * A `live`-block-derived row carries a value but no
    * percentile — this is what `tierCuts` is for. `phaseAuto` (index 0 of
    * `METRIC_CELLS`) is the fixture's percentile-less metric here.
    */
-  describe("tierCuts fallback (260920-qzf)", () => {
+  describe("tierCuts fallback", () => {
     const NO_PERCENTILE_TIER_CUTS: SeasonTierCuts = { phaseAuto: { cuts: [8, 12, 18] } };
 
     /** `resolvedRecord` with `phaseAuto`'s percentile stripped — a live-folded row's exact shape. */

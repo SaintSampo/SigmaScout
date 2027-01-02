@@ -1,18 +1,17 @@
 /**
- * D-04 (Phase 6, plan 06-04 Task 2) coverage for the mid-rank percentile
+ * Coverage for the mid-rank percentile
  * pass — `percentileRanks`'s formula in isolation, then `withPercentiles`'s
  * merge/immutability/pool-scoping contract.
  *
- * Plan 06.1-03 Tasks 1-2 (D-06.1-A, F-06-3) extend this suite with
+ * It also covers
  * `percentileAgainstSortedPool`, `sortedPoolsByMetric`,
  * `HISTORY_PERCENTILE_METRIC_KEYS`, and the `MetricValueSchema.percentile`
- * round-trip cases — kept in this one suite per the plan's own instruction
- * to keep the phase's percentile assertions together.
+ * round-trip cases, so every percentile assertion lives in one suite.
  */
 import { describe, expect, it } from "vitest";
 import { COMPONENT_GROUP_METRIC_KEYS } from "../core/algorithms/breakdown/index.js";
 import { TOTAL_METRIC_KEY, type TeamMetrics } from "../core/algorithms/types.js";
-import { MetricHistoryRowSchema, MetricValueSchema } from "./metricHistorySchema.js";
+import { MetricHistoryRowSchema, MetricValueSchema } from "../wire/metricHistorySchema.js";
 import {
   EmptyPoolError,
   goodnessPercentileAgainstPools,
@@ -23,7 +22,7 @@ import {
   withPercentiles,
   withPoolPercentiles,
 } from "./percentiles.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 describe("percentileRanks", () => {
   it("mid-rank convention on distinct values", () => {
@@ -127,9 +126,8 @@ describe("withPercentiles", () => {
     expect(Number.isInteger(pct! * 10)).toBe(true);
   });
 
-  // Quick task 260909-tgf, Task 1: `withPercentiles` gains direction
-  // awareness (D2). These two tests pin the higher-is-better regression and
-  // add the first lower-is-better assertion.
+  // `withPercentiles` is direction aware. These two tests pin the
+  // higher-is-better case and the lower-is-better case.
   it("REGRESSION PIN: a two-team record on TOTAL_METRIC_KEY still produces exactly the percentiles it produced before direction-awareness -- higher value -> higher percentile", () => {
     const metrics: TeamMetrics = {
       frc1: { [TOTAL_METRIC_KEY]: { value: 10 } },

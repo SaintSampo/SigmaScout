@@ -1,8 +1,8 @@
 /**
- * `fetchPreScheduleArtifact`'s own coverage (quick task 260905-tll Task 5).
+ * `fetchPreScheduleArtifact`'s own coverage.
  * Mirrors `apps/web/src/lib/api/event.test.ts`'s fixture discipline: build
  * an object that satisfies the REAL schema (imported from
- * `packages/harness/pageArtifacts.ts`) rather than pasting a captured
+ * `packages/wire/pageArtifacts.ts`) rather than pasting a captured
  * payload, so a schema change breaks this file loudly instead of letting a
  * stale fixture keep passing.
  *
@@ -17,7 +17,7 @@ import {
   PAGE_ARTIFACT_SCHEMA_VERSION,
   PublishedPreScheduleArtifactSchema,
   type PublishedPreScheduleArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { fetchPreScheduleArtifact, preScheduleQueryOptions, type FetchPreScheduleArtifactParams } from "./preSchedule.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 
@@ -33,8 +33,8 @@ const _noExtraKeys: ExtraParamKeys extends never ? true : false = true;
 const PARAMS: FetchPreScheduleArtifactParams = { eventKey: "2026casj", algorithmId: "spr", version: "9.0.0+rolling-2026-09c" };
 
 /**
- * A minimal but genuinely schema-valid sidecar, in the PUBLISHED (post-
- * 260912-2ur) shape: three roster teams, a `scheduleCount` scalar (no
+ * A minimal but genuinely schema-valid sidecar, in the PUBLISHED
+ * shape: three roster teams, a `scheduleCount` scalar (no
  * priced `schedules` block), and a baked block whose histograms satisfy
  * every shared refinement.
  */
@@ -56,8 +56,8 @@ function makeValidArtifact(): PublishedPreScheduleArtifact {
 }
 
 /**
- * The legacy (pre-260912-2ur) shape still on every sidecar in R2 today: a
- * priced `schedules` block and no `scheduleCount`. This task's no-flag-day
+ * The legacy shape still on every sidecar in R2 today: a
+ * priced `schedules` block and no `scheduleCount`. The no-flag-day
  * guarantee rests on the fetch boundary still resolving this shape into a
  * real `scheduleCount` — see the dedicated test below.
  */

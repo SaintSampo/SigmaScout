@@ -1,5 +1,5 @@
 /**
- * One test per TBA data quirk DATA-02 names (Plan 03 Task 3): surrogates,
+ * One test per TBA data quirk the corpus has to handle: surrogates,
  * disqualifications, replays (via the sticky `detectReplay` diff), missing
  * score breakdowns, offseason events, unplayed matches, ties, and RP
  * normalization. Each fixture is a small hand-written TBA-shaped object so
@@ -330,7 +330,7 @@ describe("normalizeMatch — winner imputation", () => {
     // TBA's schema restricts winning_alliance to "red" | "blue" | "" (see
     // schemas.ts), but normalizeMatch's own derivation logic treats ANY
     // non-red/blue value the same as empty — this cast exercises that
-    // generality directly, as the plan's <behavior> spec requires.
+    // generality directly.
     const match = tbaMatch({
       winning_alliance: "purple" as unknown as "" | "red" | "blue",
       alliances: {
@@ -447,7 +447,7 @@ describe("normalizeMatch — videoKey", () => {
  * `tbaReportedMatchTimeMs` is the ONE place the actual/predicted/scheduled
  * chain lives: `matchSortTime` reads it, and so does the live Worker, which
  * publishes this value or no `sortTime` at all rather than approximating one
- * (260915-p0a).
+ *.
  */
 describe("tbaReportedMatchTimeMs", () => {
   it("prefers actual_time, in milliseconds", () => {
@@ -473,7 +473,7 @@ describe("tbaReportedMatchTimeMs", () => {
 });
 
 /**
- * THE EQUIVALENCE THE WORKER'S CURSOR SPLIT RESTS ON (quick task 260921-vzf).
+ * THE EQUIVALENCE THE WORKER'S CURSOR SPLIT RESTS ON.
  *
  * `apps/worker/src/matchSplit.ts` classifies played-vs-upcoming with the cheap
  * `isPlayed` so it can skip the full `normalizeMatch` (and its

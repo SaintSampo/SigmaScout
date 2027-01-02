@@ -12,7 +12,7 @@ export interface DisplayMetric {
 /**
  * A metric value to two decimals, or a blank cell when there is none.
  *
- * The artifact is already rounded (`packages/harness/rounding.ts`). `toFixed(2)`
+ * The artifact is already rounded (`packages/wire/rounding.ts`). `toFixed(2)`
  * only restores trailing zeros. Do not round or rescale here, or the site would
  * disagree with the harness.
  *

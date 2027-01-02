@@ -182,7 +182,7 @@ describe("routeBracket", () => {
   });
 });
 
-describe("maxPlayoffPointsByPlacement (quick task 261009-2tr)", () => {
+describe("maxPlayoffPointsByPlacement", () => {
   it("pays 90, 75, 39, 21 and then zero at a 2026 DCMP, the manual's maxima times the tier weight", () => {
     expect(PLAYOFF_PLACEMENT_MAX_POINTS).toEqual([30, 25, 13, 7, 0, 0, 0, 0]);
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((placement) => maxPlayoffPointsByPlacement(2026, "dcmp", placement))).toEqual([
@@ -216,7 +216,7 @@ describe("maxPlayoffPointsByPlacement (quick task 261009-2tr)", () => {
   });
 });
 
-describe("maxFinalsPointsByPlacement (quick task 261009-kt3)", () => {
+describe("maxFinalsPointsByPlacement", () => {
   it("pays 60, 30, 0, 0 at a four division finals and 30, 0 at a two division finals in 2026, manual 11.1.3 times 3", () => {
     expect(FINALS_PLACEMENT_MAX_POINTS).toEqual({ 2: [10, 0], 4: [20, 10, 0, 0] });
     expect([1, 2, 3, 4].map((placement) => maxFinalsPointsByPlacement(2026, 4, placement))).toEqual([60, 30, 0, 0]);
@@ -362,7 +362,7 @@ describe("divisionedDcmpPlayoffPmf", () => {
     expect(() => divisionedDcmpPlayoffPmf(2, 0)).toThrow(UnsupportedAllianceCountError);
   });
 
-  it("carries the point values Fact 2 measured at the divisioned parents: base 0, 10 and 20, never the eight-alliance set", () => {
+  it("carries the point values measured at the divisioned parents: base 0, 10 and 20, never the eight-alliance set", () => {
     const observed = new Set<number>();
     for (const allianceCount of [2, 4] as const) {
       for (let allianceNumber = 1; allianceNumber <= allianceCount; allianceNumber++) {
@@ -395,7 +395,7 @@ describe("divisionedDcmpPlayoffPmf", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The played bracket, and the milestone (quick task 260925-uf8)
+// The played bracket, and the milestone
 // ---------------------------------------------------------------------------
 
 /**
@@ -524,8 +524,8 @@ describe("routePlayedBracket — a real event's real matches", () => {
   });
 
   it("ends a set at a gap in a HAND BUILT map rather than reading past it — match 3 of a final is unreadable while match 2 is missing", () => {
-    // Played rows can no longer produce a gap (quick task 261009-tx8, B4:
-    // `bracketDecisionsFromPlayedMatches` numbers a set's decided rows 1 to n),
+    // Played rows cannot produce a gap
+    // (`bracketDecisionsFromPlayedMatches` numbers a set's decided rows 1 to n),
     // so the routing's own gap rule is pinned over a map built by hand.
     const decisions = new Map(bracketDecisionsFromPlayedMatches(ORWIL_PLAYED_ELIMS.slice(0, 13)));
     decisions.set(bracketDecisionKey("f", 1), 1);
@@ -548,7 +548,7 @@ describe("routePlayedBracket — a real event's real matches", () => {
  * `2023ncash` (FNC District Asheville Event), the one eight alliance district
  * points event of 2023 to 2026 whose SEMIFINAL was tied: sf12 match 1 was a
  * tie and its replay, match 2, went to alliance 2. Read from
- * `data/corpus.sqlite` on 2026-10-09 (quick task 261009-tx8, B4) and committed
+ * `data/corpus.sqlite` on 2026-10-09 and committed
  * as a literal, as `ORWIL_PLAYED_ELIMS` is. A tie carries no row here, exactly
  * as the browser's `playedBracketMatchesFor` hands the rows over.
  */
@@ -589,7 +589,7 @@ function finalDecisions(decisions: ReadonlyMap<string, number>): [number, number
   return out;
 }
 
-describe("a tied playoff match is replayed under the next match number (quick task 261009-tx8, B4)", () => {
+describe("a tied playoff match is replayed under the next match number", () => {
   it("routes 2023ncash, whose sf12 was tied and replayed, to the placements TBA paid", () => {
     const routing = routePlayedBracket(bracketDecisionsFromPlayedMatches(NCASH_PLAYED_ELIMS));
     expect(routing.winnerBySet.get("sf12")).toBe(2);
@@ -804,7 +804,7 @@ describe("allianceBracketMilestones", () => {
   });
 });
 
-describe("BRACKET_ROUNDS, FIRST's five playoff rounds (261007-3g2)", () => {
+describe("BRACKET_ROUNDS, FIRST's five playoff rounds", () => {
   it("pins the five rounds literally", () => {
     expect(BRACKET_ROUNDS).toEqual([["sf1", "sf2", "sf3", "sf4"], ["sf5", "sf6", "sf7", "sf8"], ["sf9", "sf10"], ["sf11", "sf12"], ["sf13"]]);
   });

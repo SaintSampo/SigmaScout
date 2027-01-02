@@ -4,7 +4,7 @@
  * a `view` param.
  */
 import { z } from "zod";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
 import { DISTRICT_KEY_PATTERN } from "../../../../packages/core/districts/keys.js";
 import { DEFAULT_SEASON, SEASONS } from "./seasons.js";
 import { teamsSortKeyUniverse } from "./metricKeys.js";

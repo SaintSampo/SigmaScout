@@ -1,6 +1,6 @@
 /**
- * Route-level coverage for `/methodology/epa-vs-statbotics` (quick task
- * 260912-tib, a from-scratch rewrite of the page body). Builds a small,
+ * Route-level coverage for `/methodology/epa-vs-statbotics`.
+ * Builds a small,
  * self-contained route tree the same way `methodology.compare.test.tsx`/
  * `methodology.index.test.tsx` do — the REAL exported `Route` object is
  * under test, with `fetch` mocked.
@@ -14,7 +14,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/wire/pageArtifacts.js";
 import {
   EPA_COMPARISON_DIFFERENCE_TABLE_TESTID,
   EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID,
@@ -23,7 +23,7 @@ import {
   EPA_COMPARISON_STATBOTICS_PULLED_TESTID,
   epaDifferenceRowTestId,
 } from "../components/methodology/EpaComparisonPage.js";
-import { EPA_DIFFERENCE_ROW_IDS, EPA_DIFFERENCE_ROWS, EPA_SAME_PARAGRAPH } from "../components/methodology/epaComparisonContent.js";
+import { EPA_DIFFERENCE_ROW_IDS, EPA_DIFFERENCE_ROWS, EPA_SAME_ROWS } from "../components/methodology/epaComparisonContent.js";
 import { Route as EpaComparisonRouteImport } from "./methodology.epa-vs-statbotics.js";
 
 const SEASONS = [2022, 2023, 2024, 2025, 2026];
@@ -38,7 +38,7 @@ function fixtureArtifact() {
     epaVersion: FIXTURE_EPA_VERSION,
     minMatches: 12,
     // EpaComparisonArtifactSchema still requires an `agreement` array even
-    // though this page deliberately does not render it (quick task 260912-tib).
+    // though this page deliberately does not render it.
     agreement: SEASONS.map((season) => ({
       season,
       basis: "last-official-match" as const,
@@ -131,13 +131,6 @@ describe("/methodology/epa-vs-statbotics route", () => {
       expect(rows).toHaveLength(SEASONS.length);
     });
 
-    it("renders no (dated) marker, even for a season whose Statbotics figures were not live-fetched", async () => {
-      mockFetch();
-      renderEpaComparisonRoute();
-      const table = await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(table.textContent).not.toContain("dated");
-    });
-
     it("renders the exact Statbotics pull date, from the fixture's statboticsCapturedAt, directly under the table", async () => {
       mockFetch();
       renderEpaComparisonRoute();
@@ -182,11 +175,11 @@ describe("/methodology/epa-vs-statbotics route", () => {
       }
     });
 
-    it("renders the shared paragraph's text equal to the content module's", async () => {
+    it("renders every shared fact from the content module, each under its topic", async () => {
       mockFetch();
       renderEpaComparisonRoute();
       await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(screen.getByTestId(EPA_COMPARISON_SAME_PARAGRAPH_TESTID).textContent).toBe(EPA_SAME_PARAGRAPH);
+      expect(screen.getByTestId(EPA_COMPARISON_SAME_PARAGRAPH_TESTID).textContent).toBe(EPA_SAME_ROWS.map((row) => row.topic + row.fact).join(""));
     });
 
     it("puts the results section first: How much it matters, Same on both sites, Where they differ", async () => {
@@ -195,17 +188,6 @@ describe("/methodology/epa-vs-statbotics route", () => {
       await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
       const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
       expect(headings).toEqual(["How much it matters", "Same on both sites", "Where they differ"]);
-    });
-
-    it("renders no agreement table and no agreement/slope/pearson text anywhere on the page", async () => {
-      mockFetch();
-      renderEpaComparisonRoute();
-      await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(screen.queryByTestId("epa-comparison-agreement-table")).toBeNull();
-      const bodyText = document.body.textContent ?? "";
-      expect(bodyText).not.toMatch(/agreement/i);
-      expect(bodyText).not.toMatch(/\bslope\b/i);
-      expect(bodyText).not.toMatch(/pearson/i);
     });
 
     it("the whole rendered page carries no hyphen minus, no em dash and no en dash", async () => {

@@ -1,18 +1,8 @@
 /**
- * `calibrationSeries.ts`'s own coverage (originally 08-10-PLAN.md Task 2,
- * trimmed by WR-07/260902-post-phase08-ungoverned-ui/REVIEW.md to the module
- * that actually ships: `validCalibrationPoints` alone). Every non-constructed
+ * `calibrationSeries.ts`'s own coverage: `validCalibrationPoints`, the one
+ * function the module ships. Every non-constructed
  * expected value below is computed from the imported REAL committed fixtures
- * at run time — never a second hand-typed figure — matching D-10's own
- * parity discipline.
- *
- * WR-07 (260902-post-phase08-ungoverned-ui/REVIEW.md): several describe
- * blocks that used to live here were deleted alongside the functions they
- * covered — headline-point selection, sentence-string formatting, shared
- * count statistics, and merged-chart-row building. They tested a
- * three-series reliability-diagram chart component retired in commit
- * `f8518805`, superseded by `calibrationCards.ts`'s own plain-language card
- * model and its own tests.
+ * at run time — never a second hand-typed figure.
  */
 import { describe, expect, it } from "vitest";
 import { validCalibrationPoints, type CompareSlice } from "./calibrationSeries.js";
@@ -39,12 +29,9 @@ describe("validCalibrationPoints", () => {
   });
 
   it("keeps sparse bins and drops empty ones — asserted over every committed fixture, and the sparse case is proven to occur", () => {
-    // Was pinned to "2024 EPA elimination drops exactly two zero-count bins
-    // and keeps both one-match bins". That slice no longer has ANY one-match
-    // bin (quick task 260908-b4t refetched the fixtures after publishing SPR,
-    // which also brought newer EPA data), so the pinned numbers described data
-    // that had ceased to exist. Re-pinning to another slice would just defer
-    // the same breakage to the next publish, so this asserts the INVARIANT
+    // A republish refetches the fixtures and can remove every one-match bin
+    // from a slice, so numbers pinned to one slice go stale at the next
+    // publish. This asserts the INVARIANT
     // instead: a bin is kept iff it has a positive count, count === 1
     // included.
     let oneMatchBinsSeen = 0;

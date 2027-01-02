@@ -25,11 +25,10 @@ import { tbaAllianceResponseSchema, tbaEventSchema, tbaEventTeamsSimpleResponseS
 import { type CorpusMatch } from "../../../packages/ingest/normalize.js";
 import { fetchEventDetail } from "../../../packages/ingest/tbaClient.js";
 import { isDemoTeamKey } from "../../../packages/core/algorithms/demoTeams.js";
-import { isBonusRpCompLevel, isRpEligibleEventType, type RpRuleModule } from "../../../packages/core/rankingPoints/constants.js";
+import { isBonusRpCompLevel, type RpRuleModule } from "../../../packages/core/rankingPoints/constants.js";
 import { RP_RULE_MODULES } from "../../../packages/core/rankingPoints/rules.js";
 import { RpMomentsAccumulator } from "../../../packages/core/rankingPoints/empiricalMoments.js";
-import { RpMeanShiftAccumulator, rosterIsFullyWarm } from "../../../packages/core/rankingPoints/meanShift.js";
-import { analyticRpPmf } from "../../../packages/core/rankingPoints/analyticPmf.js";
+import { RpMeanShiftAccumulator } from "../../../packages/core/rankingPoints/meanShift.js";
 import {
   deserializeState,
   readSigmaBeliefs,
@@ -45,15 +44,15 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "../../../packages/harness/stateSnapshot.js";
-import { type ParsedBonusSides } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/stateSnapshot.js";
+import { type ParsedBonusSides } from "../../../packages/wire/publishedRows.js";
 import {
   layerPricesRankingPoints,
   SIGMA_METRIC_KEY,
   SigmaScoreAccumulator,
   sigmaMatchBandVariance,
   usesSigmaScore,
-} from "../../../packages/harness/sigmaScore.js";
+} from "../../../packages/wire/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
 import {
   artifactKey,
@@ -64,10 +63,10 @@ import {
   type EventArtifact,
   type TeamsArtifact,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
-import { priceUpcomingRows, type PriceUpcomingResult, type ScheduledMatchInput, type UpcomingPricingModel } from "../../../packages/harness/upcomingPricing.js";
-import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/harness/rounding.js";
-import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, stateSeasonOf, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/harness/manifestSchemas.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { priceUpcomingRows, type PriceUpcomingResult, type ScheduledMatchInput, type UpcomingPricingModel } from "../../../packages/wire/upcomingPricing.js";
+import { roundMetric, roundPmf, roundProbability, roundTo, ROUNDING_RULE } from "../../../packages/wire/rounding.js";
+import { DISTRICT_AWARDS_WATCH_MS, PUBLISHED_ALGORITHM_IDS, stateSeasonOf, type AlgorithmsManifest, type LiveWindowEntry } from "../../../packages/wire/manifestSchemas.js";
 import { loadAlgorithmsManifest, loadTickWindowsAt } from "./liveWindows.js";
 import {
   existingUpcomingSortTimes,
@@ -93,7 +92,7 @@ import { splitEventMatches } from "./matchSplit.js";
 import { lateBreakdownFactsFor, patchRowsWithLateBreakdowns, rowHasBreakdownGap, type LateBreakdownFacts } from "./lateBreakdownBackfill.js";
 import { runDistrictRefresh, type DistrictRefreshResult } from "./districtRefresh.js";
 import { deriveMatchDerivedEventState, type MatchDerivedEventState } from "./districtEventState.js";
-import { TICK_META_EVENT_KEY, stateBaselineEventKey } from "../../../packages/harness/stateBaseline.js";
+import { TICK_META_EVENT_KEY, stateBaselineEventKey } from "../../../packages/wire/stateBaseline.js";
 import { rotate, sortEventKeys, SubrequestCounter } from "./subrequestCounter.js";
 import { createKeyedLock, createSerialLock, EVENT_CONCURRENCY, mapWithConcurrency, type KeyedLock, type SerialLock } from "./boundedConcurrency.js";
 import { createTbaContext, pollEventAlliances, pollEventMatches, pollEventTeams, TbaRequestCounter, type TbaClientContext } from "./tbaPoll.js";
@@ -106,6 +105,10 @@ import { deriveLivePhaseFacts } from "./eventPhase.js";
 import { NO_OFFICIAL_DATA, readOpenWindowCursors, runLiveEventPass, type LiveEventPassResult } from "./liveEventPass.js";
 import { refreshCalendar } from "./calendar.js";
 import type { Env } from "./env.js";
+import { raiseAlerts } from "./alerts.js";
+import { ensureSeeded } from "./seedLoader.js";
+import { logFailure } from "./failureLog.js";
+import { foldObservedRp as foldObservedMatchRp, matchRpFields } from "../../../packages/core/rankingPoints/matchRp.js";
 
 /** Stored as JSON in the `TICK_META_EVENT_KEY` cursor row, so a field can be added without a migration. */
 interface TickMeta {
@@ -766,7 +769,7 @@ async function runProbes(env: Env, counter: SubrequestCounter, tbaCtx: TbaClient
       promoted.set(eventKey, { cursor: preflight.cursor, etag: preflight.etag, matches: preflight.matches, ...(preflight.lastModified !== undefined ? { lastModified: preflight.lastModified } : {}) });
     } catch (err) {
       eventsFailed++;
-      console.warn(JSON.stringify({ msg: "probe-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+      logFailure("probe-failed", { eventKey, error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -843,15 +846,12 @@ async function runScheduleOnlyPricing(
     } catch (error) {
       // Rethrow. `upcoming: []` would tell the event page the schedule is over.
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(
-        JSON.stringify({
-          msg: "upcoming-pricing-failed",
-          eventKey,
-          algorithmId,
-          upcoming: upcoming.length,
-          error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
-        })
-      );
+      logFailure("upcoming-pricing-failed", {
+        eventKey,
+        algorithmId,
+        upcoming: upcoming.length,
+        error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
+      });
       throw error;
     }
 
@@ -929,6 +929,13 @@ export interface TickAlgorithmContext {
 
 const NO_ROSTER_PASS = { rostersPolled: 0, rosterTeamsAppended: 0 } as const;
 
+/**
+ * A roster changes a few times a season, and each poll waits its turn behind the TBA throttle.
+ * So a roster already fetched once is asked about only on these minutes. On a busy day that
+ * removes four in five of a third of the tick's TBA requests.
+ */
+export const ROSTER_POLL_EVERY_MINUTES = 5;
+
 interface RosterPassResult {
   readonly rostersPolled: number;
   readonly rosterTeamsAppended: number;
@@ -948,7 +955,9 @@ async function runRosterPass(
   nowIso: string,
   stamp: Stamp,
   algorithmContext: () => Promise<TickAlgorithmContext>,
-  cursors: ReadonlyMap<string, EventCursor>
+  cursors: ReadonlyMap<string, EventCursor>,
+  /** False on the minutes between roster polls. An event with no roster yet is polled regardless. */
+  everyRosterDue: boolean
 ): Promise<RosterPassResult> {
   const eventKeys = sortEventKeys(windows.map((w) => w.eventKey));
   const seasonByEventKey = new Map(windows.map((w) => [w.eventKey, w.season]));
@@ -964,6 +973,7 @@ async function runRosterPass(
     if (season === undefined) return;
     try {
       const cachedEtag = cursors.get(eventKey)?.rosterEtag ?? undefined;
+      if (!everyRosterDue && cachedEtag !== undefined) return;
       counter.spend(1);
       const poll = await pollEventTeams(tbaCtx, eventKey, cachedEtag);
       rostersPolled++;
@@ -1048,7 +1058,7 @@ async function runRosterPass(
         await writeEventRosterEtag(env.DB, eventKey, poll.etag ?? null, nowIso);
       }
     } catch (err) {
-      console.warn(JSON.stringify({ msg: "roster-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+      logFailure("roster-failed", { eventKey, error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -1146,7 +1156,7 @@ async function processEvent(
       await runLateBreakdownBackfill(env, counter, algorithmModules, window, rawMatches, orderedMatchKeys, cursor, approxStartDateIso, stamp, live, locks.team);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(JSON.stringify({ msg: "late-breakdown-backfill-failed", eventKey, error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+      logFailure("late-breakdown-backfill-failed", { eventKey, error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
       live.ingest.failure(eventKey, "breakdown-backfill", error);
     }
 
@@ -1249,8 +1259,8 @@ async function processEvent(
           // debut team, priced from the season's population.
           const rpLoadedTeams = new Set([...touchedTeams, ...scheduledTeams]);
 
-          // Played row RP. Mirrors `SigmaScoutLayer.#rpFieldsFor`; change them
-          // together. Empty for EPA, whose prediction already carries RP odds.
+          // Played row RP, by the function the offline replay uses. Empty for EPA,
+          // whose prediction already carries RP odds.
           const rpFieldsFor = (
             view: { redTeams: readonly string[]; blueTeams: readonly string[]; eventType: number; matchKey: string; compLevel: MatchResult["compLevel"] },
             prediction: Prediction,
@@ -1258,66 +1268,20 @@ async function processEvent(
             blueBandVariance: number | undefined
           ): Partial<Prediction> => {
             if (rp === undefined || rpRuleModule === undefined || rpMeanShift === undefined) return {};
-            if (!isRpEligibleEventType(view.eventType)) return {};
-            if (redBandVariance === undefined || blueBandVariance === undefined) return {};
             // `momentsFor` would price an unloaded team as if it had no history:
             // give no pmf rather than a wrong one.
             for (const teamKey of [...view.redTeams, ...view.blueTeams]) {
               if (!rpLoadedTeams.has(teamKey)) return {};
             }
-
-            const pmf = analyticRpPmf({
-              // The mean shift applies only to a fully warm roster.
-              red: rpMeanShift.apply(rp.momentsFor(view.redTeams, prediction.redScore, redBandVariance), rosterIsFullyWarm(rp, view.redTeams)),
-              blue: rpMeanShift.apply(rp.momentsFor(view.blueTeams, prediction.blueScore, blueBandVariance), rosterIsFullyWarm(rp, view.blueTeams)),
-              ruleModule: rpRuleModule,
-              eventType: view.eventType,
-              compLevel: view.compLevel,
-              pRedWin: prediction.pRedWin,
-            });
-
-            const decomposition: Partial<Prediction> =
-              pmf.outcome !== undefined && pmf.redBonusPmf !== undefined && pmf.blueBonusPmf !== undefined
-                ? {
-                    matchOutcomePmf: [pmf.outcome.pRedWin, pmf.outcome.pTie, pmf.outcome.pBlueWin],
-                    redOutcomeRp: [pmf.outcome.winRp, pmf.outcome.tieRp, 0],
-                    blueOutcomeRp: [0, pmf.outcome.tieRp, pmf.outcome.winRp],
-                    redBonusRpPmf: pmf.redBonusPmf,
-                    blueBonusRpPmf: pmf.blueBonusPmf,
-                  }
-                : {};
-
-            return {
-              redRpPmf: pmf.redPmf,
-              blueRpPmf: pmf.bluePmf,
-              ...(pmf.redBonusProbabilities !== undefined ? { redBonusRp: pmf.redBonusProbabilities } : {}),
-              ...(pmf.blueBonusProbabilities !== undefined ? { blueBonusRp: pmf.blueBonusProbabilities } : {}),
-              ...decomposition,
-            };
+            return matchRpFields({ rp, ruleModule: rpRuleModule, meanShift: rpMeanShift }, view, prediction, redBandVariance, blueBandVariance);
           };
 
           const observedBonusSides = new Map<string, ParsedBonusSides>();
 
-          /** Mirrors `SigmaScoutLayer.#foldObservedThresholds`; change them together. */
           const foldObservedRp = (result: MatchResult, folds: boolean): void => {
             if (rp === undefined || rpRuleModule === undefined) return;
-            if (!isRpEligibleEventType(result.eventType)) return;
-            if (!result.hasScoreBreakdown || result.scoreBreakdownRaw === null) return;
-            let redBonusFlags: Readonly<Record<string, boolean>> | undefined;
-            let blueBonusFlags: Readonly<Record<string, boolean>> | undefined;
-            for (const side of ["red", "blue"] as const) {
-              try {
-                const parsed = rpRuleModule.parse(JSON.parse(result.scoreBreakdownRaw), side, result.eventType);
-                // Capture flags before the fold, so a throwing fold cannot lose
-                // them. They publish even for a match that does not fold.
-                if (side === "red") redBonusFlags = parsed.bonusFlags;
-                else blueBonusFlags = parsed.bonusFlags;
-                if (folds) rp.fold(side === "red" ? result.redTeams : result.blueTeams, parsed.thresholdVariables);
-              } catch {
-                // An unparseable breakdown is skipped, not fatal.
-              }
-            }
-            observedBonusSides.set(result.matchKey, { red: redBonusFlags, blue: blueBonusFlags });
+            const flags = foldObservedMatchRp(rp, rpRuleModule, result, folds);
+            if (flags !== undefined) observedBonusSides.set(result.matchKey, flags);
           };
 
           const newBands = new Map<string, { red?: number; blue?: number }>();
@@ -1402,7 +1366,7 @@ async function processEvent(
     }
   } catch (err) {
     // Log it, or the failure is invisible: the tick still reports ok.
-    console.error(JSON.stringify({ msg: "event-failed", eventKey, error: err instanceof Error ? err.message : String(err) }));
+    logFailure("event-failed", { eventKey, error: err instanceof Error ? err.message : String(err) }, "error");
     live.ingest.failure(eventKey, "event", err);
     return { status: "failed" };
   }
@@ -1472,15 +1436,12 @@ async function runPhaseBAndReport(
       } catch (error) {
         // Rethrow. `upcoming: []` would tell the event page the schedule is over.
         const message = error instanceof Error ? error.message : String(error);
-        console.warn(
-          JSON.stringify({
-            msg: "upcoming-pricing-failed",
-            eventKey,
-            algorithmId,
-            upcoming: scheduledInputs.length,
-            error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
-          })
-        );
+        logFailure("upcoming-pricing-failed", {
+          eventKey,
+          algorithmId,
+          upcoming: scheduledInputs.length,
+          error: message.slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX),
+        });
         throw error;
       }
 
@@ -1580,7 +1541,7 @@ async function runPhaseBAndReport(
     live.ingest.eventPublished(eventKey);
   } catch (phaseBError) {
     // State already advanced, so log and carry on.
-    console.warn(JSON.stringify({ msg: "phase-b-failed", eventKey, error: (phaseBError instanceof Error ? phaseBError.message : String(phaseBError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+    logFailure("phase-b-failed", { eventKey, error: (phaseBError instanceof Error ? phaseBError.message : String(phaseBError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
     live.ingest.failure(eventKey, "phase-b", phaseBError);
   }
 
@@ -1602,7 +1563,7 @@ async function runPhaseBAndReport(
         })
       );
     } catch (asOfError) {
-      console.warn(JSON.stringify({ msg: "asof-write-failed", eventKey, algorithmId, error: (asOfError instanceof Error ? asOfError.message : String(asOfError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) }));
+      logFailure("asof-write-failed", { eventKey, algorithmId, error: (asOfError instanceof Error ? asOfError.message : String(asOfError)).slice(0, WRITE_RETRY_ERROR_MESSAGE_MAX) });
     }
   }
 
@@ -1917,7 +1878,9 @@ async function runTickCore(env: Env, deps: RunTickDeps, live: LiveTickContext): 
 
   // The roster pass covers every open window, so it runs before the early return.
   const openCursors = await readOpenWindowCursors(env.DB, subrequests, liveEvents);
-  const rosterResult = await runRosterPass(env, subrequests, tbaCtx, liveEvents, nowIso, stamp, algorithmContext, openCursors);
+  // A webhook tick is for one event that just changed, so it always asks.
+  const everyRosterDue = deps.onlyEventKeys !== undefined || new Date(nowMs).getUTCMinutes() % ROSTER_POLL_EVERY_MINUTES === 0;
+  const rosterResult = await runRosterPass(env, subrequests, tbaCtx, liveEvents, nowIso, stamp, algorithmContext, openCursors, everyRosterDue);
 
   if (foldableWindows.length === 0 && probeResult.promoted.size === 0) {
     // Nothing to fold. The district and live event passes still run; both cost
@@ -2078,7 +2041,18 @@ export default {
     const startedMs = Date.now();
     // Hourly, beside the tick: the calendar only changes windows hours away.
     if (new Date(controller.scheduledTime).getUTCMinutes() === 0) ctx.waitUntil(refreshCalendar(env));
-    ctx.waitUntil(reportTick(runTick(env), startedMs));
+    const hourly = new Date(controller.scheduledTime).getUTCMinutes() === 0;
+    // Beside the tick: with no event open the tick never reads the generation, and a publish lands then.
+    ctx.waitUntil(ensureSeeded(env));
+    const tick = runTick(env);
+    ctx.waitUntil(reportTick(tick, startedMs));
+    // Beside the report, never inside it: the alert pass must not change what the dashboard records.
+    ctx.waitUntil(
+      tick.then(
+        (result) => raiseAlerts(env, { ok: true, result }, { hourly }),
+        (error: unknown) => raiseAlerts(env, { ok: false, error: error instanceof Error ? error.message : String(error) }, { hourly })
+      )
+    );
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return handleTbaWebhook(request, env, ctx, { runTick });

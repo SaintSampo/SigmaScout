@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { BonusRpDots } from "./BonusRpDots.js";
+import { BonusKey, BonusRpDots } from "./BonusRpDots.js";
 import { bonusDotTier } from "../../lib/bonusRp.js";
 import { predictionPercent } from "../../lib/predictionPercent.js";
 
@@ -105,5 +105,30 @@ describe("BonusRpDots, actual kind (unchanged by the three-tier predicted dots)"
       expect(dot.className).toBe("bonus-dot bonus-dot--blue bonus-dot--unknown");
       expect(dot.getAttribute("title")).toContain("no data published");
     }
+  });
+});
+
+describe("BonusKey", () => {
+  it("explains earned and missed dots and names each letter for a played list", () => {
+    render(<BonusKey season={2026} actual predicted={false} />);
+    const key = screen.getByTestId("bonus-key");
+    expect(key.textContent).toContain("earned");
+    expect(key.textContent).toContain("not earned");
+    expect(key.textContent).not.toContain("likely");
+    expect(key.textContent).toContain("E is Energized, S is Supercharged, T is Traversal.");
+  });
+
+  it("explains the three shades for matches not played yet", () => {
+    render(<BonusKey season={2026} actual={false} predicted />);
+    const key = screen.getByTestId("bonus-key");
+    expect(key.textContent).toContain("likely");
+    expect(key.textContent).toContain("could go either way");
+    expect(key.textContent).not.toContain("not earned");
+  });
+
+  it("renders nothing when no dots are shown or the season has no bonus points", () => {
+    render(<BonusKey season={2026} actual={false} predicted={false} />);
+    render(<BonusKey season={2021} actual predicted />);
+    expect(screen.queryByTestId("bonus-key")).toBeNull();
   });
 });

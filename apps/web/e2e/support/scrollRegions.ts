@@ -16,14 +16,13 @@ import { expect } from "@playwright/test";
  * scroller — a computed `overflow-x`/`overflow-y` of `auto`/`scroll` on that
  * axis AND a real overflow on that same axis (`scrollWidth > clientWidth` /
  * `scrollHeight > clientHeight`). A non-empty offender list IS the finding
- * this assertion exists to surface — the nested-scroller shape 07-RESEARCH.md
- * Open Question 5 resolved against — and the assertion message names every
+ * this assertion exists to surface (a nested scroller), and the assertion
+ * message names every
  * offender's tag, class list and axis so a failure is diagnosable without
  * re-running anything.
  *
- * [Rule 1 - Bug, found live running 07-20-PLAN.md's own required e2e pass]
- * A naive "flag any computed auto/scroll" walk (this function's first draft)
- * produced a false positive on `__root.tsx`'s own root layout div
+ * A naive "flag any computed auto/scroll" walk
+ * produces a false positive on `__root.tsx`'s own root layout div
  * (`min-h-screen overflow-x-hidden`): the CSS Overflow spec's coupled-axis
  * resolution rule forces a USED value of `overflow-y: auto` on that div
  * purely because it sets `overflow-x: hidden` with no explicit `overflow-y`
@@ -64,11 +63,8 @@ export async function assertOverflows(locator: Locator): Promise<void> {
 }
 
 /**
- * The vertical-axis sibling of `assertOverflows` (08-15-PLAN.md Task 1,
- * PD-03) — genuinely new, not a move: no prior spec in this app needed a
- * VERTICAL bounded-scroller premise guard, because every nested scroll
- * region before the start-match picker was a horizontal table inside a
- * vertical page. `scrollHeight > clientHeight`, with both numbers in the
+ * The vertical-axis sibling of `assertOverflows`:
+ * `scrollHeight > clientHeight`, with both numbers in the
  * failure message, for the same reason the horizontal form carries both of
  * its own numbers: a region that never overflows on this axis lets every
  * vertical-drag assertion against it pass vacuously.

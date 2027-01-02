@@ -1,6 +1,6 @@
 /**
- * LD-3 polling, end to end through TanStack Query with fake timers
- * (260915-m4j): the event query refetches every 60 s only while the event is
+ * Live polling, end to end through TanStack Query with fake timers:
+ * the event query refetches every 60 s only while the event is
  * live, never for a finished event, and not while the tab is hidden.
  *
  * `fetch` is mocked with a plain object (no Response stream), so every step
@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../../packages/wire/pageArtifacts.js";
 import { EVENT_POLL_INTERVAL_MS } from "../liveEvent.js";
 import { eventQueryOptions } from "./event.js";
 
@@ -38,7 +38,7 @@ function played(matchKey: string, sortTime: number, winner: "red" | "blue", comp
   return { ...priced(matchKey, sortTime), compLevel, setNumber, actualWinner: winner, actualRedScore: 80, actualBlueScore: 70 };
 }
 
-/** The played rows of an event whose finals are decided: two red wins in finals set 1, the rule `eventArtifactLooksFinished` reads (quick task 261017-doy). */
+/** The played rows of an event whose finals are decided: two red wins in finals set 1, the rule `eventArtifactLooksFinished` reads. */
 function decidedFinals(latestSortTime: number) {
   return [played("2026test_qm1", latestSortTime - 7_200_000, "red"), played("2026test_f1m1", latestSortTime - 600_000, "red", "f"), played("2026test_f1m2", latestSortTime, "red", "f")];
 }
@@ -114,7 +114,7 @@ describe("event query polling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("every qualification match played and no playoff posted yet keeps polling (quick task 261017-doy)", async () => {
+  it("every qualification match played and no playoff posted yet keeps polling", async () => {
     // The Doyenne gap: `upcoming` is empty but the event is not over, so alliance selection and the playoff schedule still have to arrive.
     const fetchMock = mockFetch(eventArtifact([], [played("2026test_qm1", NOW - 7_200_000, "red"), played("2026test_qm2", NOW - 3_600_000, "blue")]));
     renderEventQuery();

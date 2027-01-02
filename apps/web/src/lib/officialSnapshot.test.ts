@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { officialSnapshotRow } from "./officialSnapshot.js";
-import type { EventsArtifact, TeamSeasonArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { EventsArtifact, TeamSeasonArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 type HistoryRow = TeamSeasonArtifact["metricHistory"][number];
 type EventRow = EventsArtifact["events"][number];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCHEDULE_STALE_AFTER_MS } from "../../../../packages/harness/eventSchedule.js";
+import { SCHEDULE_STALE_AFTER_MS } from "../../../../packages/wire/eventSchedule.js";
 import { formatScheduledTime } from "../components/team/MatchTable.js";
 import {
   EVENT_POLL_INTERVAL_MS,
@@ -11,8 +11,8 @@ import {
   shouldPollEventArtifact,
   shouldPollEventsList,
   shouldPollTeamArtifact,
-  sortTimeToEpochMs,
 } from "./liveEvent.js";
+import { sortTimeToEpochMs } from "../../../../packages/client/eventMatchRows.js";
 
 const NOW = Date.parse("2026-09-15T12:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,7 +44,7 @@ describe("shouldPollEventArtifact", () => {
     expect(shouldPollEventArtifact(artifact([NOW - SCHEDULE_STALE_AFTER_MS]), NOW)).toBe(true);
   });
 
-  it("true for an empty upcoming with a current schedule while the event is not over: the gap between the last qualification match and the playoff schedule (quick task 261017-doy)", () => {
+  it("true for an empty upcoming with a current schedule while the event is not over: the gap between the last qualification match and the playoff schedule", () => {
     expect(shouldPollEventArtifact(artifact([], [NOW - 3_600_000]), NOW)).toBe(true);
   });
 
@@ -94,14 +94,13 @@ describe("shouldPollTeamArtifact", () => {
   const played = (sortTime?: number) => ({ actualWinner: "red" as const, ...(sortTime !== undefined ? { sortTime } : {}) });
 
   /**
-   * REPLACES `teamEventNeedsLivePricing` (quick task 260923-3w7), which asked a
+   * REPLACES `teamEventNeedsLivePricing`, which asked a
    * different question for a page that no longer exists in that form: "should
    * this robot page FETCH that event's artifact?", so it could rebuild its live
    * rows from one. The tick writes the team artifact again, so the page reads
    * one file and the only remaining question is how often to re-read it.
    *
-   * The schedule-currency conjunct 260917-jr4 deliberately removed is back,
-   * and the case it was removed for cannot recur: currency gates POLLING here,
+   * The schedule-currency conjunct is safe: currency gates POLLING here,
    * never a fetch, and the published team artifact carries every result whether
    * or not this returns true.
    */
@@ -136,7 +135,7 @@ describe("shouldPollTeamArtifact", () => {
   });
 });
 
-describe("the district artifact's own poll gate (phase 10)", () => {
+describe("the district artifact's own poll gate", () => {
   const finished = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
   const midQuals = { qualMatchesPlayed: 20, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false };
   const unstarted = { qualMatchesPlayed: 0, qualMatchesTotal: 60, alliancesPicked: false, playoffsDone: false, awardsPosted: false };
@@ -158,11 +157,11 @@ describe("the district artifact's own poll gate (phase 10)", () => {
     expect(districtEventStateFinished(finished)).toBe(true);
     expect(districtEventStateFinished(noSchedule)).toBe(false);
     // The divisioned DCMP parent shape: no schedule of its own, every later
-    // fact true. Quick task 261007-jvz's cascade reads it finished.
+    // fact true. The cascade reads it finished.
     expect(districtEventStateFinished({ ...noSchedule, alliancesPicked: true, playoffsDone: true, awardsPosted: true })).toBe(true);
   });
 
-  it("stops polling for a curtailed event once its later stages close (2023nhgrs, 52 of 78, 261007-jvz)", () => {
+  it("stops polling for a curtailed event once its later stages close (2023nhgrs, 52 of 78)", () => {
     const curtailed = { qualMatchesPlayed: 52, qualMatchesTotal: 78, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
     expect(shouldPollDistrictArtifact(district([{ tier: "district", state: curtailed }]))).toBe(false);
   });
@@ -181,7 +180,7 @@ describe("the district artifact's own poll gate (phase 10)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The Events page list's poll gate (quick task 261024-jdz)
+// The Events page list's poll gate
 // ---------------------------------------------------------------------------
 
 describe("shouldPollEventsList", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { tierFromCuts } from "../../../../packages/harness/tierCuts.js";
+import { tierFromCuts } from "../../../../packages/wire/tierCuts.js";
 import { TOTAL_KEY } from "./metricKeys";
-import type { SeasonTierCuts } from "../../../../packages/harness/pageArtifacts.js";
+import type { SeasonTierCuts } from "../../../../packages/wire/pageArtifacts.js";
 import { estimateCombinedTier } from "./allianceTierApproximation";
 
 const CUTS: SeasonTierCuts = { [TOTAL_KEY]: { cuts: [20, 30, 40] } };

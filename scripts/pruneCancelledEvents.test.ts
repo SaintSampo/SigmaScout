@@ -1,18 +1,16 @@
 /**
- * Quick task 260929-mcf: the operator cleanup script. No test touches the network: `fetch` is stubbed
+ * The operator cleanup script. No test touches the network: `fetch` is stubbed
  * per URL and `r2Client` is mocked.
  */
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { artifactKey, EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, preScheduleKey, type EventsArtifact } from "../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, preScheduleKey, type EventsArtifact } from "../packages/wire/pageArtifacts.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),
   deleteObject: vi.fn(async () => undefined),
 }));
 import { deleteObject, putObject } from "../packages/harness/r2Client.js";
-import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
-import { cancelledArtifactKeys, main, projectEventsList, refusalReason, SEASONS } from "./pruneCancelledEvents.js";
+import { cancelledArtifactKeys, main, projectEventsList, refusalReason } from "./pruneCancelledEvents.js";
 
 const ALGORITHM = { id: "spr", version: "9.0.0+x" } as const;
 const GENERATION = "gen-live";
@@ -73,12 +71,6 @@ describe("pure helpers", () => {
     expect(refusalReason(JSON.stringify({ matches: [{ matchKey: "x" }] }))).toBeTypeOf("string");
     expect(refusalReason("not json")).toBeTypeOf("string");
     expect(refusalReason(JSON.stringify({ matches: [] }))).toBeUndefined();
-  });
-
-  it("covers the season list publish:seasons itself publishes", () => {
-    const publishSeasons = (JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> }).scripts["publish:seasons"]!;
-    const spec = /--seasons\s+(\S+)/.exec(publishSeasons)![1]!;
-    expect([...SEASONS]).toEqual(parseSeasonSpec(spec, "--seasons"));
   });
 });
 

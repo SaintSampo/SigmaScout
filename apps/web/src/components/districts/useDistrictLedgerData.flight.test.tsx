@@ -1,6 +1,5 @@
 /**
- * A RUN IN FLIGHT TAKES NO LOCKED BACK (quick task 261012-mw2, the
- * orchestrator's decision 3), held at HOOK LEVEL: the real
+ * A RUN IN FLIGHT TAKES NO LOCKED BACK, held at HOOK LEVEL: the real
  * `useDistrictLedgerData` is rendered, and only the run hook is replaced, by a
  * state this test moves.
  *
@@ -51,9 +50,9 @@ vi.mock("./useDistrictSimulationRun.js", () => ({
 vi.mock("../ribbon/AlgorithmSelect.js", () => ({ useAlgorithmVersion: () => "flight-test" }));
 
 import { useDistrictLedgerData, type UseDistrictLedgerDataOptions } from "./useDistrictLedgerData.js";
-import { buildDistrictLedgerRows, tierEvents, type DistrictEventDistributions, type DistrictStageFinality } from "./districtLedgerRows.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
-import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { buildDistrictLedgerRows, tierEvents, type DistrictEventDistributions, type DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
+import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { simulateDistrictEvent } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import { bracketRoundOfSet, bracketSetIdFor } from "../../../../../packages/core/districts/bracket.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
@@ -152,12 +151,12 @@ function flightReading(tierByEvent: ReadonlyMap<string, DistrictTier> | undefine
 
   const lost = landed.filter((teamKey) => !inFlight.includes(teamKey));
   console.log(
-    `[261012-mw2 a run in flight] tier entry ${tierByEvent === undefined ? "none" : "district"} | Locked on points with the run landed ${String(landed.length)} | with a new run in flight ${String(inFlight.length)} | taken back ${JSON.stringify(lost)} | the landed entry: team records ${String(landedEntry?.byTeam.size)}, milestones ${String(landedEntry?.playoffMilestoneByTeam?.size)}, secured ${String(landedEntry?.securedElimByTeam?.size)} | the entry in flight: ${inFlightEntry === undefined ? "none" : `team records ${String(inFlightEntry.byTeam.size)}, milestones ${String(inFlightEntry.playoffMilestoneByTeam?.size)}, secured ${String(inFlightEntry.securedElimByTeam?.size)}`}`
+    `[locks a run in flight] tier entry ${tierByEvent === undefined ? "none" : "district"} | Locked on points with the run landed ${String(landed.length)} | with a new run in flight ${String(inFlight.length)} | taken back ${JSON.stringify(lost)} | the landed entry: team records ${String(landedEntry?.byTeam.size)}, milestones ${String(landedEntry?.playoffMilestoneByTeam?.size)}, secured ${String(landedEntry?.securedElimByTeam?.size)} | the entry in flight: ${inFlightEntry === undefined ? "none" : `team records ${String(inFlightEntry.byTeam.size)}, milestones ${String(inFlightEntry.playoffMilestoneByTeam?.size)}, secured ${String(inFlightEntry.securedElimByTeam?.size)}`}`
   );
   return { landed, inFlight, lost, landedEntry, inFlightEntry };
 }
 
-describe("a run in flight at the hook (quick task 261012-mw2)", () => {
+describe("a run in flight at the hook", () => {
   if (MISSING.length > 0) {
     const what = `the local fixture files are absent: ${MISSING.join(", ")}`;
     if (process.env.REQUIRE_LOCAL_DATA === "1") {

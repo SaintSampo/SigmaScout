@@ -8,10 +8,10 @@ import { useSimulationRun } from "./useSimulationRun.js";
 import { RankDistributionTable } from "./RankDistributionTable.js";
 import { buildRankDistributionRows } from "./rankRows.js";
 import { decodePreScheduleResult } from "../../lib/preScheduleResult.js";
-import { buildQualRows, buildSimulationInputs, defaultStartMatchKey, type SimulationInputs } from "../../lib/simulationInputs.js";
-import { loadSimulationAsOf, usesSimulationAsOf } from "./simulationAsOf.js";
-import type { AsOfFetchers } from "../districts/asOfRewind.js";
-import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { buildQualRows, buildSimulationInputs, defaultStartMatchKey, type SimulationInputs } from "../../../../../packages/client/simulation/simulationInputs.js";
+import { loadSimulationAsOf, usesSimulationAsOf } from "../../../../../packages/client/simulation/simulationAsOf.js";
+import type { AsOfFetchers } from "../../../../../packages/client/locks/asOfRewind.js";
+import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The Simulation tab. It holds the selected start match, which both the run

@@ -1,4 +1,4 @@
-/** The per event live ingest state blob (quick task 261004-uyc): tolerant to read, exact to write. */
+/** The per event live ingest state blob: tolerant to read, exact to write. */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LIVE_INGEST_STATE, parseLiveIngestState, serializeLiveIngestState, type LiveIngestState } from "../src/liveIngestState.js";
 

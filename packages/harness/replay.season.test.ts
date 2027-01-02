@@ -1,9 +1,8 @@
 /**
- * Season-spanning replay tests (EVAL-01, ROADMAP.md Phase 1 success
- * criterion 3): cross-event chronological interleaving, order stability,
+ * Season-spanning replay tests: cross-event chronological interleaving, order stability,
  * the whole-season predict-before-update sequence, state carryover across
  * events, offseason exclusion/inclusion, replay determinism, the
- * empty-season case, and the read-only corpus handle guarantee (T-01-13).
+ * empty-season case, and the read-only corpus handle guarantee.
  * Uses a temporary SQLite corpus seeded with hand-built fixtures — no TBA
  * access — so this runs in milliseconds and can never be broken by network
  * conditions.
@@ -20,7 +19,7 @@ import {
   upsertEvent,
   upsertMatch,
   type Corpus,
-} from "../corpus/db.js";
+} from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { buildSeasonStream, WalkForwardSimulator } from "./replay.js";
 

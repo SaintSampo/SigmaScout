@@ -88,7 +88,7 @@ published for a reader at `/methodology/district-points`.
 Everything comes from **one already-fetched artifact**:
 `v1/event/{eventKey}/{algo}@{version}.json`. No second network call.
 
-`buildSimulationInputs(artifact, startMatchKey)` (`apps/web/src/lib/simulationInputs.ts`)
+`buildSimulationInputs(artifact, startMatchKey)` (`packages/client/simulation/simulationInputs.ts`)
 turns that artifact plus a chosen start match into:
 
 | Field | Source | Notes |
@@ -147,13 +147,13 @@ other ~76 ms is Worker construction plus request/result transfer.
 ### Pipeline inputs
 
 `buildPreScheduleSidecarForEvent` (`packages/harness/publish.ts:1259`) →
-`buildPreScheduleArtifact` (`packages/harness/preSchedule.ts`).
+`buildPreScheduleArtifact` (`packages/wire/preSchedule.ts`).
 
 | Input | Source |
 |---|---|
 | `roster` | since spr 11.0.0 (quick task 261007-il9, `qualificationRosterKeys`), the teams on a qualification row, played or scheduled, when any exist, so a demo robot that played only playoffs is not ranked; else the published roster (match-derived when matches exist, `event_teams` otherwise); sorted — the sort **is** the published index space |
 | `matchesPerTeam` | the real schedule's own when it exists, else Statbotics' 12 (10 for Champs divisions) |
-| pairing structure | `packages/harness/generatedSchedules.ts` — generates a fresh balanced structure per schedule, seeded from `eventKey`, `algorithmVersion`, a `generate` salt and `k`; needs no files |
+| pairing structure | `packages/wire/generatedSchedules.ts` — generates a fresh balanced structure per schedule, seeded from `eventKey`, `algorithmVersion`, a `generate` salt and `k`; needs no files |
 | `predict` closure | bound to the walk-forward **pre-event** state when the schedule has landed, **season-final** state when it hasn't and nothing has been played (`pricedFrom`). A played event with no qualification rows (a divisioned championship's finals-only parent, Einstein) gets **no sidecar** (spr 8.0.0) |
 | `fillRankingPoints` | the SigmaScout level-2 RP filler, read at the **same instant** as the pricing state: for a `pre-event-walk-forward` price, the layer's Sigma Scores, RP beliefs and mean shift frozen just before the event's first folded record; for `current-state`, the season-final layer. Before spr 8.0.0 it was always the season-final layer, so a played event's pmfs saw its own results. Since spr 9.0.0 a roster team with no Sigma belief is rated with SPR's unseen-team total and the prior-only Sigma at that total, read at the same instant as the pricing state (the Sigma carry's rookie rule), so only a team with neither refuses the roster; the RP beliefs run the RP cold-team prior. Upcoming rows keep per-alliance Sigma gating |
 
@@ -165,7 +165,7 @@ Seeds are FNV-1a — no platform RNG anywhere, so a republish is byte-identical.
 
 ### Pipeline outputs: the sidecar
 
-`buildPreScheduleArtifact` (`packages/harness/preSchedule.ts`) returns the BUILDER shape,
+`buildPreScheduleArtifact` (`packages/wire/preSchedule.ts`) returns the BUILDER shape,
 `PreScheduleArtifactSchema` (`pageArtifacts.ts:2345`), which still carries the full priced
 `schedules` block in memory: 1,000 synthetic schedules, each `{ seed, matches: [{ r:[3], b:[3],
 rp:number[], bp:number[] }] }`. `r`/`b` are roster indices, not team keys, and `rp`/`bp` are the
@@ -322,7 +322,7 @@ of time without pricing every possible start match of every event. Serving it fr
 would add a request-path Worker where none exists today, since the only live Worker is the cron
 poller and the read-serving layer is plain static JSON with no Worker in the request path at all.
 It would bill a request per Run press and replace the roughly 290 lines of existing Web Worker
-plumbing (`apps/web/src/workers/simulationProtocol.ts`, `apps/web/src/workers/simulation.worker.ts`,
+plumbing (`packages/client/simulation/simulationProtocol.ts`, `apps/web/src/workers/simulation.worker.ts`,
 `apps/web/src/components/event/useSimulationRun.ts`) with a fetch hook doing the same work more
 slowly. The Workers Paid plan bought 2026-09-22 removed CPU and subrequest pressure that argued
 for moving other compute off the client elsewhere in this system, see the same findings document,
@@ -365,7 +365,7 @@ was considered, not as a live recommendation.
   unblocked, judged not worth it, about a 4% payload saving, against 260912-2ur's decision to
   drop the `schedules` block outright instead.
 - **Option B, generate the schedules in the browser and let the browser draw.** Would need the
-  browser to reproduce `packages/harness/generatedSchedules.ts`'s seeded generator and to run the
+  browser to reproduce `packages/wire/generatedSchedules.ts`'s seeded generator and to run the
   full joint-covariance RP model, a Cholesky decomposition via `ml-matrix` and 4,000 joint draws
   per match, client-side. Estimated at about 10.5 million multivariate draws per event, three to
   four orders of magnitude above the rank draws the browser already runs. Not viable as evaluated.
@@ -389,14 +389,14 @@ variance fix shipped under quick task 260910-kco.
 | File | Role |
 |---|---|
 | `packages/core/algorithms/simulation/rankSimulation.ts` | the one Monte Carlo core; `mulberry32`, `drawCategorical`, `simulateRanks` |
-| `packages/harness/preSchedule.ts` | pure sidecar builder; owns no pricing math |
-| `packages/harness/generatedSchedules.ts` | the rules-based pairing-structure generator |
+| `packages/wire/preSchedule.ts` | pure sidecar builder; owns no pricing math |
+| `packages/wire/generatedSchedules.ts` | the rules-based pairing-structure generator |
 | `packages/harness/publish.ts:1259` | per-event skip/price decisions, `pricedFrom` switch |
-| `packages/harness/pageArtifacts.ts:2234,2345,2411` | `preScheduleKey`, `PreScheduleArtifactSchema` (builder shape), `PublishedPreScheduleArtifactSchema` (wire shape) |
-| `apps/web/src/lib/simulationInputs.ts` | artifact + start match → `SimulationInputs` |
+| `packages/wire/pageArtifacts.ts:2234,2345,2411` | `preScheduleKey`, `PreScheduleArtifactSchema` (builder shape), `PublishedPreScheduleArtifactSchema` (wire shape) |
+| `packages/client/simulation/simulationInputs.ts` | artifact + start match → `SimulationInputs` |
 | `apps/web/src/lib/api/preSchedule.ts` | sidecar fetch; 404 → `null` |
 | `apps/web/src/lib/preScheduleResult.ts` | `baked` → `SimResult` |
-| `apps/web/src/workers/simulationProtocol.ts` | message contract, bounds, chunked progress |
+| `packages/client/simulation/simulationProtocol.ts` | message contract, bounds, chunked progress |
 | `apps/web/src/workers/simulation.worker.ts` | 3-statement Worker entry, no arithmetic |
 | `apps/web/src/components/event/useSimulationRun.ts` | Worker lifecycle + run state machine |
 | `apps/web/src/components/event/SimulationTab.tsx` | selection state, freshness signature, branch order |
@@ -406,8 +406,8 @@ variance fix shipped under quick task 260910-kco.
 | `packages/core/districts/ledgerSimulation.ts` | the district engine's joint draw: ranking, draft, bracket and award in one run |
 | `packages/core/algorithms/simulation/allianceWinProbability.ts` | the browser's alliance pricer, from published rating and Sigma Score |
 | `packages/core/districts/pointSummary.ts` | the blue cell's numbers and which of the two text forms to use |
-| `packages/harness/districtBake.ts` | the offline bake for an event nobody has played |
-| `apps/web/src/workers/districtSimulationProtocol.ts` | the district message contract, its three ceilings and per event failure isolation |
+| `packages/wire/districtBake.ts` | the offline bake for an event nobody has played |
+| `packages/client/simulation/districtSimulationProtocol.ts` | the district message contract, its three ceilings and per event failure isolation |
 | `apps/web/src/workers/districtSimulation.worker.ts` | the district Worker entry, no arithmetic |
 | `apps/web/src/workers/createDistrictSimulationWorker.ts` | the district Vite bundling seam |
 | `apps/web/src/components/districts/useDistrictSimulationRun.ts` | the district Worker lifecycle |

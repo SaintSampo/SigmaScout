@@ -187,7 +187,7 @@ test.describe("District Locks, 1440x900", () => {
     const districtStatLine = page.getByTestId(TEST_IDS.statLine);
     await expect(districtStatLine).toBeVisible();
     const districtStatText = (await districtStatLine.innerText()).trim();
-    // eslint-disable-next-line no-console -- printed for the SUMMARY's measured-figure obligation.
+    // eslint-disable-next-line no-console -- printed so the measured figure can be recorded.
     console.log(`[districts-ledger] district stat line: ${districtStatText}`);
     expect(
       Object.values(CUTOFF_LABELS).some((label) => districtStatText.includes(label)),
@@ -273,7 +273,7 @@ test.describe("District Locks, 1440x900", () => {
     const range = /(\d+) to (\d+) points/.exec(rewoundStat);
     if (range !== null) {
       expect(Number(range[1]), `the line's range is upside down: "${rewoundStat}"`).toBeLessThanOrEqual(Number(range[2]));
-      expect(rewoundStat, "a predicted line always carries its warning").toContain("This line can move. Only Locked is a guarantee.");
+      expect(rewoundStat, "a predicted cutoff always carries its warning").toContain("The cutoff can move. Only Locked is a guarantee.");
       expect(rewoundStat, "a range prints with no single figure beside it").not.toContain("~");
     }
     // A refused run prints no figure at all, never a figure beside its refusal.
@@ -294,7 +294,7 @@ test.describe("District Locks, 1440x900", () => {
     await expect(page.getByTestId(TEST_IDS.pickerSeasonStart)).toHaveAttribute("aria-pressed", "true");
 
     const message =
-      "the shipped floor read 2 Locked here on the committed fixture because it counted District Championship points (quick task 261005-04t); a failure is a finding to triage against the artifact, never a number to soften";
+      "the shipped floor read 2 Locked here on the committed fixture because it counted District Championship points; a failure is a finding to triage against the artifact, never a number to soften";
     await expect.poll(() => groupCount(page, "Locked"), { message: `Locked at Season start: ${message}`, timeout: 30_000 }).toBe(0);
     await expect.poll(() => groupCount(page, "Out"), { message: `Out at Season start: ${message}`, timeout: 30_000 }).toBe(0);
     await expect(page.getByTestId(TEST_IDS.countLocked)).toHaveText("0");
@@ -383,11 +383,13 @@ test.describe("District Locks, 390px", () => {
     await expect(list.getByRole("button", { name: /teams that are out/ })).toBeVisible();
     await assertNoPagePan(page);
 
-    // Each team is a small table of its own: its status, and a row of points for each event.
+    // Each team is one row with its status. A tap opens its points for each event.
     const firstRow = rows.first();
     await expect(firstRow).toHaveAttribute("data-group", "locked");
-    await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
-    await expect(list.getByText("Qual", { exact: true })).toBeVisible();
+    await expect(firstRow.locator(".chip")).toBeVisible();
+    await expect(list.getByText("Qual", { exact: true })).toHaveCount(0);
+    await firstRow.getByTestId("ledger-list-toggle").click();
+    await expect(firstRow.getByText("Qual", { exact: true })).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.stats)).toBeVisible();
     await assertNoPagePan(page);
 

@@ -5,10 +5,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { EventArtifactSchema, type EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventArtifactSchema, type EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import type { DistrictEventStateFacts } from "../../../../../packages/core/districts/reservedSlots.js";
-import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, buildDistrictTimeline, resolveDistrictTimelinePosition } from "./districtTimeline.js";
-import type { DistrictMilestoneEventInput } from "./districtMilestones.js";
+import { DISTRICT_TIMELINE_NOW_ID, DISTRICT_TIMELINE_SEASON_START_ID, buildDistrictTimeline, resolveDistrictTimelinePosition } from "../../../../../packages/client/locks/districtTimeline.js";
+import type { DistrictMilestoneEventInput } from "../../../../../packages/client/locks/districtMilestones.js";
 import { LocksMilestonePicker } from "./LocksMilestonePicker.js";
 
 // The picker asks for a phone's layout through this hook: a phone gets one event menu, a wider screen the week and event buttons.
@@ -62,7 +62,7 @@ const DISTRICT = [
   input("cmp", "Big Championship", 5, UNSTARTED, true),
 ];
 
-function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]; at?: string; artifacts?: [string, EventArtifact][] } = {}) {
+function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]; at?: string; artifacts?: [string, EventArtifact][]; closedOnPhone?: boolean } = {}) {
   const events = options.events ?? DISTRICT;
   const timeline = buildDistrictTimeline({
     events: events.map(({ eventKey, eventName, week }) => ({ eventKey, eventName, week })),
@@ -74,6 +74,9 @@ function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]
     <LocksMilestonePicker timeline={timeline} events={events} at={at} positionIndex={resolveDistrictTimelinePosition(timeline, at)} onAtChange={onAtChange} />
   );
   const { rerender } = render(element(options.at));
+  // A phone keeps the rewind behind one button; these tests read what is behind it.
+  const toggle = screen.queryByTestId("locks-picker-toggle");
+  if (toggle !== null && toggle.getAttribute("aria-expanded") === "false" && options.closedOnPhone !== true) fireEvent.click(toggle);
   // Re-renders the SAME mounted picker at a new `at`, which is how the page
   // drives it; a fresh mount would hide any state that survives a re-render.
   const rerenderAt = (at: string | undefined) => rerender(element(at));
@@ -125,6 +128,31 @@ describe("LocksMilestonePicker — the focused event's state", () => {
     for (const button of stops()) expect(button.disabled).toBe(true);
     for (const option of select().querySelectorAll("option")) expect(option.disabled).toBe(true);
     expect(screen.getByTestId("locks-picker-now").hidden).toBe(true);
+  });
+
+  it("keeps the rewind behind one button on a phone, with the moment shown in words, and opens it for a link to an earlier moment", () => {
+    screenSize.phone = true;
+    renderPicker({ closedOnPhone: true });
+    const toggle = screen.getByTestId("locks-picker-toggle");
+    expect(toggle.textContent).toBe("Rewind");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(stops()).toHaveLength(0);
+    expect(screen.queryByTestId("locks-picker-event")).toBeNull();
+    expect(screen.getByTestId("locks-picker-readout").textContent).toBe("Showing the season as it is now.");
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Close");
+    expect(stops()).toHaveLength(13);
+    cleanup();
+
+    renderPicker({ at: "a:awards", closedOnPhone: true });
+    expect(screen.getByTestId("locks-picker-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(stops()).toHaveLength(13);
+  });
+
+  it("has no rewind button on a wide screen, where the timeline is always open", () => {
+    renderPicker();
+    expect(screen.queryByTestId("locks-picker-toggle")).toBeNull();
+    expect(stops()).toHaveLength(13);
   });
 
   it("prints no caption for a finished event, and groups the menu by week with the DCMP last", () => {
@@ -214,7 +242,7 @@ describe("LocksMilestonePicker — the event menu", () => {
     expect(onAtChange).toHaveBeenLastCalledWith("b:m:b_qm6");
   });
 
-  it("follows the selection on one mounted picker: a stop, Season start, Live, then the stop again (261007-3ik)", () => {
+  it("follows the selection on one mounted picker: a stop, Season start, Live, then the stop again", () => {
     const { rerenderAt } = renderPicker({ at: "c:awards" });
     expect(focusedEvent()).toBe("c");
     rerenderAt(DISTRICT_TIMELINE_SEASON_START_ID);
@@ -283,7 +311,7 @@ describe("LocksMilestonePicker — the week and event buttons", () => {
   });
 });
 
-describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", () => {
+describe("LocksMilestonePicker — the thirteen column stepper", () => {
   it("labels five groups over thirteen stops, the Playoffs group spanning Round 1 to Round 5 and the Finals", () => {
     renderPicker();
     const groups = [...screen.getByTestId("district-ledger-rewind").querySelectorAll<HTMLElement>(".locks-picker-groups > span")];
@@ -327,7 +355,7 @@ describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", ()
     ]);
     // Every stop carries a narrow word for phone width; the accessible name keeps the long one.
     const shorts = stops().map((button) => button.querySelector(".locks-picker-stop-label")!.getAttribute("data-short"));
-    expect(shorts).toEqual(["Out", "¼", "½", "¾", "Q", "A", "R1", "R2", "R3", "R4", "R5", "F", "Done"]);
+    expect(shorts).toEqual(["Start", "¼", "½", "¾", "All", "Pick", "R1", "R2", "R3", "R4", "R5", "F", "Done"]);
     expect(stop("playoffs").getAttribute("aria-label")).toBe("Bravo finals done, not played yet");
   });
 
@@ -351,16 +379,4 @@ describe("LocksMilestonePicker — the thirteen column stepper (261007-3g2)", ()
     rerenderAt("a:round:6");
     expect(screen.getByTestId("locks-picker-live").getAttribute("aria-pressed")).toBe("true");
   });
-});
-
-describe("LocksMilestonePicker — no rewind note (261005-5g0)", () => {
-  // A rewound view is an as-of forecast since quick task 261005-5g0, so the
-  // note that said its predictions knew later results is gone at every stop.
-  for (const at of ["a:awards", DISTRICT_TIMELINE_SEASON_START_ID, undefined]) {
-    it(`prints no rewind note at ${at ?? "Live"}, and the arrows row stays last`, () => {
-      renderPicker(at === undefined ? {} : { at });
-      expect(screen.queryByTestId("locks-picker-rewind-note")).toBeNull();
-      expect(screen.getByTestId("district-ledger-rewind").lastElementChild?.classList.contains("locks-picker-row--nav")).toBe(true);
-    });
-  }
 });

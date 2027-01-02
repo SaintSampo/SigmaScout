@@ -19,13 +19,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AlgorithmModule, MatchResult } from "../core/algorithms/types.js";
 import { TOTAL_METRIC_KEY } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../ingest/db.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import { spr } from "../core/algorithms/spr.js";
 import { SigmaScoutLayer, type SigmaScoutLayerOptions } from "./sigmaScoutLayer.js";
 import { WalkForwardSimulator, type PredictionRecord } from "./replay.js";
 import { publishSeasons, resolvePublishAlgorithms } from "./publish.js";
-import { usesSigmaScore } from "./sigmaScore.js";
+import { usesSigmaScore } from "../wire/sigmaScore.js";
 
 const DIGEST_SLICE_FIXTURE_PATH = join("packages", "harness", "fixtures", "digest-slice.json");
 

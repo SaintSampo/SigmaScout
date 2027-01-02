@@ -1,5 +1,5 @@
 /**
- * The per run event total record (quick task 261014-qv2): `recordEventTotalByRun`
+ * The per run event total record: `recordEventTotalByRun`
  * on a district event input, and the `eventTotalByRun` it puts on the result.
  *
  * In its own file because `ledgerSimulation.test.ts` is held by another
@@ -75,8 +75,8 @@ function inputFor(teamCount: number, overrides: Partial<DistrictLedgerEventInput
     awardProfiles: profilesFor(teamCount),
     ...overrides,
   };
-  // Every district tier event whose awards are open carries an award slate
-  // since quick task 261014-qje (Q-01): the season's counts over the award
+  // Every district tier event whose awards are open carries an award slate:
+  // the season's counts over the award
   // field, every team allowed every award.
   if ("awardSlate" in overrides) return input;
   const field = [...input.baselines.map((baseline) => baseline.teamKey), ...(input.awardOnlyTeams ?? [])].map((teamKey) => ({ teamKey }));
@@ -93,7 +93,7 @@ function columnHistogram(record: { teamKeys: readonly string[]; runs: number; to
 
 const AWARD_ONLY = "frc9001";
 
-describe("simulateDistrictEvent: the per run event total record (quick task 261014-qv2)", () => {
+describe("simulateDistrictEvent: the per run event total record", () => {
   it("absent, the result carries no eventTotalByRun key", () => {
     const result = simulateDistrictEvent(inputFor(30), 200, 17);
     expect("eventTotalByRun" in result).toBe(false);

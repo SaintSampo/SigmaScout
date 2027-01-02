@@ -6,12 +6,13 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ExplainLink } from "../methodology/ExplainLink.js";
 import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
 import { PLOT_W, SIM_GEOMETRY, histBarExtent, medianTickLeft, rankAxisTicks, rankBandExtent, x } from "@/lib/simAxis";
 import { histBarHeight, rankBandLabel, type RankDistributionRow } from "./rankRows.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /** The third heading is screen reader only; the axis ticks stand in on screen. */
 export const RANK_TABLE_HEADERS = ["Team", "Likely rank", "Rank spread"] as const;
@@ -181,7 +182,9 @@ export function RankDistributionTable({ rows, teamCount, season, algorithmId }: 
           ))}
         </ul>
       </Surface>
-      <p className="text-role-label text-[var(--color-text-muted)]">{RANK_TABLE_CAPTION}</p>
+      <p className="text-role-label text-[var(--color-text-muted)]">
+        {RANK_TABLE_CAPTION} <ExplainLink card="rank-simulation" />
+      </p>
     </div>
   );
 }

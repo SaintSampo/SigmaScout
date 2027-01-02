@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { districtDisplayName } from "@/lib/districtNames";
-import { Badge } from "@/components/ui/badge";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { teamFilterOptions, type TeamFilterOptionLists, type TeamFilterRow, type TeamFilters as TeamFiltersModel } from "./teamFilterModel";
@@ -62,9 +62,9 @@ function ActiveFilterChips({ filters }: { filters: TeamFiltersModel }) {
   return (
     <div className="flex flex-wrap items-center gap-[var(--spacing-xs)]">
       {chips.map((chip) => (
-        <Badge key={chip.key} variant="secondary" className="max-w-[10rem] truncate" title={chip.label}>
+        <StatusChip key={chip.key} tone="neutral" className="block max-w-[10rem] truncate" title={chip.label}>
           {chip.label}
-        </Badge>
+        </StatusChip>
       ))}
     </div>
   );

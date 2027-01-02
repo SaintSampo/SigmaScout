@@ -1,5 +1,5 @@
 /**
- * Home-page podium coverage (CR-01, review 260902-post-phase08-ungoverned-ui).
+ * Home-page podium coverage.
  *
  * `pooledAccuracyPodium` throws by design on a malformed artifact. That throw
  * used to escape into a React render on the site's front door, so a
@@ -19,7 +19,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/wire/publishedAlgorithms.js";
 import { PODIUM_SEASONS, pooledAccuracyPodium } from "../lib/homePodium.js";
 import { HOME_PODIUM_TESTID, Podium } from "./index.js";
 import compare2024 from "./__fixtures__/compare-2024.json";
@@ -58,7 +58,7 @@ describe("home page podium", () => {
     expect(screen.getByTestId(HOME_PODIUM_TESTID)).toBeDefined();
 
     // Was "one step per published algorithm", which only held while exactly
-    // three were published. SPR's arrival (quick task 260908-b4t) made that
+    // three were published. SPR's arrival made that
     // false: four algorithms compete for three medals, so the lowest-ranked
     // one is legitimately absent. Derived from the same fixtures the podium
     // reads, so this tracks whichever three actually lead.

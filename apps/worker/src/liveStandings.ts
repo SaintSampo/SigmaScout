@@ -9,8 +9,8 @@
  *
  * Worker safe: no `zod` at runtime, no writer, no corpus.
  */
-import type { EventStandingsMarker } from "../../../packages/harness/pageArtifacts.js";
-import { ROUNDING_RULE, roundTo } from "../../../packages/harness/rounding.js";
+import type { EventStandingsMarker } from "../../../packages/wire/pageArtifacts.js";
+import { ROUNDING_RULE, roundTo } from "../../../packages/wire/rounding.js";
 
 /** A counted qualification record. */
 export interface CountedRecord {

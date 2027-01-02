@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canonicalQueryString, deleteObject, getObject, listObjects, parseListObjectsV2Xml, putObject } from "./r2Client.js";
 
 /**
- * Bucket listing (quick task 260912-tay). Listing is the one new R2 capability
+ * Bucket listing. Listing is the one new R2 capability
  * the census-driven prune tool needs: a full ListObjectsV2 walk is the only
  * measurement that can prove a bulk cleanup, because the earlier 60-key
  * samples reported "nothing orphaned" over a bucket that still held ~11K

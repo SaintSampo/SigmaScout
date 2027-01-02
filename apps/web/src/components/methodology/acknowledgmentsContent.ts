@@ -61,7 +61,6 @@ export const ACKNOWLEDGMENTS_PACKAGES: readonly { readonly package: string; read
   { package: "tailwindcss", label: "Tailwind CSS" },
   { package: "@tanstack/react-router", label: "TanStack Router" },
   { package: "@tanstack/react-query", label: "TanStack Query" },
-  { package: "recharts", label: "Recharts" },
   { package: "zod", label: "Zod" },
 ] as const;
 

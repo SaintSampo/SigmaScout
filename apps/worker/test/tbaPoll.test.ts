@@ -127,7 +127,7 @@ describe("pollEventMatches", () => {
   });
 });
 
-describe("pollDistrictRankings / pollEventAwards (10-05)", () => {
+describe("pollDistrictRankings / pollEventAwards", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -217,7 +217,7 @@ describe("pollDistrictRankings / pollEventAwards (10-05)", () => {
   });
 });
 
-describe("pollEventTeams (260925-uy5)", () => {
+describe("pollEventTeams", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -287,7 +287,7 @@ describe("pollEventTeams (260925-uy5)", () => {
 describe.each([
   { name: "pollEventRankings", poll: pollEventRankings, path: "rankings", ErrorClass: TbaEventRankingsPollError },
   { name: "pollEventAlliances", poll: pollEventAlliances, path: "alliances", ErrorClass: TbaEventAlliancesPollError },
-])("$name (261004-uyc)", ({ poll, path, ErrorClass }) => {
+])("$name", ({ poll, path, ErrorClass }) => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {

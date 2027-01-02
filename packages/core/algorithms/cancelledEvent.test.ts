@@ -3,7 +3,7 @@ import { CANCELLED_EVENT_GRACE_MS, EVENT_SPAN_ALLOWANCE_MS, isCancelledEvent } f
 
 const NOW = Date.parse("2026-09-29T00:00:00.000Z");
 
-describe("isCancelledEvent (quick task 260929-mcf)", () => {
+describe("isCancelledEvent", () => {
   it("pins the two literals", () => {
     expect(EVENT_SPAN_ALLOWANCE_MS).toBe(345600000);
     expect(CANCELLED_EVENT_GRACE_MS).toBe(259200000);

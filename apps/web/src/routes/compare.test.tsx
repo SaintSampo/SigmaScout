@@ -1,5 +1,5 @@
 /**
- * `/compare` redirect coverage (quick task 260905-phf Task 1). Builds a
+ * `/compare` redirect coverage. Builds a
  * small, self-contained route tree — the REAL exported `Route` object from
  * `compare.tsx` under test, plus a stub `/methodology/compare` target route,
  * matching this repo's established `Route.update({...})` route-test pattern

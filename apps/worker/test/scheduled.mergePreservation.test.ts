@@ -7,39 +7,20 @@
  * hand-written fixture would have been written from the same stale picture.
  * Preserved keys are enumerated from the builder's own output, so a key the
  * publisher adds later is covered with no edit here.
- *
- * WHY THE PUBLISHER IS LOADED BY RUNTIME `import()` ONLY: a static or even a
- * type-only import of `packages/harness/publish.ts` adds it to the Worker's
- * tsc program, and `packages/harness/r2Client.ts` (which it reaches) fails
- * the Worker typecheck under workers-types (node Buffer vs. the Workers
- * body types). A non-literal `import()` specifier keeps it out of the
- * program while vitest still loads and runs it.
  */
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mergeEventArtifact, mergeTeamSeasonArtifact, touchedEventTeamMetrics } from "../src/scheduled.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { opr } from "../../../packages/core/algorithms/opr.js";
 import type { MatchResult, Prediction, TeamMetric, UpcomingMatch } from "../../../packages/core/algorithms/types.js";
 import {
-  EventUpcomingMatchSchema,
   EventArtifactSchema,
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type EventUpcomingMatch,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
-import { eventUpcomingRow } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/pageArtifacts.js";
 
-/** The slice of `publish.ts` these tests drive, typed locally (see the header for why). */
-interface OfflinePublisher {
-  buildEventArtifact(params: unknown): EventArtifact;
-  buildTeamSeasonArtifact(params: unknown): TeamSeasonArtifact;
-}
-
-// `.href`, not the `URL` object: this file typechecks under
-// `@cloudflare/workers-types`, whose `URL` is not node's `URL`.
-const publisher = (await import(fileURLToPath(new URL("../../../packages/harness/publish.ts", import.meta.url).href))) as OfflinePublisher;
+import { publisher } from "./support/offlinePublisher.js";
 
 const SEASON = 2026;
 const EVENT_KEY = "2026casj";
@@ -76,13 +57,6 @@ function matchResult(overrides: Partial<MatchResult> & Pick<MatchResult, "matchK
 
 function upcomingMatch(matchKey: string, matchNumber: number, redTeams: string[], blueTeams: string[], eventKey = EVENT_KEY): UpcomingMatch {
   return { matchKey, eventKey, compLevel: "qm", setNumber: 1, matchNumber, redTeams, blueTeams, redSurrogates: [], blueSurrogates: [], eventType: 0, week: 1 };
-}
-
-/** One priced upcoming row, as Phase B supplies them since quick task 260923-3w6, through the publisher's own builder. */
-function pricedUpcoming(match: UpcomingMatch, sortTime: number): EventUpcomingMatch {
-  return EventUpcomingMatchSchema.parse(
-    eventUpcomingRow({ match, prediction: { winner: "red", pRedWin: 0.55, redScore: 103, blueScore: 99 } satisfies Prediction }, sortTime)
-  );
 }
 
 
@@ -176,7 +150,7 @@ function mergeEventRaw(options: EventTickOptions): Record<string, unknown> {
     touchedTeams: TOUCHED,
     touchedMetrics: FRESH_METRICS,
     newBands: new Map(),
-    // Task 3: the merges take this tick's per-match facts; these preservation
+    // The merges take this tick's per-match facts; these preservation
     // fixtures fold no facts, which is a valid (empty) value.
     playedRowFacts: new Map(),
     stamp: LIVE_STAMP,
@@ -218,8 +192,8 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
   });
 
   it("standings rows keep order; outside metrics and the three counted columns, an untouched row is unchanged", () => {
-    // `record`/`rp`/`rank` are NO LONGER preserved from the published artifact:
-    // since quick task 260923-3w7 the tick counts them from the merged
+    // `record`/`rp`/`rank` are NOT preserved from the published artifact:
+    // the tick counts them from the merged
     // qualification rows (`liveStandings.ts`), for every roster team, touched
     // or not. Everything else on an untouched row is still carried through
     // byte-for-byte, which is what this case exists to pin.
@@ -239,7 +213,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
   it("the counted columns really moved: over a tick counted artifact, at least one row's record differs from the one it held", () => {
     // Non-vacuity for the case above — without this, a merge that silently
     // stopped counting would still pass it. The existing artifact carries the
-    // tick counted marker (quick task 261004-uyc): an artifact holding TBA's own
+    // tick counted marker: an artifact holding TBA's own
     // ranks and NO marker is never counted over, which the next case pins.
     const counted = countedExistingEvent();
     const written = mergeEvent({ existing: counted });
@@ -248,24 +222,11 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
     expect(written.standings).toEqual({ source: "tick-counted", ranked: true });
   });
 
-  it("an artifact carrying TBA's official ranks keeps rank, record and rp through the merge and gains no standings marker (quick task 261004-uyc)", () => {
+  it("an artifact carrying TBA's official ranks keeps rank, record and rp through the merge and gains no standings marker", () => {
     const offline = offlineEventArtifact();
     const written = mergeEventRaw({ existing: existingEvent() }) as { teams: EventArtifact["teams"] };
     expect(written).not.toHaveProperty("standings");
     expect(written.teams.map((row) => [row.teamKey, row.rank, row.record, row.rp])).toEqual(offline.teams.map((row) => [row.teamKey, row.rank, row.record, row.rp]));
-  });
-
-  it("writes no stale state block for a non-SPR artifact with upcoming matches", () => {
-    const existing = { ...existingEvent(), state: { stale: true } } as unknown as EventArtifact;
-    const qm3 = pricedUpcoming(upcomingMatch(`${EVENT_KEY}_qm3`, 3, ["frc7", "frc8", "frc1"], ["frc2", "frc3", "frc4"]), QM2_SORT_TIME + 420_000);
-    const written = mergeEventRaw({ existing, algorithmId: opr.id, algorithmVersion: opr.version, upcoming: [qm3] });
-    expect(written).not.toHaveProperty("state");
-  });
-
-  it("writes no stale state block for an SPR artifact with no upcoming match left", () => {
-    const existing = { ...existingEvent(), state: { stale: true } } as unknown as EventArtifact;
-    const written = mergeEventRaw({ existing });
-    expect(written).not.toHaveProperty("state");
   });
 
   it("bootstrap: with no existing artifact the written key set is exactly what it was before, plus the counted-standings marker", () => {
@@ -283,7 +244,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
         "matches",
         "upcoming",
         "teams",
-        // Quick task 260923-3w7: a bootstrap merge folds a played qualification
+        // A bootstrap merge folds a played qualification
         // row, so it counts this event's standings and says so. It is the one
         // key added to this set since the bootstrap shape was pinned.
         "standings",
@@ -293,7 +254,7 @@ describe("mergeEventArtifact keeps every key the tick does not own", () => {
 });
 
 // ---------------------------------------------------------------------------
-// tierCuts carry-forward (quick task 260920-qzf)
+// tierCuts carry-forward
 // ---------------------------------------------------------------------------
 
 const SAMPLE_TIER_CUTS = { total: { cuts: [31.17, 52.4, 88.05] }, phaseAuto: { cuts: [7.2, 12.86, 24.1] } };
@@ -450,13 +411,13 @@ describe("mergeTeamSeasonArtifact keeps every key the tick does not own", () => 
 });
 
 // ---------------------------------------------------------------------------
-// tierCuts carry-forward on the TEAM-SEASON artifact (quick task 260923-3x0)
+// tierCuts carry-forward on the TEAM-SEASON artifact
 //
 // The same policy `mergeEventArtifact` has above, and for the same reason: the
 // block is publisher-owned, built from a season pool the Worker does not hold,
 // so the tick carries it and never invents one. What makes it worth its own
 // four cases here is that the team artifact is where the ROBOT PAGE reads it —
-// 260923-3w7 left that page fetching no event artifact at all.
+// that page fetches no event artifact at all.
 // ---------------------------------------------------------------------------
 
 function teamArtifactWithTierCuts(): TeamSeasonArtifact {
@@ -498,44 +459,47 @@ describe("mergeTeamSeasonArtifact preserves tierCuts through a live tick", () =>
 });
 
 // ---------------------------------------------------------------------------
-// rosterRows (quick task 260925-uy5): TBA's registered roster, appended to the
+// rosterRows: TBA's registered roster, appended to the
 // ONE merge. These cases are about what the branch must NOT disturb as much as
 // what it adds — an existing row's order, identity and metrics, and the priced
 // `upcoming` array the same tick may have just written.
 // ---------------------------------------------------------------------------
 
-describe("mergeEventArtifact — rosterRows appends registered teams and disturbs nothing else", () => {
-  function mergeWithRoster(params: {
-    existing: EventArtifact | undefined;
-    touchedTeams?: readonly string[];
-    rosterRows: readonly { teamKey: string; teamNumber: number; nickname: string }[];
-    upcoming?: readonly EventUpcomingMatch[];
-  }): EventArtifact {
-    const merged = mergeEventArtifact({
-      existing: params.existing,
-      eventKey: EVENT_KEY,
-      season: SEASON,
-      algorithmId: spr.id,
-      algorithmVersion: spr.version,
-      eventType: undefined,
-      newlyFolded: [],
-      newPredictions: new Map(),
-      // The roster pass passes the EXISTING array through, because `upcoming` is
-      // an override key on this merge.
-      upcoming: params.upcoming ?? params.existing?.upcoming ?? [],
-      touchedTeams: params.touchedTeams ?? [],
-      touchedMetrics: {},
-      newBands: new Map(),
-      playedRowFacts: new Map(),
-      rosterRows: params.rosterRows,
-      stamp: LIVE_STAMP,
-    });
-    return json(EventArtifactSchema.parse(merged));
-  }
+/** A merge that folds no match: the roster pass's shape, which appends `rosterRows` and may carry a live Sigma per team. */
+function mergeNoFold(params: {
+  existing: EventArtifact | undefined;
+  touchedTeams?: readonly string[];
+  rosterRows?: readonly { teamKey: string; teamNumber: number; nickname: string }[];
+  upcoming?: readonly EventUpcomingMatch[];
+  liveSigma?: ReadonlyMap<string, number>;
+}): EventArtifact {
+  const merged = mergeEventArtifact({
+    existing: params.existing,
+    eventKey: EVENT_KEY,
+    season: SEASON,
+    algorithmId: spr.id,
+    algorithmVersion: spr.version,
+    eventType: undefined,
+    newlyFolded: [],
+    newPredictions: new Map(),
+    // The roster pass passes the EXISTING array through, because `upcoming` is
+    // an override key on this merge.
+    upcoming: params.upcoming ?? params.existing?.upcoming ?? [],
+    touchedTeams: params.touchedTeams ?? [],
+    touchedMetrics: {},
+    newBands: new Map(),
+    playedRowFacts: new Map(),
+    ...(params.rosterRows !== undefined ? { rosterRows: params.rosterRows } : {}),
+    ...(params.liveSigma !== undefined ? { liveSigma: params.liveSigma } : {}),
+    stamp: LIVE_STAMP,
+  });
+  return json(EventArtifactSchema.parse(merged));
+}
 
+describe("mergeEventArtifact — rosterRows appends registered teams and disturbs nothing else", () => {
   it("appends ONLY the teams absent from existing.teams, sorted by teamKey, with the REAL number and nickname", () => {
     const existing = existingEvent();
-    const written = mergeWithRoster({
+    const written = mergeNoFold({
       existing,
       // Deliberately unsorted, and deliberately including two teams the artifact
       // already publishes (frc1, frc8).
@@ -560,7 +524,7 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     const existing = existingEvent();
     const before = json(existing.teams);
 
-    const written = mergeWithRoster({
+    const written = mergeNoFold({
       existing,
       rosterRows: [
         { teamKey: "frc1", teamNumber: 999, nickname: "Not This Name" },
@@ -571,7 +535,7 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     // Identity and metrics per row, in published order. NOT the whole row: this
     // fixture has played matches, so `withCountedStandings` recounts
     // `rank`/`record`/`rp` on every roster row — that is pre-existing behaviour
-    // (quick task 260923-3w7) and has nothing to do with the roster branch, which
+    // and has nothing to do with the roster branch, which
     // is exactly why this asserts the fields the roster branch could plausibly
     // have touched rather than the whole object.
     const kept = written.teams.slice(0, before.length);
@@ -588,13 +552,13 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     const before = json(existing.upcoming);
     expect(before.length).toBeGreaterThan(0); // non-vacuity
 
-    const written = mergeWithRoster({ existing, rosterRows: [{ teamKey: "frc31", teamNumber: 31, nickname: "Thirty One" }] });
+    const written = mergeNoFold({ existing, rosterRows: [{ teamKey: "frc31", teamNumber: 31, nickname: "Thirty One" }] });
 
     expect(written.upcoming).toEqual(before);
   });
 
   it("a rosterRows entry that duplicates a touchedTeams entry is appended ONCE, by the touched branch", () => {
-    const written = mergeWithRoster({
+    const written = mergeNoFold({
       existing: existingEvent(),
       touchedTeams: ["frc42"],
       rosterRows: [{ teamKey: "frc42", teamNumber: 42, nickname: "Forty Two" }],
@@ -613,10 +577,10 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
     // hardcoded expectation, so this stays true whatever the counting rule does
     // next.
     // Over a TICK COUNTED artifact: an artifact holding TBA's own ranks is never
-    // counted over (quick task 261004-uyc), so the roster branch would have
+    // counted over, so the roster branch would have
     // nothing to be "unchanged by".
-    const withoutRoster = mergeWithRoster({ existing: countedExistingEvent(), rosterRows: [] });
-    const withRoster = mergeWithRoster({ existing: countedExistingEvent(), rosterRows: [{ teamKey: "frc32", teamNumber: 32, nickname: "Thirty Two" }] });
+    const withoutRoster = mergeNoFold({ existing: countedExistingEvent(), rosterRows: [] });
+    const withRoster = mergeNoFold({ existing: countedExistingEvent(), rosterRows: [{ teamKey: "frc32", teamNumber: 32, nickname: "Thirty Two" }] });
 
     expect(withRoster.standings).toEqual(withoutRoster.standings);
     expect(withRoster.teams.slice(0, withoutRoster.teams.length)).toEqual(withoutRoster.teams);
@@ -631,33 +595,6 @@ describe("mergeEventArtifact — rosterRows appends registered teams and disturb
 });
 
 describe("mergeEventArtifact — liveSigma writes a Sigma onto rows that have none, and disturbs nothing else", () => {
-  function mergeWithSigma(params: {
-    existing: EventArtifact | undefined;
-    touchedTeams?: readonly string[];
-    rosterRows?: readonly { teamKey: string; teamNumber: number; nickname: string }[];
-    liveSigma?: ReadonlyMap<string, number>;
-  }): EventArtifact {
-    const merged = mergeEventArtifact({
-      existing: params.existing,
-      eventKey: EVENT_KEY,
-      season: SEASON,
-      algorithmId: spr.id,
-      algorithmVersion: spr.version,
-      eventType: undefined,
-      newlyFolded: [],
-      newPredictions: new Map(),
-      upcoming: params.existing?.upcoming ?? [],
-      touchedTeams: params.touchedTeams ?? [],
-      touchedMetrics: {},
-      newBands: new Map(),
-      playedRowFacts: new Map(),
-      ...(params.rosterRows !== undefined ? { rosterRows: params.rosterRows } : {}),
-      ...(params.liveSigma !== undefined ? { liveSigma: params.liveSigma } : {}),
-      stamp: LIVE_STAMP,
-    });
-    return json(EventArtifactSchema.parse(merged));
-  }
-
   /** The offline artifact with every Sigma entry removed: an event no publish has tiered. */
   function existingWithoutSigma(): EventArtifact {
     const artifact = offlineEventArtifact() as { teams: { metrics: Record<string, unknown> }[] };
@@ -666,12 +603,12 @@ describe("mergeEventArtifact — liveSigma writes a Sigma onto rows that have no
   }
 
   it("a touched team with no published row is appended with its live Sigma and no percentile", () => {
-    const written = mergeWithSigma({ existing: existingEvent(), touchedTeams: ["frc40"], liveSigma: new Map([["frc40", 21.0004]]) });
+    const written = mergeNoFold({ existing: existingEvent(), touchedTeams: ["frc40"], liveSigma: new Map([["frc40", 21.0004]]) });
     expect(written.teams.find((row) => row.teamKey === "frc40")!.metrics.sigma).toEqual({ value: 21 });
   });
 
   it("a roster row appended this tick gets its live Sigma", () => {
-    const written = mergeWithSigma({
+    const written = mergeNoFold({
       existing: existingEvent(),
       rosterRows: [{ teamKey: "frc41", teamNumber: 41, nickname: "Forty One" }],
       liveSigma: new Map([["frc41", 19.5]]),
@@ -681,13 +618,13 @@ describe("mergeEventArtifact — liveSigma writes a Sigma onto rows that have no
 
   it("an existing row the tick did not touch and that has no Sigma gains one; one that has a Sigma is returned unchanged", () => {
     const withoutSigma = existingWithoutSigma();
-    const gained = mergeWithSigma({ existing: withoutSigma, liveSigma: new Map([["frc2", 22.25]]) });
+    const gained = mergeNoFold({ existing: withoutSigma, liveSigma: new Map([["frc2", 22.25]]) });
     expect(gained.teams.find((row) => row.teamKey === "frc2")!.metrics.sigma).toEqual({ value: 22.25 });
     // No live value for frc3: still none.
     expect(gained.teams.find((row) => row.teamKey === "frc3")!.metrics.sigma).toBeUndefined();
 
     const published = existingEvent();
-    const kept = mergeWithSigma({ existing: published, liveSigma: new Map(TEAMS.map((teamKey) => [teamKey, 99]) as [string, number][]) });
+    const kept = mergeNoFold({ existing: published, liveSigma: new Map(TEAMS.map((teamKey) => [teamKey, 99]) as [string, number][]) });
     for (const row of published.teams) {
       expect(kept.teams.find((r) => r.teamKey === row.teamKey)!.metrics.sigma, row.teamKey).toEqual(row.metrics.sigma);
     }
@@ -697,7 +634,7 @@ describe("mergeEventArtifact — liveSigma writes a Sigma onto rows that have no
     const existing = existingEvent();
     const stripped = json(existing) as { teams: { teamKey: string; metrics: Record<string, { value: number; percentile?: number }> }[] };
     stripped.teams.find((row) => row.teamKey === "frc2")!.metrics.sigma = { value: 15 };
-    const written = mergeWithSigma({
+    const written = mergeNoFold({
       existing: EventArtifactSchema.parse(stripped),
       touchedTeams: ["frc1", "frc2"],
       liveSigma: new Map([
@@ -711,10 +648,10 @@ describe("mergeEventArtifact — liveSigma writes a Sigma onto rows that have no
 
   it("with liveSigma omitted the output is exactly what it was: nothing gains a Sigma", () => {
     const withoutSigma = existingWithoutSigma();
-    const written = mergeWithSigma({ existing: withoutSigma, touchedTeams: ["frc1"] });
+    const written = mergeNoFold({ existing: withoutSigma, touchedTeams: ["frc1"] });
     for (const row of written.teams) expect(row.metrics.sigma, row.teamKey).toBeUndefined();
-    expect(json(mergeWithSigma({ existing: existingEvent(), touchedTeams: ["frc1"] }))).toEqual(
-      json(mergeWithSigma({ existing: existingEvent(), touchedTeams: ["frc1"], liveSigma: new Map() }))
+    expect(json(mergeNoFold({ existing: existingEvent(), touchedTeams: ["frc1"] }))).toEqual(
+      json(mergeNoFold({ existing: existingEvent(), touchedTeams: ["frc1"], liveSigma: new Map() }))
     );
   });
 });

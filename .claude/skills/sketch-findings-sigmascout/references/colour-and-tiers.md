@@ -159,6 +159,3 @@ event-shaped slice, after 004-B's plain-cell version shipped and was found to re
 rather than a tier.
 Sketch 002 was explicitly excluded — all its palettes were rejected — but its rejection is recorded
 above because it is part of why 004 looks the way it does.
-Source files: `sources/004-rarity-tiers/`. Sketch 008's own source lives at
-`.planning/sketches/008-common-tier-treatment/` (not yet mirrored into this skill's `sources/`,
-which currently only carries 004 through 007).

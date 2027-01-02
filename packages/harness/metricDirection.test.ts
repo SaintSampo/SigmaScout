@@ -1,5 +1,5 @@
 /**
- * Quick task 260909-tgf, Task 1: coverage for the DECLARED per-metric
+ * Coverage for the DECLARED per-metric
  * direction table — the strict/lenient accessor split, the equality-pinned
  * lower-is-better key set, and derived coverage over every registered
  * season's component map. See `metricDirection.ts`'s file header for why the
@@ -16,7 +16,7 @@ import {
   metricDirectionOrDefault,
   UndeclaredMetricDirectionError,
 } from "./metricDirection.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 describe("metricDirection (strict accessor)", () => {
   it("TOTAL_METRIC_KEY is higher-is-better", () => {
@@ -66,9 +66,7 @@ describe("metricDirectionOrDefault (lenient accessor)", () => {
 
 describe("lowerIsBetterMetricKeys (equality pin -- iteration-list-trap antidote)", () => {
   it("is exactly {sigma} -- a future addition must fail this test loudly rather than sliding in", () => {
-    // `sigma` joined on 2026-09-10 when Sigma Score shipped for BPR. The other
-    // lower-is-better key, the retired per-robot consistency accumulator's, was
-    // removed by quick task 260913-it4.
+    // `sigma` is the only lower-is-better key.
     expect(lowerIsBetterMetricKeys()).toEqual(new Set([SIGMA_METRIC_KEY]));
   });
 });

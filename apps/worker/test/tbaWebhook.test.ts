@@ -1,7 +1,7 @@
 /**
  * Drives `handleTbaWebhook` with a stubbed `runTick` and a fake
- * `ExecutionContext` that collects every `waitUntil` promise (quick task
- * 261019-ooj). Every signature is made with node:crypto's `createHmac`, so the
+ * `ExecutionContext` that collects every `waitUntil` promise.
+ * Every signature is made with node:crypto's `createHmac`, so the
  * expectations are independent of the handler's own WebCrypto code. Asserts
  * the status codes, that only a signed acted-on message starts a tick, that
  * the answer comes back before the tick ends, and that no log line ever
@@ -291,7 +291,7 @@ describe("handleTbaWebhook — messages that start a one-event tick", () => {
   });
 });
 
-describe("the default export's fetch entry (quick task 261019-ooj)", () => {
+describe("the default export's fetch entry", () => {
   it("answers 404 off the webhook path and 200 to a signed ping, starting no tick", async () => {
     setup();
     const { ctx, promises } = makeContext();

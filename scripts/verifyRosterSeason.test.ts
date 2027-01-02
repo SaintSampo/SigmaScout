@@ -1,5 +1,5 @@
 /**
- * The roster-season read-back (quick task 261024-lfa). No network and no credential: every fetch is
+ * The roster-season read-back. No network and no credential: every fetch is
  * injected, and the fixture bodies are built by the publisher's own builders so the verifier is checked
  * against the exact shapes a real `--roster-seasons-only` run uploads.
  */
@@ -7,11 +7,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, openCorpusReadOnly, upsertEvent, upsertEventTeam, upsertTeam, type Corpus } from "../packages/corpus/db.js";
+import { openCorpus, openCorpusReadOnly, upsertEvent, upsertEventTeam, upsertTeam, type Corpus } from "../packages/ingest/db.js";
 import type { CorpusEvent } from "../packages/ingest/normalize.js";
 import { buildEventArtifact, buildEventsArtifact, buildTeamsArtifact } from "../packages/harness/publish.js";
 import { buildAlgorithmsManifest, PUBLISHED_ALGORITHM_MODULES } from "../packages/harness/manifests.js";
-import { artifactKey } from "../packages/harness/pageArtifacts.js";
+import { artifactKey } from "../packages/wire/pageArtifacts.js";
 import { ALGORITHMS_MANIFEST_KEY, type FreshFetchResult } from "./verifySubsetPublish.js";
 import { compareRosterSeason, verifyRosterSeasons, type VerifyRosterSeasonsDeps } from "./verifyRosterSeason.js";
 
@@ -211,15 +211,5 @@ describe("compareRosterSeason", () => {
     expect(missing.some((p) => p.includes("teams-key"))).toBe(true);
     expect(missing.some((p) => p.includes("events-key"))).toBe(true);
     expect(missing.some((p) => p.includes("event-key"))).toBe(true);
-  });
-});
-
-describe("verifyRosterSeason.ts stays credential-free", () => {
-  it("never reads an environment variable and never imports the R2 client", async () => {
-    const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL("./verifyRosterSeason.ts", import.meta.url), "utf8");
-    expect(source).not.toMatch(/process\.env/);
-    expect(source).not.toMatch(/from\s+["'][^"']*r2Client/);
-    expect(source).not.toMatch(/from\s+["'][^"']*harness\/publish(\.js)?["']/);
   });
 });

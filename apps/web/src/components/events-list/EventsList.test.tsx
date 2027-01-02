@@ -1,11 +1,11 @@
 /**
- * 05-07-PLAN.md Task 2's fixture-driven coverage: an offseason row renders
+ * Fixture-driven coverage: an offseason row renders
  * the badge and no week number; a fully null-location row renders blanks
  * and no literal "null" text; the four states render correctly; a long
  * event name is not truncated in the source string, only in the layout.
  *
- * 07-15-PLAN.md Task 2 makes the event-name cell a router `Link` — every
- * render now needs a router context whose tree carries a
+ * The event-name cell is a router `Link`, so every
+ * render needs a router context whose tree carries a
  * `to="/event/$eventKey"` route, the same `ChildrenContext`/`RouteBody`/
  * `TestHarness` technique `teams-table/TeamsTable.test.tsx` already built for
  * exactly this situation, narrowed to `/events` and `/event/$eventKey`.
@@ -18,7 +18,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { DEFAULT_EVENT_TAB, EventSearchSchema, EventsSearchSchema, RootSearchSchema } from "@/lib/searchParams";
 import { eventProgress, EventsList, groupEvents, isHappeningNow } from "./EventsList";
 import type { EventRow } from "./filterModel";
@@ -297,7 +297,7 @@ describe("EventsList", () => {
   });
 
   // -------------------------------------------------------------------------
-  // 07-15-PLAN.md Task 2 — the row link that makes /event/{eventKey} reachable
+  // The row link that makes /event/{eventKey} reachable
   // -------------------------------------------------------------------------
 
   it("Test 1: the row links to /event/{eventKey}, carrying the threaded year, algorithm and DEFAULT_EVENT_TAB", async () => {

@@ -1,5 +1,5 @@
 /**
- * 07-UAT.md G-9: on the event page's Quals and Elims tabs, `.match-row-tint`
+ * On the event page's Quals and Elims tabs, `.match-row-tint`
  * (`theme.css`) is `background-color: var(--color-bg-page)`. Its own comment
  * assumed the UNTINTED row was always rendered inside an `.event-card`,
  * which paints `--color-bg-surface` — so the untinted row could stay
@@ -16,10 +16,10 @@
  * readable over horizontally-scrolling content), so a real user saw one
  * darker square per alternate row and no full-width stripe.
  *
- * The fix (this task) paints BOTH states explicitly (`.match-row-untinted`
+ * The fix paints BOTH states explicitly (`.match-row-untinted`
  * from `--color-bg-surface`, `.match-row-tint` from `--color-bg-page`) so
  * the stripe is self-contained and correct regardless of what ancestor sits
- * behind the table — same two tokens as before (D-06: no third shade
+ * behind the table — same two tokens as before (no third shade
  * invented), just no longer left to inherit one of them from a `transparent`
  * background.
  *
@@ -31,24 +31,21 @@
  * would never have caught the other five-sixths of the row rendering
  * invisible.
  *
- * PROVEN RED against the currently-deployed origin pre-fix (see this task's
- * commit/SUMMARY for the captured failure output): on both Quals and Elims,
+ * With the defect, on both Quals and Elims,
  * cells 1-3 (every cell after the sticky Match column) measured an IDENTICAL
- * effective background across adjacent rows, while the team page (which
- * already renders correctly via its `.event-card` ancestor) passed the same
- * assertion unmodified — reproducing the diagnosed defect exactly. Awaiting
- * deploy for GREEN confirmation on Quals/Elims; the team page assertion is a
- * regression guard, not new coverage.
+ * effective background across adjacent rows. The team page renders
+ * correctly via its `.event-card` ancestor either way, so its assertion is a
+ * regression guard.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 
 /** 2024's widest component season. */
 const EVENT_KEY = "2024new";
 
-/** Same team/season the diagnosis in 07-UAT.md's own live measurement used. */
+/** The team and season the defect was diagnosed on. */
 const TEAM_URL = "/team/118?year=2024&algorithm=spr";
 
-/** First four `<td>`s of a match row: the sticky Match column plus the next three body columns — Result, Actual, Prediction on the team page; Actual, Prediction, Confidence on the event page (260917-jaf reorder) — enough to prove the stripe runs the FULL row width, not just the sticky cell. */
+/** First four `<td>`s of a match row: the sticky Match column plus the next three body columns — Result, Actual, Prediction on the team page; Actual, Prediction, Confidence on the event page — enough to prove the stripe runs the FULL row width, not just the sticky cell. */
 const CELL_SAMPLE_COUNT = 4;
 
 interface TableTarget {
@@ -67,8 +64,8 @@ const TARGETS: TableTarget[] = [
  * Reads the EFFECTIVE background colour of an element — walking up from the
  * element itself through its ancestors (stopping at, and including,
  * `<html>`) and returning the first computed `background-color` that is not
- * fully transparent. This mirrors exactly how the defect was diagnosed live
- * (07-UAT.md G-9's own measurement table): a `<td>` with no background of
+ * fully transparent. This mirrors exactly how the defect was diagnosed live:
+ * a `<td>` with no background of
  * its own reports `rgba(0, 0, 0, 0)` from `getComputedStyle` directly, which
  * says nothing about what a viewer actually SEES painted behind it.
  */

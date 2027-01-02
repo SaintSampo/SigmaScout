@@ -135,7 +135,7 @@ district row there would be erased by the next run.
 `packages/harness/districtBudget.test.ts` fails when a constant and the number in the table above
 disagree, so the two cannot drift.
 
-**Enforcement at publish time is `scripts/publishDistricts.ts`'s job.** 10-06 wired
+**Enforcement at publish time is `packages/harness/publishDistricts.ts`'s job.** 10-06 wired
 `assertWithinDistrictBudget` in before `putObject`, the same way `publishSeasons` calls
 `assertWithinPageBudget`. The gate runs on every detail object (absolute AND per-team) and every
 sidecar, and (since the phase 10 review, WR-05) on the districts index, BEFORE the object is written
@@ -210,8 +210,8 @@ Two runs, 2026-09-25, from the repo root, both `--dry-run` with `--local-out` in
 folder. Neither touched the network and neither read a credential.
 
 ```
-npx tsx scripts/publishDistricts.ts --years 2016-2020,2022-2026 --dry-run --local-out data/local-publish/districts
-npx tsx scripts/publishDistricts.ts --years 2026 --as-of 2026-04-04 --dry-run --local-out data/local-publish/districts-asof0404
+npx tsx packages/harness/publishDistricts.ts --years 2016-2020,2022-2026 --dry-run --local-out data/local-publish/districts
+npx tsx packages/harness/publishDistricts.ts --years 2026 --as-of 2026-04-04 --dry-run --local-out data/local-publish/districts-asof0404
 ```
 
 | Measurement | Synthesized (10-03) | REAL (10-06) | Ceiling |
@@ -257,7 +257,7 @@ which is exactly the second run recorded above, named so it cannot drift from th
 this file:
 
 ```
-tsx scripts/publishDistricts.ts --years 2026-2026 --as-of 2026-04-04 --dry-run --local-out data/local-publish/bake-verify
+tsx packages/harness/publishDistricts.ts --years 2026-2026 --as-of 2026-04-04 --dry-run --local-out data/local-publish/bake-verify
 ```
 
 No network and no credential: `--dry-run` never reaches `putObject`, the corpus is the only

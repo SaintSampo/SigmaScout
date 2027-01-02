@@ -16,14 +16,14 @@
  *   row-spanning Status and Grand total cells, the two award chips and the em
  *   dash for a team outside the field are pinned.
  * - THE DISTRICT SEASON, BEFORE REGISTRATIONS OPEN. No team carries a dcmp-tier
- *   row, because `scripts/publishDistricts.ts` builds `remainingEvents` from TBA
+ *   row, because `packages/harness/publishDistricts.ts` builds `remainingEvents` from TBA
  *   registrations and a team registers only after it qualifies. This is where
  *   "not yet priced", the labelled district-only grand total, the "to be there"
- *   line and the ABSENCE of a champ chance are pinned. Since quick task
- *   261014-j4i this is the Now window where the estimate and "not yet priced"
+ *   line and the ABSENCE of a champ chance are pinned. This is the Now
+ *   window where the estimate and "not yet priced"
  *   survive, because no championship key is on the artifact.
- * - THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS (quick task
- *   261014-j4i). One team is registered, which puts the championship key on the
+ * - THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS.
+ *   One team is registered, which puts the championship key on the
  *   artifact, so the DCMP is baked over the Locked plus In range field from a
  *   championship only as-of load, exactly as a rewound stop bakes it, while the
  *   Live district events stay on the Live assembly.
@@ -40,19 +40,19 @@ import {
   type DistrictArtifact,
   type DistrictEventState,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { installMockWorker, type MockWorkerHandle, type MockWorkerScript } from "../../test/mockWorker.js";
-import { runDistrictWorkerJob } from "../../workers/districtSimulationProtocol.js";
-import { runAsOfEvent } from "../../workers/districtAsOfJob.js";
+import { runDistrictWorkerJob } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";
 import { ChampLocksLedger } from "./ChampLocksLedger.js";
-import { buildChampLedgerRows } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
-import { dcmpBracketFactsFor, type DistrictEventDistributions, type DistrictPointDistribution } from "./districtLedgerRows.js";
+import { buildChampLedgerRows } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
+import { dcmpBracketFactsFor, type DistrictEventDistributions, type DistrictPointDistribution } from "../../../../../packages/client/locks/districtLedgerRows.js";
 import { pendingAwardSlots, MAX_WINNING_ALLIANCE_SIZE } from "../../../../../packages/core/districts/champReservedSlots.js";
 import { dcmpAwardCountCeilings } from "../../../../../packages/core/districts/hypotheticalDcmp.js";
 import { playoffPoints } from "../../../../../packages/core/districts/bracket.js";
-import { DISTRICT_MILESTONE_KEYS } from "./districtMilestones.js";
-import { asOfBodyFor, buildAsOfTestObjects } from "./asOfTestFixtures.js";
+import { DISTRICT_MILESTONE_KEYS } from "../../../../../packages/client/locks/districtMilestones.js";
+import { asOfBodyFor, buildAsOfTestObjects } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import {
   CHAMP_LEDGER_COLUMN_LABELS,
   DISTRICT_LEDGER_AWARD_OUTCOME_LABELS,
@@ -368,7 +368,7 @@ function manifestBody() {
 
 /** Event artifacts are served BY KEY, so a two-event fixture cannot silently answer both requests with one artifact. */
 function installFetch(eventArtifacts: readonly EventArtifact[] = []) {
-  // The as-of objects a rewound stop reads (quick task 261005-5g0), folded from
+  // The as-of objects a rewound stop reads, folded from
   // the served event artifacts.
   const asOf =
     eventArtifacts.length === 0
@@ -443,7 +443,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     const weeks = [...screen.getByTestId("locks-picker-weeks").querySelectorAll("[data-week]")].map((button) => button.getAttribute("data-week"));
     expect(weeks).toContain("dcmp");
     expect(screen.getByTestId("champ-ledger-tab").querySelector('input[type="range"]')).toBeNull();
-    // Thirteen stops per event, Round 1 to Round 5 and the Finals included (261007-3g2).
+    // Thirteen stops per event, Round 1 to Round 5 and the Finals included.
     const stops = [...screen.getByTestId("district-ledger-rewind").querySelectorAll("[data-milestone]")];
     expect(stops.map((button) => button.getAttribute("data-milestone"))).toEqual([...DISTRICT_MILESTONE_KEYS]);
     expect(stops).toHaveLength(13);
@@ -457,7 +457,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
 
   it("gives every team exactly two rows, labelled District points and DCMP points in that order", async () => {
     renderFinished();
-    // Only the DCMP field renders once the championship has started: the hide rule (261007-mxf).
+    // Only the DCMP field renders once the championship has started: the hide rule.
     await waitFor(() => expect(screen.getAllByTestId("champ-ledger-row").length).toBe(DCMP_FIELD.size * 2));
     const rows = rowsFor(ROSTER[0]!);
     expect(rows).toHaveLength(2);
@@ -500,7 +500,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
   });
 
   /**
-   * THE HIDE RULE (quick task 261007-mxf). Once the championship has started
+   * THE HIDE RULE. Once the championship has started
    * a team with no dcmp-tier row leaves the table and the counts above it,
    * which describe the rows a reader can see. The em dash reading itself is pinned by the
    * pure row tests (a simulated Locked out team, and the started DCMP's out
@@ -537,7 +537,7 @@ describe("ChampLocksLedger — the finished district and championship", () => {
     // A non final DCMP cell proves the stop resolved off Now. Wait for the
     // SETTLED row: the championship's own Qualification cell open, which is
     // the REAL plan priced as a fact. In the instant before the stop's run
-    // lands the row can still read the estimate (the 261007-4qr pending
+    // lands the row can still read the estimate (the pending
     // window), which is not what this test pins.
     await waitFor(
       () => {
@@ -579,16 +579,16 @@ describe("ChampLocksLedger — the finished district and championship", () => {
 /**
  * THE PRE-REGISTRATION WINDOW, rendered.
  *
- * The orchestrator's own acceptance for quick task 260925-xab was a synthetic
+ * The fixture is a synthetic
  * artifact with no dcmp-tier event anywhere rendering "not yet priced" DCMP
  * cells, a "district only" grand total and a computed status for every team.
  *
- * SINCE QUICK TASK 261014-j4i this is the Now window where the estimate and
+ * This is the Now window where the estimate and
  * "not yet priced" survive: no championship key is on the artifact, so nothing
  * can be baked and no as-of object is fetched. A district with a registered team
  * bakes the championship instead (the Now window describe below).
  *
- * MOVED BY QUICK TASK 260927-6bf, deliberately. The DCMP row's Subtotal is now
+ * The DCMP row's Subtotal is
  * ESTIMATED from past District Championships by field rank, so the grand total
  * is a real champ total rather than a district only one, the champ run is no
  * longer suppressed, and the stat line prints the SIMULATED line. The four
@@ -627,7 +627,7 @@ describe("ChampLocksLedger — the district season, before registrations open", 
     expect(dcmpRow.querySelectorAll('[data-cell="unavailable"]')).toHaveLength(0);
   }, 30000);
 
-  it("fetches no as-of object at all: with no championship key on the artifact nothing is baked (261014-j4i)", async () => {
+  it("fetches no as-of object at all: with no championship key on the artifact nothing is baked", async () => {
     renderDistrictSeason();
     await waitForSimulatedLine();
     const dcmpRow = dcmpRowOf(ROSTER[0]!);
@@ -647,7 +647,7 @@ describe("ChampLocksLedger — the district season, before registrations open", 
   it("prints the SIMULATED line on the stat line, with its likely range and never the district only label", async () => {
     renderDistrictSeason();
     const statLine = await waitForSimulatedLine();
-    expect(statLine.textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/);
+    expect(statLine.textContent).toMatch(/^Predicted cutoff \d+ to \d+ points8 of 10 runs land in this range\. The cutoff can move\. Only Locked is a guarantee\.$/);
     // Jacob, 2026-09-27: the range is shown with the line.
     expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).not.toBeNull();
     expect(statLine.textContent).not.toContain("district only");
@@ -795,7 +795,7 @@ describe("ChampLocksLedger — the simulated cutoff's chip timing", () => {
     const latest = held[held.length - 1]!;
     released = true;
     runDistrictWorkerJob(latest.message, latest.post);
-    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/), { timeout: 20000 });
+    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff \d+ to \d+ points8 of 10 runs land in this range\. The cutoff can move\. Only Locked is a guarantee\.$/), { timeout: 20000 });
     const settled = statusesOnScreen();
     expect(settled).not.toContain("pending");
     expect(settled.some((status) => status === "inRange" || status === "outOfRange")).toBe(true);
@@ -898,7 +898,7 @@ describe("ChampLocksLedger — the drawer", () => {
     // 2026's dcmp-tier placement values: three times the district tier's.
     const text = list.textContent ?? "";
     for (const points of ["90", "60", "39", "21"]) expect(text).toContain(points);
-    // The implicit "Out before the top four" row is not listed (261007-3ik).
+    // The implicit "Out before the top four" row is not listed.
     expect(within(list).queryByText(DISTRICT_LEDGER_PLAYOFF_OUTCOME_LABELS.none)).toBeNull();
     expect(within(drawer).queryByTestId("district-ledger-drawer-cell-plot")).toBeNull();
   });
@@ -909,13 +909,13 @@ describe("ChampLocksLedger — the drawer", () => {
     const list = within(screen.getByTestId("champ-ledger-drawer")).getByTestId("district-ledger-drawer-outcomes");
     expect(within(list).getByText(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.impact)).toBeDefined();
     expect(within(list).getByText(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.judged)).toBeDefined();
-    // The implicit "No award" row is not listed (261007-3ik).
+    // The implicit "No award" row is not listed.
     expect(within(list).queryByText(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.none)).toBeNull();
     // Every fixture team is a veteran (`awardProfile.rookie` is false), and a
     // veteran cannot win Rookie All Star, so the row is omitted rather than
     // printed at zero.
     expect(within(list).queryByText(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.rookieAllStar)).toBeNull();
-    // A veteran's 8 point award is Engineering Inspiration, 24 at the 3x weight (261014-i8i).
+    // A veteran's 8 point award is Engineering Inspiration, 24 at the 3x weight.
     expect(within(list).getByText(DISTRICT_LEDGER_AWARD_OUTCOME_LABELS.engineeringInspiration)).toBeDefined();
     expect(list.querySelector('[data-outcome="engineeringInspiration"] .district-ledger-verdict-outcomes__points')?.textContent).toBe("24 pts");
     // 30 for Impact, the 3x weight.
@@ -948,7 +948,7 @@ describe("ChampLocksLedger — the drawer", () => {
   /**
    * REWOUND TO SEASON START the District Championship has not happened yet, so
    * every team's place in the field is open again even though the artifact
-   * lists the registration. Since quick task 260927-6bf the DCMP row there is
+   * lists the registration. The DCMP row there is
    * the ESTIMATE by field rank, never the real roster's prediction, and the
    * grand total weighs it by the chance of being there.
    */
@@ -993,8 +993,8 @@ describe("ChampLocksLedger — the drawer", () => {
   }, 30000);
 
   /**
-   * THE SIMULATED DCMP (quick task 261007-mxf, superseding 260927-6bf's
-   * finding 3 test). At a rewound position before the championship starts it
+   * THE SIMULATED DCMP.
+   * At a rewound position before the championship starts it
    * is baked in the Web Worker over the teams the district tier shows as
    * Locked, Prequalified or In range, and nothing is read off the real DCMP
    * roster. A team inside that field gets four real DCMP category cells; a
@@ -1042,7 +1042,7 @@ describe("ChampLocksLedger — the drawer", () => {
 
 // ---------------------------------------------------------------------------
 
-describe("ChampLocksLedger — the run progress bar (quick task 261007-481)", () => {
+describe("ChampLocksLedger — the run progress bar", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1094,7 +1094,7 @@ describe("ChampLocksLedger — the run progress bar (quick task 261007-481)", ()
 });
 
 // ---------------------------------------------------------------------------
-// Quick task 261009-vp9: the two readings, never mixed, at a championship.
+// The two readings, never mixed, at a championship.
 //
 // The field (the event's state) keeps driving the run and the bracket facts.
 // Whether a number is final (the state AND the points that prove it) drives
@@ -1102,7 +1102,7 @@ describe("ChampLocksLedger — the run progress bar (quick task 261007-481)", ()
 // eligibility included.
 // ---------------------------------------------------------------------------
 
-describe("ChampLocksLedger — the two readings while a live championship's points lag (quick task 261009-vp9)", () => {
+describe("ChampLocksLedger — the two readings while a live championship's points lag", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1255,7 +1255,7 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
     // The milestone at the 3x weight for an alliance in the upper final, and
     // a decided alliance settled grey. The alliance has won sf1, which pays
     // nothing, and sf7, which pays 13, with all three robots on the field for
-    // both: 13 x 3 = 39 secured each (quick task 261012-mw2), read off the
+    // both: 13 x 3 = 39 secured each, read off the
     // played rows with no point on any row.
     for (const teamKey of allianceRoster(1)) {
       // A secured top four pays 39, 60 or 90 here, so the range never starts under 39.
@@ -1329,8 +1329,8 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
   }, 40000);
 
   /**
-   * NO TOTAL OR MEDIAN IS PRINTED BELOW WHAT THE LOCK MATH COUNTS (quick task
-   * 261012-mw2). The championship's bracket is under way and every row carries
+   * NO TOTAL OR MEDIAN IS PRINTED BELOW WHAT THE LOCK MATH COUNTS.
+   * The championship's bracket is under way and every row carries
    * its Qualification and Alliance selection points. One team of alliance 5,
    * which is out of the playoffs, carries the most a championship pays for
    * Qualification, 66: more than the run draws for it, because the run ranks
@@ -1411,14 +1411,14 @@ describe("ChampLocksLedger — the two readings while a live championship's poin
 });
 
 /**
- * Quick task 261010-66y: the table while a championship played in divisions
+ * The table while a championship played in divisions
  * has posted one division's rows and not the other's. The artifact learns a
  * championship key only from team rows, so the one division it knows has
  * started while half the field is on no row. Until the field is proven those
  * teams stay in the table and read as they did before the championship
  * started; once both divisions are posted the hide rule applies as before.
  */
-describe("ChampLocksLedger — a championship in two divisions with one division's rows posted (quick task 261010-66y)", () => {
+describe("ChampLocksLedger — a championship in two divisions with one division's rows posted", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1490,8 +1490,8 @@ describe("ChampLocksLedger — a championship in two divisions with one division
 // ---------------------------------------------------------------------------
 
 /**
- * THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS (quick task
- * 261014-j4i). ROSTER[0] is Locked by an award at the finished district event,
+ * THE NOW WINDOW BEFORE THE DISTRICT CHAMPIONSHIP STARTS.
+ * ROSTER[0] is Locked by an award at the finished district event,
  * so it sits in the simulated field; with `registered` it also carries the
  * championship's dcmp tier row, which is what puts the championship key on the
  * artifact and opens the window. Every other team is open, and the live district
@@ -1536,7 +1536,7 @@ function dcmpCellKind(row: HTMLElement, id: string): string | null | undefined {
   return row.querySelector(`[data-cell-id="${id}"]`)?.getAttribute("data-cell");
 }
 
-describe("ChampLocksLedger — the Now position before the District Championship starts (quick task 261014-j4i)", () => {
+describe("ChampLocksLedger — the Now position before the District Championship starts", () => {
   const originalFetch = global.fetch;
   let handle: MockWorkerHandle | undefined;
 
@@ -1626,7 +1626,7 @@ describe("ChampLocksLedger — the Now position before the District Championship
     expect(bakes[0]!.events![0]!.asOf).toBeDefined();
   }, 60000);
 
-  it("leaves no cell reading not yet priced once settled, and prices the registered team's own DCMP row from the bake (261014-j4i)", async () => {
+  it("leaves no cell reading not yet priced once settled, and prices the registered team's own DCMP row from the bake", async () => {
     renderNowWindow(true);
     await waitForSimulatedLine();
     await waitFor(

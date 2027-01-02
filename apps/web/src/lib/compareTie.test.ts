@@ -10,14 +10,13 @@ import {
   type BrierCandidate,
   type WinnerAccuracyCandidate,
 } from "./compareTie.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../../packages/wire/publishedAlgorithms.js";
 
-// Every input in this file is a hand-built literal (Task 1's own discipline
-// — this module is pure and its expectations must be independent of the
-// committed Compare fixtures, which are 08-06 Task 3's parity anchors, not
-// this task's). The three "real elimination case" tests below are hand-typed
-// literals copied from 08-CONTEXT.md D-11's own measured table, not read
-// from a fixture file.
+// Every input in this file is a hand-built literal: this module is pure and
+// its expectations must be independent of the committed Compare fixtures,
+// which are the route tests' parity anchors. The three "real elimination
+// case" tests below are hand-typed literals copied from measured values, not
+// read from a fixture file.
 
 const [OPR, EPA, VPR] = PUBLISHED_ALGORITHM_IDS;
 
@@ -176,7 +175,7 @@ describe("resolveWinnerAccuracyLeaders — higher is better", () => {
       { algorithmId: VPR!, value: 0.782375478927203, scoredCount: 2613 },
     ];
     // The withheld leader here is OPR, not the site's own model — this is
-    // the entire reason D-11 exists rather than being a rule that only ever
+    // the entire reason the tie rule exists rather than being a rule that only ever
     // protects VPR.
     expect(resolveWinnerAccuracyLeaders(candidates)).toEqual([]);
   });

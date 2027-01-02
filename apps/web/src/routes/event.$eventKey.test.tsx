@@ -21,7 +21,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { DEFAULT_EVENT_TAB, RootSearchSchema } from "../lib/searchParams.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/wire/pageArtifacts.js";
 import { Route as EventRouteImport } from "./event.$eventKey.js";
 import { DEFAULT_SEASON } from "../lib/seasons.js";
 import {
@@ -145,7 +145,7 @@ const ELIMS_PLAYED_MATCH = {
   actualBlueScore: 90,
 };
 
-/** Retired event tab ids, which existed once and now land on the default Teams tab: `insights` was renamed to `teams`, `breakdown` was removed (quick task 261024-jvv). */
+/** Retired event tab ids, which existed once and now land on the default Teams tab: `insights` was renamed to `teams`, `breakdown` was removed. */
 const RETIRED_EVENT_TAB_IDS = ["insights", "breakdown"] as const;
 
 interface TabCase {
@@ -345,7 +345,7 @@ describe("/event/$eventKey route — the event Teams tab registered", () => {
       );
     });
     renderEventRoute("/event/2024casf?algorithm=spr&tab=teams");
-    // Nothing played yet (quick task 261004-uyc): the pending banner, not the claim that TBA has no ranking.
+    // Nothing played yet: the pending banner, not the claim that TBA has no ranking.
     await waitFor(() => expect(screen.getByTestId("teams-pending-banner")).toBeDefined());
     expect(screen.queryByTestId("teams-fallback-banner")).toBeNull();
     cleanup();
@@ -554,7 +554,7 @@ describe("/event/$eventKey route — the Simulation tab, gated on ranking-point 
   });
 });
 
-describe("/event/$eventKey route — the event Teams tab column sort (quick 261024-jvv)", () => {
+describe("/event/$eventKey route — the event Teams tab column sort", () => {
   it("clicking a sortable header re-sorts the rows while the URL search keeps tab teams and gains no sort key", async () => {
     stubFetch(() =>
       eventArtifactResponse({

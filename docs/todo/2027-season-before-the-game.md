@@ -47,12 +47,12 @@ bracket, pay rule and award slate are registered. Until then it stays `--years 2
 - `PODIUM_SEASONS` (`apps/web/src/lib/homePodium.ts:31`) and `DEFAULT_CALIBRATION_YEAR`
   (`apps/web/src/components/compare/CalibrationSection.tsx:31`) are literals. Decide whether each
   moves.
-- `AS_OF_PRICEABLE_SEASONS` (`apps/web/src/components/districts/asOfRewind.ts:614`) and
+- `AS_OF_PRICEABLE_SEASONS` (`packages/client/locks/asOfRewind.ts`) and
   `BONUS_RP_BY_SEASON` (`apps/web/src/lib/bonusRp.ts:31`) follow the 2027 RP rules.
 
 **(d) Roster freshness.**
 
-- `event_teams` is upsert-only (`packages/corpus/db.ts`, `upsertEventTeam`, about :1394-1401). A team
+- `event_teams` is upsert-only (`packages/ingest/db.ts`, `upsertEventTeam`, about :1394-1401). A team
   that withdraws from an event stays listed.
 - Reconciliation (per event, drop the rows missing from TBA's 200 answer during the
   `--event-teams-only` pass) is deferred on purpose. It would change `event_teams` for every season,

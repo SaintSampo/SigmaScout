@@ -12,7 +12,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { scoreSet, type ScoredPrediction } from "../packages/core/scoring/brier.js";
 import { standardNormalCdf } from "../packages/core/rankingPoints/marginals.js";
 import { allianceWinProbability } from "../packages/core/algorithms/simulation/allianceWinProbability.js";

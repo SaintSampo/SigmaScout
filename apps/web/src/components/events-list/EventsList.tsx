@@ -10,8 +10,8 @@ import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DEFAULT_EVENT_TAB } from "@/lib/searchParams";
-import { composeEventLocation } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { composeEventLocation } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { hasOutOfBandWeek } from "./filterModel";
 import type { EventRow, EventSortDirection, EventSortKey } from "./filterModel";
 
@@ -117,12 +117,12 @@ function isUnofficial(event: EventRow): boolean {
 
 /** The type chip. A null or out of band week shows "Other" or nothing, never a guess. */
 function TypeChip({ event }: { event: EventRow }) {
-  if (event.isOffseason) return <span className="event-chip event-chip--unofficial">Offseason</span>;
-  if (event.eventType === 3 || event.eventType === 4) return <span className="event-chip event-chip--champs">Champs</span>;
-  if (event.eventType === 100) return <span className="event-chip event-chip--unofficial">Week 0</span>;
-  if (hasOutOfBandWeek(event)) return <span className="event-chip event-chip--week">Other</span>;
+  if (event.isOffseason) return <StatusChip tone="outline">Offseason</StatusChip>;
+  if (event.eventType === 3 || event.eventType === 4) return <StatusChip tone="strong">Champs</StatusChip>;
+  if (event.eventType === 100) return <StatusChip tone="outline">Week 0</StatusChip>;
+  if (hasOutOfBandWeek(event)) return <StatusChip tone="neutral">Other</StatusChip>;
   if (event.week === null) return null;
-  return <span className="event-chip event-chip--week">{`Week ${event.week + 1}`}</span>;
+  return <StatusChip tone="neutral">{`Week ${event.week + 1}`}</StatusChip>;
 }
 
 /** TBA sometimes puts a numeric province code in `state_prov`; drop any region with a digit. */
@@ -162,7 +162,7 @@ function MatchesCell({ event, live }: { event: EventRow; live: boolean }) {
           {words}
         </StatusChip>
       ) : (
-        <span className="min-w-[88px] text-center text-[13px] whitespace-nowrap text-[var(--color-text-muted)] tabular-nums">{words}</span>
+        <span className="min-w-[88px] text-role-small text-center whitespace-nowrap text-[var(--color-text-muted)] tabular-nums">{words}</span>
       )}
     </span>
   );
@@ -188,7 +188,7 @@ function EventRowView({ event, year, algorithm, live, showType }: { event: Event
             {/* Under a week heading the chip would repeat it. */}
             {showType && <TypeChip event={event} />}
           </span>
-          <span data-testid="events-row-location" className="truncate text-[13px] text-[var(--color-text-muted)]">
+          <span data-testid="events-row-location" className="text-role-small truncate text-[var(--color-text-muted)]">
             {location}
           </span>
         </span>
@@ -312,10 +312,10 @@ function EventsPhoneList({ events, year, algorithm, sortKey, sortDir, onSortChan
                       <TypeChip event={event} />
                     </span>
                   </span>
-                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                  <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">
                     {[formatEventDate(event.startDate), location, event.districtKey === null ? "" : districtDisplayName(event.districtKey)].filter((part) => part !== "").join(" · ")}
                   </span>
-                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                  <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">
                     {event.teamCount} teams
                     {/* Before a schedule is out there are no matches to count. */}
                     {event.matchCount > 0 && ` · ${event.playedMatchCount} of ${event.matchCount} matches played`}
@@ -347,14 +347,14 @@ export function EventsList({ status, events, year, algorithm, hasActiveFilter, o
 
   if (status === "pending") {
     return (
-      <div className="data-card">
+      <Surface>
         <Table>
           <ColumnHeaderRow sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} />
           <TableBody>
             <SkeletonRows rows={SKELETON_ROWS} columns={COLUMNS.length} />
           </TableBody>
         </Table>
-      </div>
+      </Surface>
     );
   }
 
@@ -387,7 +387,7 @@ function EventsTable({ events, year, algorithm, sortKey, sortDir, onSortChange, 
   const open = (id: string) => setOpened(new Set([...opened, id]));
 
   return (
-    <div className="data-card overflow-hidden">
+    <Surface className="overflow-hidden">
       <Table className="[&_tr]:border-[var(--color-border)]">
         <ColumnHeaderRow sortKey={sortKey} sortDir={sortDir} onSortChange={onSortChange} />
         <TableBody>
@@ -425,6 +425,6 @@ function EventsTable({ events, year, algorithm, sortKey, sortDir, onSortChange, 
           })}
         </TableBody>
       </Table>
-    </div>
+    </Surface>
   );
 }

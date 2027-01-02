@@ -4,7 +4,7 @@
  * A null district, country or state is never an "Unknown" option, so no filter
  * matches an event with a null value on that dimension.
  */
-import type { EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /** One row of the published `events/{year}` artifact. */
 export type EventRow = EventsArtifact["events"][number];

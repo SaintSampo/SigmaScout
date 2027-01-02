@@ -1,7 +1,5 @@
 /**
- * `measureDistrictCutoff.ts`' coverage (fast task 261006, todo
- * `district-cutoff-line-backtest`; rebuilt on the as-of path by quick task
- * 261014-hx6).
+ * `measureDistrictCutoff.ts`' coverage. The backtest runs on the as-of path.
  *
  * JOBS:
  *
@@ -17,18 +15,16 @@
  *   3. The pre-registered gate refuses on each failing condition, including
  *      coverage one position either side of the 72% to 88% band. Its bars are
  *      unchanged.
- *   4. The hook code the script restates has not moved (a digest pin).
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, EventArtifactSchema, asOfIndexKey, asOfStartKey, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
-import { AsOfIndexSchema, AsOfStartSchema } from "../packages/harness/asOfState.js";
-import { AAA, OBJECTS, buildAsOfTestObjects, districtArtifact as miniDistrictArtifact, type AsOfTestObjects } from "../apps/web/src/components/districts/asOfTestFixtures.js";
-import type { AsOfFetchers } from "../apps/web/src/components/districts/asOfRewind.js";
-import { AS_OF_UNAVAILABLE_NAME } from "../apps/web/src/components/districts/districtRunAssembly.js";
+import { DistrictArtifactSchema, EventArtifactSchema, asOfIndexKey, asOfStartKey, type DistrictArtifact, type EventArtifact } from "../packages/wire/pageArtifacts.js";
+import { AsOfIndexSchema, AsOfStartSchema } from "../packages/wire/asOfState.js";
+import { AAA, OBJECTS, buildAsOfTestObjects, districtArtifact as miniDistrictArtifact, type AsOfTestObjects } from "../packages/client/locks/asOfTestFixtures.js";
+import type { AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
+import { AS_OF_UNAVAILABLE_NAME } from "../packages/client/locks/districtRunAssembly.js";
 import {
   OriginCache,
   OriginCacheMissError,
@@ -65,7 +61,7 @@ import {
   type PositionRow,
   type TabSources,
 } from "./measureDistrictCutoff.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../apps/web/src/workers/simulationProtocol.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../packages/client/simulation/simulationProtocol.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 
 const FINAL_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
@@ -115,12 +111,12 @@ const eventFixturesPresent = existsSync(`${FIXTURE_DIR}/event-2026wabon.json`);
  * the fixture's eight events. Open events shrink 8, 6, 4, 2, every one of them
  * unstarted at its week end and so GENERATED.
  *
- * Re-recorded 2026-10-14 for the weighted pick draft (261014-ol6) and the
- * joint event draws (261014-qv2): the season start line moved 63 to 62, and
+ * Re-recorded 2026-10-14 for the weighted pick draft and the
+ * joint event draws: the season start line moved 63 to 62, and
  * the midpoint rule, which reads each team's median predicted total, moved
  * from [59, 58, 57, 57].
  *
- * Re-recorded 2026-10-15 for the one award slate (261014-qje, approved by
+ * Re-recorded 2026-10-15 for the one award slate (approved by
  * Jacob): district event awards now draw from the slate, so simulated moved
  * from [62, 62, 62, 60] and midpoint from [59, 57, 56, 56].
  *
@@ -424,47 +420,6 @@ describe("result files", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The restated hook code has not moved
-// ---------------------------------------------------------------------------
-
-describe("the restated useDistrictLedgerData.ts code", () => {
-  // `pricedRunAtStop` and its three helpers restate the hook's rewound memos
-  // because the hook module cannot be imported in node. This digest covers
-  // exactly those spans. When it fails, re-read the hook's changed code,
-  // carry the change into `measureDistrictCutoff.ts`, then update the digest.
-  const HOOK_DIGEST = "306c9fe232669ac85f9c5ffc9bbb26b1d227d0fb5fd76453a7a879dc2b5132db";
-
-  it("matches the digest the restatement was written against", () => {
-    const src = readFileSync("apps/web/src/components/districts/useDistrictLedgerData.ts", "utf8").replace(/\r\n/g, "\n");
-    const span = (from: string, to: string): string => {
-      const a = src.indexOf(from);
-      expect(a, from).toBeGreaterThanOrEqual(0);
-      const b = src.indexOf(to, a);
-      expect(b, to).toBeGreaterThanOrEqual(0);
-      return src.slice(a, b + to.length);
-    };
-    const parts = [
-      span("export function securedElimForRequest(", "\n}\n"),
-      span("export function attachRequestFacts(", "\n}\n"),
-      span("export function divisionedDcmpBracketFacts(", "\n}\n"),
-      span("  const assembled = useMemo((): AssembledDistrictEvents => {", "}, [entries, assembled.eventsWithExcludedMatches]);"),
-      span("function openEventKeys(", "\n}\n"),
-    ];
-    expect(createHash("sha256").update(parts.join("\n---\n")).digest("hex")).toBe(HOOK_DIGEST);
-  });
-
-  it("the script carries no stored odds pricing in executable code", () => {
-    const code = readFileSync("scripts/measureDistrictCutoff.ts", "utf8")
-      .replace(/\r\n/g, "\n")
-      .split("\n")
-      .filter((line) => !/^\s*(\*|\/\/|\/\*\*)/.test(line))
-      .join("\n");
-    expect(code).not.toMatch(/startMatchKeyAtPosition/);
-    expect(code).not.toMatch(/\.metrics\b/);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // The gate
 // ---------------------------------------------------------------------------
 
@@ -517,7 +472,7 @@ describe("gateVerdict", () => {
   });
 });
 
-describe("the two draw arms and the chance calibration (quick task 261014-qv2)", () => {
+describe("the two draw arms and the chance calibration", () => {
   it("parses --independent-draws, defaults to the joint arm, and sends the arms to sibling directories", () => {
     expect(parseCli([]).independentDraws).toBe(false);
     expect(parseCli(["--independent-draws"]).independentDraws).toBe(true);

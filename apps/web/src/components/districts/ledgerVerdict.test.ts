@@ -1,5 +1,5 @@
 /**
- * The verdict drawer's model (sketch 025 variant A, quick task 261006-lxp).
+ * The verdict drawer's model (sketch 025 variant A).
  *
  * Open cells are built with the shipped `pointCellSummary` over a hand-written
  * distribution, and every ceiling comes from `maxEventPoints`, so a cell here is
@@ -24,10 +24,10 @@ import {
   type VerdictOpenCell,
 } from "./ledgerVerdict.js";
 import { openCellLines } from "./LedgerParts.js";
-import type { DistrictCellKind, DistrictLedgerCell, DistrictSelectionRouteView } from "./districtLedgerRows.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
-import type { ChampContribution, ChampLedgerCell } from "./champLedgerRows.js";
-import type { LedgerCutoffView, PredictedCutoff } from "./predictedCutoff.js";
+import type { DistrictCellKind, DistrictLedgerCell, DistrictSelectionRouteView } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
+import type { ChampContribution, ChampLedgerCell } from "../../../../../packages/client/locks/champLedgerRows.js";
+import type { LedgerCutoffView, PredictedCutoff } from "../../../../../packages/client/locks/predictedCutoff.js";
 
 const SEASON = 2026;
 const CEILINGS = maxEventPoints(SEASON, "district");
@@ -120,14 +120,14 @@ describe("buildVerdictModel on the grand total", () => {
       ["median", "middle", String(Math.round(p50))],
       ["likely", "8 of 10 runs", `${String(Math.round(p10))} to ${String(Math.round(p90))}`],
       // The line prints as its likely range, never as the one figure in the middle of it.
-      ["cutoff", "the line", "199 to 228"],
+      ["cutoff", "cutoff", "199 to 228"],
     ]);
     expect(model.chart.kind).toBe("histogram");
     if (model.chart.kind !== "histogram") return;
     expect(model.chart.testId).toBe("district-ledger-drawer-grand-plot");
     expect(model.chart.label).toBe("Grand total district points");
     expect(model.chart.maxPoints).toBe(425);
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 199 to 228", zone: { p10: 199, p90: 228 } });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, 199 to 228", zone: { p10: 199, p90: 228 } });
     expect(model.chart.capLabel).toBeUndefined();
     expect(model.sourceChips).toEqual([]);
   });
@@ -139,7 +139,7 @@ describe("buildVerdictModel on the grand total", () => {
     expect(model.headline).toBe("Already qualified.");
     expect(model.tiles.find((t) => t.key === "cutoff")?.value).toBe("213");
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, 213", zone: undefined });
   });
 
   it("draws a midpoint cutoff with no zone where no likely range is printed", () => {
@@ -147,7 +147,7 @@ describe("buildVerdictModel on the grand total", () => {
       baseInput(cell, { grand: { verdict: { kind: "chance", chance: 0.3 }, cutoff: view({ kind: "predicted", points: 213, boundary: BOUNDARY, source: "boundary" }) } })
     );
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, ~213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, ~213", zone: undefined });
   });
 
   it("prints a state word on the cutoff tile and draws no cutoff for the four non figure arms", () => {
@@ -268,7 +268,7 @@ describe("buildVerdictModel on an outcome cell", () => {
     expect(model.chart.kind).toBe("outcomes");
     if (model.chart.kind !== "outcomes") return;
     expect(model.chart.label).toBe("Playoff outcomes");
-    // The implicit row is gone from the list (261007-3ik) while the headline
+    // The implicit row is gone from the list while the headline
     // and tiles above still count it.
     expect(model.chart.rows.map((row) => row.key)).toEqual(["winner", "finalist", "third", "fourth"]);
   });
@@ -292,7 +292,7 @@ describe("buildVerdictModel on an outcome cell", () => {
     const award = buildVerdictModel(baseInput(openCell("award", counts, CEILINGS.award)));
     expect(award.headline).toBe("No award in 78 of 100 runs.");
     expect(award.tiles[1]!.value).toBe("22%");
-    // A veteran lists Engineering Inspiration at 8 since 261014-i8i.
+    // A veteran lists Engineering Inspiration at 8.
     expect(award.chart.kind === "outcomes" ? award.chart.rows.map((row) => row.key) : []).toEqual(["impact", "engineeringInspiration", "judged"]);
 
     const elimCounts = sparse(CEILINGS.elim * 2, [
@@ -412,7 +412,7 @@ describe("the source chips", () => {
       { id: "x:eventTotal", cell: "eventTotal", kind: "final", earned: 99 } satisfies DistrictLedgerCell,
       { id: "x:grandTotal", cell: "grandTotal", kind: "notYetPriced" },
     ];
-    // THE SAME PRICING THE TABLE CELL RECEIVES (261008-3il), so a chip prints
+    // THE SAME PRICING THE TABLE CELL RECEIVES, so a chip prints
     // exactly what the table prints, pays line included.
     const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
     const qualLines = openCellLines(qual, pricing);
@@ -428,7 +428,7 @@ describe("the source chips", () => {
   });
 });
 
-describe("verdictCategoryChips on a settled Playoffs value that is not exact (quick task 261010-66y, D6)", () => {
+describe("verdictCategoryChips on a settled Playoffs value that is not exact", () => {
   it("prints up to N in the Playoffs chip's figure, and the plain integer for an exact value", () => {
     const cellsWith = (elim: ChampLedgerCell): ChampLedgerCell[] => [
       { id: "x:qual", cell: "qual", kind: "final", earned: 30 },
@@ -444,7 +444,7 @@ describe("verdictCategoryChips on a settled Playoffs value that is not exact (qu
   });
 });
 
-describe("buildVerdictModel on a Playoffs cell names the cell's best guess finish (261014-i1c)", () => {
+describe("buildVerdictModel on a Playoffs cell names the cell's best guess finish", () => {
   const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
   const counts = sparse(CEILINGS.elim, [[0, 34], [7, 16], [13, 20], [20, 15], [30, 15]]);
 
@@ -499,7 +499,7 @@ describe("buildVerdictModel on a Playoffs cell names the cell's best guess finis
   });
 });
 
-describe("buildVerdictModel on a Playoffs cell that carries the route view (261014-jfx)", () => {
+describe("buildVerdictModel on a Playoffs cell that carries the route view", () => {
   const pricing: DistrictCellPricing = { season: SEASON, tier: "district", isRookie: false };
 
   /** A Playoffs cell over `pairs` with a route view of `notSelected` draws. */

@@ -1,9 +1,7 @@
 /**
- * normalizeEventRankings / tbaEventRankingsResponseSchema tests (TEAM-04,
- * F-06-3, threat T-06.1-01/T-06.1-02, plan 06.1-01 Task 2; widened for
- * D-18.6's sort-order guard and record/ranking-score fields, plan 07-04
- * Task 1), from real-shaped TBA rankings fixtures per
- * 06.1-RESEARCH.md/07-RESEARCH.md's live-confirmed Code Examples. Mirrors
+ * normalizeEventRankings / tbaEventRankingsResponseSchema tests, including
+ * the sort-order guard and the record/ranking-score fields, from
+ * real-shaped TBA rankings fixtures confirmed against the live API. Mirrors
  * `media.test.ts`'s fixture-factory structure — one factory per shape, each
  * case states only what it varies.
  */

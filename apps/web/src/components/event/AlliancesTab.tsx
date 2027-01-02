@@ -6,20 +6,21 @@ import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { columnSizingFeature, createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useMemo } from "react";
-import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import type { DisplayMetric } from "@/components/MetricValue";
 import { TotalSigmaValue } from "@/components/TotalSigmaValue";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SkeletonRows } from "@/components/Skeletons";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
 import { TOTAL_KEY } from "@/lib/metricKeys";
-import { teamNumberFromKey } from "@/lib/teamKey";
+import { teamNumberFromKey } from "../../../../../packages/client/teamKey";
+import { TeamLink, teamLabel, teamNickname } from "@/components/team/TeamLink";
+import { formatRating } from "@/lib/formatRating";
 import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
 import { estimateCombinedTier } from "@/lib/allianceTierApproximation";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { allianceSigmaBandVariance, sigmaMatchBandVariance, SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/harness/sigmaScore.js";
-import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { allianceSigmaBandVariance, sigmaMatchBandVariance, SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/wire/sigmaScore.js";
+import type { EventArtifact, SeasonTierCuts } from "../../../../../packages/wire/pageArtifacts.js";
 
 type EventTeam = EventArtifact["teams"][number];
 type EventAlliance = NonNullable<EventArtifact["alliances"]>[number];
@@ -100,6 +101,7 @@ function byAllianceNumberThenFirstPick(a: EventAlliance, b: EventAlliance): numb
  */
 function pickFromTeamKey(teamKey: string, teams: readonly EventTeam[], allianceTeams: readonly EventTeam[]): AlliancePick {
   const teamRow = teams.find((candidate) => candidate.teamKey === teamKey) ?? allianceTeams.find((candidate) => candidate.teamKey === teamKey);
+  // A second robot's key does not parse; its published number is its parent's.
   const teamNumber = teamRow?.teamNumber ?? teamNumberFromKey(teamKey);
   return {
     teamKey,
@@ -221,6 +223,9 @@ function backupColumnWidth(algorithmId: string, labelled: boolean): number {
   return usesSigmaScore(algorithmId) ? BACKUP_COLUMN_WIDTH_SIGMA_PX : BACKUP_COLUMN_WIDTH_PX;
 }
 
+/** One phone row: the role, the team, its rating. Tall enough to tap. */
+const PHONE_ROW_CLASS = "grid min-h-[48px] grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-[var(--spacing-sm)] border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-xs)]";
+
 /** Module level. No column is frozen. */
 const features = tableFeatures({ columnSizingFeature });
 const columnHelper = createColumnHelper<typeof features, AllianceRow>();
@@ -241,20 +246,15 @@ function PickCell({
     return <span className="numeric-cell"></span>;
   }
   return (
-    <Link
-      to="/team/$teamNumber"
-      params={{ teamNumber: String(pick.teamNumber) }}
-      search={{ year: season, algorithm, tab: "overview" }}
-      className="flex items-center gap-[var(--spacing-sm)]"
-    >
-      <span className="numeric-cell">{pick.teamNumber}</span>
+    <TeamLink teamKey={pick.teamKey} season={season} algorithm={algorithm} className="flex items-center gap-[var(--spacing-sm)]">
+      <span className="numeric-cell">{teamLabel(pick.teamKey)}</span>
       <TotalSigmaValue whole
         total={pick.total}
         totalTier={resolveMetricTier(pick.total, TOTAL_KEY, tierCuts)}
         // No Sigma cut is published, so Sigma uses its percentile.
         sigma={pick.sigma !== undefined ? { value: pick.sigma.value, tier: tierForPercentile(pick.sigma.percentile) } : undefined}
       />
-    </Link>
+    </TeamLink>
   );
 }
 
@@ -282,14 +282,8 @@ function BackupCell({
   return (
     <span className="flex flex-wrap items-center gap-[var(--spacing-sm)]">
       {picks.map((pick) => (
-        <Link
-          key={pick.teamKey}
-          to="/team/$teamNumber"
-          params={{ teamNumber: String(pick.teamNumber) }}
-          search={{ year: season, algorithm, tab: "overview" }}
-          className="flex items-center gap-[var(--spacing-sm)]"
-        >
-          <span className="numeric-cell">{pick.teamNumber}</span>
+        <TeamLink key={pick.teamKey} teamKey={pick.teamKey} season={season} algorithm={algorithm} className="flex items-center gap-[var(--spacing-sm)]">
+          <span className="numeric-cell">{teamLabel(pick.teamKey)}</span>
           <TotalSigmaValue whole
             total={pick.total}
             totalTier={resolveMetricTier(pick.total, TOTAL_KEY, tierCuts)}
@@ -297,7 +291,7 @@ function BackupCell({
             sigma={pick.sigma !== undefined ? { value: pick.sigma.value, tier: tierForPercentile(pick.sigma.percentile) } : undefined}
           />
           {labelled && <span className="text-role-label text-[var(--color-text-muted)]">{"(backup)"}</span>}
-        </Link>
+        </TeamLink>
       ))}
     </span>
   );
@@ -413,8 +407,8 @@ export function AlliancesTabSkeleton({ algorithmId, season }: { algorithmId: str
   // Same headers as the live table, so nothing shifts when data lands.
   const headers = alliancesColumnHeaders(algorithmId);
   return (
-    <div data-testid="alliances-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
+    <Surface data-testid="alliances-table-scroll" className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Table bare style={{ tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
         <TableHeader>
           <TableRow>
             {headers.map((label) => (
@@ -427,8 +421,8 @@ export function AlliancesTabSkeleton({ algorithmId, season }: { algorithmId: str
         <TableBody>
           <SkeletonRows rows={ALLIANCES_SKELETON_ROW_COUNT} columns={headers.length} />
         </TableBody>
-      </table>
-    </div>
+      </Table>
+    </Surface>
   );
 }
 
@@ -453,44 +447,56 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
 
   const headers = alliancesColumnHeaders(algorithmId);
   const algorithm = algorithmId as PublishedAlgorithmId;
+  const nicknames = useMemo(() => new Map([...(artifact.allianceTeams ?? []), ...artifact.teams].map((team) => [team.teamKey, team.nickname])), [artifact]);
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">
-      {/* A phone gets one block per alliance, with the same cells stacked, so nothing scrolls sideways. */}
+      {/* A phone gets one card per alliance: a row per pick, then the sum, so nothing scrolls sideways. */}
       {isMobile && (
-        <Surface data-testid="alliances-phone-list" className="overflow-hidden">
-          <ul className="[&>li:first-child]:border-t-0">
-            {rows.map((row) => (
-              <li key={row.allianceNumber} className="flex flex-col gap-[var(--spacing-xs)] border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-semibold">Alliance {row.allianceNumber}</span>
-                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">{formatAllianceRecord(row.record)}</span>
+        <ul data-testid="alliances-phone-list" className="flex flex-col gap-[var(--spacing-md)]">
+          {rows.map((row) => (
+            <li key={row.allianceNumber}>
+              <Surface className="overflow-hidden">
+                <div className="flex items-baseline justify-between gap-[var(--spacing-sm)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
+                  <h2 className="text-role-body font-semibold">Alliance {row.allianceNumber}</h2>
+                  {row.record !== undefined && <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">{formatAllianceRecord(row.record)} in playoffs</span>}
                 </div>
-                <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-[var(--spacing-sm)] gap-y-[var(--spacing-xs)]">
-                  {row.picks.map((pick, index) => (
-                    <div key={pick.teamKey} className="contents">
-                      <span className="text-[13px] text-[var(--color-text-muted)]">
-                        {headers[Math.min(index, ALLIANCE_COMBINED_PICK_COUNT) + 1]}
-                        {index >= ALLIANCE_COMBINED_PICK_COUNT && backupLabelled && " (backup)"}
-                      </span>
-                      <PickCell pick={pick} season={season} algorithm={algorithm} tierCuts={artifact.tierCuts} />
-                    </div>
-                  ))}
-                  <span className="text-[13px] text-[var(--color-text-muted)]">Combined</span>
-                  <CombinedCell metric={row.combined} approx={row.combinedApproxTier} sigma={row.combinedSigma} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Surface>
+                {row.picks.map((pick, index) => (
+                  <TeamLink key={pick.teamKey} teamKey={pick.teamKey} season={season} algorithm={algorithm} className={PHONE_ROW_CLASS}>
+                    <span className="text-role-small text-[var(--color-text-muted)]">{index >= ALLIANCE_COMBINED_PICK_COUNT && backupLabelled ? "Backup" : headers[Math.min(index, ALLIANCE_COMBINED_PICK_COUNT) + 1]}</span>
+                    <span className="truncate">
+                      <span className="font-semibold tabular-nums">{teamLabel(pick.teamKey)}</span> <span className="text-[var(--color-text-muted)]">{teamNickname(pick.teamKey, nicknames.get(pick.teamKey))}</span>
+                    </span>
+                    {pick.total !== undefined && (
+                      <span className={`metric-tier metric-tier--${resolveMetricTier(pick.total, TOTAL_KEY, artifact.tierCuts) ?? "common"} min-w-0! font-semibold whitespace-nowrap`}>{formatRating(pick.total.value, pick.sigma?.value)}</span>
+                    )}
+                  </TeamLink>
+                ))}
+                {row.combined !== undefined && (
+                  <div className={PHONE_ROW_CLASS}>
+                    <span className="col-span-2 font-semibold">{row.picks.length > ALLIANCE_COMBINED_PICK_COUNT ? "Combined, first three" : "Combined"}</span>
+                    <span
+                      role={row.combinedApproxTier !== undefined ? "group" : undefined}
+                      title={row.combinedApproxTier !== undefined ? ALLIANCE_APPROX_TIER_DISCLOSURE : undefined}
+                      aria-label={row.combinedApproxTier !== undefined ? ALLIANCE_APPROX_TIER_DISCLOSURE : undefined}
+                      className={`metric-tier metric-tier--${row.combinedApproxTier ?? "common"} min-w-0! font-semibold whitespace-nowrap`}
+                    >
+                      {formatRating(row.combined.value, row.combinedSigma)}
+                    </span>
+                  </div>
+                )}
+              </Surface>
+            </li>
+          ))}
+        </ul>
       )}
       {!isMobile && (
-      <div data-testid="alliances-table-scroll" className="data-card w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Surface data-testid="alliances-table-scroll" className="w-fit max-w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         {/*
           `width` is the exact sum of the column sizes, never `100%`: with a fixed
           layout, 100% would spread the spare room back over every column.
         */}
-        <table style={{ width: table.getTotalSize(), tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
+        <Table bare style={{ width: table.getTotalSize(), tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0 }}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -521,8 +527,8 @@ export function AlliancesTab({ artifact, algorithmId, season }: AlliancesTabProp
               </TableRow>
             ))}
           </TableBody>
-        </table>
-      </div>
+        </Table>
+      </Surface>
       )}
       {incompleteCount > 0 && (
         <div

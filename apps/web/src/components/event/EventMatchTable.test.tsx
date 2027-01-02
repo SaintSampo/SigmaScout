@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { renderWithRouter } from "@/test/routerHarness";
 import { EventMatchTable, EventMatchTableSkeleton, EVENT_MATCH_TABLE_COLUMN_COUNT, type EventMatchTableProps } from "./EventMatchTable.js";
 import { AxisHeader } from "../team/MatchTable.js";
-import type { EventMatchRow } from "./eventMatchAxis.js";
+import type { EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
 
 const DOMAIN = { min: 100, max: 400 };
 
@@ -64,7 +64,7 @@ describe("Structure and the dropped highlight rule", () => {
   });
 
   /**
-   * G-9 (07-UAT.md): the untinted row must carry its OWN explicit background
+   * The untinted row must carry its OWN explicit background
    * class (`match-row-untinted`), never `transparent` with no class at all —
    * a transparent untinted row is exactly the bug this table shipped with,
    * since this component (unlike `MatchTable.tsx`) has no `.event-card`
@@ -109,7 +109,7 @@ describe("Structure and the dropped highlight rule", () => {
   });
 });
 
-describe("Header and body column order (260917-jaf)", () => {
+describe("Header and body column order", () => {
   it("the live header reads Match, Actual, Prediction, Confidence, axis, Call — no Result header", () => {
     const { container: axisContainer } = render(<AxisHeader domain={DOMAIN} />);
     const axisText = axisContainer.textContent ?? "";
@@ -141,7 +141,7 @@ describe("Header and body column order (260917-jaf)", () => {
     const skeletonPredictionHeader = skeletonHeaders[2];
     expect(skeletonPredictionHeader?.textContent?.trim()).toBe("Prediction");
     expect(skeletonPredictionHeader?.classList.contains("match-table-rule")).toBe(true);
-    expect(skeletonPredictionHeader?.classList.contains("text-role-label")).toBe(true);
+    expect(skeletonPredictionHeader?.classList.contains("th-cell-label")).toBe(true);
   });
 
   it("the Prediction header and every predicted-score cell carry the shared rule class", () => {
@@ -150,10 +150,8 @@ describe("Header and body column order (260917-jaf)", () => {
     const predictionHeader = headers[2];
     expect(predictionHeader?.textContent?.trim()).toBe("Prediction");
     expect(predictionHeader?.classList.contains("match-table-rule")).toBe(true);
-    // tailwind-merge drops `text-role-label` when it shares a `cn()` call with
-    // the arbitrary muted text colour; the rule class must never cost the
-    // header its type role.
-    expect(predictionHeader?.classList.contains("text-role-label")).toBe(true);
+    // The rule class must never cost the header the shared table head style.
+    expect(predictionHeader?.classList.contains("th-cell-label")).toBe(true);
     const predictedCell = screen.getByTestId("predicted-score-m1");
     expect(predictedCell.classList.contains("match-table-rule")).toBe(true);
   });
@@ -168,7 +166,7 @@ describe("Header and body column order (260917-jaf)", () => {
   });
 });
 
-describe("Shared row grid (260917-jaf)", () => {
+describe("Shared row grid", () => {
   it("the table element carries the two CSS custom properties, built from MATCH_ROW_GRID", () => {
     const { container } = renderWithRouter(<EventMatchTable rows={[makeRow({ matchKey: "m1" })]} domain={DOMAIN} season={2024} algorithm="spr" />);
     const table = container.querySelector("table");
@@ -377,8 +375,8 @@ describe("Bonus-RP dots", () => {
     expect(allStates.every((s) => s === "unknown")).toBe(true);
   });
 
-  // Quick 260905-jj8 (todo `event-per-bonus-rp-publish`): the event schemas
-  // now publish the per-bonus arrays, and the dots must map them through the
+  // The event schemas
+  // publish the per-bonus arrays, and the dots must map them through the
   // same published-data-to-dot-state functions the team page uses.
   it("a qm row WITH published per-bonus fields renders real dot states: predicted dots render their tier, actual via the flags", () => {
     renderWithRouter(
@@ -439,7 +437,7 @@ describe("Bonus-RP dots", () => {
     expect(collectDotStates("bonus-rp-actual-m1-red")).toEqual(["unknown", "unknown"]);
     expect(collectDotStates("bonus-rp-actual-m1-blue")).toEqual(["unknown", "unknown"]);
     // The predicted side is independent and keeps its real states. F10
-    // (quick task 260914-01x) retired the 0.5 threshold, so those are
+    // retired the 0.5 threshold, so those are
     // "predicted" rather than earned/missed.
     expect(collectDotStates("bonus-rp-predicted-m1-red")).toEqual(["predicted", "predicted"]);
   });
@@ -541,11 +539,11 @@ describe("Match-column label links to /match/{matchKey}", () => {
   });
 });
 
-describe("Unpriced and one-sided rows (260915-m4j)", () => {
+describe("Unpriced and one-sided rows", () => {
   /**
    * A row with no prediction keys at all. Built here by hand, because nothing in
-   * the pipeline produces one since quick task 260923-3w7 deleted the live
-   * Worker's schedule-only upcoming shape. The rendering it exercises is kept
+   * the pipeline produces one.
+   * The rendering it exercises is kept
    * deliberately as a presentational guard, so the case is kept with it.
    */
   function unpricedRow(matchKey: string): EventMatchRow {

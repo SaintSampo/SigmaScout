@@ -1,5 +1,5 @@
 import { districtDisplayName } from "@/lib/districtNames";
-import type { DistrictsIndexArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { DistrictsIndexArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 export interface DistrictSelectProps {
   districts: readonly DistrictsIndexArtifact["districts"][number][];

@@ -11,14 +11,12 @@
 
 import type { CompLevel, MatchResult, Prediction, UpcomingMatch } from "../core/algorithms/types.js";
 import { foldsIntoRatings, isOfficialEventType } from "../core/algorithms/eventTypes.js";
-import { acrossSigmaBoundary, seasonOwnPopulation, ZERO_SIGMA_POPULATION, type SigmaSeasonCarry } from "./sigmaCarry.js";
+import { acrossSigmaBoundary, seasonOwnPopulation, ZERO_SIGMA_POPULATION, type SigmaSeasonCarry } from "../wire/sigmaCarry.js";
 import type { PredictionRecord } from "./replay.js";
 import type { RpRuleModule } from "../core/rankingPoints/constants.js";
-import { isRpEligibleEventType } from "../core/rankingPoints/constants.js";
 import { RpMomentsAccumulator, type RpPopulationState, type RpTeamBeliefs } from "../core/rankingPoints/empiricalMoments.js";
-import { RpMeanShiftAccumulator, rosterIsFullyWarm, type RpMeanShiftState } from "../core/rankingPoints/meanShift.js";
+import { RpMeanShiftAccumulator, type RpMeanShiftState } from "../core/rankingPoints/meanShift.js";
 import {
-  analyticRpPmf,
   emptyMarginalResolutionTally,
   type MarginalResolutionTally,
 } from "../core/rankingPoints/analyticPmf.js";
@@ -30,7 +28,8 @@ import {
   usesSigmaScore,
   type SigmaBelief,
   type SigmaPopulation,
-} from "./sigmaScore.js";
+} from "../wire/sigmaScore.js";
+import { foldObservedRp, matchRpFields } from "../core/rankingPoints/matchRp.js";
 
 /**
  * A scheduled match with its layer fields. Same shape as publish.ts's
@@ -287,10 +286,7 @@ export class SigmaScoutLayer {
     };
   }
 
-  /**
-   * RP fields for one match, using the win odds variance (never the display
-   * band). Empty when RP does not apply or a variance is missing.
-   */
+  /** RP fields for one match. Empty when this layer prices no RP. */
   #rpFieldsFor(
     match: { redTeams: readonly string[]; blueTeams: readonly string[]; eventType: number; matchKey: string; compLevel: CompLevel },
     prediction: Prediction,
@@ -298,60 +294,12 @@ export class SigmaScoutLayer {
     blueBandVariance: number | undefined
   ): Partial<Prediction> {
     if (this.#rp === undefined || this.#ruleModule === undefined || this.#rpMeanShift === undefined) return {};
-    if (!isRpEligibleEventType(match.eventType)) return {};
-    if (redBandVariance === undefined || blueBandVariance === undefined) return {};
-
-    const rp = this.#rp;
-    const shift = this.#rpMeanShift;
-    const red = rp.momentsFor(match.redTeams, prediction.redScore, redBandVariance);
-    const blue = rp.momentsFor(match.blueTeams, prediction.blueScore, blueBandVariance);
-    const pmf = analyticRpPmf({
-      // Only a fully warm roster is shifted.
-      red: shift.apply(red, rosterIsFullyWarm(rp, match.redTeams)),
-      blue: shift.apply(blue, rosterIsFullyWarm(rp, match.blueTeams)),
-      ruleModule: this.#ruleModule,
-      eventType: match.eventType,
-      compLevel: match.compLevel,
-      tally: this.#rpMarginalResolutionTally,
-      // The outcome split uses the published win probability.
-      pRedWin: prediction.pRedWin,
-    });
-
-    // What the rank simulation's coupled draw needs. winRp and tieRp come from
-    // the rule module. Absent as a set outside qualification.
-    const decomposition: Partial<Prediction> =
-      pmf.outcome !== undefined && pmf.redBonusPmf !== undefined && pmf.blueBonusPmf !== undefined
-        ? {
-            matchOutcomePmf: [pmf.outcome.pRedWin, pmf.outcome.pTie, pmf.outcome.pBlueWin],
-            redOutcomeRp: [pmf.outcome.winRp, pmf.outcome.tieRp, 0],
-            blueOutcomeRp: [0, pmf.outcome.tieRp, pmf.outcome.winRp],
-            redBonusRpPmf: pmf.redBonusPmf,
-            blueBonusRpPmf: pmf.blueBonusPmf,
-          }
-        : {};
-
-    return {
-      redRpPmf: pmf.redPmf,
-      blueRpPmf: pmf.bluePmf,
-      ...(pmf.redBonusProbabilities !== undefined ? { redBonusRp: pmf.redBonusProbabilities } : {}),
-      ...(pmf.blueBonusProbabilities !== undefined ? { blueBonusRp: pmf.blueBonusProbabilities } : {}),
-      ...decomposition,
-    };
+    return matchRpFields({ rp: this.#rp, ruleModule: this.#ruleModule, meanShift: this.#rpMeanShift, tally: this.#rpMarginalResolutionTally }, match, prediction, redBandVariance, blueBandVariance);
   }
 
   /** Folds this match's observed threshold variables into each alliance's teams. */
   #foldObservedThresholds(match: MatchResult): void {
     if (this.#rp === undefined || this.#ruleModule === undefined) return;
-    if (!isRpEligibleEventType(match.eventType)) return;
-    if (!match.hasScoreBreakdown || match.scoreBreakdownRaw === null) return;
-
-    for (const side of ["red", "blue"] as const) {
-      try {
-        const parsed = this.#ruleModule.parse(JSON.parse(match.scoreBreakdownRaw), side, match.eventType);
-        this.#rp.fold(side === "red" ? match.redTeams : match.blueTeams, parsed.thresholdVariables);
-      } catch {
-        // An unparseable breakdown contributes nothing rather than stopping the publish.
-      }
-    }
+    foldObservedRp(this.#rp, this.#ruleModule, match, true);
   }
 }

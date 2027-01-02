@@ -1,5 +1,5 @@
 /**
- * Route-level coverage for `/team/$teamNumber` (06-01-PLAN.md Tasks 2/3).
+ * Route-level coverage for `/team/$teamNumber`.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/__root.test.tsx` does — `Route.update({...})` mirrors exactly what
@@ -15,7 +15,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION } from "../../../../packages/wire/pageArtifacts.js";
 import { Route as TeamRouteImport } from "./team.$teamNumber.js";
 
 function manifestResponse() {
@@ -182,7 +182,7 @@ describe("/team/$teamNumber route — states", () => {
 });
 
 /**
- * THE OVERLAY IS GONE (quick task 260923-3w7), and this describe is what
+ * THE OVERLAY IS GONE, and this describe is what
  * replaced its five cases.
  *
  * What stood here: a robot page that fetched each live EVENT's artifact, priced
@@ -190,14 +190,14 @@ describe("/team/$teamNumber route — states", () => {
  * per-match metrics out of an ephemeral `live` block, and discovered events its
  * own published file had never heard of through a live-windows manifest plus a
  * per-event roster object. Every one of those inputs existed because the tick
- * wrote no team artifact (260915-isq, 260917-jr4, 260918-16t, 260921-5qw), and
- * 260923-3w6 put the tick's own priced upcoming rows and per-team writes back.
+ * wrote no team artifact. The tick writes its own priced upcoming rows and
+ * per-team files now.
  *
  * So the claim worth pinning is now a NEGATIVE one, and it is the whole point of
  * the change: this page reads one file. A published row's price comes from the
  * artifact it is in.
  */
-describe("/team/$teamNumber route — one artifact, no overlay (260923-3w7)", () => {
+describe("/team/$teamNumber route — one artifact, no overlay", () => {
   const originalFetch = global.fetch;
   const NOW = Date.parse("2024-03-09T18:00:00.000Z");
 
@@ -285,7 +285,7 @@ describe("/team/$teamNumber route — one artifact, no overlay (260923-3w7)", ()
   });
 
   it("reads NO live-windows manifest and NO live roster: an event the tick promoted is in this artifact's own events list", async () => {
-    // 260921-5qw's discovery pair existed because the tick wrote no team file,
+    // The discovery pair existed because the tick wrote no team file,
     // so a promoted event could not appear in one. `mergeTeamSeasonArtifact`
     // creates the event's entry on the tick that folds the team's first match
     // there, which is the same instant discovery used to fire.
@@ -311,8 +311,8 @@ describe("/team/$teamNumber route — one artifact, no overlay (260923-3w7)", ()
   });
 
   /**
-   * The regression the describe header above recorded, now closed (quick task
-   * 260923-3x0). A row the TICK appended carries a metric VALUE and no
+   * The regression the describe header above recorded, now closed.
+   * A row the TICK appended carries a metric VALUE and no
    * `percentile`; its tier used to come from the live EVENT artifact this page no
    * longer fetches. The publisher writes the same per-(algorithm, season)
    * `tierCuts` block on the team artifact, so the tier comes back with no second

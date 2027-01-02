@@ -2,11 +2,9 @@
  * Unit tests for `epaCarryScale.ts` — the season-boundary scale anchor's pure
  * arithmetic.
  *
- * MOVED HERE, not copied (quick task 260911-3kc). These blocks were written
- * against `scripts/measureEpaDeviations.ts` (deleted in 260913-nvn) when the
- * rescale existed only as a measurement arm. The functions now SHIP, inside
- * `epa.ts`, so their tests move
- * with them — leaving a second copy behind in the harness is exactly the drift
+ * The functions SHIP, inside
+ * `epa.ts`, so their tests live
+ * with them — a second copy in the harness is exactly the drift
  * `carryover.ts`'s own `populationMeanSd` comment warns about.
  *
  * Each of these guards a failure that produces a plausible number and a false
@@ -42,8 +40,8 @@ describe("cleanSeasonMean — unwinding reseedFromPrior's pseudo-observations", 
     // count-weighted average of the two — unwinding must return 60 exactly.
     const seedMean = 290;
     // DERIVED from the threshold, not hardcoded: this block tests the
-    // ARITHMETIC, and a literal count here silently became "below the
-    // threshold" the moment quick task 260911-3kc raised it from 100 to 250.
+    // ARITHMETIC, and a literal count here silently becomes "below the
+    // threshold" the moment the threshold is raised.
     // The threshold itself has its own test at the bottom of this file.
     const realCount = EPA_CARRY_RESCALE_MIN_OBS + 150;
     const realMean = 60;

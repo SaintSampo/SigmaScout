@@ -1,6 +1,5 @@
 /**
- * The Locks ledger's two cell renderers on a PENDING cell (todo
- * locks-loading-cells-read-not-available, quick task 261007-4qr).
+ * The Locks ledger's two cell renderers on a PENDING cell.
  *
  * While a Locks tab is still loading or its run has not landed, an open cell
  * with no distribution yet is the unavailable variant carrying `pending: true`.
@@ -40,14 +39,14 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerCell,
   type DistrictStageFinality,
-} from "./districtLedgerRows.js";
-import { awardSlateMember } from "./districtRunAssembly.js";
-import { buildChampLedgerRows, dcmpEventKeysFor, type ChampLedgerCell } from "./champLedgerRows.js";
-import { computeChampLedgerStatuses } from "./champLedgerStatus.js";
-import { computeDistrictLedgerStatuses } from "./districtLedgerStatus.js";
-import type { DistrictCellPricing } from "./districtLedgerOutcomes.js";
+} from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { awardSlateMember } from "../../../../../packages/client/locks/districtRunAssembly.js";
+import { buildChampLedgerRows, dcmpEventKeysFor, type ChampLedgerCell } from "../../../../../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../../../../../packages/client/locks/champLedgerStatus.js";
+import { computeDistrictLedgerStatuses } from "../../../../../packages/client/locks/districtLedgerStatus.js";
+import type { DistrictCellPricing } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 import { simulateDistrictEvent, type DistrictSelectionRouteObservation } from "../../../../../packages/core/districts/ledgerSimulation.js";
-import { DistrictArtifactSchema, EventArtifactSchema } from "../../../../../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, EventArtifactSchema } from "../../../../../packages/wire/pageArtifacts.js";
 
 afterEach(() => cleanup());
 
@@ -67,7 +66,7 @@ function inRow(node: ReactNode) {
   );
 }
 
-describe("the pending word (261007-4qr)", () => {
+describe("the pending word", () => {
   it("is the predicted cutoff's own pending figure, with no hyphen or dash character", () => {
     expect(DISTRICT_LEDGER_PENDING_CELL).toBe(CHAMP_LEDGER_CUTOFF_PENDING_FIGURE);
     expect(DISTRICT_LEDGER_PENDING_CELL).not.toMatch(/[-‐-―−]/);
@@ -93,7 +92,7 @@ describe("LedgerCell on an unavailable cell", () => {
   });
 });
 
-describe("LedgerCell on a final cell (quick task 261010-66y, D6)", () => {
+describe("LedgerCell on a final cell", () => {
   const EXACT: DistrictLedgerCell = { id: "2026walive:elim", cell: "elim", kind: "final", earned: 21 };
   const UP_TO: DistrictLedgerCell = { id: "2026walive:elim", cell: "elim", kind: "final", earned: 21, upTo: true };
 
@@ -235,7 +234,7 @@ function medianCell(p10: number, p50: number, p90: number): OpenCell {
 const DISTRICT_2026: DistrictCellPricing = { season: 2026, tier: "district", isRookie: false };
 const DCMP_2026: DistrictCellPricing = { season: 2026, tier: "dcmp", isRookie: false };
 
-/** An open Playoffs cell over `mass` that carries the run's route view (quick task 261014-jfx): `notSelectedDraws` of its 100 runs left the team on no alliance. */
+/** An open Playoffs cell over `mass` that carries the run's route view: `notSelectedDraws` of its 100 runs left the team on no alliance. */
 function playoffWith(mass: Readonly<Record<number, number>>, notSelectedDraws: number, ceiling = 30): OpenCell {
   return {
     ...openFrom("2026walive:elim", "elim", mass, ceiling),
@@ -405,7 +404,7 @@ describe("openCellLines: a point range on top, one plain small line under it", (
 });
 
 // ---------------------------------------------------------------------------
-// THE LEAST A TOTAL MAY PRINT (quick task 261012-mw2, D6 and Task 6): no
+// THE LEAST A TOTAL MAY PRINT: no
 // event total, grand total or Team cell median is PRINTED below what the lock
 // math already counts for that row or team. Print only.
 // ---------------------------------------------------------------------------
@@ -540,7 +539,7 @@ function notePrint(tally: PrintTally, cell: ChampLedgerCell, least: number, targ
   return true;
 }
 
-describe("the least a total may print, over the local 2026 PNW fixture on both tabs (quick task 261012-mw2, fact 28)", () => {
+describe("the least a total may print, over the local 2026 PNW fixture on both tabs", () => {
   if (PRINT_FIXTURE_MISSING.length > 0) {
     const what = `the local fixture files are absent: ${PRINT_FIXTURE_MISSING.join(", ")}`;
     if (process.env.REQUIRE_LOCAL_DATA === "1") {
@@ -588,7 +587,7 @@ describe("the least a total may print, over the local 2026 PNW fixture on both t
             conditionOnPlayedElims: false,
             asOfPlayedElimMatchKeys: playedKeys,
             tier: "district",
-            // The award slate the tab's assembly attaches (quick task 261014-qje, Q-01); every
+            // The award slate the tab's assembly attaches; every
             // other event's awards are final at Now, as in the stop's own stage map below.
             ...awardSlateMember(district, undefined, "district", { eventKey }),
           });
@@ -653,7 +652,7 @@ describe("the least a total may print, over the local 2026 PNW fixture on both t
       }
 
       console.log(
-        `[261012-mw2 printed totals] stops ${String(stops)}; district grand ${JSON.stringify(districtGrand)}; district event ${JSON.stringify(districtEvent)}; champ district row ${JSON.stringify(champDistrictRow)}; champ grand ${JSON.stringify(champGrand)}; champ floors ${String(champFloors)}, not the header ${String(champFloorNotTheHeader)}; district counted not the header ${String(districtCountedNotTheHeader)}`
+        `[ledger printed totals] stops ${String(stops)}; district grand ${JSON.stringify(districtGrand)}; district event ${JSON.stringify(districtEvent)}; champ district row ${JSON.stringify(champDistrictRow)}; champ grand ${JSON.stringify(champGrand)}; champ floors ${String(champFloors)}, not the header ${String(champFloorNotTheHeader)}; district counted not the header ${String(districtCountedNotTheHeader)}`
       );
       expect(stops).toBe(48);
       // Without the least: 154 low ends print below. With it: none. The same on every total.

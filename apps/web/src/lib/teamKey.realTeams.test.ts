@@ -5,9 +5,9 @@
  * that surfaced them.
  */
 import { describe, expect, it } from "vitest";
-import { isRealTeamKey } from "./teamKey.js";
+import { isRealTeamKey } from "../../../../packages/client/teamKey.js";
 import { buildTeamRows } from "../components/teams-table/rowModel.js";
-import type { TeamsArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { TeamsArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 describe("isRealTeamKey", () => {
   it("accepts ordinary team keys, including a five-digit number", () => {

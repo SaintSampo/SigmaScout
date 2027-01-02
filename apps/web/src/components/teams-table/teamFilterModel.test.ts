@@ -1,6 +1,6 @@
 /**
  * Fixtures are constructed to satisfy the published teams/{year} artifact's
- * row shape (quick task 260905-ttv, Task 2). Includes a row with no region
+ * row shape. Includes a row with no region
  * fields at all (the pre-republish back-compat case), a non-real team key,
  * and a state value that fails the two-letter-alpha rule.
  */

@@ -1,5 +1,5 @@
 /**
- * THE AWARD MODEL VERSION PIN (quick task 261014-qje, Q-13).
+ * THE AWARD MODEL VERSION PIN.
  *
  * A published district artifact names the award model its `awardProfile`
  * counts were derived for (`awardModelVersion`). That name is only honest if
@@ -48,7 +48,7 @@ function awardModelDigest(): string {
   return createHash("sha256").update(payload).digest("hex");
 }
 
-describe("DISTRICT_AWARD_MODEL_VERSION (quick task 261014-qje, Q-13)", () => {
+describe("DISTRICT_AWARD_MODEL_VERSION", () => {
   it("is the pinned version", () => {
     expect(DISTRICT_AWARD_MODEL_VERSION).toBe(PINNED.version);
   });

@@ -1,4 +1,4 @@
-import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact, PublishedPreScheduleArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * `EventArtifact` fixtures shared by the Simulation tab tests. Not a test file:

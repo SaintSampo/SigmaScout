@@ -6,7 +6,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { LineTabsList, LineTabsTrigger } from "@/components/kit/LineTabs";
 import { PageHeader } from "@/components/kit/PageHeader";
 import { TEAM_TABS, TeamSearchSchema } from "../lib/searchParams.js";
-import { toTeamKey } from "../lib/teamKey.js";
+import { toTeamKey } from "../../../../packages/client/teamKey.js";
 import { teamQueryOptions } from "../lib/api/team.js";
 import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";

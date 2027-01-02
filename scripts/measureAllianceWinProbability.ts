@@ -17,7 +17,7 @@
  */
 
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, type Corpus } from "../packages/ingest/db.js";
 import { scoreSet, type MatchOutcome, type ScoredPrediction, type ScoreSetResult } from "../packages/core/scoring/brier.js";
 import { standardNormalCdf } from "../packages/core/rankingPoints/marginals.js";
 import { isFullyDemoAlliance } from "../packages/core/algorithms/demoTeams.js";
@@ -359,7 +359,7 @@ function reportMultiplierDiagnostic(rows: readonly ScoredRow[]): void {
     );
   }
   console.log(`   Multiplier 3 is the roster size sigmaMatchBandVariance multiplies in for the DISPLAY band.`);
-  console.log(`   THE SHIPPED FUNCTION USES MULTIPLIER 1. THIS PLAN PROMOTES NO MULTIPLIER.`);
+  console.log(`   THE SHIPPED FUNCTION USES MULTIPLIER 1. THIS MEASUREMENT PROMOTES NO MULTIPLIER.`);
   console.log("");
 }
 

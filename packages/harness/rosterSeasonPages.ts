@@ -11,8 +11,8 @@ import {
   TeamsArtifactSchema,
   type DistrictRosterArtifact,
   type TeamsArtifact,
-} from "./pageArtifacts.js";
-import { SIGMA_METRIC_KEY } from "./sigmaScore.js";
+} from "../wire/pageArtifacts.js";
+import { SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
 
 const LIVE_ARTIFACT_ORIGIN = "https://data.sigmascout.org";
 

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { Surface } from "@/components/kit/Surface";
 import { MetricValue } from "@/components/MetricValue";
 import { algorithmDisplayLabel } from "@/components/ribbon/AlgorithmSelect";
@@ -7,8 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useIsMobile } from "@/lib/breakpoints";
 import { formatEventDate } from "@/lib/eventDates";
 import { EmptyState } from "../StateViews.js";
-import type { DistrictRosterArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { DistrictRosterArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { districtLedgerShortEventName } from "./districtLedgerCopy.js";
 
 // Copy rule: very plain words, short sentences, no hyphens or dashes.
@@ -52,12 +53,12 @@ function byDate(a: RosterEvent, b: RosterEvent): number {
 function SlotStat({ testId, label, slots }: { testId: string; label: string; slots: number | null }) {
   return (
     <Surface className="flex flex-col gap-0.5 px-[var(--spacing-md)] py-[var(--spacing-sm)]" data-testid={testId}>
-      <span className="text-[13px] text-[var(--color-text-muted)]">{label}</span>
+      <span className="text-role-small text-[var(--color-text-muted)]">{label}</span>
       {slots === null ? (
-        <span className="text-[13px] text-[var(--color-text-muted)]">{ROSTER_SLOTS_NOT_PUBLISHED}</span>
+        <span className="text-role-small text-[var(--color-text-muted)]">{ROSTER_SLOTS_NOT_PUBLISHED}</span>
       ) : (
-        <span className="text-[24px] leading-tight font-semibold tabular-nums">
-          {slots} <span className="block text-[12px] font-normal text-[var(--color-text-muted)] md:inline md:text-[13px]">places</span>
+        <span className="text-role-heading tabular-nums">
+          {slots} <span className="block text-[length:var(--type-label)] font-normal text-[var(--color-text-muted)] md:inline md:text-[length:var(--type-small)]">places</span>
         </span>
       )}
     </Surface>
@@ -93,7 +94,7 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
   // The spread on the published rating is never drawn: on this site a ± is Sigma Score, and this file carries none.
   const rating = (team: RosterTeam) => {
     const metric = team.ratings[algorithm];
-    if (metric === undefined) return <span className="text-[13px] whitespace-nowrap text-[var(--color-text-muted)]">{ROSTER_NO_RATING}</span>;
+    if (metric === undefined) return <span className="text-role-small whitespace-nowrap text-[var(--color-text-muted)]">{ROSTER_NO_RATING}</span>;
     return <MetricValue metric={metric} tier={metric.tier ?? "common"} whole className="min-w-0!" />;
   };
 
@@ -114,9 +115,11 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
               params={{ eventKey }}
               search={{ year: season, algorithm, tab: "teams" }}
               title={event?.name}
-              className="event-chip event-chip--week max-w-full truncate hover:underline"
+              className="inline-flex max-w-full hover:underline"
             >
-              {event === undefined ? eventKey : districtLedgerShortEventName(event.name)}
+              <StatusChip tone="neutral" className="inline-block truncate">
+                {event === undefined ? eventKey : districtLedgerShortEventName(event.name)}
+              </StatusChip>
             </Link>
           );
         })}
@@ -135,9 +138,9 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
 
       <div className="grid grid-cols-3 gap-[var(--spacing-sm)]" data-testid="district-roster-stats">
         <Surface className="flex flex-col gap-0.5 px-[var(--spacing-md)] py-[var(--spacing-sm)]" data-testid="district-roster-team-count">
-          <span className="text-[13px] text-[var(--color-text-muted)]">Signed up</span>
-          <span className="text-[24px] leading-tight font-semibold tabular-nums">
-            {artifact.teams.length} <span className="block text-[12px] font-normal text-[var(--color-text-muted)] md:inline md:text-[13px]">teams</span>
+          <span className="text-role-small text-[var(--color-text-muted)]">Signed up</span>
+          <span className="text-role-heading tabular-nums">
+            {artifact.teams.length} <span className="block text-[length:var(--type-label)] font-normal text-[var(--color-text-muted)] md:inline md:text-[length:var(--type-small)]">teams</span>
           </span>
         </Surface>
         <SlotStat testId="district-roster-dcmp-slots" label="District Championship" slots={artifact.dcmpSlots} />
@@ -161,7 +164,7 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
           </ul>
         </Surface>
       ) : (
-        <div className="data-card w-full min-w-0 overflow-x-auto" data-testid="district-roster-table">
+        <Surface className="w-full min-w-0 overflow-x-auto" data-testid="district-roster-table">
           <Table>
             <TableHeader>
               <TableRow className="border-[var(--color-border)]">
@@ -182,7 +185,7 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
               ))}
             </TableBody>
           </Table>
-        </div>
+        </Surface>
       )}
 
       <section className="flex flex-col gap-[var(--spacing-sm)]" data-testid="district-roster-events">
@@ -199,8 +202,8 @@ export function DistrictRosterView({ artifact, algorithm }: { artifact: District
                     <Link to="/event/$eventKey" params={{ eventKey: event.eventKey }} search={{ year: season, algorithm, tab: "teams" }} className="min-w-0 flex-1 basis-[200px] font-medium text-[var(--color-accent)] hover:underline">
                       {event.name}
                     </Link>
-                    <span className="flex flex-wrap items-center gap-x-[var(--spacing-sm)] gap-y-1 text-[13px] text-[var(--color-text-muted)]">
-                      <span className={`event-chip ${event.tier === "dcmp" ? "event-chip--champs" : "event-chip--week"}`}>{ROSTER_TIER_WORDS[event.tier]}</span>
+                    <span className="flex flex-wrap items-center gap-x-[var(--spacing-sm)] gap-y-1 text-role-small text-[var(--color-text-muted)]">
+                      <StatusChip tone={event.tier === "dcmp" ? "strong" : "neutral"}>{ROSTER_TIER_WORDS[event.tier]}</StatusChip>
                       {event.week !== null && <span className="whitespace-nowrap">Week {event.week + 1}</span>}
                       <span className="whitespace-nowrap">{formatEventDate(event.startDate)}</span>
                       <span className="whitespace-nowrap tabular-nums">

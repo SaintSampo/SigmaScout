@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/kit/PageHeader";
+import { Surface } from "@/components/kit/Surface";
 import { DEFAULT_EVENT_TAB, MatchSearchSchema } from "../lib/searchParams.js";
 import { eventKeyFromMatchKey, isValidMatchKey } from "../lib/matchKey.js";
 import { seasonFromEventKey } from "../lib/eventKey.js";
@@ -11,16 +12,17 @@ import { ArtifactFetchError } from "../lib/api/errors.js";
 import { useAlgorithmVersion } from "../components/ribbon/AlgorithmSelect.js";
 import { EmptyState, ErrorState } from "../components/StateViews.js";
 import { EventMatchList, EventMatchTableSkeleton } from "../components/event/EventMatchTable.js";
-import { computeEventAxisDomain, mergeEventMatches } from "../components/event/eventMatchAxis.js";
+import { mergeEventMatches } from "../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "../components/event/eventMatchAxis.js";
 import { formatScheduledTime, matchLabel } from "../components/team/MatchTable.js";
 import { MatchVideoCell } from "../components/MatchVideoCell.js";
 import { parseMatchVideoKey } from "../lib/matchVideo.js";
 import { preMatchMetrics } from "../lib/preMatchMetrics.js";
 import { MatchRobotGrid, type MatchRobotRecord } from "../components/match/MatchRobotGrid.js";
 import type { AxisDomain } from "../components/team/matchAxis.js";
-import type { EventMatchRow } from "../components/event/eventMatchAxis.js";
-import type { PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
-import type { EventArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { EventMatchRow } from "../../../../packages/client/eventMatchRows.js";
+import type { PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
+import type { EventArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /** The `/match/{matchKey}` route. Uses the event page's query, so arriving from there hits a warm cache. */
 export const Route = createFileRoute("/match/$matchKey")({
@@ -34,9 +36,9 @@ const MATCH_PAGE_EMPTY_STATE_BODY = "This usually means results haven't publishe
 function MatchPageSkeleton() {
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      <div data-testid="match-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+      <Surface data-testid="match-table-scroll" className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
         <EventMatchTableSkeleton rowCount={1} />
-      </div>
+      </Surface>
     </div>
   );
 }
@@ -156,14 +158,15 @@ function MatchPageBody({
 
   return (
     <div className="flex flex-col gap-[var(--spacing-lg)]">
-      {/* `data.season`, the published field, not the `?year=` in the URL. A phone gets the match as a card. */}
-      <EventMatchList scrollTestId="match-table-scroll" rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
+      {/* `data.season`, the published field, not the `?year=` in the URL. A phone gets the match as a card, with no name: the page title has it. */}
+      <EventMatchList scrollTestId="match-table-scroll" named={false} rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
 
       {parsedVideo !== undefined && (
-        <div className="flex flex-col gap-[var(--spacing-sm)]">
-          <span className="text-role-label text-[var(--color-text-muted)]">Video</span>
+        // The label is the button's, so the whole row opens the video, not a 20px icon.
+        <label className="tap-target text-role-body flex w-fit cursor-pointer items-center gap-[var(--spacing-sm)] rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] font-semibold text-[var(--color-accent)]">
           <MatchVideoCell matchKey={row.matchKey} matchLabel={matchLabel(row)} videoKey={row.video} />
-        </div>
+          Watch the match video
+        </label>
       )}
 
       {/* This grid has its own pending state and does not block the table above. */}

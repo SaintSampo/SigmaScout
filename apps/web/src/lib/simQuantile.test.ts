@@ -2,19 +2,10 @@ import { describe, expect, it } from "vitest";
 import { continuousQuantile } from "./simQuantile.js";
 
 /**
- * RESEARCH.md's Wave 0 EVNT-07 regression file for `continuousQuantile()` —
- * sketch 005's three worked examples, recomputed this session from that
- * sketch's own committed `data.js`
- * (`.claude/skills/sketch-findings-sigmascout/sources/005-rank-distribution/data.js`),
- * plus the bounded-by-construction, 0.8-rank-unit-minimum-width, skip-empty-bins
- * and hostile-input properties. Every fixture below is a plain array literal
- * written directly into this test — `data.js` is never read at test time.
- *
- * `08-04-PLAN.md`'s Task 1 <acceptance_criteria> requires the three
- * worked-example cases be OBSERVED FAILING against a deliberately
- * integer-snapping implementation before the real port lands (a
- * module-not-found error does not count as that red step). See
- * `08-04-SUMMARY.md` for the quoted failure.
+ * Three worked examples from real published rank distributions, plus the
+ * properties the band relies on: bounded by construction, a 0.8 rank unit
+ * minimum width, empty bins skipped, and hostile input. Every fixture is a
+ * plain array literal in this file.
  */
 
 // Team 3467 @ 2023nhgrs — the locked team integer snapping renders as a

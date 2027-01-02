@@ -12,22 +12,18 @@
  *
  * `scheduled.replay.test.ts` is the prediction/band equivalence test; its
  * breakdowns are all null, so it produces no RP.
- *
- * The fake D1/R2/KV classes are copied from `scheduled.replay.test.ts`, which
- * exports none of them. Keep them in step.
  */
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
 import {
   artifactKey,
   EventUpcomingMatchSchema,
   EventArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EventUpcomingMatch,
-} from "../../../packages/harness/pageArtifacts.js";
-import { eventUpcomingRow } from "../../../packages/harness/publishedRows.js";
+} from "../../../packages/wire/pageArtifacts.js";
+import { eventUpcomingRow } from "../../../packages/wire/publishedRows.js";
 import {
   readRpBeliefs,
   readRpMeanShift,
@@ -39,30 +35,23 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "../../../packages/harness/stateSnapshot.js";
-import { opr } from "../../../packages/core/algorithms/opr.js";
+} from "../../../packages/wire/stateSnapshot.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { epa } from "../../../packages/core/algorithms/epa.js";
 import { toLeakProofUpcoming } from "../../../packages/core/algorithms/leakProof.js";
 import { isOfficialEventType } from "../../../packages/core/algorithms/eventTypes.js";
-import { roundPmf } from "../../../packages/harness/rounding.js";
+import { roundPmf } from "../../../packages/wire/rounding.js";
 import { SigmaScoutLayer } from "../../../packages/harness/sigmaScoutLayer.js";
-import { SigmaScoreAccumulator } from "../../../packages/harness/sigmaScore.js";
+import { SigmaScoreAccumulator } from "../../../packages/wire/sigmaScore.js";
 import { RpMomentsAccumulator } from "../../../packages/core/rankingPoints/empiricalMoments.js";
 import { RP_MEAN_SHIFT_WARMUP_OBSERVATIONS } from "../../../packages/core/rankingPoints/meanShift.js";
 import { analyticRpPmf } from "../../../packages/core/rankingPoints/analyticPmf.js";
 import type { Prediction, UpcomingMatch } from "../../../packages/core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../../../packages/core/rankingPoints/rules.js";
 import { EVENT_TYPE_TIERS, isRpEligibleEventType } from "../../../packages/core/rankingPoints/constants.js";
-import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
-import type { AlgorithmModule, MatchResult } from "../../../packages/core/algorithms/types.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
-import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
+import { FakeD1Database, type FakeAlgorithmStateRow } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
+import { NOW_MS, SEASON, THREE_ALGORITHMS, emptyResponse, makeTbaFetchStub, openWindow, tickEnv, tickManifests, type TbaFetch } from "./support/tickFixtures.js";
+import { breakdownOf, buildOfflineModule, matchKeyOf, talentOf, toMatchResult as fixtureMatchResult, toTbaMatch as fixtureTbaMatch, type MatchFixture } from "./support/matchFixtures.js";
 
 /**
  * The final live tick's subrequest cost on this fixture. RP beliefs ride
@@ -70,294 +59,43 @@ import { officialDataStubResponse } from "./support/officialDataStubs.js";
  * subrequests (measured with RP forced off and on: same count). If this has
  * to be raised, the passenger design is broken.
  *
- * RE-DERIVED FOR 260917-jr4, AS ARITHMETIC OFF THE OLD OBSERVED VALUE — never
- * re-pinned to whatever the new code happened to produce. The old value was an
- * OBSERVED whole-fixture count of 64. The change removes Phase B's per-team
- * artifact read+write and adds one sidecar read+write per algorithm-event:
+ * WHAT THE 90 IS MADE OF. The final live tick folds `2026casj_qm4` (6 real
+ * touched teams) under LIVE_ALGORITHM_IDS = "opr,epa,spr" (3 algorithms), and
+ * the live-windows manifest carries TWO open windows (`PRIOR_EVENT_KEY` and
+ * `LIVE_EVENT_KEY`). None of the parts below is RP.
  *
- *   final live tick folds `2026casj_qm4` -> 6 real touched teams
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                 -> 3 algorithms
+ *   28  the fold's own state, manifest and event artifact work. The upcoming
+ *       pricing adds nothing: it is CPU, not I/O, and its state arrives in the
+ *       read Phase A already made.
+ *   36  Phase B's team artifacts: 3 algorithms x 6 teams x 2 (read + write).
+ *    2  the roster pass: 1 multi-key cursor read + 1 conditional poll, a 304. This
+ *       tick is not on a roster minute (`ROSTER_POLL_EVERY_MINUTES`), so only a
+ *       window with no roster etag yet is asked, and one of the two has none.
+ *    1  the ingest log, written in ONE flush statement. A tick that folds
+ *       nothing writes no row and spends none.
+ *    4  the live event pass: a rankings poll and, because this fixture's
+ *       qualifications are all played, an alliances poll for each open event.
+ *       Each is answered with an empty body here, so nothing is written.
+ *    6  as-of: the event's INDEX and LOG and the season's object, read from R2
+ *       and written back, for SPR only (3 + 3). None is a D1 statement.
+ *    6  the late score breakdown backfill: one R2 read of each open event's
+ *       artifact per live algorithm (2 x 3). The fixture rows carry no
+ *       ranking-point facts to fill, so nothing is written.
+ *    2  the event leases: ONE D1 batch over the open windows to take them and
+ *       ONE statement to release them.
+ *    2  the fold lease: this tick folds ONE event, so Phase A takes the D1 fold
+ *       lease once (nothing else holds it) and releases it after.
+ *    3  the events list, read once per algorithm-season to patch the event's
+ *       row. These fixtures seed no list, so there is no put.
  *
- *   removed: 3 algorithms x 6 teams x 2 (read + write) = -36
- *   added:   3 algorithms x 1 sidecar x 2 (read + write) = +6
- *
- *   PREDICTED: 64 - 36 + 6 = 34
- *
- * This comment was written and committed BEFORE the suite was re-run. The
- * observed value matched the prediction exactly.
- *
- * RE-DERIVED AGAIN FOR 260918-16t, the same way — arithmetic off the CURRENT
- * OBSERVED value, never a re-pin to whatever the new code produces. The
- * current value is an OBSERVED whole-fixture count of 34. This change deletes
- * the sidecar object entirely: its rows now ride inside the event artifact the
- * tick already reads and writes, so the sidecar's read and write per
- * algorithm-event both disappear and NOTHING is added in their place.
- *
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                    -> 3 algorithms
- *   removed: 3 algorithms x 1 sidecar x 2 (read + write)  = -6
- *   added:   nothing — the block rides an existing read+write pair
- *
- *   PREDICTED: 34 - 6 = 28
- *
- * This paragraph was written and COMMITTED BEFORE the suite was re-run (see
- * commit 7d5b6d6). If the observed value had not been 28, the correct response
- * would have been to stop and report both figures — NOT to adopt the observed
- * one — because a mismatch means a subrequest is being spent somewhere this
- * arithmetic does not describe.
- *
- * OBSERVED: 28. The prediction matched exactly.
- *
- * RE-DERIVED FOR 260923-3w6, arithmetic off the observed 28. That task reinstates
- * Phase B's per-team artifact read and write — the exact pair 260917-jr4 removed,
- * so this is that subtraction run backwards:
- *
- *   final live tick folds `2026casj_qm4` -> 6 real touched teams
- *   LIVE_ALGORITHM_IDS = "opr,epa,spr"                    -> 3 algorithms
- *   added: 3 algorithms x 6 teams x 2 (read + write)      = +36
- *   added by the upcoming pricing itself: nothing — it is CPU, not I/O, and its
- *     state arrives in the read Phase A already made
- *
- *   PREDICTED: 28 + 36 = 64
- *
- * OBSERVED: 64. It matched, and it is the same 64 this pin held before
- * 260917-jr4 — the two changes cancel exactly, which is the strongest evidence
- * available that the reinstated loop is the same loop and not a new cost.
- *
- * Unlike the two paragraphs above, this one was written AFTER the suite was run:
- * the arithmetic and the observation are both recorded, and the claim is only
- * that they agree.
- *
- * RE-DERIVED AGAIN FOR 260925-uy5, which adds the roster pass. This fixture's
- * live-windows manifest carries TWO windows (`PRIOR_EVENT_KEY` and
- * `LIVE_EVENT_KEY`), and the pass costs one multi-key cursor read for the tick
- * plus one conditional poll PER OPEN WINDOW:
- *
- *   added: 1 roster cursor read + 2 roster polls (both 304 here)  = +3
- *   added by the roster merge itself: nothing — a 304 reads no state and writes
- *     no artifact, which is the whole point of `event_cursor.roster_etag`
- *
- *   PREDICTED: 64 + 3 = 67
- *
- * OBSERVED: 67.
- *
- * MOVED TO 68 on purpose by quick task 261004-uyc: a tick that folds a match now
- * writes its ingest log in ONE flush statement, and that flush is one subrequest.
- * A tick that folds nothing writes no row and spends none (the 304 pins elsewhere
- * did not move).
- *
- * MOVED TO 72 on purpose by quick task 261004-uyc plan 02: the live event pass now
- * asks TBA for each open event's rankings and, because this fixture's qualifications
- * are all played, its alliances. The fixture has TWO open events (the prior event
- * and the live one), so that is four conditional polls, each one subrequest, each
- * answered with an empty body here so nothing is written (68 + 4). It stood at 70
- * after the rankings poll alone, before the alliances poll existed.
- *
- * MOVED TO 78 on purpose by quick task 261005-5g0: a tick that folds a match now
- * reads the event's as-of INDEX and LOG and the season's as-of object from R2 and
- * writes all three back, for SPR only (72 + 3 + 3). None of the six is a D1
- * statement, so this test's claim, that RP costs no D1 subrequest, is untouched.
- *
- * MOVED TO 84 on purpose by quick task 261017-doy (baseline corrected by 261018-0n8):
- * the late score breakdown backfill reads each open event's artifact once per live
- * algorithm on every full match list whose folded matches carry a breakdown, so two
- * open events times three algorithms is six R2 reads (78 + 6). The fixture rows carry
- * no ranking-point facts to fill, so nothing is written. None of the six is a D1
- * statement; RP still costs no D1 subrequest.
- *
- * MOVED TO 86 on purpose by quick task 261019-oim: every non-idle tick takes its
- * event leases in ONE D1 batch over the open windows (+1) and releases them in ONE
- * statement when it ends (+1), so 84 + 1 + 1. Both are lease statements, not RP:
- * RP still costs no D1 subrequest.
- *
- * MOVED TO 88 on purpose by the same quick task's fold lease: this tick folds ONE
- * event, and its Phase A section first takes the D1 fold lease (+1, one attempt,
- * since nothing else holds it) and releases it after (+1), so 86 + 1 + 1. Both
- * are lease statements, not RP.
- *
- * MOVED TO 91 on purpose by quick task 261024-jdz: a tick that wrote an event
- * artifact now reads the events list once per algorithm-season to patch its row,
- * and this tick folds under three algorithms (spr, opr, epa), so 88 + 3. These
- * fixtures seed no list, so the read finds nothing and there is no put. Not RP.
+ * A change that moves this count must be explained by arithmetic on these
+ * parts. A mismatch means a subrequest is being spent somewhere the list does
+ * not describe, so never re-pin to whatever the code happens to produce.
  */
-const SUBREQUESTS_PER_LIVE_TICK = 91;
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-
-  constructor() {
-    // Every fixture's algorithms manifest publishes `generation: "gen-1"`
-    // (see `algorithmsManifestJson` below) — seeding a marker at that
-    // generation for every published algorithm id keeps every pre-existing
-    // test in this file folding exactly as before quick task 260920-q75.
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // Every bound argument is an `event_key` to match — one for
-      // `readEventCursor`, several for `readEventCursors`'s `IN (...)` list
-      // (quick task 260920-q75). Returning every hit serves both shapes.
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, { event_key: eventKey!, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    // writeEventCursor's own plain upsert — used by writeTickMeta's
-    // sentinel row and the "unchanged but ETag moved" path.
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey as string, { event_key: eventKey as string, tba_etag: tbaEtag ?? null, last_folded_match_key: lastFoldedMatchKey ?? null, last_polled_at: lastPolledAt ?? null, last_advanced_at: lastAdvancedAt ?? null });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  private readonly store = new Map<string, string>();
-  async put(key: string, body: string): Promise<void> {
-    this.store.set(key, body);
-  }
-  async get(key: string): Promise<FakeR2Object | null> {
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-  /** Pre-load an object as if an offline publish had written it. Since quick task 260923-3w4 the two manifests arrive here rather than through a fake KV binding. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-}
-
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
-// manifests straight from R2, so every `makeEnv` below seeds them into the R2
-// fake instead of into a second store that production never wrote to.
-
+const SUBREQUESTS_PER_LIVE_TICK = 90;
 
 // Fixture — two events, one season, overlapping rosters.
 
-const SEASON = 2026;
 const PRIOR_EVENT_KEY = "2026prior";
 const LIVE_EVENT_KEY = "2026casj";
 const EVENT_TYPE = 0; // Regional — official AND RP-eligible.
@@ -367,26 +105,13 @@ const EVENT_TYPE = 0; // Regional — official AND RP-eligible.
  * block below sets it to 99 and `afterEach` puts it back.
  */
 let fixtureEventType = EVENT_TYPE;
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
+const NOW_SEC = Math.floor(NOW_MS / 1000);
 
 const RULES_2026 = RP_RULE_MODULES[SEASON]!;
 /** 2026: 3 win RP + 3 bonuses, so a well-formed pmf has `maxRp + 1` entries. */
 const PMF_LENGTH = RULES_2026.maxRp + 1;
 
-interface MatchFixture {
-  readonly eventKey: string;
-  readonly matchNumber: number;
-  readonly redTeams: readonly string[];
-  readonly blueTeams: readonly string[];
-  readonly redScore: number;
-  readonly blueScore: number;
-  /** Real 2026 threshold inputs — the difference from `scheduled.replay.test.ts`'s fixture, whose breakdowns are all null. */
-  readonly redHub: number;
-  readonly blueHub: number;
-  readonly redTower: number;
-  readonly blueTower: number;
-}
-
+/** Every fixture here carries real 2026 threshold inputs, which is what `scheduled.replay.test.ts`'s null breakdowns lack. */
 function fixture(
   eventKey: string,
   matchNumber: number,
@@ -420,152 +145,53 @@ const LIVE_FIXTURES: readonly MatchFixture[] = [
 
 const ALL_TEAMS = [...new Set([...PRIOR_FIXTURES, ...LIVE_FIXTURES].flatMap((m) => [...m.redTeams, ...m.blueTeams]))].sort();
 
-function matchKeyOf(f: MatchFixture): string {
-  return `${f.eventKey}_qm${f.matchNumber}`;
-}
-
-function winnerOf(f: MatchFixture): "red" | "blue" {
-  return f.redScore > f.blueScore ? "red" : "blue";
-}
-
-/** The 2026 score-breakdown shape `rp2026.parse` reads. */
-function breakdownOf(f: MatchFixture): unknown {
-  const side = (hub: number, tower: number) => ({
-    autoTowerPoints: Math.round(tower / 2),
-    endGameTowerPoints: tower - Math.round(tower / 2),
-    hubScore: { totalCount: hub },
-    energizedAchieved: hub >= 100,
-    superchargedAchieved: hub >= 360,
-    traversalAchieved: tower >= 40,
-  });
-  return { red: side(f.redHub, f.redTower), blue: side(f.blueHub, f.blueTower) };
-}
-
+/** TBA reports the fixture's matches one minute apart, in match order. */
 function toTbaMatch(f: MatchFixture): unknown {
+  return fixtureTbaMatch(f, NOW_SEC + f.matchNumber * 60);
+}
+
+function toMatchResult(f: MatchFixture) {
+  return fixtureMatchResult(f, fixtureEventType);
+}
+
+/** A not-yet-played TBA match: negative scores, no winner, no breakdown. */
+function toUpcomingTbaMatch(f: MatchFixture): unknown {
   return {
     key: matchKeyOf(f),
     event_key: f.eventKey,
     comp_level: "qm",
     set_number: 1,
     match_number: f.matchNumber,
-    time: null,
+    time: NOW_SEC + f.matchNumber * 60,
     predicted_time: null,
-    actual_time: Math.floor(NOW_MS / 1000) + f.matchNumber * 60,
-    winning_alliance: winnerOf(f),
+    actual_time: null,
+    winning_alliance: "",
     alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore },
+      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: -1 },
+      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: -1 },
     },
-    score_breakdown: breakdownOf(f),
+    score_breakdown: null,
   };
 }
 
-function toMatchResult(f: MatchFixture): MatchResult {
-  return {
-    matchKey: matchKeyOf(f),
-    eventKey: f.eventKey,
-    compLevel: "qm",
-    setNumber: 1,
-    matchNumber: f.matchNumber,
-    redTeams: f.redTeams,
-    blueTeams: f.blueTeams,
-    redSurrogates: [],
-    blueSurrogates: [],
-    redDqs: [],
-    blueDqs: [],
-    eventType: fixtureEventType,
-    week: null,
-    winner: winnerOf(f),
-    redScore: f.redScore,
-    blueScore: f.blueScore,
-    redRpEarned: null,
-    blueRpEarned: null,
-    hasScoreBreakdown: true,
-    scoreBreakdownRaw: JSON.stringify(breakdownOf(f)),
-  };
+/** An event's schedule as TBA serves it once `played` matches are in: those played, the rest still upcoming. */
+function scheduleOf(fixtures: readonly MatchFixture[], played: number): unknown[] {
+  return [...fixtures.slice(0, played).map(toTbaMatch), ...fixtures.slice(played).map(toUpcomingTbaMatch)];
 }
 
-// Mutated by the driving loop: how many of each event's matches TBA has
-// revealed so far.
-let revealedPrior = 0;
-let revealedLive = 0;
-
-function makeTbaFetchStub(): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const matchesRoute = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesRoute) {
-      const eventKey = matchesRoute[1]!;
-      const revealed = (eventKey === PRIOR_EVENT_KEY ? PRIOR_FIXTURES.slice(0, revealedPrior) : LIVE_FIXTURES.slice(0, revealedLive)).map(toTbaMatch);
-      return {
-        status: 200,
-        ok: true,
-        headers: { get: (name: string) => (name === "etag" ? `etag-${eventKey}-${revealed.length}` : null) },
-        json: async () => revealed,
-      };
-    }
-    const detailRoute = /\/event\/([^/]+)$/.exec(u);
-    if (detailRoute) {
-      return {
-        status: 200,
-        ok: true,
-        headers: { get: () => null },
-        // `name` is required by `tbaEventSchema`; without it the detail parse
-        // silently degrades to `eventType = -1`, gating RP off on every row.
-        json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: fixtureEventType, start_date: "2026-08-01" }),
-      };
-    }
-    // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-    // default so every expectation in this file holds unchanged. BEFORE the
-    // fallthrough throw, which would otherwise turn one extra request per open
-    // window into a per-window `roster-failed` warning.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
+/**
+ * A TBA stub whose match lists grow between ticks. `matchesOf` gives an event's
+ * current list and how many of its matches are played, which names the ETag.
+ * Every poll is a 200, so an event that did not move is still read in full.
+ */
+function revealingTbaStub(matchesOf: (eventKey: string) => { body: unknown[]; played: number }, eventType: () => number = () => EVENT_TYPE) {
+  return makeTbaFetchStub((eventKey) => {
+    const { body, played } = matchesOf(eventKey);
+    return { matches: body, etag: `etag-${eventKey}-${played}`, eventType: eventType(), season: SEASON, alwaysFresh: true };
   });
 }
 
-function liveWindowsManifest(): string {
-  const windows = [PRIOR_EVENT_KEY, LIVE_EVENT_KEY].map((eventKey) => ({
-    eventKey,
-    season: SEASON,
-    startMs: NOW_MS - 3_600_000,
-    endMs: NOW_MS + 3_600_000,
-    inferred: false,
-  }));
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows });
-}
-
-function algorithmsManifestJson(): string {
-  const algorithms = [
-    { id: "opr", version: "3.0.0+baseline", codeVersion: "3.0.0", paramSetName: "baseline" },
-    { id: "epa", version: "1.0.0+baseline", codeVersion: "1.0.0", paramSetName: "baseline" },
-    { id: "spr", version: "2.0.0+test", codeVersion: "2.0.0", paramSetName: "test" },
-  ];
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
-}
-
-function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-
-  return {
-    DB: d1 as unknown as D1Database,
-    ARTIFACTS: r2 as unknown,
-    TBA_API_KEY: "test-key",
-    TBA_BASE_URL: "https://tba.example.invalid/api/v3",
-    LIVE_ALGORITHM_IDS: "opr,epa,spr",
-  } as Env;
-}
-
-function buildOfflineModule(id: string): AlgorithmModule<any> {
-  if (id === "opr") return opr;
-  if (id === "epa") return epa;
-  if (id === "spr") return spr;
-  throw new Error(`buildOfflineModule: no module for algorithm id "${id}"`);
-}
+const ALL_THREE_LIVE = "opr,epa,spr";
 
 /** Digest of matchKey plus both ROUNDED pmfs per row; both arms use the same `roundPmf`, so rounding cannot fake agreement or divergence. */
 function computeRpStreamDigest(
@@ -594,14 +220,7 @@ function offlineRpRows(algorithmId: string): OfflineRow[] {
     const result = toMatchResult(f);
     const prediction = module.predict(state, toLeakProofUpcoming(result));
     state = module.update(state, result);
-    const roster = [...result.redTeams, ...result.blueTeams];
-    const metrics = module.teamMetrics(state, roster);
-    const talent = new Map<string, number>();
-    for (const teamKey of roster) {
-      const total = metrics[teamKey]?.[TOTAL_METRIC_KEY]?.value;
-      if (total !== undefined) talent.set(teamKey, total);
-    }
-    const enriched = layer.foldPlayed(result, prediction, talent);
+    const enriched = layer.foldPlayed(result, prediction, talentOf(module, state, [...result.redTeams, ...result.blueTeams]));
     if (f.eventKey !== LIVE_EVENT_KEY) continue;
     rows.push({
       matchKey: result.matchKey,
@@ -627,53 +246,61 @@ interface PublishedMatchRow {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  revealedPrior = 0;
-  revealedLive = 0;
   fixtureEventType = EVENT_TYPE;
 });
 
+/**
+ * Drives the two-event fixture under all three algorithms, served as `eventType`.
+ * Nothing is hand-seeded; the Worker persists its own RP beliefs, as production would.
+ */
+async function driveFixture(eventType: number = EVENT_TYPE): Promise<{ r2: FakeR2Bucket; d1: FakeD1Database; lastSubrequests: number }> {
+  fixtureEventType = eventType;
+  let revealedPrior = 0;
+  let revealedLive = 0;
+  const d1 = new FakeD1Database();
+  const r2 = new FakeR2Bucket();
+  vi.stubGlobal(
+    "fetch",
+    revealingTbaStub(
+      (eventKey) =>
+        eventKey === PRIOR_EVENT_KEY
+          ? { body: PRIOR_FIXTURES.slice(0, revealedPrior).map(toTbaMatch), played: revealedPrior }
+          : { body: LIVE_FIXTURES.slice(0, revealedLive).map(toTbaMatch), played: revealedLive },
+      () => fixtureEventType
+    )
+  );
+  const env = tickEnv(tickManifests([openWindow(PRIOR_EVENT_KEY), openWindow(LIVE_EVENT_KEY)], THREE_ALGORITHMS), d1, r2, ALL_THREE_LIVE);
+
+  // Phase 1: the whole prior event.
+  revealedPrior = PRIOR_FIXTURES.length;
+  for (let i = 0; i < PRIOR_FIXTURES.length; i++) {
+    const priorResult = await runTick(env, { nowMs: NOW_MS + i * 60_000 });
+    expect(priorResult.eventsFailed).toBe(0);
+  }
+
+  // Phase 2: the live event, one match per tick; tick N resumes what tick N-1 wrote.
+  let lastSubrequests = 0;
+  for (let i = 0; i < LIVE_FIXTURES.length; i++) {
+    revealedLive = i + 1;
+    const result = await runTick(env, { nowMs: NOW_MS + (PRIOR_FIXTURES.length + i) * 60_000 });
+    expect(result.eventsFailed).toBe(0);
+    lastSubrequests = result.subrequestsUsed;
+  }
+  return { r2, d1, lastSubrequests };
+}
+
+/** The live event's published played rows for one algorithm, in fixture order. */
+async function publishedLiveRows(r2: FakeR2Bucket, algorithmId: string): Promise<PublishedMatchRow[]> {
+  const module = buildOfflineModule(algorithmId);
+  const key = artifactKey({ page: "event", eventKey: LIVE_EVENT_KEY, algorithmId, version: module.version });
+  const text = await r2.get(key);
+  expect(text, `no published event artifact at ${key} for algorithm "${algorithmId}"`).not.toBeNull();
+  const artifact = JSON.parse(await text!.text()) as { matches: PublishedMatchRow[] };
+  const byKey = new Map(artifact.matches.map((m) => [m.matchKey, m]));
+  return LIVE_FIXTURES.map((f) => byKey.get(matchKeyOf(f))!);
+}
+
 describe("scheduled.rp — ranking points on live rows", () => {
-  async function driveFixture(): Promise<{ r2: FakeR2Bucket; lastSubrequests: number }> {
-    const manifests = (
-      new Map([
-        [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest()],
-        [ALGORITHMS_MANIFEST_KEY, algorithmsManifestJson()],
-      ])
-    );
-    const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub());
-    const env = makeEnv(manifests, d1, r2);
-
-    // Phase 1: the whole prior event. Nothing is hand-seeded; the Worker
-    // persists its own RP beliefs, as production would.
-    revealedPrior = PRIOR_FIXTURES.length;
-    for (let i = 0; i < PRIOR_FIXTURES.length; i++) {
-      const priorResult = await runTick(env, { nowMs: NOW_MS + i * 60_000 });
-      expect(priorResult.eventsFailed).toBe(0);
-    }
-
-    // Phase 2: the live event, one match per tick; tick N resumes what tick N-1 wrote.
-    let lastSubrequests = 0;
-    for (let i = 0; i < LIVE_FIXTURES.length; i++) {
-      revealedLive = i + 1;
-      const result = await runTick(env, { nowMs: NOW_MS + (PRIOR_FIXTURES.length + i) * 60_000 });
-      expect(result.eventsFailed).toBe(0);
-      lastSubrequests = result.subrequestsUsed;
-    }
-    return { r2, lastSubrequests };
-  }
-
-  async function publishedLiveRows(r2: FakeR2Bucket, algorithmId: string): Promise<PublishedMatchRow[]> {
-    const module = buildOfflineModule(algorithmId);
-    const key = artifactKey({ page: "event", eventKey: LIVE_EVENT_KEY, algorithmId, version: module.version });
-    const text = await r2.get(key);
-    expect(text, `no published event artifact at ${key} for algorithm "${algorithmId}"`).not.toBeNull();
-    const artifact = JSON.parse(await text!.text()) as { matches: PublishedMatchRow[] };
-    const byKey = new Map(artifact.matches.map((m) => [m.matchKey, m]));
-    return LIVE_FIXTURES.map((f) => byKey.get(matchKeyOf(f))!);
-  }
-
   it(
     "a PLAYED qualification row on a live tick carries a well-formed redRpPmf and blueRpPmf",
     async () => {
@@ -823,7 +450,7 @@ describe("scheduled.rp — ranking points on live rows", () => {
    * Phase A's RP fold ALREADY parsed (`observedBonusSides`), passed through to
    * Phase B rather than parsed a second time against the tick's CPU budget.
    * They describe the MATCH, not the model, so OPR's and EPA's rows — whose
-   * Phase A captures no bonus sides — must carry the same arrays (260915-p0a).
+   * Phase A captures no bonus sides — must carry the same arrays.
    */
   it(
     "live played rows carry the actual per-bonus flags the offline rule module derives, on every algorithm's artifact",
@@ -855,7 +482,7 @@ describe("scheduled.rp — ranking points on live rows", () => {
           expect(row.actualBlueBonusRp, `${algorithmId} ${row.matchKey} actualBlueBonusRp`).toEqual(flags.blue);
           // TBA's own reported time, straight off the same poll.
           const fixture = LIVE_FIXTURES.find((f) => matchKeyOf(f) === row.matchKey)!;
-          expect(row.sortTime, `${algorithmId} ${row.matchKey} sortTime`).toBe((Math.floor(NOW_MS / 1000) + fixture.matchNumber * 60) * 1000);
+          expect(row.sortTime, `${algorithmId} ${row.matchKey} sortTime`).toBe((NOW_SEC + fixture.matchNumber * 60) * 1000);
           // These fixtures' breakdowns carry no `rp` field, so "not derivable" is the honest value.
           expect(row.actualRedRp, `${algorithmId} ${row.matchKey} actualRedRp`).toBeNull();
         }
@@ -900,8 +527,8 @@ describe("scheduled.rp — ranking points on live rows", () => {
   });
 
   it("every event type the Worker will PROCESS is RP-eligible, so the eventType gate is defence in depth rather than a live branch", () => {
-    // Offseason (99) joined `EVENT_TYPE_TIERS` in quick task 261004-uyc: it is not
-    // official, but the Worker processes live offseason events and now prices them
+    // Offseason (99) is in `EVENT_TYPE_TIERS`: it is not
+    // official, but the Worker processes live offseason events and prices them
     // like a regional (the block below drives one end to end). An unmapped type, 6
     // (Festival of Champions), is the value that still reaches the gate.
     for (const eventType of [0, 1, 2, 3, 4, 5]) {
@@ -917,57 +544,24 @@ describe("scheduled.rp — ranking points on live rows", () => {
 });
 
 // ---------------------------------------------------------------------------
-// OFFSEASON, END TO END (quick task 261004-uyc plan 03). Event type 99 is a base
+// OFFSEASON, END TO END. Event type 99 is a base
 // tier RP event: the same fixture, served as offseason, must price, fold and
 // publish exactly as the offline layer does for the same stream. The block above
 // is the Regional control; this block changes ONE thing, the event type.
 // ---------------------------------------------------------------------------
 
 describe("scheduled.rp — an offseason event (type 99) is priced and folded like a regional", () => {
-  // The same drive as the block above with the type switched. Duplicated rather
-  // than shared because `driveFixture` lives inside that describe.
-  async function driveOffseason(): Promise<{ r2: FakeR2Bucket; d1: FakeD1Database }> {
-    fixtureEventType = 99;
-    const manifests = new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest()],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifestJson()],
-    ]);
-    const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", makeTbaFetchStub());
-    const env = makeEnv(manifests, d1, r2);
-    revealedPrior = PRIOR_FIXTURES.length;
-    for (let i = 0; i < PRIOR_FIXTURES.length; i++) {
-      expect((await runTick(env, { nowMs: NOW_MS + i * 60_000 })).eventsFailed).toBe(0);
-    }
-    for (let i = 0; i < LIVE_FIXTURES.length; i++) {
-      revealedLive = i + 1;
-      expect((await runTick(env, { nowMs: NOW_MS + (PRIOR_FIXTURES.length + i) * 60_000 })).eventsFailed).toBe(0);
-    }
-    return { r2, d1 };
-  }
-
-  async function liveRows(r2: FakeR2Bucket, algorithmId: string): Promise<PublishedMatchRow[]> {
-    const module = buildOfflineModule(algorithmId);
-    const key = artifactKey({ page: "event", eventKey: LIVE_EVENT_KEY, algorithmId, version: module.version });
-    const text = await r2.get(key);
-    expect(text, `no published event artifact at ${key} for algorithm "${algorithmId}"`).not.toBeNull();
-    const artifact = JSON.parse(await text!.text()) as { matches: PublishedMatchRow[] };
-    const byKey = new Map(artifact.matches.map((m) => [m.matchKey, m]));
-    return LIVE_FIXTURES.map((f) => byKey.get(matchKeyOf(f))!);
-  }
-
   for (const algorithmId of ["spr", "epa"] as const) {
     it(
       `${algorithmId}: every played offseason row carries RP pmfs and they EQUAL the offline layer's stream for the same matches`,
       async () => {
-        const { r2 } = await driveOffseason();
+        const { r2 } = await driveFixture(99);
         const offline = offlineRpRows(algorithmId);
         expect(
           offline.filter((r) => r.red !== undefined && r.blue !== undefined).length,
           `algorithm "${algorithmId}": the offline arm priced no offseason match, so the comparison would be vacuous`
         ).toBe(LIVE_FIXTURES.length);
-        const online = (await liveRows(r2, algorithmId)).map((row) => ({ matchKey: row.matchKey, red: row.redRpPmf, blue: row.blueRpPmf }));
+        const online = (await publishedLiveRows(r2, algorithmId)).map((row) => ({ matchKey: row.matchKey, red: row.redRpPmf, blue: row.blueRpPmf }));
         expect(
           online.filter((r) => r.red !== undefined && r.blue !== undefined).length,
           `${algorithmId}: the tick left an offseason row without an RP pmf`
@@ -981,8 +575,8 @@ describe("scheduled.rp — an offseason event (type 99) is priced and folded lik
   it(
     "opr prices no ranking points at an offseason event either",
     async () => {
-      const { r2 } = await driveOffseason();
-      for (const row of await liveRows(r2, "opr")) {
+      const { r2 } = await driveFixture(99);
+      for (const row of await publishedLiveRows(r2, "opr")) {
         expect(row.redRpPmf).toBeUndefined();
         expect(row.matchOutcomePmf).toBeUndefined();
       }
@@ -993,8 +587,8 @@ describe("scheduled.rp — an offseason event (type 99) is priced and folded lik
   it(
     "the played rows carry the actual per bonus flags the rule module derives, and the artifact carries rpOutcomeRp",
     async () => {
-      const { r2 } = await driveOffseason();
-      for (const row of await liveRows(r2, "spr")) {
+      const { r2 } = await driveFixture(99);
+      for (const row of await publishedLiveRows(r2, "spr")) {
         const f = LIVE_FIXTURES.find((x) => matchKeyOf(x) === row.matchKey)!;
         for (const side of ["red", "blue"] as const) {
           const parsed = RULES_2026.parse(breakdownOf(f), side, 99);
@@ -1012,7 +606,7 @@ describe("scheduled.rp — an offseason event (type 99) is priced and folded lik
   it(
     "the spr D1 rows hold RP beliefs for every team that played and a grown RP population and mean shift after offseason folds",
     async () => {
-      const { d1 } = await driveOffseason();
+      const { d1 } = await driveFixture(99);
       const rows = [...d1.algorithmState.values()].filter((row) => row.algorithm_id === "spr").map(sbStateRowOf);
       const beliefs = readRpBeliefs(rows);
       expect([...beliefs.keys()].sort(), "an offseason fold left a team with no RP belief").toEqual(ALL_TEAMS);
@@ -1076,26 +670,6 @@ const MS_LIVE_FIXTURES: readonly MatchFixture[] = Array.from({ length: MS_LIVE_P
   msFixture(MS_LIVE_EVENT_KEY, i + 1, MS_PRIOR_MATCHES + i)
 );
 
-/** A not-yet-played TBA match: negative scores, no winner, no breakdown. */
-function toUpcomingTbaMatch(f: MatchFixture): unknown {
-  return {
-    key: matchKeyOf(f),
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: Math.floor(NOW_MS / 1000) + f.matchNumber * 60,
-    predicted_time: null,
-    actual_time: null,
-    winning_alliance: "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: -1 },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: -1 },
-    },
-    score_breakdown: null,
-  };
-}
-
 function toUpcomingMatchView(f: MatchFixture): UpcomingMatch {
   return {
     matchKey: matchKeyOf(f),
@@ -1135,6 +709,60 @@ function msRowOf(matchKey: string, prediction: Prediction): MsRow {
     blueBonus: prediction.blueBonusRpPmf ? roundPmf(prediction.blueBonusRpPmf) : undefined,
   };
 }
+
+interface PriorThenLive {
+  readonly priorEventKey: string;
+  readonly liveEventKey: string;
+  readonly prior: readonly MatchFixture[];
+  readonly live: readonly MatchFixture[];
+  readonly livePlayed: number;
+}
+
+/**
+ * spr only, the production tier: the prior event in one tick, then the live event
+ * one played match per tick. Live matches not yet played stay on the schedule.
+ */
+async function drivePriorThenLive(set: PriorThenLive): Promise<{ r2: FakeR2Bucket; d1: FakeD1Database }> {
+  let revealedPrior = 0;
+  let revealedLive = 0;
+  const d1 = new FakeD1Database();
+  const r2 = new FakeR2Bucket();
+  vi.stubGlobal(
+    "fetch",
+    revealingTbaStub((eventKey) =>
+      eventKey === set.priorEventKey ? { body: set.prior.slice(0, revealedPrior).map(toTbaMatch), played: revealedPrior } : { body: scheduleOf(set.live, revealedLive), played: revealedLive }
+    )
+  );
+  const env = tickEnv(tickManifests([openWindow(set.priorEventKey), openWindow(set.liveEventKey)], THREE_ALGORITHMS), d1, r2, "spr");
+  const tick = (i: number) => runTick(env, { nowMs: NOW_MS + i * 60_000 });
+
+  revealedPrior = set.prior.length;
+  expect((await tick(0)).eventsFailed).toBe(0);
+  for (let i = 0; i < set.livePlayed; i++) {
+    revealedLive = i + 1;
+    expect((await tick(1 + i)).eventsFailed).toBe(0);
+  }
+  return { r2, d1 };
+}
+
+/** The live event's published rows, played then upcoming, in fixture order. */
+async function publishedRpRows(r2: FakeR2Bucket, set: PriorThenLive): Promise<MsRow[]> {
+  const key = artifactKey({ page: "event", eventKey: set.liveEventKey, algorithmId: "spr", version: spr.version });
+  const object = await r2.get(key);
+  expect(object, `no published event artifact at ${key}`).not.toBeNull();
+  const artifact = JSON.parse(await object!.text()) as {
+    matches: (PublishedMatchRow & { matchKey: string })[];
+    upcoming: (PublishedMatchRow & { matchKey: string })[];
+  };
+  const byKey = new Map([...artifact.matches, ...artifact.upcoming].map((m) => [m.matchKey, m]));
+  return set.live.map((f) => {
+    const row = byKey.get(matchKeyOf(f));
+    expect(row, `live artifact is missing ${matchKeyOf(f)}`).toBeDefined();
+    return { matchKey: row!.matchKey, red: row!.redRpPmf, blue: row!.blueRpPmf, redBonus: row!.redBonusRpPmf, blueBonus: row!.blueBonusRpPmf };
+  });
+}
+
+const MS_SET: PriorThenLive = { priorEventKey: MS_PRIOR_EVENT_KEY, liveEventKey: MS_LIVE_EVENT_KEY, prior: MS_PRIOR_FIXTURES, live: MS_LIVE_FIXTURES, livePlayed: MS_LIVE_PLAYED };
 
 interface MsOffline {
   /** Live played rows, then the live upcoming rows as of after the last played match. */
@@ -1189,13 +817,7 @@ function msOffline(): MsOffline {
     const prediction = spr.predict(state, toLeakProofUpcoming(result));
     const unshifted = unshiftedFields(result, prediction);
     state = spr.update(state, result);
-    const roster = [...result.redTeams, ...result.blueTeams];
-    const metrics = spr.teamMetrics(state, roster);
-    const talent = new Map<string, number>();
-    for (const teamKey of roster) {
-      const total = metrics[teamKey]?.[TOTAL_METRIC_KEY]?.value;
-      if (total !== undefined) talent.set(teamKey, total);
-    }
+    const talent = talentOf(spr, state, [...result.redTeams, ...result.blueTeams]);
     const enriched = layer.foldPlayed(result, prediction, talent);
 
     referenceSigma.foldMatch(result, prediction);
@@ -1220,106 +842,6 @@ function msOffline(): MsOffline {
 }
 
 describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", () => {
-  let msRevealedPrior = 0;
-  let msRevealedLive = 0;
-
-  function msTbaStub(): ReturnType<typeof vi.fn> {
-    return vi.fn(async (url: unknown) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      const matchesRoute = /\/event\/([^/]+)\/matches$/.exec(u);
-      if (matchesRoute) {
-        const eventKey = matchesRoute[1]!;
-        const body =
-          eventKey === MS_PRIOR_EVENT_KEY
-            ? MS_PRIOR_FIXTURES.slice(0, msRevealedPrior).map(toTbaMatch)
-            : [
-                ...MS_LIVE_FIXTURES.slice(0, msRevealedLive).map(toTbaMatch),
-                // Every live match not yet played is still on the schedule.
-                ...MS_LIVE_FIXTURES.slice(msRevealedLive).map(toUpcomingTbaMatch),
-              ];
-        const revealed = eventKey === MS_PRIOR_EVENT_KEY ? msRevealedPrior : msRevealedLive;
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: (name: string) => (name === "etag" ? `etag-${eventKey}-${revealed}` : null) },
-          json: async () => body,
-        };
-      }
-      const detailRoute = /\/event\/([^/]+)$/.exec(u);
-      if (detailRoute) {
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: () => null },
-          json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: EVENT_TYPE, start_date: "2026-08-01" }),
-        };
-      }
-      // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-      // default so every expectation in this file holds unchanged. BEFORE the
-      // fallthrough throw, which would otherwise turn one extra request per open
-      // window into a per-window `roster-failed` warning.
-      if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-    });
-  }
-
-  afterEach(() => {
-    msRevealedPrior = 0;
-    msRevealedLive = 0;
-  });
-
-  /** Drives the prior event (one tick folds all of it), then the live event one played match per tick. */
-  async function driveMeanShiftFixture(): Promise<{ r2: FakeR2Bucket; d1: FakeD1Database }> {
-    const windows = [MS_PRIOR_EVENT_KEY, MS_LIVE_EVENT_KEY].map((eventKey) => ({
-      eventKey,
-      season: SEASON,
-      startMs: NOW_MS - 3_600_000,
-      endMs: NOW_MS + 3_600_000,
-      inferred: false,
-    }));
-    const manifests = (
-      new Map([
-        [LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows })],
-        [ALGORITHMS_MANIFEST_KEY, algorithmsManifestJson()],
-      ])
-    );
-    const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", msTbaStub());
-    // spr only, the tracked production tier (`LIVE_ALGORITHM_IDS = "spr"`).
-    const env = { ...makeEnv(manifests, d1, r2), LIVE_ALGORITHM_IDS: "spr" } as Env;
-    const tick = (i: number) =>
-      runTick(env, { nowMs: NOW_MS + i * 60_000 });
-
-    msRevealedPrior = MS_PRIOR_FIXTURES.length;
-    expect((await tick(0)).eventsFailed).toBe(0);
-    for (let i = 0; i < MS_LIVE_PLAYED; i++) {
-      msRevealedLive = i + 1;
-      expect((await tick(1 + i)).eventsFailed).toBe(0);
-    }
-    return { r2, d1 };
-  }
-
-  async function msPublishedRows(r2: FakeR2Bucket): Promise<MsRow[]> {
-    const key = artifactKey({ page: "event", eventKey: MS_LIVE_EVENT_KEY, algorithmId: "spr", version: spr.version });
-    const object = await r2.get(key);
-    expect(object, `no published event artifact at ${key}`).not.toBeNull();
-    const artifact = JSON.parse(await object!.text()) as {
-      matches: (PublishedMatchRow & { matchKey: string })[];
-      upcoming: (PublishedMatchRow & { matchKey: string })[];
-    };
-    const byKey = new Map([...artifact.matches, ...artifact.upcoming].map((m) => [m.matchKey, m]));
-    return MS_LIVE_FIXTURES.map((f) => {
-      const row = byKey.get(matchKeyOf(f));
-      expect(row, `live artifact is missing ${matchKeyOf(f)}`).toBeDefined();
-      return { matchKey: row!.matchKey, red: row!.redRpPmf, blue: row!.blueRpPmf, redBonus: row!.redBonusRpPmf, blueBonus: row!.blueBonusRpPmf };
-    });
-  }
-
   it(
     "non-vacuity: the generated prior event passes the warmup NATURALLY, and the shift moves the live rows",
     () => {
@@ -1353,9 +875,9 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
   it(
     "spr: live RP rows EQUAL the offline SigmaScoutLayer's, which carry the mean shift — played AND upcoming",
     async () => {
-      const { r2 } = await driveMeanShiftFixture();
+      const { r2 } = await drivePriorThenLive(MS_SET);
       const offline = msOffline();
-      const online = await msPublishedRows(r2);
+      const online = await publishedRpRows(r2, MS_SET);
       const onlinePlayed = online.slice(0, MS_LIVE_PLAYED);
       expect(onlinePlayed.filter((r) => r.red !== undefined).length, "the live arm produced no played pmf at all").toBe(MS_LIVE_PLAYED);
       expect(
@@ -1364,13 +886,12 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
       ).toBe(msDigest(offline.shifted.slice(0, MS_LIVE_PLAYED)));
       expect(msDigest(onlinePlayed)).not.toBe(msDigest(offline.unshifted.slice(0, MS_LIVE_PLAYED)));
 
-      // UPCOMING ROWS ARE HELD TO THE SAME BAR SINCE QUICK TASK 260923-3w6. The
-      // tick prices them itself again, so the mean shift has to reach them too —
+      // UPCOMING ROWS ARE HELD TO THE SAME BAR. The
+      // tick prices them itself, so the mean shift has to reach them too —
       // and it reaches them through a DIFFERENT accessor than the played rows use
       // (`shift.apply` inside `priceUpcomingRows`, over `momentsFor` on the
       // post-fold accumulator), which is exactly why this is asserted rather than
-      // assumed. Between 260915-isq and 260923-3w6 these rows carried no pmf at
-      // all and this assertion read `toBeUndefined()`.
+      // assumed.
       const onlineUpcoming = online.slice(MS_LIVE_PLAYED);
       expect(onlineUpcoming).toHaveLength(MS_LIVE_UPCOMING);
       expect(onlineUpcoming.filter((r) => r.red !== undefined).length, "the live arm priced no upcoming pmf at all").toBe(MS_LIVE_UPCOMING);
@@ -1386,7 +907,7 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
   it(
     "the spr league row the Worker wrote carries the same mean-shift state the offline layer ends with",
     async () => {
-      const { d1 } = await driveMeanShiftFixture();
+      const { d1 } = await drivePriorThenLive(MS_SET);
       const league = d1.algorithmState.get("spr::league::league");
       expect(league, "the Worker wrote no spr league row").toBeDefined();
       const json = JSON.parse(league!.state_json) as { snapshotShapeVersion: number; sigmascoutRpMeanShift?: unknown };
@@ -1407,8 +928,8 @@ describe("scheduled.rp — the mean shift survives the live Worker (shape 16)", 
 });
 
 // ---------------------------------------------------------------------------
-// THE TICK'S OWN UPCOMING ROWS ARE THE OFFLINE PUBLISHER'S (quick task
-// 260923-3w6). This is the equivalence proof for the reinstated Worker-side
+// THE TICK'S OWN UPCOMING ROWS ARE THE OFFLINE PUBLISHER'S.
+// This is the equivalence proof for the Worker-side
 // pricing: published NUMBERS must not move when the pricer moves.
 //
 // A publish is emulated at k = 4 played live matches: D1 holds the offline seed
@@ -1495,13 +1016,7 @@ function sbOfflineAt(k: number): SbOffline {
     const result = toMatchResult(f);
     const prediction = spr.predict(state, toLeakProofUpcoming(result));
     state = spr.update(state, result);
-    const roster = [...result.redTeams, ...result.blueTeams];
-    const metrics = spr.teamMetrics(state, roster);
-    const talent = new Map<string, number>();
-    for (const teamKey of roster) {
-      const total = metrics[teamKey]?.[TOTAL_METRIC_KEY]?.value;
-      if (total !== undefined) talent.set(teamKey, total);
-    }
+    const talent = talentOf(spr, state, [...result.redTeams, ...result.blueTeams]);
     layer.foldPlayed(result, prediction, talent);
   }
 
@@ -1547,14 +1062,6 @@ class CountingFakeD1Database extends FakeD1Database {
 }
 
 interface SbHarnessOptions {
-  /**
-   * A stale `state` block to seed onto the published artifact — the shape every
-   * event artifact published before quick task 260923-3w6 still carries in R2.
-   * Hand-written and UNVALIDATED since 260923-3w7: no schema declares the key,
-   * so the fixture has to attach it after the parse, which is exactly the
-   * situation production is in. Omitted by default.
-   */
-  readonly staleState?: unknown;
   /** The published artifact's `eventType`; `undefined` omits the key. */
   readonly publishedEventType?: number | undefined;
   /** The event-detail route's HTTP status (default 200). */
@@ -1597,7 +1104,7 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
   });
 
   const eventType = "publishedEventType" in options ? options.publishedEventType : EVENT_TYPE;
-  const parsedArtifact = EventArtifactSchema.parse({
+  const artifact = EventArtifactSchema.parse({
     schemaVersion: PAGE_ARTIFACT_SCHEMA_VERSION,
     generation: SB_SEED_STAMP.generation,
     computedAt: SB_SEED_STAMP.computedAt,
@@ -1610,62 +1117,17 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
     upcoming: published.upcoming,
     teams: [],
   });
-  // Attached AFTER the parse: `state` is no longer a declared key, so a parse
-  // would strip it. Production's stale blocks got into R2 through a schema that
-  // did declare it, which is the only way any of them exist.
-  const artifact = "staleState" in options ? { ...parsedArtifact, state: options.staleState } : parsedArtifact;
   const r2 = new FakeR2Bucket();
   await r2.put(SB_ARTIFACT_KEY, JSON.stringify(artifact));
 
-  const windows = [{ eventKey: SB_LIVE_EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: false }];
-  const manifests = (
-    new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows })],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifestJson()],
-    ])
-  );
-
   let revealed = SB_PUBLISHED_PLAYED;
   const detailStatus = options.detailStatus ?? 200;
+  const base = revealingTbaStub(() => ({ body: scheduleOf(SB_LIVE_FIXTURES, revealed), played: revealed }));
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: unknown) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      const matchesRoute = /\/event\/([^/]+)\/matches$/.exec(u);
-      if (matchesRoute) {
-        const body = [...SB_LIVE_FIXTURES.slice(0, revealed).map(toTbaMatch), ...SB_LIVE_FIXTURES.slice(revealed).map(toUpcomingTbaMatch)];
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: (name: string) => (name === "etag" ? `etag-${matchesRoute[1]!}-${revealed}` : null) },
-          json: async () => body,
-        };
-      }
-      const detailRoute = /\/event\/([^/]+)$/.exec(u);
-      if (detailRoute) {
-        if (detailStatus !== 200) {
-          return { status: detailStatus, ok: false, headers: { get: () => null }, json: async () => ({}) };
-        }
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: () => null },
-          json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: EVENT_TYPE, start_date: "2026-08-01" }),
-        };
-      }
-      // The roster pass's conditional poll (quick task 260925-uy5), answered 304 by
-      // default so every expectation in this file holds unchanged. BEFORE the
-      // fallthrough throw, which would otherwise turn one extra request per open
-      // window into a per-window `roster-failed` warning.
-      if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-    })
+    vi.fn<TbaFetch>(async (url, init) => (detailStatus !== 200 && /\/event\/[^/]+$/.test(String(url)) ? emptyResponse(detailStatus) : base(url, init)))
   );
-  const env = { ...makeEnv(manifests, d1 as unknown as FakeD1Database, r2), LIVE_ALGORITHM_IDS: "spr" } as Env;
+  const env = tickEnv(tickManifests([openWindow(SB_LIVE_EVENT_KEY)], THREE_ALGORITHMS), d1 as unknown as FakeD1Database, r2, "spr");
 
   let tickIndex = 0;
   return {
@@ -1692,7 +1154,7 @@ async function sbHarness(options: SbHarnessOptions = {}): Promise<SbHarness> {
 /**
  * The artifact's OWN upcoming rows, re-parsed through the published schema so an
  * assertion compares parsed rows against parsed rows. The tick wrote these; no
- * pricing happens here at all (quick task 260923-3w6).
+ * pricing happens here at all.
  */
 function sbWrittenUpcoming(artifact: Record<string, unknown> & { upcoming: Record<string, unknown>[] }): EventUpcomingMatch[] {
   return artifact.upcoming.map((row) => EventUpcomingMatchSchema.parse(row));
@@ -1740,7 +1202,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect(afterTick1.eventType).toBe(EVENT_TYPE);
         sbExpectExact(sbWrittenUpcoming(afterTick1), sbOfflineAt(5).upcoming);
 
-        // NO BLOCK, EVER (quick task 260923-3w6). The artifact the tick writes
+        // NO BLOCK, EVER. The artifact the tick writes
         // carries no `state` key at all, and the one the emulated publish put in
         // R2 was DROPPED rather than carried forward on the spread.
         expect("state" in afterTick1, "the tick wrote a state block").toBe(false);
@@ -1767,7 +1229,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect(harness.d1.algorithmState.get("spr::league::league")!.generation).not.toBe(SB_SEED_STAMP.generation);
 
         // Fully priced rows, with the published sort time preserved rather than
-        // re-derived from TBA's `time` (260915-isq's one surviving rule).
+        // re-derived from TBA's `time`.
         const publishedSortTimes = new Map(harness.publishedUpcoming.map((r) => [r.matchKey, r.sortTime]));
         expect(afterTick1.upcoming).toHaveLength(3);
         for (const row of afterTick1.upcoming) {
@@ -1802,7 +1264,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
         expect("state" in afterTick3).toBe(false);
         expect(afterTick3.eventType).toBe(EVENT_TYPE);
 
-        // `events-list-missing` is the one expected line (quick task 261024-jdz):
+        // `events-list-missing` is the one expected line:
         // this harness seeds no events list, and the Worker never invents one.
         const unexpectedWarns = warn.mock.calls.filter((call) => !String(call[0]).includes('"msg":"events-list-missing"'));
         expect(unexpectedWarns, "the healthy path must not warn").toEqual([]);
@@ -1814,58 +1276,7 @@ describe("scheduled.rp — the tick's own upcoming rows are the offline publishe
   );
 });
 
-describe("scheduled.rp — a published state block is dropped, and eventType", () => {
-  function warnLines(warn: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } }, msg: string): Record<string, unknown>[] {
-    return warn.mock.calls
-      .map((call: readonly unknown[]) => {
-        try {
-          return JSON.parse(String(call[0])) as Record<string, unknown>;
-        } catch {
-          return undefined;
-        }
-      })
-      .filter((line: Record<string, unknown> | undefined): line is Record<string, unknown> => line !== undefined && line.msg === msg);
-  }
-
-  /** The tick prices its own upcoming rows (260923-3w6), so a warning path must still leave fully priced rows behind. */
-  function expectPriced(upcoming: readonly Record<string, unknown>[], played: number): void {
-    expect(upcoming.length).toBeGreaterThan(0);
-    expect(upcoming.map((row) => EventUpcomingMatchSchema.parse(row))).toEqual(sbOfflineAt(played).upcoming);
-  }
-
-  it(
-    "a published block is DROPPED and nothing is warned about it — even one the retired splice would have rejected",
-    async () => {
-      // Until quick task 260923-3w6 this block's stale `algorithmVersion` made the
-      // splice throw, which cost the event its browser pricing and emitted an
-      // `event-state-block-invalid` line an operator had to act on by republishing
-      // and re-seeding as a matched pair. The tick reads no block at all now, so a
-      // stale one is simply dropped on the next write and there is nothing to warn
-      // about: the upcoming rows price from D1 regardless.
-      const staleState = {
-        algorithmId: "spr",
-        algorithmVersion: "0.0.0+stale",
-        snapshotShapeVersion: 1,
-        rows: [{ algorithmId: "spr", algorithmVersion: "0.0.0+stale", scopeKind: "league", scopeKey: "league", stateJson: "{}", generation: "old", computedAt: SB_SEED_STAMP.computedAt }],
-      };
-      const harness = await sbHarness({ staleState });
-      expect((await harness.readArtifact()).state, "the fixture did not publish the stale block").toBeDefined();
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        await harness.tickTo(5);
-        const artifact = await harness.readArtifact();
-        expect("state" in artifact).toBe(false);
-        expectPriced(artifact.upcoming, 5);
-        expect(warnLines(warn, "event-state-block-invalid")).toEqual([]);
-        expect(warnLines(warn, "event-state-block-missing")).toEqual([]);
-        expect(warnLines(warn, "upcoming-pricing-failed")).toEqual([]);
-      } finally {
-        warn.mockRestore();
-      }
-    },
-    120_000
-  );
-
+describe("scheduled.rp — eventType", () => {
   it(
     "a failed event-detail fetch keeps the existing artifact's eventType, and never writes the -1 sentinel when there is none",
     async () => {
@@ -1890,7 +1301,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
 });
 
 // ---------------------------------------------------------------------------
-// The RP population, live (shape 17, quick task 260928-p8i, SPR 9.0.0).
+// The RP population, live (shape 17, SPR 9.0.0).
 //
 // The RP cold-team prior prices a team with no belief from the season's
 // population summary and a one-observation (thin) team with the population's
@@ -1902,7 +1313,7 @@ describe("scheduled.rp — a published state block is dropped, and eventType", (
 // thin, before its fold) and upcoming matches, and frc8 plays only upcoming
 // matches, so an upcoming row is priced thin too. Every live team in PP_SET
 // played the prior event; PP_DEBUT_SET adds a debut team, whose first played
-// row the Worker prices from the population exactly as offline (260928-spa).
+// row the Worker prices from the population exactly as offline.
 // ---------------------------------------------------------------------------
 
 const PP_PRIOR_EVENT_KEY = "2026ppprior";
@@ -1934,15 +1345,13 @@ const PP_LIVE_FIXTURES: readonly MatchFixture[] = PP_LIVE_ROSTERS.map(([red, blu
 }));
 
 /** One fixture set the helpers below replay: the teams `initState` seeds, the prior event, and the live event. */
-interface PpFixtureSet {
+interface PpFixtureSet extends PriorThenLive {
   readonly teams: readonly string[];
-  readonly prior: readonly MatchFixture[];
-  readonly live: readonly MatchFixture[];
-  readonly livePlayed: number;
 }
-const PP_SET: PpFixtureSet = { teams: PP_TEAMS, prior: PP_PRIOR_FIXTURES, live: PP_LIVE_FIXTURES, livePlayed: PP_LIVE_PLAYED };
+const PP_EVENTS = { priorEventKey: PP_PRIOR_EVENT_KEY, liveEventKey: PP_LIVE_EVENT_KEY };
+const PP_SET: PpFixtureSet = { ...PP_EVENTS, teams: PP_TEAMS, prior: PP_PRIOR_FIXTURES, live: PP_LIVE_FIXTURES, livePlayed: PP_LIVE_PLAYED };
 
-// A debut team (quick task 260928-spa): frc9 plays no prior match, so its first
+// A debut team: frc9 plays no prior match, so its first
 // live PLAYED match is priced with no RP belief of its own. Offline, the RP
 // cold-team prior prices it from the season's population; the Worker must
 // publish the same pmf, not withhold it. Its second played match prices it thin.
@@ -1953,6 +1362,7 @@ const PP_DEBUT_ROSTERS: readonly [readonly string[], readonly string[]][] = [
   [["frc9", "frc1", "frc3"], ["frc7", "frc2", "frc4"]],
 ];
 const PP_DEBUT_SET: PpFixtureSet = {
+  ...PP_EVENTS,
   teams: [...PP_TEAMS, "frc9"],
   prior: PP_PRIOR_FIXTURES,
   live: PP_DEBUT_ROSTERS.map(([red, blue], i) => ({
@@ -1978,13 +1388,7 @@ function ppOffline(rpColdPrior: boolean, set: PpFixtureSet = PP_SET): PpOffline 
     const result = toMatchResult(f);
     const prediction = spr.predict(state, toLeakProofUpcoming(result));
     state = spr.update(state, result);
-    const roster = [...result.redTeams, ...result.blueTeams];
-    const metrics = spr.teamMetrics(state, roster);
-    const talent = new Map<string, number>();
-    for (const teamKey of roster) {
-      const total = metrics[teamKey]?.[TOTAL_METRIC_KEY]?.value;
-      if (total !== undefined) talent.set(teamKey, total);
-    }
+    const talent = talentOf(spr, state, [...result.redTeams, ...result.blueTeams]);
     const enriched = layer.foldPlayed(result, prediction, talent);
     if (f.eventKey === PP_LIVE_EVENT_KEY) rows.push(msRowOf(result.matchKey, enriched.prediction));
   }
@@ -1996,99 +1400,11 @@ function ppOffline(rpColdPrior: boolean, set: PpFixtureSet = PP_SET): PpOffline 
 }
 
 describe("scheduled.rp — the RP population survives the live Worker (shape 17)", () => {
-  let ppRevealedPrior = 0;
-  let ppRevealedLive = 0;
-
-  afterEach(() => {
-    ppRevealedPrior = 0;
-    ppRevealedLive = 0;
-  });
-
-  function ppTbaStub(set: PpFixtureSet): ReturnType<typeof vi.fn> {
-    return vi.fn(async (url: unknown) => {
-      const u = String(url);
-      const quietOfficialData = officialDataStubResponse(u);
-      if (quietOfficialData !== undefined) return quietOfficialData;
-      const matchesRoute = /\/event\/([^/]+)\/matches$/.exec(u);
-      if (matchesRoute) {
-        const eventKey = matchesRoute[1]!;
-        const body =
-          eventKey === PP_PRIOR_EVENT_KEY
-            ? set.prior.slice(0, ppRevealedPrior).map(toTbaMatch)
-            : [...set.live.slice(0, ppRevealedLive).map(toTbaMatch), ...set.live.slice(ppRevealedLive).map(toUpcomingTbaMatch)];
-        const revealed = eventKey === PP_PRIOR_EVENT_KEY ? ppRevealedPrior : ppRevealedLive;
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: (name: string) => (name === "etag" ? `etag-${eventKey}-${revealed}` : null) },
-          json: async () => body,
-        };
-      }
-      const detailRoute = /\/event\/([^/]+)$/.exec(u);
-      if (detailRoute) {
-        return {
-          status: 200,
-          ok: true,
-          headers: { get: () => null },
-          json: async () => ({ key: detailRoute[1]!, name: "Test Event", year: SEASON, event_type: EVENT_TYPE, start_date: "2026-08-01" }),
-        };
-      }
-      if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-    });
-  }
-
-  /** The prior event in one tick, then the live event one played match per tick. */
-  async function drivePopulationFixture(set: PpFixtureSet = PP_SET): Promise<{ r2: FakeR2Bucket; d1: FakeD1Database }> {
-    const windows = [PP_PRIOR_EVENT_KEY, PP_LIVE_EVENT_KEY].map((eventKey) => ({
-      eventKey,
-      season: SEASON,
-      startMs: NOW_MS - 3_600_000,
-      endMs: NOW_MS + 3_600_000,
-      inferred: false,
-    }));
-    const manifests = new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows })],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifestJson()],
-    ]);
-    const d1 = new FakeD1Database();
-    const r2 = new FakeR2Bucket();
-    vi.stubGlobal("fetch", ppTbaStub(set));
-    const env = { ...makeEnv(manifests, d1, r2), LIVE_ALGORITHM_IDS: "spr" } as Env;
-    const tick = (i: number) => runTick(env, { nowMs: NOW_MS + i * 60_000 });
-
-    ppRevealedPrior = set.prior.length;
-    expect((await tick(0)).eventsFailed).toBe(0);
-    for (let i = 0; i < set.livePlayed; i++) {
-      ppRevealedLive = i + 1;
-      expect((await tick(1 + i)).eventsFailed).toBe(0);
-    }
-    return { r2, d1 };
-  }
-
-  async function ppPublishedRows(r2: FakeR2Bucket, set: PpFixtureSet = PP_SET): Promise<MsRow[]> {
-    const key = artifactKey({ page: "event", eventKey: PP_LIVE_EVENT_KEY, algorithmId: "spr", version: spr.version });
-    const object = await r2.get(key);
-    expect(object, `no published event artifact at ${key}`).not.toBeNull();
-    const artifact = JSON.parse(await object!.text()) as {
-      matches: (PublishedMatchRow & { matchKey: string })[];
-      upcoming: (PublishedMatchRow & { matchKey: string })[];
-    };
-    const byKey = new Map([...artifact.matches, ...artifact.upcoming].map((m) => [m.matchKey, m]));
-    return set.live.map((f) => {
-      const row = byKey.get(matchKeyOf(f));
-      expect(row, `live artifact is missing ${matchKeyOf(f)}`).toBeDefined();
-      return { matchKey: row!.matchKey, red: row!.redRpPmf, blue: row!.blueRpPmf, redBonus: row!.redBonusRpPmf, blueBonus: row!.blueBonusRpPmf };
-    });
-  }
-
   it(
     "live played AND upcoming RP rows equal an offline prior-on SigmaScoutLayer replay, thin teams included; prior off digests differently",
     async () => {
-      const { r2 } = await drivePopulationFixture();
-      const online = await ppPublishedRows(r2);
+      const { r2 } = await drivePriorThenLive(PP_SET);
+      const online = await publishedRpRows(r2, PP_SET);
       const on = ppOffline(true);
       const off = ppOffline(false);
 
@@ -2110,10 +1426,10 @@ describe("scheduled.rp — the RP population survives the live Worker (shape 17)
   );
 
   it(
-    "a debut team's first played row carries the offline layer's RP pmf live, not an absent one (260928-spa)",
+    "a debut team's first played row carries the offline layer's RP pmf live, not an absent one",
     async () => {
-      const { r2 } = await drivePopulationFixture(PP_DEBUT_SET);
-      const online = await ppPublishedRows(r2, PP_DEBUT_SET);
+      const { r2 } = await drivePriorThenLive(PP_DEBUT_SET);
+      const online = await publishedRpRows(r2, PP_DEBUT_SET);
       const on = ppOffline(true, PP_DEBUT_SET);
       const debutPlayed = PP_DEBUT_ROSTERS.findIndex(([red]) => red.includes("frc9"));
 
@@ -2129,7 +1445,7 @@ describe("scheduled.rp — the RP population survives the live Worker (shape 17)
   it(
     "after the last tick the D1 spr league row carries the offline layer's population summary",
     async () => {
-      const { d1 } = await drivePopulationFixture();
+      const { d1 } = await drivePriorThenLive(PP_SET);
       const league = d1.algorithmState.get("spr::league::league");
       expect(league, "the Worker wrote no spr league row").toBeDefined();
       const json = JSON.parse(league!.state_json) as { snapshotShapeVersion: number; sigmascoutRpPopulation?: unknown };

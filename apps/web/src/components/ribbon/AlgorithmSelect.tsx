@@ -6,7 +6,7 @@ import { useIsMobile } from "@/lib/breakpoints";
 import { teamsSortKeyUniverse } from "@/lib/metricKeys";
 import { resolveSortKey } from "@/lib/resolveSortKey";
 import type { YearChangeableSearch } from "@/lib/searchParams";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /** Display labels for the published ids. The only place model names are written; others read `algorithmDisplayLabel`. */
 const ALGORITHM_DISPLAY_LABELS: Readonly<Record<PublishedAlgorithmId, string>> = {
@@ -83,7 +83,7 @@ export function AlgorithmSelect() {
     <Select value={search.algorithm} onValueChange={handleChange}>
       <SelectTrigger
         aria-label="Algorithm"
-        className="data-[size=default]:h-9 min-w-0 max-w-[18rem] shrink border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
+        className="data-[size=default]:h-9 min-w-0 max-w-[18rem] shrink border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-role-lead text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
         {/* A phone's ribbon has no room for the version; the open list still shows it. */}
         <SelectValue>{isMobile ? ALGORITHM_DISPLAY_LABELS[search.algorithm] : undefined}</SelectValue>

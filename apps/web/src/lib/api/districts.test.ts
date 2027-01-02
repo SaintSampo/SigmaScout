@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { districtRosterKey } from "../../../../../packages/harness/pageArtifacts.js";
+import { districtRosterKey } from "../../../../../packages/wire/pageArtifacts.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 import { districtRosterQueryOptions, fetchDistrictRosterArtifact } from "./districts.js";
 

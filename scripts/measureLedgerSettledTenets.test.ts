@@ -1,6 +1,5 @@
 /**
- * Tests for the District Locks settled playoffs sweep (quick task 261009-txb,
- * CONTEXT D2).
+ * Tests for the District Locks settled playoffs sweep.
  *
  * Three groups need no local data: the stop builder on an invented timeline
  * and bracket, the skip reasons, and the no take back helper (tenet D).
@@ -13,34 +12,32 @@
  *
  * THE PIN is 2026waahs at Round 3: no tied row, and the 12 rows the settled
  * rule settles there all pay 0, so the pinned sets do not move when the pooled
- * pool learns to net out settled playoff points (quick task 261009-uhb) or
- * when tied playoff sets route (quick task 261009-tx8). The values are the
- * planner's prototype of the tab's own functions at 9e979118. If the
+ * pool learns to net out settled playoff points or
+ * when tied playoff sets route. The values come from
+ * a prototype of the tab's own functions at commit 9e979118. If the
  * implementation ever differs, check the inputs first (one position index for
  * every round stop, played keys by round, the one event distributions map)
  * and never change a rule to meet a pin.
  *
  * The last group calls `main` on the real data (the four season run) and
- * expects exit code 0: zero tenet A, B, C and D violations. It was added by
- * this plan's Task 2 once quick task 261009-uhb had landed, and is gated on the
+ * expects exit code 0: zero tenet A, B, C and D violations. It is gated on the
  * corpus and the local district directory.
  *
- * QUICK TASK 261012-mw2 moved one pin, to the value the run showed: at
- * 2026waahs Round 3 the settled run locks 32 on points where it locked 31,
- * gaining frc4512 beside frc1983 and frc2926. frc4512's alliance is still in
- * the bracket there, and the playoff points it has secured are now in its
- * floor. That task also added tenets E and F to the sweep; one more group
+ * At 2026waahs Round 3 the settled run locks 32 on points,
+ * gaining frc1983, frc2926 and frc4512. frc4512's alliance is still in
+ * the bracket there, and the playoff points it has secured are in its
+ * floor. The sweep also holds tenets E and F; one more group
  * below, gated on the 2026ne artifact and the corpus, shows each of them
- * failing on a copy of the artifact doctored in memory, and `main` now
+ * failing on a copy of the artifact doctored in memory, and `main`
  * holds A to F at zero.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
-import type { BracketSourceEvent } from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
+import type { BracketSourceEvent } from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline } from "../packages/client/locks/districtTimeline.js";
 import { bracketFromCorpus, CORPUS_PATH } from "./measureChampJointLocks.js";
 import { districtTierFinalVerdicts, LOCAL_DISTRICT_DIR } from "./measureLedgerTenets.js";
 import {
@@ -238,7 +235,7 @@ function loadPin(): { artifact: DistrictArtifact; bracket: BracketSourceEvent } 
   }
 }
 
-describe("measureLedgerSettledTenets: the 2026waahs pin (D2)", () => {
+describe("measureLedgerSettledTenets: the 2026waahs pin", () => {
   if (!PNW_AVAILABLE || !CORPUS_AVAILABLE) {
     it.skip(GATE_MESSAGE, () => {});
     return;
@@ -258,7 +255,7 @@ describe("measureLedgerSettledTenets: the 2026waahs pin (D2)", () => {
     return record;
   };
 
-  it("is sweepable and builds the seven stops of D1", () => {
+  it("is sweepable and builds the seven stops", () => {
     expect(bracketSkipReason(bracket)).toBeUndefined();
     expect(context.eventKeys).toContain(PIN_EVENT);
     expect(stops.map((stop) => stop.label)).toEqual([
@@ -273,7 +270,7 @@ describe("measureLedgerSettledTenets: the 2026waahs pin (D2)", () => {
     expect(sweep.stops.map((record) => record.label)).toEqual(stops.map((stop) => stop.label));
   });
 
-  // QUICK TASK 261012-mw2: 31 settled, gaining frc1983 and frc2926, until then. frc4512 joins: its alliance is still
+  // frc4512 is among the gains: its alliance is still
   // in the bracket at Round 3 and the playoff points it has secured are in its floor.
   it("Round 3: Locked on points 29 blunt and 32 settled, gaining exactly frc1983, frc2926 and frc4512 and losing nobody", () => {
     const record = recordNamed("Round 3");
@@ -331,7 +328,7 @@ describe("measureLedgerSettledTenets: the 2026waahs pin (D2)", () => {
   });
 });
 
-describe("measureLedgerSettledTenets: the checker can fail (D2)", () => {
+describe("measureLedgerSettledTenets: the checker can fail", () => {
   if (!PNW_AVAILABLE || !CORPUS_AVAILABLE) {
     it.skip(GATE_MESSAGE, () => {});
     return;
@@ -358,7 +355,7 @@ describe("measureLedgerSettledTenets: the checker can fail (D2)", () => {
   });
 });
 
-describe("measureLedgerSettledTenets: tenets E and F, the secured playoff minimum and the header (quick task 261012-mw2)", () => {
+describe("measureLedgerSettledTenets: tenets E and F, the secured playoff minimum and the header", () => {
   const NE_PATH = "data/local-publish/districts/v1__district__2026ne.json";
   const CREDIT_EVENT = "2026cthar";
   const CREDIT_TEAM = "frc2067";
@@ -416,7 +413,7 @@ describe("measureLedgerSettledTenets: tenets E and F, the secured playoff minimu
   });
 });
 
-describe("measureLedgerSettledTenets: the four season acceptance (D2, D3)", () => {
+describe("measureLedgerSettledTenets: the four season acceptance", () => {
   const DISTRICTS_AVAILABLE = existsSync(LOCAL_DISTRICT_DIR);
   if (!CORPUS_AVAILABLE || !DISTRICTS_AVAILABLE) {
     it.skip(

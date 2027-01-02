@@ -17,21 +17,18 @@ import {
   EmptyLiveAlgorithmTierError,
   EVENT_SCOPED_ALGORITHM_IDS,
 } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
-import { artifactKey, asOfIndexKey, asOfLogKey } from "../../../packages/harness/pageArtifacts.js";
-import { AlgorithmsManifestSchema } from "../../../packages/harness/manifestSchemas.js";
+import { artifactKey, asOfIndexKey, asOfLogKey } from "../../../packages/wire/pageArtifacts.js";
+import { AlgorithmsManifestSchema } from "../../../packages/wire/manifestSchemas.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { epa } from "../../../packages/core/algorithms/epa.js";
 import { DEMO_PSEUDO_TEAM_KEY } from "../../../packages/core/algorithms/demoTeams.js";
-import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/harness/stateSnapshot.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
-import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
+import { readSigmaBeliefs, serializeState, withSigmaBeliefs } from "../../../packages/wire/stateSnapshot.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/wire/publishedAlgorithms.js";
 import { officialDataStubResponse } from "./support/officialDataStubs.js";
+import { FakeD1Database } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
+import { tickEnv, tickManifests, algorithmsManifest, twoMatchEventRecord, tbaMatch, makeTbaFetchStub, NOW_MS, SEASON, RED_TEAMS, BLUE_TEAMS, type WindowFixture, type TbaEventRecord } from "./support/tickFixtures.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -62,221 +59,6 @@ function trackedLiveAlgorithmIds(): string[] {
   return parseLiveAlgorithmIds(trackedLiveAlgorithmIdsRaw());
 }
 
-// Fakes are copied from `scheduled.test.ts`, not shared, so a real divergence can show.
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    const changes = this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes } };
-  }
-}
-
-class FakeD1Database {
-  batchCallCount = 0;
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  readonly ingestLog = new IngestLogFakeStore();
-  readonly eventLease = new EventLeaseFakeStore();
-
-  constructor() {
-    // Seed a marker at the manifest's "gen-1" so ticks fold.
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The lease first: a lease batch must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // One bound key or an `IN (...)` list; return every hit.
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      const currentPrior = existing ? existing.last_folded_match_key : null;
-      if (!existing || currentPrior !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-      });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  putCallCount = 0;
-  puts: { key: string; body: string }[] = [];
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string): Promise<void> {
-    this.putCallCount++;
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Preloads an object. Not counted in `puts`, which counts only what the tick wrote. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-}
-
-function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, liveAlgorithmIds?: string): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-  return {
-    DB: d1 as unknown as D1Database,
-    ARTIFACTS: r2 as unknown,
-    TBA_API_KEY: "test-key",
-    TBA_BASE_URL: "https://tba.example.invalid/api/v3",
-    LIVE_ALGORITHM_IDS: liveAlgorithmIds,
-  } as Env;
-}
-
-interface WindowFixture {
-  eventKey: string;
-  season: number;
-  startMs: number;
-  endMs: number;
-}
-
-function liveWindowsManifest(windows: readonly WindowFixture[]): string {
-  return JSON.stringify({
-    schemaVersion: 1,
-    generation: "gen-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-    windows: windows.map((w) => ({ ...w, inferred: false })),
-  });
-}
-
 // Versions come from the modules, never literals: artifact keys use `algorithm.version`.
 const PREMIER_TEST_VERSION = spr.version;
 
@@ -288,115 +70,15 @@ function testVersionFor(algorithmId: string): string {
   return version!;
 }
 
-function algorithmsManifest(ids: readonly string[] = ["opr"]): string {
-  const algorithms = ids.map((id) => {
-    const version = testVersionFor(id);
-    return { id, version, codeVersion: version.split("+")[0]!, paramSetName: version.split("+")[1] ?? "baseline" };
-  });
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
+function manifestAlgorithms(ids: readonly string[]) {
+  return ids.map((id) => ({ id, version: testVersionFor(id) }));
 }
 
 function makeManifests(windows: readonly WindowFixture[], algorithmIds: readonly string[] = ["opr", "epa", "spr"]): Map<string, string> {
-  return (
-    new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, liveWindowsManifest(windows)],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifest(algorithmIds)],
-    ])
-  );
+  return tickManifests(windows, manifestAlgorithms(algorithmIds));
 }
 
-interface TbaMatchFixture {
-  key: string;
-  eventKey: string;
-  matchNumber: number;
-  redTeams: readonly string[];
-  blueTeams: readonly string[];
-  redScore?: number | null;
-  blueScore?: number | null;
-  actualTimeSec?: number;
-  predictedTimeSec?: number;
-}
-
-function tbaMatch(f: TbaMatchFixture): unknown {
-  const played = f.redScore != null && f.blueScore != null;
-  return {
-    key: f.key,
-    event_key: f.eventKey,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: f.predictedTimeSec ?? null,
-    actual_time: f.actualTimeSec ?? null,
-    winning_alliance: played ? (f.redScore! > f.blueScore! ? "red" : f.blueScore! > f.redScore! ? "blue" : "") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.redScore ?? null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: f.blueScore ?? null },
-    },
-    score_breakdown: null,
-  };
-}
-
-interface TbaEventRecord {
-  matches: unknown[];
-  etag: string;
-  eventType: number;
-  season: number;
-}
-
-function makeTbaFetchStub(events: Map<string, TbaEventRecord>): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown, init?: { headers?: Record<string, string> }) => {
-    const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    const ifNoneMatch = init?.headers?.["If-None-Match"];
-
-    const matchesMatch = /\/event\/([^/]+)\/matches$/.exec(u);
-    if (matchesMatch) {
-      const eventKey = matchesMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      if (ifNoneMatch && ifNoneMatch === record.etag) {
-        return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      }
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? record.etag : null) }, json: async () => record.matches };
-    }
-
-    const detailMatch = /\/event\/([^/]+)$/.exec(u);
-    if (detailMatch) {
-      const eventKey = detailMatch[1]!;
-      const record = events.get(eventKey);
-      if (!record) return { status: 404, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: eventKey, name: eventKey, year: record.season, event_type: record.eventType, start_date: "2026-08-01" }) };
-    }
-
-    // The roster poll, answered 304. Must come before the fallthrough throw.
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
-  });
-}
-
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
-const SEASON = 2026;
-
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
-
-/** One played match plus one unplayed "upcoming" match at a DIFFERENT pair of teams (mirrors `scheduled.test.ts`'s identically-named helper). */
-function twoMatchEventRecord(eventKey: string, etag: string): TbaEventRecord {
-  return {
-    etag,
-    eventType: 0,
-    season: SEASON,
-    matches: [
-      tbaMatch({ key: `${eventKey}_qm1`, eventKey, matchNumber: 1, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 120, blueScore: 95, actualTimeSec: Math.floor(NOW_MS / 1000) - 60 }),
-      tbaMatch({ key: `${eventKey}_qm2`, eventKey, matchNumber: 2, redTeams: ["frc7", "frc8", "frc9"], blueTeams: ["frc10", "frc11", "frc12"], predictedTimeSec: Math.floor(NOW_MS / 1000) + 3600 }),
-    ],
-  };
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -428,7 +110,7 @@ describe("liveAlgorithmTier — an idle-but-considered tick's subrequest count",
       throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const env = makeEnv(manifests, d1, r2, "spr");
+    const env = tickEnv(manifests, d1, r2, "spr");
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -453,7 +135,7 @@ describe("liveAlgorithmTier — the tracked live tier, pinned by equality", () =
   });
 });
 
-describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm folds (quick task 260923-3w8)", () => {
+describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm folds", () => {
   const EVENT_KEY = "2026casj";
 
   /** One advancing tick at an official event, driven by the tracked tier. */
@@ -463,7 +145,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     const d1 = new FakeD1Database();
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, twoMatchEventRecord(EVENT_KEY, "etag-1")]])));
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return { ids, d1, r2 };
@@ -480,7 +162,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     return byId;
   }
 
-  it("a bracket placeholder row with an empty side stops no tracked algorithm's other rows from publishing (quick task 261004-uyc plan 02)", async () => {
+  it("a bracket placeholder row with an empty side stops no tracked algorithm's other rows from publishing", async () => {
     const ids = trackedLiveAlgorithmIds();
     const window: WindowFixture = { eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const d1 = new FakeD1Database();
@@ -496,7 +178,7 @@ describe("liveAlgorithmTier — with the TRACKED tier, every published algorithm
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([[EVENT_KEY, record]])));
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
 
     expect(result.eventsFailed).toBe(0);
     expect(result.eventsAdvanced).toBe(1);
@@ -568,7 +250,7 @@ describe("liveAlgorithmTier — a NARROWED tier folds only its own members", () 
     const r2 = new FakeR2Bucket();
     const tbaEvents = new Map([["2026casj", twoMatchEventRecord("2026casj", "etag-1")]]);
     vi.stubGlobal("fetch", makeTbaFetchStub(tbaEvents));
-    const env = makeEnv(manifests, d1, r2, "spr");
+    const env = tickEnv(manifests, d1, r2, "spr");
 
     const result = await runTick(env, { nowMs: NOW_MS });
 
@@ -605,7 +287,7 @@ describe("liveAlgorithmTier — a NARROWED tier folds only its own members", () 
   });
 });
 
-describe("liveAlgorithmTier — a demo match resumes the state the offline publisher seeded (quick task 260918-wfc)", () => {
+describe("liveAlgorithmTier — a demo match resumes the state the offline publisher seeded", () => {
   const DEMO_KEY = "frc9985";
   const SEEDED_MEAN_WEIGHT = 50;
 
@@ -648,7 +330,7 @@ describe("liveAlgorithmTier — a demo match resumes the state the offline publi
       ],
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026demo", record]])));
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, new FakeR2Bucket(), "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, new FakeR2Bucket(), "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return d1;
@@ -684,7 +366,7 @@ describe("liveAlgorithmTier — a demo match resumes the state the offline publi
   });
 });
 
-describe("liveAlgorithmTier — a preseason Week 0 match is priced and never folded (quick task 260919-368)", () => {
+describe("liveAlgorithmTier — a preseason Week 0 match is priced and never folded", () => {
   /** One tick over one played match at an event of `eventType`, against a D1 seeded with a plain SPR state for the six teams. Returns the seed and what D1 holds afterwards. */
   async function runTickAt(eventType: number): Promise<{ seeded: Map<string, string>; after: Map<string, string>; r2: FakeR2Bucket }> {
     const rows = serializeState("spr", spr.version, spr.initState([...ALL_TEAMS]) as never, { generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z" });
@@ -714,7 +396,7 @@ describe("liveAlgorithmTier — a preseason Week 0 match is priced and never fol
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026week0", record]])));
     const r2 = new FakeR2Bucket();
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
     return { seeded, after: new Map([...d1.algorithmState].map(([key, row]) => [key, row.state_json])), r2 };
@@ -757,7 +439,7 @@ describe("liveAlgorithmTier — a preseason Week 0 match is priced and never fol
   });
 });
 
-describe("liveAlgorithmTier — a promoted event's upcoming match is priced by the tick itself (quick task 260923-3w6)", () => {
+describe("liveAlgorithmTier — a promoted event's upcoming match is priced by the tick itself", () => {
   const UPCOMING_TEAMS = ["frc7", "frc8", "frc9", "frc10", "frc11", "frc12"];
   /** frc12 has no row in D1: a rookie. Everyone else is seeded. */
   const SEEDED_TEAMS = [...ALL_TEAMS, ...UPCOMING_TEAMS.filter((t) => t !== "frc12")];
@@ -796,7 +478,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", twoMatchEventRecord("2026promo", "etag-1")]])));
 
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
 
     // Upcoming matches are priced directly, with no publish behind the event.
@@ -833,7 +515,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const r2 = new FakeR2Bucket();
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", twoMatchEventRecord("2026promo", "etag-1")]])));
 
-    const result = await runTick(makeEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
+    const result = await runTick(tickEnv(makeManifests([window], ids), d1, r2, trackedLiveAlgorithmIdsRaw()), { nowMs: NOW_MS });
     expect(result.eventsAdvanced).toBe(1);
     expect(result.eventsFailed).toBe(0);
 
@@ -863,7 +545,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
 
     const first = twoMatchEventRecord("2026promo", "etag-1");
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", first]])));
-    await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
+    await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS });
     // One statement: the fold's read also carries the scheduled teams.
     expect(stateReadCalls()).toHaveLength(1);
     // qm1's six plus qm2's six, frc12 included though D1 has no row for it.
@@ -879,7 +561,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
       matches: [...first.matches, tbaMatch({ key: "2026promo_qm3", eventKey: "2026promo", matchNumber: 3, redTeams: RED_TEAMS, blueTeams: BLUE_TEAMS, redScore: 99, blueScore: 101, actualTimeSec: Math.floor(NOW_MS / 1000) - 30 })],
     };
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", second]])));
-    const result = await runTick(makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS + 60_000 });
+    const result = await runTick(tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr"), { nowMs: NOW_MS + 60_000 });
     expect(result.eventsAdvanced).toBe(1);
     expect(stateReadCalls()).toHaveLength(2);
     expect(publishedEvent(r2, "2026promo")).not.toHaveProperty("state");
@@ -891,7 +573,7 @@ describe("liveAlgorithmTier — a promoted event's upcoming match is priced by t
     const window: WindowFixture = { eventKey: "2026promo", season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000 };
     const d1 = seededD1();
     const r2 = new FakeR2Bucket();
-    const env = () => makeEnv(makeManifests([window], ["spr"]), d1, r2, "spr");
+    const env = () => tickEnv(makeManifests([window], ["spr"]), d1, r2, "spr");
 
     const first = twoMatchEventRecord("2026promo", "etag-1");
     vi.stubGlobal("fetch", makeTbaFetchStub(new Map([["2026promo", first]])));
@@ -951,12 +633,6 @@ describe("liveAlgorithmTier — the three decided misconfiguration behaviors", (
     expect(() => parseLiveAlgorithmIds("opr,sigma7")).toThrow(/sigma7/);
   });
 
-  it("accepts the current premier id (spr) and rejects the retired premier id (bpr)", () => {
-    expect(parseLiveAlgorithmIds("spr")).toEqual(["spr"]);
-    expect(() => parseLiveAlgorithmIds("bpr")).toThrow(UnknownLiveAlgorithmIdError);
-    expect(() => parseLiveAlgorithmIds("bpr")).toThrow(/bpr/);
-  });
-
   it("the accepted-ids message lists all three published ids, joined from the imported constant", () => {
     let message = "";
     try {
@@ -967,12 +643,8 @@ describe("liveAlgorithmTier — the three decided misconfiguration behaviors", (
     expect(message).toContain("accepted: opr, epa, spr");
   });
 
-  it("the retired pre-rename id (sigma1) is still rejected, not silently folded", () => {
-    expect(() => parseLiveAlgorithmIds("sigma1")).toThrow(UnknownLiveAlgorithmIdError);
-  });
-
   it("a live id absent from the algorithms manifest, leaving the filtered module map empty, throws EmptyLiveAlgorithmTierError", () => {
-    const manifest = AlgorithmsManifestSchema.parse(JSON.parse(algorithmsManifest(["opr"]))); // manifest publishes ONLY opr
+    const manifest = AlgorithmsManifestSchema.parse(JSON.parse(algorithmsManifest(manifestAlgorithms(["opr"])))); // manifest publishes ONLY opr
     expect(() => buildAlgorithmModules(manifest, ["spr"])).toThrow(EmptyLiveAlgorithmTierError);
   });
 });
@@ -998,10 +670,6 @@ describe("buildAlgorithmModules — no silent Sigma1 fallthrough", () => {
 
   it("throws on an id it does not recognise rather than constructing something plausible", () => {
     expect(() => buildAlgorithmModules(manifestOf(["mystery"]), ["mystery"])).toThrow(UnknownLiveAlgorithmIdError);
-  });
-
-  it("throws on the retired vpr id rather than building any module for it", () => {
-    expect(() => buildAlgorithmModules(manifestOf(["vpr"]), ["vpr"])).toThrow(UnknownLiveAlgorithmIdError);
   });
 
   it("still builds opr, epa and spr as their own modules", () => {

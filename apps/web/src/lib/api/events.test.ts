@@ -2,10 +2,10 @@
  * Mirrors `teams.test.ts`'s coverage exactly, for the events fetcher.
  * Fixtures are built by constructing an object that satisfies
  * `EventsArtifactSchema` (imported from the real schema module) rather than
- * pasting a captured payload (05-07-PLAN.md Task 1).
+ * pasting a captured payload.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { EVENT_POLL_INTERVAL_MS } from "../liveEvent.js";
 import { eventsQueryOptions, fetchEventsArtifact } from "./events.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
@@ -92,7 +92,7 @@ describe("fetchEventsArtifact", () => {
   });
 });
 
-describe("fetchEventsArtifact: cancelled rows (quick task 260929-mcf)", () => {
+describe("fetchEventsArtifact: cancelled rows", () => {
   const originalFetch = global.fetch;
 
   afterEach(() => {
@@ -153,7 +153,7 @@ describe("fetchEventsArtifact: cancelled rows (quick task 260929-mcf)", () => {
   });
 });
 
-describe("eventsQueryOptions polling (quick task 261024-jdz)", () => {
+describe("eventsQueryOptions polling", () => {
   const params = { year: 2026, algorithmId: "spr", version: "2.0.0+tuned-2026-08" };
   const options = eventsQueryOptions(params);
   const intervalFor = (data: EventsArtifact | undefined) => (options.refetchInterval as (query: unknown) => number | false)({ state: { data } });

@@ -15,7 +15,7 @@ import {
   type AsOfFamily,
   type PageKindSizeStats,
 } from "./publishBudget.js";
-import type { PageKind } from "./pageArtifacts.js";
+import type { PageKind } from "../wire/pageArtifacts.js";
 
 function stats(maxBytes: number, largestKey: string): PageKindSizeStats {
   return { count: 3, medianBytes: Math.floor(maxBytes / 2), p95Bytes: maxBytes - 1, maxBytes, largestKey };
@@ -109,7 +109,7 @@ describe("renderPublishBudgetBlock / parsePublishBudget / replacePublishBudgetBl
     expect(Object.keys(parsePublishBudget(renderPublishBudgetBlock({ measuredAt: "m", run: "r", pages: FULL_PAGES, asOf: {} })))).toEqual(["measuredAt", "run", "pages"]);
   });
 
-  it("a run that published only some as-of families (seasons with no played match: no INDEX, no LOG) renders the ones present, in order, without throwing (C5)", () => {
+  it("a run that published only some as-of families (seasons with no played match: no INDEX, no LOG) renders the ones present, in order, without throwing", () => {
     const partial: Partial<Record<AsOfFamily, PageKindSizeStats>> = {
       "asof-start": stats(1_000_000, "v1/asof-start/2027/spr@10.0.0+baseline.json"),
       "asof-season": stats(2_000, "v1/asof-season/2027/spr@10.0.0+baseline.json"),

@@ -1,5 +1,5 @@
 /**
- * THE PROOF THAT THE TRIM IS OUTPUT-IDENTICAL (quick task 260921-vzf).
+ * THE PROOF THAT THE TRIM IS OUTPUT-IDENTICAL.
  *
  * `splitEventMatches` skips `normalizeMatch` — and therefore the
  * `JSON.stringify(score_breakdown)` — for every match at or before the fold

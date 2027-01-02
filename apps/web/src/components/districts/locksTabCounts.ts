@@ -7,8 +7,8 @@
  * Reports are keyed by district so one district's count never prints over the
  * next while `keepPreviousData` still shows old rows.
  */
-import type { DistrictArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { championshipFieldLockedCount } from "./districtFieldOverlay.js";
+import type { DistrictArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { championshipFieldLockedCount } from "../../../../../packages/client/locks/districtFieldOverlay.js";
 import { locksTabSlotsText } from "./districtLedgerCopy.js";
 
 export type LocksTier = "district" | "champ";

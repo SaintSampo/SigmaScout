@@ -56,7 +56,7 @@ describe("MATCH_GEOMETRY / allianceMarkPositions", () => {
   });
 });
 
-describe("MATCH_ROW_GRID (260917-jaf)", () => {
+describe("MATCH_ROW_GRID", () => {
   it("exports the three-slot grid's two locked pixel heights", () => {
     expect(MATCH_ROW_GRID).toEqual({ LABEL_H: 16, LINE_H: 22 });
   });

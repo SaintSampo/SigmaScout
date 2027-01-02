@@ -1,6 +1,6 @@
 /** Side by side ± for one season's strongest teams, for an eye test. Usage: npx tsx packages/nova/sigmaReport.ts 2026 */
 import { OwnSigma } from "./sigma.js";
-import { SigmaScoreAccumulator } from "../harness/sigmaScore.js";
+import { SigmaScoreAccumulator } from "../wire/sigmaScore.js";
 import { trace } from "./sigmaTrace.js";
 
 const year = Number(process.argv[2] ?? 2026);

@@ -1,6 +1,6 @@
 /**
- * THE SIMULATION TAB'S SPR REWIND ON REAL PUBLISHED OBJECTS (quick task
- * 261005-5g0, Part 4). The fixture corpus (`asOfFixtureCorpus.ts`) is
+ * THE SIMULATION TAB'S SPR REWIND ON REAL PUBLISHED OBJECTS.
+ * The fixture corpus (`asOfFixtureCorpus.ts`) is
  * published through the REAL publisher (uploads intercepted), and the tab's
  * own loader (`simulationAsOf.ts`) and the Worker's own pricing
  * (`simulationAsOfJob.ts`) run over what it wrote.
@@ -19,19 +19,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/corpus/db.js";
+import { openCorpus, upsertEvent, upsertMatch, type Corpus } from "../packages/ingest/db.js";
 import type { CorpusMatch } from "../packages/ingest/normalize.js";
 import { spr } from "../packages/core/algorithms/spr.js";
 import { publishSeasons } from "../packages/harness/publish.js";
-import { asOfAtOrBefore, AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema, type AsOfCut, type AsOfIndex } from "../packages/harness/asOfState.js";
-import { asOfCutAtMatch } from "../packages/harness/asOfLookup.js";
-import { buildAsOfPricer } from "../packages/harness/asOfPricing.js";
-import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey, EventArtifactSchema, type EventArtifact } from "../packages/harness/pageArtifacts.js";
+import { asOfAtOrBefore, AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema, type AsOfCut, type AsOfIndex } from "../packages/wire/asOfState.js";
+import { asOfCutAtMatch } from "../packages/wire/asOfLookup.js";
+import { buildAsOfPricer } from "../packages/wire/asOfPricing.js";
+import { artifactKey, asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey, EventArtifactSchema, type EventArtifact } from "../packages/wire/pageArtifacts.js";
 import { asOfFixture } from "../packages/harness/fixtures/asOfFixtureCorpus.js";
-import type { AsOfFetchers } from "../apps/web/src/components/districts/asOfRewind.js";
-import { loadSimulationAsOf, resolveSimulationAsOfAtCut, type SimulationAsOfPlan, type SimulationAsOfReady } from "../apps/web/src/components/event/simulationAsOf.js";
-import { priceSimulationAsOfRows } from "../apps/web/src/workers/simulationAsOfJob.js";
-import { buildSimulationInputs } from "../apps/web/src/lib/simulationInputs.js";
+import type { AsOfFetchers } from "../packages/client/locks/asOfRewind.js";
+import { loadSimulationAsOf, resolveSimulationAsOfAtCut, type SimulationAsOfPlan, type SimulationAsOfReady } from "../packages/client/simulation/simulationAsOf.js";
+import { priceSimulationAsOfRows } from "../packages/client/simulation/simulationAsOfJob.js";
+import { buildSimulationInputs } from "../packages/client/simulation/simulationInputs.js";
 
 vi.mock("../packages/harness/r2Client.js", () => ({
   putObject: vi.fn(async () => undefined),

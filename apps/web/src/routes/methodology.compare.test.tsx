@@ -17,7 +17,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { RootSearchSchema } from "../lib/searchParams.js";
 import { COMPARE_SEASONS, type CompareCompLevelView } from "../lib/api/compare.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/harness/publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../packages/wire/publishedAlgorithms.js";
 import { buildAccuracyRows, buildRowEmphasis, COMPARE_ACCURACY_SCROLL_TESTID } from "../components/compare/AccuracyTable.js";
 import { compLevelSegmentTestId } from "../components/compare/CompLevelSwitcher.js";
 import { HIGHLIGHT_NOTE, METHODOLOGY_NOTE_TESTID } from "../components/compare/MethodologyNote.js";
@@ -62,7 +62,7 @@ import compare2023 from "./__fixtures__/compare-2023.json";
 import compare2024 from "./__fixtures__/compare-2024.json";
 import compare2025 from "./__fixtures__/compare-2025.json";
 import compare2026 from "./__fixtures__/compare-2026.json";
-import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { CompareArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 const FIXTURES_BY_YEAR: Record<number, typeof compare2022> = {
   2016: compare2016 as unknown as typeof compare2022,
@@ -435,10 +435,10 @@ describe("/compare route — page states", () => {
     renderCompareRoute();
 
     await waitFor(() => expect(screen.getByText("No published comparison data yet")).toBeDefined());
-    // 08-06 (Task 2): the compLevel switcher renders "ABOVE every state
-    // branch, alongside the title and gated on nothing" — its three
+    // The compLevel switcher renders above every state branch, alongside
+    // the title and gated on nothing — its three
     // segments are `Button`s and are legitimately present even in the empty
-    // state, so "no Retry control" is now asserted by name rather than by
+    // state, so "no Retry control" is asserted by name rather than by
     // absence of any button at all.
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });

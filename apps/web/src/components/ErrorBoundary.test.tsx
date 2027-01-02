@@ -1,5 +1,5 @@
 /**
- * The reusable render-error boundary (phase 10 review, WR-09).
+ * The reusable render-error boundary.
  *
  * React logs every caught render error to `console.error` by design, so each
  * throwing test silences that one channel for its own duration — silencing it

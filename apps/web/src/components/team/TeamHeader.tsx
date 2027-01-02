@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/kit/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ExplainLink } from "../methodology/ExplainLink.js";
 import { Rating } from "@/components/kit/Rating";
 import { districtDisplayName } from "@/lib/districtNames";
 import { formatRatingNumber } from "@/lib/formatRating";
@@ -10,10 +11,10 @@ import { METRIC_GROUPS, withDerivedGroupMetrics } from "@/lib/metricGroups";
 import { isRosterOnlySeason, rosterRatingBasis } from "@/lib/seasonGame";
 import { resolveMetricTier, TIER_BANDS, type Tier } from "@/lib/tiers";
 import { cn } from "@/lib/utils";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
-import { USA_COUNTRY_VALUE } from "../../../../../packages/harness/teamRanks.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
+import { USA_COUNTRY_VALUE } from "../../../../../packages/wire/teamRanks.js";
 
 type Metrics = TeamSeasonArtifact["metricHistory"][number]["metrics"];
 type RankEntry = NonNullable<TeamSeasonArtifact["ranks"]>[number];
@@ -127,25 +128,33 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
           <>
             <div className="flex items-end gap-[var(--spacing-sm)]">
               <div className="flex flex-col gap-0.5">
-                <span data-testid="team-rating-basis" className="text-role-label text-[var(--color-text-muted)]">
-                  {artifact.ratingsSeason !== undefined
-                    ? rosterRatingBasis(artifact.ratingsSeason)
-                    : officialMetrics !== undefined
-                      ? "Rating after last official match"
-                      : "Rating at end of season"}
+                <span className="text-role-label text-[var(--color-text-muted)]">
+                  <span data-testid="team-rating-basis">
+                    {artifact.ratingsSeason !== undefined
+                      ? rosterRatingBasis(artifact.ratingsSeason)
+                      : officialMetrics !== undefined
+                        ? "Rating after last official match"
+                        : "Rating at end of season"}
+                  </span>
+                  {artifact.ratingsSeason === undefined && officialMetrics !== undefined && (
+                    <>
+                      {" "}
+                      <ExplainLink card="official-rating">What this means</ExplainLink>
+                    </>
+                  )}
                 </span>
                 <Rating size="hero" value={total.value} sigma={seasonMetrics[SIGMA_METRIC_KEY]?.value} />
               </div>
               {totalWords !== undefined && (
-                <span className={cn("mb-1 rounded-md px-2.5 py-1 text-[13px] font-semibold", `metric-tier--${totalTier}`)}>{totalWords}</span>
+                <span className={cn("text-role-small mb-1 rounded-md px-2.5 py-1 font-semibold", `metric-tier--${totalTier}`)}>{totalWords}</span>
               )}
             </div>
             {parts.length > 0 && (
               <div data-testid="team-rating-parts" className="grid w-full grid-cols-3 gap-[var(--spacing-sm)] md:w-auto md:grid-cols-[repeat(3,92px)]">
                 {parts.map((part) => (
                   <div key={part.key} title={tierWords(part.tier)} className={cn("rounded-lg px-2.5 py-2", part.tier === undefined ? "bg-[var(--color-bg-inset)]" : `metric-tier--${part.tier}`)}>
-                    <div className="text-[12px]">{part.label}</div>
-                    <div className="text-[18px] font-semibold tabular-nums">{part.metric === undefined ? "" : formatRatingNumber(part.metric.value)}</div>
+                    <div className="text-role-caption">{part.label}</div>
+                    <div className="text-[length:var(--type-subhead)] font-semibold tabular-nums">{part.metric === undefined ? "" : formatRatingNumber(part.metric.value)}</div>
                   </div>
                 ))}
               </div>

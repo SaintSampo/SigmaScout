@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { installMockWorker } from "../../test/mockWorker.js";
 import type { MockWorkerHandle, MockWorkerOptions, MockWorkerScript } from "../../test/mockWorker.js";
-import { PROGRESS_CHUNK_DRAWS, SIMULATION_DRAWS, DEFAULT_SIMULATION_SEED, runSimulationJob } from "../../workers/simulationProtocol.js";
-import type { SimulationOutboundMessage, SimulationResultMessage } from "../../workers/simulationProtocol.js";
+import { PROGRESS_CHUNK_DRAWS, SIMULATION_DRAWS, DEFAULT_SIMULATION_SEED, runSimulationJob } from "../../../../../packages/client/simulation/simulationProtocol.js";
+import type { SimulationOutboundMessage, SimulationResultMessage } from "../../../../../packages/client/simulation/simulationProtocol.js";
 import { SIMULATION_TICK_INTERVAL_MS, useSimulationRun } from "./useSimulationRun.js";
 import type { SimulationAsOfRun, SimulationRunRequest } from "./useSimulationRun.js";
 import type { SimMatchInput, SimTeamBaseline } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
 
 /**
  * The same fixture SHAPE `simulationProtocol.test.ts`'s `buildFixture` uses
- * (Task 1's read_first instruction) — 6 team keys across 3 matches, pmfs
+ * — 6 team keys across 3 matches, pmfs
  * spread across all 5 outcomes, one baseline per team.
  */
 function buildFixture(): { matches: SimMatchInput[]; baselines: SimTeamBaseline[] } {
@@ -50,7 +50,7 @@ function buildRequest(signature: string): SimulationRunRequest {
   return { matches, baselines, signature };
 }
 
-/** The real `runSimulationJob` round trip, exactly as 08-07's own tests exercise it — the default script every test uses unless it needs a specific failure shape. */
+/** The real `runSimulationJob` round trip, exactly as its own tests exercise it — the default script every test uses unless it needs a specific failure shape. */
 const realRunScript: MockWorkerScript = (message, ctx) => runSimulationJob(message, ctx.post);
 
 let activeHandle: MockWorkerHandle | undefined;
@@ -192,7 +192,7 @@ describe("useSimulationRun", () => {
 
   it("H6a: a mid-run throw INSIDE the job (runSimulationJob's own translated error message) becomes the error state", async () => {
     // An unknown team key referenced by a match, absent from baselines,
-    // makes 08-03's simulateRanks throw UnknownTeamKeyError — caught by
+    // makes simulateRanks throw UnknownTeamKeyError — caught by
     // runSimulationJob's own try/catch and translated into a real `error`
     // message via the actual exported function, never fabricated. A
     // synthetic progress message precedes it so the "at least one progress
@@ -410,7 +410,7 @@ describe("useSimulationRun", () => {
 });
 
 /**
- * The as-of path (quick task 261005-5g0, Part 4): `loadAsOf` resolves before
+ * The as-of path: `loadAsOf` resolves before
  * any Worker is built; a plan goes to the as-of Worker, `null` to today's
  * default Worker with the stored rows, a rejection to the error state.
  */

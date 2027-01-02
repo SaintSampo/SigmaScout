@@ -152,7 +152,7 @@ describe("tryParseBreakdownPair", () => {
     expect(Object.keys(outcome.blue)).toHaveLength(breakdown2024.components.length);
   });
 
-  it('yields kind "parsed" with adjust === 0 on both sides for a payload missing adjustPoints on both sides (the real 2024cafb_qm1 shape — an absent scorekeeper correction defaults to 0 rather than failing the schema, 260920-qgg)', () => {
+  it('yields kind "parsed" with adjust === 0 on both sides for a payload missing adjustPoints on both sides (the real 2024cafb_qm1 shape — an absent scorekeeper correction defaults to 0 rather than failing the schema)', () => {
     const outcome = tryParseBreakdownPair(2024, breakdown2024JsonMissingFields(["adjustPoints"]));
     expect(outcome.kind).toBe("parsed");
     if (outcome.kind !== "parsed") throw new Error("unreachable");
@@ -256,8 +256,7 @@ describe("epa.update — breakdown-less fallback fixture replay", () => {
     // BLUE, not anything about how many points red itself scored, so a
     // fallback match — which has no way to observe it at all (it is derived
     // from the OPPONENT's raw foulPoints field, equally absent) — must never
-    // move it via a share of red's own score. See the dedicated "CR-01"
-    // describe block below for the regression fixture that pins this.
+    // move it via a share of red's own score.
     //
     // ADJUST_COMPONENT is ALSO deliberately excluded: it is pinned at
     // exactly 0 for every team on every update, real breakdown or fallback
@@ -268,8 +267,8 @@ describe("epa.update — breakdown-less fallback fixture replay", () => {
       const after = afterFallback.teamComponents.get("frc1")![componentName]!;
       expect(after, `component "${componentName}" did not move after the fallback match`).not.toBeCloseTo(before, 10);
     }
-    // foulsCommitted is carried forward UNCHANGED (CR-01's chosen policy —
-    // see epa.ts's foulsCommittedCarryForward doc comment).
+    // foulsCommitted is carried forward UNCHANGED (see epa.ts's
+    // foulsCommittedCarryForward doc comment).
     expect(afterFallback.teamComponents.get("frc1")![FOULS_COMMITTED_COMPONENT]).toBeCloseTo(
       afterReal.teamComponents.get("frc1")![FOULS_COMMITTED_COMPONENT]!,
       10

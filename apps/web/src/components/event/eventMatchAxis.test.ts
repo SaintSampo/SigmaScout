@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { PLOT_W, padAxisDomain } from "../team/matchAxis.js";
 import {
   compareEventMatchRows,
-  computeEventAxisDomain,
   EVENT_COMP_LEVEL_RANK,
   isElimCompLevel,
   isQualCompLevel,
@@ -12,13 +11,13 @@ import {
   type EventMatch,
   type EventMatchRow,
   type EventUpcomingMatch,
-} from "./eventMatchAxis.js";
+} from "../../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "./eventMatchAxis.js";
 
 /**
- * 07-VALIDATION.md's Wave 0 EVNT-04 test file (07-12-PLAN.md Task 1) — the
- * ordering, adjacency and empty probe evidence for the shared event-scoped
- * match machinery `QualsTab` (this plan), `ElimsTab` (07-13) and
- * `AlliancesTab` (07-14) all consume. Fixtures are hand-written object
+ * The ordering, adjacency and empty probe evidence for the shared event-scoped
+ * match machinery `QualsTab`, `ElimsTab` and
+ * `AlliancesTab` all consume. Fixtures are hand-written object
  * literals shaped like `EventMatchSchema`/`EventUpcomingMatchSchema` rows,
  * mirroring `matchAxis.test.ts`'s own `makeMatch(overrides)` factory pattern
  * — never a network response.
@@ -385,9 +384,9 @@ describe("Domain content", () => {
 });
 
 /**
- * WHAT STOOD HERE, and why four of its five cases went (quick task 260923-3w7).
+ * WHAT STOOD HERE, and why four of its five cases went.
  * `mergeEventMatches` had a branch for an upcoming row with NO prediction keys —
- * the live Worker's schedule-only shape between 260915-isq and 260923-3w6 — and
+ * the live Worker's old schedule-only shape — and
  * these cases pinned that `toRow` copied its schedule fields and fabricated no
  * number, that `computeEventAxisDomain` ignored it, and that `rowPrediction`
  * returned `undefined` for it. Both source schemas require the four prediction

@@ -35,7 +35,7 @@
  */
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { DistrictArtifact, EventArtifact } from "../packages/harness/pageArtifacts.js";
+import type { DistrictArtifact, EventArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import {
   InvalidBracketDecisionError,
@@ -44,7 +44,7 @@ import {
   bracketSetIdFor,
   routePlayedBracket,
 } from "../packages/core/districts/bracket.js";
-import { openCorpusReadOnly, selectEventAlliancesForSeason } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectEventAlliancesForSeason } from "../packages/ingest/db.js";
 import {
   buildDistrictLedgerRows,
   dcmpBracketMilestonesByTeam,
@@ -56,15 +56,15 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerTeam,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition, type DistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition, type DistrictTimeline } from "../packages/client/locks/districtTimeline.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
 import {
   computeDistrictLedgerStatuses,
   districtLockBounds,
   type DistrictLedgerStatusModel,
   type DistrictLedgerStatusResult,
-} from "../apps/web/src/components/districts/districtLedgerStatus.js";
+} from "../packages/client/locks/districtLedgerStatus.js";
 import { CORPUS_PATH, bracketFromCorpus } from "./measureChampJointLocks.js";
 import {
   LOCAL_DISTRICT_DIR,

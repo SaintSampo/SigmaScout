@@ -1,6 +1,6 @@
 /**
- * Quick task 260908-615: `WalkForwardSimulator.runAll`'s `carryStates` — the
- * season-boundary carry instant, selected per algorithm by the new optional
+ * `WalkForwardSimulator.runAll`'s `carryStates` — the
+ * season-boundary carry instant, selected per algorithm by the optional
  * `AlgorithmModule.carryFrom` field.
  *
  * These tests assert the MECHANISM with tiny fake algorithm modules (states

@@ -1,9 +1,8 @@
 /**
  * A live-folded played row must equal the offline publisher's row for the
- * same match: same keys, same values. The v1.0 milestone audit recorded this
- * as an open gap (live rows carried no `actualRedRp`/`actualBlueRp`, no actual
- * bonus flags, no `sortTime`, no `ScoreVarianceOwn` pair and no `video`), and
- * the simulation sums `actualRedRp`, so a live row that under-counts RP moves
+ * same match: same keys, same values. That covers `actualRedRp`/`actualBlueRp`,
+ * the actual bonus flags, `sortTime`, the `ScoreVarianceOwn` pair and `video`.
+ * The simulation sums `actualRedRp`, so a live row that under-counts RP moves
  * a rank band.
  *
  * `coldStart` is the ONE tested exception: offline it comes from
@@ -12,13 +11,7 @@
  * publishing it under a name that asserts corpus-global provenance would be a
  * false attribution — so live rows carry no `coldStart` key at all, which this
  * file pins rather than tolerates.
- *
- * WHY THE PUBLISHER IS LOADED BY RUNTIME `import()` ONLY: a static or
- * type-only import of `packages/harness/publish.ts` adds it to the Worker's
- * tsc program, where `packages/harness/r2Client.ts` fails under
- * workers-types. A non-literal `import()` specifier keeps it out.
  */
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mergeEventArtifact, mergeTeamSeasonArtifact, playedRowFactsFor } from "../src/scheduled.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
@@ -30,16 +23,9 @@ import {
   TeamSeasonArtifactSchema,
   type EventArtifact,
   type TeamSeasonArtifact,
-} from "../../../packages/harness/pageArtifacts.js";
+} from "../../../packages/wire/pageArtifacts.js";
 
-interface OfflinePublisher {
-  buildEventArtifact(params: unknown): EventArtifact;
-  buildTeamSeasonArtifact(params: unknown): TeamSeasonArtifact;
-  actualBonusFlagsForSeason(stream: readonly MatchResult[], season: number): Map<string, unknown>;
-}
-
-// `.href`, not the `URL` object: this file typechecks under workers-types.
-const publisher = (await import(fileURLToPath(new URL("../../../packages/harness/publish.ts", import.meta.url).href))) as OfflinePublisher;
+import { publisher } from "./support/offlinePublisher.js";
 
 /**
  * The published fields the Worker cannot derive, and why. `coldStart` is
@@ -305,16 +291,12 @@ describe("live played rows equal the offline publisher's rows", () => {
   });
 
   /**
-   * THIS HALF NOW DESCRIBES WHAT THE *PUBLISHER* WRITES, not what a live tick
-   * writes (260917-jr4, D-07), and quick task 260923-3w6 reinstated them, so
-   * this is once again a claim about what the live tick actually writes: the
+   * A claim about what the live tick writes: the
    * played row a live team-season write produces equals the publisher's own,
    * field for field, minus an exception list expressed as data.
    *
-   * The BROWSER half of this claim is gone with the derivation it measured
-   * (`apps/web/src/lib/liveTeamSeason.test.ts`, deleted by quick task
-   * 260923-3w7): the page reads the published row rather than rebuilding it, so
-   * there is no second implementation left to hold to this definition.
+   * The page reads the published row rather than rebuilding it, so
+   * there is no second implementation to hold to this definition.
    */
   it("team-season (the PUBLISHER's row, the definition the browser derivation is measured against): every played row has the offline key list minus coldStart, and the same values", () => {
     const offline = offlineTeamSeason(fold, lookups).events[0]!.matches;
@@ -335,8 +317,8 @@ describe("live played rows equal the offline publisher's rows", () => {
 });
 
 /**
- * Offseason (TBA event type 99) became a base tier RP event in quick task
- * 261004-uyc, so the played row a tick writes for an offseason match must again
+ * Offseason (TBA event type 99) is a base tier RP event,
+ * so the played row a tick writes for an offseason match must
  * equal the publisher's, and carry the same per bonus flags a regional's would.
  * The control above is the Regional; this block changes the event type and nothing
  * else.
@@ -398,8 +380,8 @@ describe("a match TBA reports no time for", () => {
       season: SEASON,
       matches: [],
       // A fully PRICED prior row, because that is the only upcoming shape the
-      // schema admits since quick task 260923-3w7 — the schedule-only shape this
-      // fixture used to carry is unrepresentable. Only its `sortTime` matters here.
+      // schema admits. A schedule-only row
+      // is unrepresentable. Only its `sortTime` matters here.
       upcoming: [
         {
           matchKey: QM.key,

@@ -5,7 +5,7 @@ import { MetricHistoryTab } from "./MetricHistoryTab.js";
 import MetricHistoryChart from "./MetricHistoryChart.js";
 import type { MetricHistoryChartProps } from "./MetricHistoryChart.js";
 import { METRIC_HISTORY_LEGEND_HEIGHT_PX } from "./metricHistorySeries.js";
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 function artifact(overrides: Partial<TeamSeasonArtifact> = {}): TeamSeasonArtifact {
   return {
@@ -101,7 +101,7 @@ describe("MetricHistoryTab", () => {
     /**
      * `MetricHistoryChart` is imported STATICALLY at the top of this file, not
      * with an `await import()` inside this test. Measured 2026-09-25: that
-     * import costs about 434 ms warm (it pulls the whole Recharts graph)
+     * import cost about 434 ms warm with the chart library it then used
      * against a render of about 137 ms, and vitest's 5 s per-test default was
      * covering BOTH. Under a loaded full-suite run, with cold transforms and
      * every worker competing, the import crossed the limit and this block timed

@@ -1,6 +1,5 @@
 /**
- * The district run's request assembly at Live and at a rewound stop (quick
- * task 261005-5g0).
+ * The district run's request assembly at Live and at a rewound stop.
  *
  * LIVE IS PINNED AGAINST A FROZEN COPY of the assembly and the signature as
  * they stood before the as-of path existed (`frozenLiveAssembly` below, the old
@@ -10,14 +9,14 @@
 import { describe, expect, it } from "vitest";
 import type { DistrictLedgerEventInput } from "../../../../../packages/core/districts/ledgerSimulation.js";
 import type { DistrictTier } from "../../../../../packages/core/districts/pointModel.js";
-import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../../../../packages/harness/asOfState.js";
-import type { DistrictArtifact, EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { buildQualRows } from "../../lib/simulationInputs.js";
-import { MAX_DISTRICT_SIMULATION_ROSTER, type DistrictSimulationEventEntry, type DistrictSimulationEventRequest } from "../../workers/districtSimulationProtocol.js";
-import { runAsOfEvent } from "../../workers/districtAsOfJob.js";
-import { assembleSimulatedDcmpBake, awardSlateMember, simulatedDcmpBakeView } from "./districtRunAssembly.js";
+import type { AsOfIndex, AsOfLog, AsOfSeason, AsOfStart } from "../../../../../packages/wire/asOfState.js";
+import type { DistrictArtifact, EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { buildQualRows } from "../../../../../packages/client/simulation/simulationInputs.js";
+import { MAX_DISTRICT_SIMULATION_ROSTER, type DistrictSimulationEventEntry, type DistrictSimulationEventRequest } from "../../../../../packages/client/simulation/districtSimulationProtocol.js";
+import { runAsOfEvent } from "../../../../../packages/client/simulation/districtAsOfJob.js";
+import { assembleSimulatedDcmpBake, awardSlateMember, simulatedDcmpBakeView } from "../../../../../packages/client/locks/districtRunAssembly.js";
 import type { AwardSlateInput } from "../../../../../packages/core/districts/awardSlate.js";
-import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "./asOfRewind.js";
+import { loadAsOfRewind, type AsOfFetchers, type AsOfRewindResult } from "../../../../../packages/client/locks/asOfRewind.js";
 import {
   ARTIFACTS,
   BBB,
@@ -28,9 +27,9 @@ import {
   OBJECTS,
   asOfBodyFor,
   districtArtifact,
-} from "./asOfTestFixtures.js";
-import { DISTRICT_CATEGORIES, buildDistrictEventSimulationInput, type DistrictStageFinality } from "./districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition, startMatchKeyAtPosition } from "./districtTimeline.js";
+} from "../../../../../packages/client/locks/asOfTestFixtures.js";
+import { DISTRICT_CATEGORIES, buildDistrictEventSimulationInput, type DistrictStageFinality } from "../../../../../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition, startMatchKeyAtPosition } from "../../../../../packages/client/locks/districtTimeline.js";
 import {
   AS_OF_UNAVAILABLE_NAME,
   assembleAsOfDistrictEvents,
@@ -39,7 +38,7 @@ import {
 } from "./useDistrictLedgerData.js";
 
 // ---------------------------------------------------------------------------
-// The frozen pre 261005-5g0 assembly
+// The frozen Live assembly from before the as-of path
 // ---------------------------------------------------------------------------
 
 const FROZEN_SIGNATURE_ABSENT = "-";
@@ -73,7 +72,7 @@ function frozenFoldPlayedElims(matches: DistrictLedgerEventInput["playedElimMatc
 }
 
 /**
- * Q-01 (quick task 261014-qje): every request carries an award slate, so the
+ * Every request carries an award slate, so the
  * frozen copy folds it exactly as the shipped signature does, a copy of
  * `foldAwardSlate`. Nothing else in the frozen copy moved.
  */
@@ -101,7 +100,7 @@ function frozenRunSignature(events: readonly DistrictSimulationEventRequest[]): 
         frozenFoldKnownPoints(input.knownAwardPoints),
         frozenFoldPlayedElims(input.playedElimMatches),
         ...(input.awardOnlyTeams === undefined ? [] : [`awardOnly=${input.awardOnlyTeams.join(",")}`]),
-        // Q-01: the request's award slate, wherever it carries one.
+        // The request's award slate, wherever it carries one.
         ...(input.awardSlate === undefined ? [] : [frozenFoldAwardSlate(input.awardSlate)]),
       ].join("|");
     })
@@ -142,7 +141,7 @@ function frozenLiveAssembly(
       startMatchKey,
       conditionOnPlayedElims: startMatchKeyByEvent === undefined,
       tier: tierByEvent?.get(eventKey) ?? "district",
-      // Q-01 (quick task 261014-qje): every request carries its award slate at the position.
+      // Every request carries its award slate at the position.
       ...awardSlateMember(artifact, stageByEvent, tierByEvent?.get(eventKey) ?? "district", { eventKey }),
     });
     if (!built.ok) continue;
@@ -256,7 +255,7 @@ describe("a rewound stop's requests", () => {
     expect(assembled.asOfUnavailable).toEqual([{ eventKey: "2026wabbb", name: AS_OF_UNAVAILABLE_NAME }]);
   });
 
-  it("a REAL event the input builder refuses, or whose artifact is gone, reads unavailable instead of vanishing (C6)", async () => {
+  it("a REAL event the input builder refuses, or whose artifact is gone, reads unavailable instead of vanishing", async () => {
     const { result, stageByEvent } = await rewoundAt("2026wabbb:m:2026wabbb_qm2");
     if (result.status !== "ready") throw new Error("expected a ready plan");
     const bbb = result.events.get("2026wabbb")!;
@@ -289,7 +288,7 @@ describe("a rewound stop's requests", () => {
     expect(told.status === "ready" && told.events.get("2026wazzz")?.status).toBe("ready");
   });
 
-  it("discloses a REAL event whose as-of playoff row cannot be resolved to one alliance (261007-3g2)", async () => {
+  it("discloses a REAL event whose as-of playoff row cannot be resolved to one alliance", async () => {
     const { result } = await rewoundAt("2026wabbb:m:2026wabbb_qm2");
     if (result.status !== "ready") throw new Error("expected a ready plan");
     const bbb = result.events.get("2026wabbb")!;
@@ -317,7 +316,7 @@ describe("a rewound stop's requests", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The Champ Locks DCMP bake (quick task 261007-mxf)
+// The Champ Locks DCMP bake
 // ---------------------------------------------------------------------------
 
 /** The stop with 2026wazzz planned over EVERY fixture district team, as the Champ Locks tab plans its unstarted championship. */

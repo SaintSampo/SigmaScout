@@ -9,7 +9,7 @@
  * the pin changes only on a developer-decided model change. The mean shift is
  * live on this slice (its three 2022 variables pass warmup after
  * `2022azva_qm48`). OPR publishes no RP fields, asserted by absence. EPA
- * prices its own RP fields in `predict` (quick task 260929-mat); the layer
+ * prices its own RP fields in `predict`; the layer
  * passes them through untouched and builds no RP state for it, asserted by
  * presence and pass-through.
  *
@@ -26,7 +26,7 @@ import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
 import { WalkForwardSimulator, toLeakProofUpcoming } from "./replay.js";
 import { resolvePublishAlgorithms } from "./publish.js";
-import { SigmaScoreAccumulator, sigmaMatchBandVariance, usesSigmaScore } from "./sigmaScore.js";
+import { SigmaScoreAccumulator, sigmaMatchBandVariance, usesSigmaScore } from "../wire/sigmaScore.js";
 
 const DIGEST_SLICE_FIXTURE_PATH = join("packages", "harness", "fixtures", "digest-slice.json");
 

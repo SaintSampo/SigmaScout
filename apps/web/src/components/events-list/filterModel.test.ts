@@ -1,10 +1,10 @@
 /**
  * Fixtures are constructed to satisfy the published `EventsListRowSchema`
- * shape (05-07-PLAN.md Task 1). Includes at least one offseason row with a
+ * shape. Includes at least one offseason row with a
  * null week and one row with all three location fields null.
  */
 import { describe, expect, it } from "vitest";
-import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { EventsArtifactSchema, PAGE_ARTIFACT_SCHEMA_VERSION, type EventsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 import { applyEventFilters, filterOptions, hasOutOfBandWeek, isDisplayableEvent, MAX_SEASON_WEEK, sortEvents, weekMatches, type EventRow } from "./filterModel.js";
 
 function makeArtifact(events: EventsArtifact["events"]): EventsArtifact {
@@ -41,14 +41,14 @@ const FIXTURE_EVENTS: EventRow[] = makeArtifact([
   makeRow({ eventKey: "2025alhu", name: "Rocket City Regional", week: 2, country: "USA", stateProv: "AL", districtKey: null }),
   makeRow({ eventKey: "2025mimil", name: "Milwaukee District", week: 3, country: "USA", stateProv: "MI", districtKey: "fim" }),
   makeRow({ eventKey: "2025mitry", name: "Troy District", week: 3, country: "USA", stateProv: "MI", districtKey: "fim" }),
-  // Offseason row: null week, per the UI-SPEC's Offseason badge rule.
+  // Offseason row: null week.
   makeRow({ eventKey: "2025zoff1", name: "Fall Classic Offseason", isOffseason: true, week: null, country: "USA", stateProv: "OH", districtKey: null }),
   // Fully null-location row.
   makeRow({ eventKey: "2025zoff2", name: "Unlisted Offseason", isOffseason: true, week: null, country: null, stateProv: null, districtKey: null }),
 ]).events;
 
 /**
- * WR-01 (review 260902). The three REAL 2026 events the defect was found on,
+ * The three REAL 2026 events the defect was found on,
  * pinned with their raw published `week` values as verified against
  * `v1/events/2026/spr@2.1.0+tuned-2026-08.json`:
  *

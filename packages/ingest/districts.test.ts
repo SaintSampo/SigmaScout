@@ -1,8 +1,8 @@
 /**
  * tbaDistrictListSchema / tbaDistrictRankingsResponseSchema /
  * tbaKeysResponseSchema / normalizeDistricts / normalizeDistrictRankings
- * tests (quick task 260905-lic Task 1), from the live TBA response shapes
- * probed 2026-09-05 (see the plan's context section). Mirrors
+ * tests, from the live TBA response shapes
+ * probed 2026-09-05. Mirrors
  * `alliances.test.ts`'s fixture-factory structure — one factory per shape,
  * each case states only what it varies.
  */

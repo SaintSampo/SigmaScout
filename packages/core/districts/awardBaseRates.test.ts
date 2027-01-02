@@ -1,8 +1,6 @@
 /**
- * Pure, synthetic, corpus-free tests for the award vocabulary module. The per
- * team base rate tables and their lookup were deleted in quick task 261014-qje
- * (replaced by the one award slate, `awardSlate.ts`); these tests cover the
- * exports that remain.
+ * Pure, synthetic, corpus-free tests for the award vocabulary module. The
+ * award odds themselves come from the one award slate, `awardSlate.ts`.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -34,8 +32,8 @@ describe("decorationBucket", () => {
   });
 });
 
-describe("DISTRICT_POINT_AWARD_VALUES (quick task 261014-mii, M-01)", () => {
-  it("is exactly the M-01 map, asserted by equality on its sorted entries", () => {
+describe("DISTRICT_POINT_AWARD_VALUES", () => {
+  it("is exactly the declared map, asserted by equality on its sorted entries", () => {
     expect([...DISTRICT_POINT_AWARD_VALUES].sort((a, b) => a[0] - b[0])).toEqual([
       [0, 10],
       [9, 8],

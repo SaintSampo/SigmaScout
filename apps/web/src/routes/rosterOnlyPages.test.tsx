@@ -32,7 +32,7 @@ import { Route as EventsRouteImport } from "./events.js";
 
 vi.mock("../lib/seasons.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/seasons.js")>();
-  const { NEWEST_GAME_SEASON } = await import("../../../../packages/harness/rosterOnlySeason.js");
+  const { NEWEST_GAME_SEASON } = await import("../../../../packages/wire/rosterOnlySeason.js");
   const revealed = NEWEST_GAME_SEASON + 1;
   return {
     ...original,

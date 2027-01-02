@@ -1,5 +1,5 @@
 /**
- * Decision T1 (2026-09-01 redesign): the grouped-by-default Teams table.
+ * The grouped-by-default Teams table.
  * Pins the view-to-column-set derivation and the friendly-label rule so a
  * future season/algorithm change cannot silently regress either.
  */

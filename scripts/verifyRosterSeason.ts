@@ -7,21 +7,22 @@
  * Needs no credential: do not import `r2Client.ts`, or `publish.ts`, which pulls it
  * in. Every fetch is cache busted.
  *
- *   npx tsx scripts/verifyRosterSeason.ts --seasons 2016-2020,2022-2027
+ *   npx tsx scripts/verifyRosterSeason.ts
  */
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { openCorpusReadOnly, selectEventTeamsForEvents, type Corpus } from "../packages/corpus/db.js";
+import { openCorpusReadOnly, selectEventTeamsForEvents, type Corpus } from "../packages/ingest/db.js";
 import { isCancelledEvent } from "../packages/core/algorithms/cancelledEvent.js";
 import { isDemoTeamKey } from "../packages/core/algorithms/demoTeams.js";
 import { PUBLISHED_ALGORITHM_MODULES } from "../packages/harness/manifests.js";
-import { AlgorithmsManifestSchema } from "../packages/harness/manifestSchemas.js";
-import { artifactKey, EventArtifactSchema, EventsArtifactSchema } from "../packages/harness/pageArtifacts.js";
-import { selectRosterOnlySeasons } from "../packages/harness/rosterOnlySeason.js";
+import { AlgorithmsManifestSchema } from "../packages/wire/manifestSchemas.js";
+import { artifactKey, EventArtifactSchema, EventsArtifactSchema } from "../packages/wire/pageArtifacts.js";
+import { selectRosterOnlySeasons } from "../packages/wire/rosterOnlySeason.js";
 import { parseSeasonSpec } from "../packages/harness/seasonSpec.js";
 import { ALGORITHMS_MANIFEST_KEY, DEFAULT_ARTIFACT_ORIGIN, fetchArtifactFresh, type FreshFetchResult } from "./verifySubsetPublish.js";
+import { PUBLISHED_SEASONS } from "../packages/wire/seasons.js";
 
 const CORPUS_PATH = join("data", "corpus.sqlite");
 
@@ -310,8 +311,7 @@ export async function verifyRosterSeasons(options: VerifyRosterSeasonsOptions, d
 
 async function main(argv: readonly string[]): Promise<void> {
   const { values } = parseArgs({ args: [...argv], options: { seasons: { type: "string" } } });
-  if (values.seasons === undefined) throw new Error("verifyRosterSeason: --seasons <spec> is required, e.g. --seasons 2016-2020,2022-2027");
-  const result = await verifyRosterSeasons({ seasons: parseSeasonSpec(values.seasons, "--seasons") });
+  const result = await verifyRosterSeasons({ seasons: values.seasons === undefined ? [...PUBLISHED_SEASONS] : parseSeasonSpec(values.seasons, "--seasons") });
   if (result.problems.length > 0) process.exitCode = 1;
 }
 

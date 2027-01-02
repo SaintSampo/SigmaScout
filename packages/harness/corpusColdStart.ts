@@ -1,6 +1,6 @@
 /** Builds the corpus wide cold start index from the whole corpus. */
 import { buildColdStartIndex } from "../core/scoring/coldStart.js";
-import { selectMatchesChronological, type Corpus } from "../corpus/db.js";
+import { selectMatchesChronological, type Corpus } from "../ingest/db.js";
 
 const indexByCorpus = new WeakMap<Corpus, ReadonlySet<string>>();
 

@@ -13,10 +13,10 @@ import {
   teamSeasonPlayedRow,
   type ActualBonusFlags,
   type ParsedBonusSides,
-} from "../../../packages/harness/publishedRows.js";
-import { SIGMA_METRIC_KEY } from "../../../packages/harness/sigmaScore.js";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventUpcomingMatch, type EventArtifact, type TeamSeasonArtifact, type TeamSeasonMatch } from "../../../packages/harness/pageArtifacts.js";
-import { roundMetric } from "../../../packages/harness/rounding.js";
+} from "../../../packages/wire/publishedRows.js";
+import { SIGMA_METRIC_KEY } from "../../../packages/wire/sigmaScore.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type EventUpcomingMatch, type EventArtifact, type TeamSeasonArtifact, type TeamSeasonMatch } from "../../../packages/wire/pageArtifacts.js";
+import { roundMetric } from "../../../packages/wire/rounding.js";
 import { withCountedStandings } from "./liveStandings.js";
 import { hasOfficialStandings } from "./officialStandings.js";
 

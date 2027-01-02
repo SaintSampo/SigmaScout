@@ -2,11 +2,9 @@
  * Call-count and SQL-shape assertions against a small hand-rolled fake D1
  * (not Miniflare) — the properties under test are "how many D1 calls did
  * this issue" and "is a rejection all-or-nothing," both of which a fake
- * makes assertable in milliseconds. The real thing is exercised end to end
- * in plan 04-07.
+ * makes assertable in milliseconds.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
 import {
   hasAlreadyFolded,
   MAX_SCOPE_KEYS_PER_READ,
@@ -21,219 +19,13 @@ import {
   type ScopeSelection,
   type StateRow,
 } from "../src/stateStore.js";
+import { FakeD1Database } from "./support/fakeD1.js";
 
 // ---------------------------------------------------------------------------
 // A minimal fake D1Database: enough of the real surface (prepare/bind/all/
 // first/run/batch) for stateStore.ts's call shapes, with call counters and
 // an in-memory table so round-trip/dedup behaviour is genuinely assertable.
 // ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-  roster_etag: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    this.db.allCallCount++;
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-
-  async first<T = unknown>(): Promise<T | null> {
-    this.db.firstCallCount++;
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    this.db.runCallCount++;
-    // Reset per statement: `writeEventRosterEtag` branches on `meta.changes`, so
-    // a zero-row UPDATE must fall through to its `INSERT ... WHERE NOT EXISTS`.
-    // Every other statement reports one change, as the real driver does for an
-    // UPSERT.
-    this.db.lastUpdateChanges = 1;
-    this.db.executeWrite(this.sql, this.boundArgs);
-    return { success: true, meta: { changes: this.db.lastUpdateChanges } };
-  }
-}
-
-class FakeD1Database {
-  prepareCallCount = 0;
-  allCallCount = 0;
-  firstCallCount = 0;
-  runCallCount = 0;
-  batchCallCount = 0;
-
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-
-  /** What the statement just run reports as `meta.changes` — 0 only for a narrow roster UPDATE that matched no row. */
-  lastUpdateChanges = 1;
-
-  /** When set, the NEXT `batch()` call rejects with this error instead of applying anything. */
-  rejectNextBatchWith: Error | null = null;
-
-  /** The event lease table (quick task 261019-oim). This file never drives `runTick`; the store is here so every fake routes the lease SQL the same way. */
-  readonly eventLease = new EventLeaseFakeStore();
-
-  prepare(sql: string): FakePreparedStatement {
-    this.prepareCallCount++;
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.batchCallCount++;
-    if (this.rejectNextBatchWith) {
-      const err = this.rejectNextBatchWith;
-      this.rejectNextBatchWith = null;
-      throw err;
-    }
-    // Real D1 batches are transactions: stage writes, then commit all at
-    // once. Since this fake only rejects BEFORE applying anything (above),
-    // plain sequential application here already matches "all or nothing."
-    // `executeWrite` returns nothing here; every statement reports one change, as `run()` does.
-    return statements.map((stmt) => {
-      this.executeWrite(stmt.sql, stmt.boundArgs);
-      return { success: true as const, meta: { changes: 1 } };
-    });
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      // Each `(scope_kind = ? AND scope_key IN (?,?,...))` group in the SQL
-      // text names its own placeholder count, in the SAME order the real
-      // query binds its args — walking the SQL text (rather than assuming a
-      // single fixed-shape group) is what lets this fake support plan
-      // 04-08's multi-selection reads (e.g. OPR's event key + team keys in
-      // ONE query) without hardcoding how many groups exist.
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map(
-        (m) => m[1]!.split(",").filter((s) => s.length > 0).length
-      );
-      if (groupSizes.length === 0) {
-        // league-only shape (zero scope keys across every selection)
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // `readEventCursor` binds ONE key, `readEventCursors` a whole `IN (...)`
-      // list — both answered from the same table here, so a multi-key read is
-      // genuinely assertable rather than special-cased.
-      return (args as string[]).map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): void {
-    if (isEventLeaseSql(sql)) {
-      this.lastUpdateChanges = this.eventLease.apply(sql, args);
-      return;
-    }
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId} ${scopeKind} ${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return;
-    }
-    // BEFORE the INSERT branches below, deliberately: `writeEventRosterEtag`'s
-    // narrow UPDATE is the ONE statement allowed to touch `roster_etag` without
-    // touching the fold anchor, and the assertions below turn on it leaving
-    // every other column exactly as it found it.
-    if (sql.includes("SET roster_etag")) {
-      const [rosterEtag, lastPolledAt, eventKey] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      if (existing === undefined) {
-        this.lastUpdateChanges = 0; // no row matched -- the caller falls through to its INSERT
-        return;
-      }
-      this.eventCursors.set(eventKey!, { ...existing, roster_etag: rosterEtag ?? null, last_polled_at: lastPolledAt ?? null });
-      return;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, rosterEtag] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey!)) return;
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        roster_etag: rosterEtag ?? null,
-      });
-      return;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, rosterEtag] = args as (string | null)[];
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        roster_etag: rosterEtag ?? null,
-      });
-      return;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
 
 function makeRow(overrides: Partial<StateRow> = {}): StateRow {
   return {
@@ -252,7 +44,7 @@ describe("stateStore", () => {
   let db: FakeD1Database;
 
   beforeEach(() => {
-    db = new FakeD1Database();
+    db = new FakeD1Database({ seedMarkers: [] });
   });
 
   describe("readScopedState", () => {
@@ -301,7 +93,7 @@ describe("stateStore", () => {
       expect(db.prepareCallCount).toBe(0);
     });
 
-    // Plan 04-08 (Task 2): an algorithm that stores more than one scope kind
+    // An algorithm that stores more than one scope kind
     // (OPR: event + team, since lastEventByTeam moved out of the league row)
     // reads ALL of them in one statement/one subrequest.
     it("a read for an algorithm that stores two scope kinds issues exactly ONE prepare/all() call, and returns the event row, the requested team rows, and the league row", async () => {
@@ -363,8 +155,7 @@ describe("stateStore", () => {
     it("matches each selection's key list against its OWN scope kind — a team key is never satisfied by an event row sharing the same string, even when the fake's stored rows are arranged to tempt that", async () => {
       // Deliberately arrange a "team" row and an "event" row under the SAME
       // scope_key string ("2026casj") — a caller matching one combined key
-      // list against a SET of scope kinds (the shortcut this task's action
-      // text forbids) would incorrectly return BOTH for a selection naming
+      // list against a SET of scope kinds would incorrectly return BOTH for a selection naming
       // only "event".
       db.algorithmState.set("opr league league", {
         algorithm_id: "opr",
@@ -503,7 +294,7 @@ describe("stateStore", () => {
     });
   });
 
-  // roster_etag (quick task 260925-uy5). The column must round-trip BOTH ways —
+  // roster_etag. The column must round-trip BOTH ways —
   // null and set — because a cursor that read back `undefined` for it would
   // blank the column on the next full-cursor write.
   describe("event_cursor.roster_etag", () => {

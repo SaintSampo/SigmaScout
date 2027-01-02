@@ -1,3 +1,4 @@
+import { ExplainLink } from "../methodology/ExplainLink.js";
 import { cn } from "@/lib/utils";
 import { TIER_BANDS } from "@/lib/tiers";
 
@@ -22,6 +23,7 @@ export function TierKeyRow({ ratingsSeason }: { ratingsSeason?: number } = {}) {
             </span>
           ))}
       </span>
+      <ExplainLink card="tiers">What the colours mean</ExplainLink>
     </div>
   );
 }

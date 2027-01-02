@@ -1,10 +1,12 @@
 import { useMemo } from "react";
+import { Surface } from "@/components/kit/Surface";
 import { EventMatchList, EventMatchTableSkeleton } from "./EventMatchTable.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { computeEventAxisDomain, isElimCompLevel, mergeEventMatches } from "./eventMatchAxis.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { isElimCompLevel, mergeEventMatches } from "../../../../../packages/client/eventMatchRows.js";
+import { computeEventAxisDomain } from "./eventMatchAxis.js";
 import { QUALS_EMPTY_STATE_BODY } from "./QualsTab.js";
 import { EmptyState } from "../StateViews.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * Every playoff match as one flat list, with no bracket. The published fields
@@ -25,9 +27,9 @@ const ELIMS_SKELETON_ROW_COUNT = 6;
 /** Pending state, with the populated tab's footprint so nothing jumps. */
 export function ElimsTabSkeleton() {
   return (
-    <div data-testid="elims-table-scroll" className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+    <Surface data-testid="elims-table-scroll" className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
       <EventMatchTableSkeleton rowCount={ELIMS_SKELETON_ROW_COUNT} />
-    </div>
+    </Surface>
   );
 }
 

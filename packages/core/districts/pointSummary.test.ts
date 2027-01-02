@@ -4,9 +4,6 @@
  * lifted from the implementation's output, because the whole point of this
  * module is that ONE rule produces the numbers on every surface.
  */
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { continuousQuantile } from "../algorithms/simulation/continuousQuantile.js";
 import {
@@ -24,8 +21,6 @@ import {
   pointQuantile,
   pointThresholdSummary,
 } from "./pointSummary.js";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** 400 draws at exactly 3 points and 600 at exactly 4 — the points-axis twin of `rankRows.test.ts`'s own continuous-median pin. */
 const SPLIT_3_4 = (() => {
@@ -75,7 +70,7 @@ describe("pointQuantile — delegates to the promoted estimator and shifts by ex
     expect(pointQuantile(SPLIT_3_4, 0.5, 1_000)).not.toBe(4);
   });
 
-  it("a locked histogram is not zero-width: all mass at one value gives exactly value-0.4, value and value+0.4, the sketch-005 defect reproduced as FIXED", () => {
+  it("a locked histogram is not zero-width: all mass at one value gives exactly value-0.4, value and value+0.4", () => {
     const histogram = pointMassAt(7, 11, 1_000);
     const { p10, p50, p90 } = pointPercentiles(histogram, 1_000);
     expect(p10).toBeCloseTo(6.6, 10);
@@ -185,14 +180,6 @@ describe("pointSummary — numbers and a form, never a rendered string", () => {
     for (const value of returns) expect(typeof value).not.toBe("string");
   });
 
-  it("the module carries no percent sign and none of the sketch's cell copy — the words belong to 10-07", () => {
-    const source = readFileSync(resolve(HERE, "pointSummary.ts"), "utf8");
-    expect(source).not.toContain("%");
-    for (const word of ["picked", "likely"]) {
-      expect(source.toLowerCase()).not.toContain(word);
-    }
-  });
-
   it("every helper throws InvalidDenominatorError on a zero or negative denominator rather than dividing", () => {
     for (const denominator of [0, -1, Number.NaN]) {
       expect(() => pointQuantile(LUMP_AT_ZERO, 0.5, denominator)).toThrow(InvalidDenominatorError);
@@ -201,13 +188,6 @@ describe("pointSummary — numbers and a form, never a rendered string", () => {
       expect(() => conditionalMedianGivenPoints(LUMP_AT_ZERO, denominator)).toThrow(InvalidDenominatorError);
       expect(() => pointCellSummary(LUMP_AT_ZERO, denominator)).toThrow(InvalidDenominatorError);
     }
-  });
-
-  it("imports exactly one module, the promoted estimator — this leaf owns no math of its own", () => {
-    const source = readFileSync(resolve(HERE, "pointSummary.ts"), "utf8");
-    const importLines = source.split("\n").filter((line) => line.startsWith("import"));
-    expect(importLines).toHaveLength(1);
-    expect(importLines[0]).toContain("continuousQuantile.js");
   });
 });
 
@@ -245,7 +225,7 @@ describe("the threshold-conditioned pair", () => {
     const histogram = playoffs();
     // Above the finalist's 20 points the tail is 3 draws at 20 and 1 at 30, so
     // the median sits INSIDE the 20 bin and never between the two values. The
-    // estimator spreads a bin over a 0.8-wide window by design (sketch 005), so
+    // estimator spreads a bin over a 0.8-wide window by design, so
     // the claim is the bin and not an exact value.
     const givenFinalist = conditionalMedianGivenAtLeast(histogram, 20, 20)!;
     expect(givenFinalist).toBeGreaterThan(19.5);

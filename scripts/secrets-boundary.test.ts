@@ -1,17 +1,16 @@
 /**
- * Secrets boundary validation for T-01-02 (Information Disclosure, HIGH severity).
+ * Secrets boundary validation (information disclosure, high severity).
  *
  * WHY THIS TEST EXISTS:
  * =====================
- * Threat T-01-02 warns that the TBA API key in `.env` could accidentally become committable
+ * The TBA API key in `.env` could accidentally become committable
  * through three mechanisms:
  *   1. Removing `.env` from `.gitignore`
  *   2. Pasting a real key into `.env.example` (which *is* tracked)
  *   3. A developer manually staging `.env` before noticing the pattern
  *
- * 01-01-PLAN.md's Task 2 "verified" the boundary with a one-time manual run of
- * `git check-ignore .env`, but that single run cannot catch regressions. This automated
- * test re-checks it on every test run and will fail loudly if:
+ * A one-time manual run of `git check-ignore .env` cannot catch regressions. This automated
+ * test re-checks the boundary on every test run and will fail loudly if:
  *   - The gitignore entry is removed
  *   - `.env` is tracked despite the gitignore
  *   - `.env.example` accidentally contains the real TBA key (by comparing hashes)

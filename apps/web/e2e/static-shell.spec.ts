@@ -1,6 +1,5 @@
 /**
- * The static shell's regression proof (06-09-PLAN.md Task 1, folded todo
- * `static-shell-first-paint.md`): `index.html` ships real ribbon-frame
+ * The static shell's regression proof: `index.html` ships real ribbon-frame
  * markup inside `#root`, so the wordmark paints from the document alone
  * before any script runs, and React's `createRoot(...).render(...)`
  * replaces it exactly once on mount — never a duplicate, never a leftover
@@ -11,12 +10,8 @@
  * fetch of its own (`Ribbon.tsx`'s own header comment: "No fetch of its own
  * — this component is static chrome"), so nothing here needs
  * `data.sigmascout.org` to resolve. What DOES depend on the deployed origin
- * is the shell markup itself — it is this plan's own change, so until this
- * branch merges and redeploys, the deployed `index.html` is still the OLD,
- * shell-less document and the first case below fails honestly against it
- * rather than passing against code this plan did not write. See
- * `06-09-SUMMARY.md` for the real, locally-measured proof this plan used
- * instead of a hollow pass here.
+ * is the shell markup itself: the first case below fails against a deployed
+ * `index.html` that does not carry the shell.
  *
  * Locators scope to the `banner` landmark (the top-level `<header>`, real or
  * shell) rather than a bare `getByText("SigmaScout")` — `<title>SigmaScout

@@ -21,7 +21,7 @@ import {
   PRESEASON_EVENT_TYPE,
 } from "../../../packages/core/algorithms/eventTypes.js";
 import type { MatchResult, Prediction, TeamMetric } from "../../../packages/core/algorithms/types.js";
-import { TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../packages/harness/pageArtifacts.js";
+import { TeamSeasonArtifactSchema, type TeamSeasonArtifact } from "../../../packages/wire/pageArtifacts.js";
 
 const TEAM = "frc1";
 const SEASON = 2026;
@@ -58,14 +58,22 @@ function makePrediction(): Prediction {
 
 const METRICS: Readonly<Record<string, TeamMetric>> = { total: { value: 42 } };
 
-/** Merges exactly one match into an empty artifact and returns the result. */
-function mergeOne(match: MatchResult): TeamSeasonArtifact {
+interface MergeOptions {
+  readonly existing?: TeamSeasonArtifact;
+  readonly algorithm?: { id: string; version: string };
+  readonly generation?: string;
+  readonly sigmaAfterTick?: number;
+}
+
+/** Merges exactly one match, into an empty artifact unless `existing` is given. */
+function mergeOne(match: MatchResult, options: MergeOptions = {}): TeamSeasonArtifact {
+  const algorithm = options.algorithm ?? { id: "vpr", version: "11.0.0+rolling-2026-09e" };
   return mergeTeamSeasonArtifact({
-    existing: undefined,
+    existing: options.existing,
     teamKey: TEAM,
     season: SEASON,
-    algorithmId: "vpr",
-    algorithmVersion: "11.0.0+rolling-2026-09e",
+    algorithmId: algorithm.id,
+    algorithmVersion: algorithm.version,
     eventKey: match.eventKey,
     matches: [match],
     predictions: new Map([[match.matchKey, makePrediction()]]),
@@ -73,8 +81,8 @@ function mergeOne(match: MatchResult): TeamSeasonArtifact {
     upcomingRows: [],
     bands: new Map(),
     playedRowFacts: new Map(),
-    sigmaAfterTick: undefined,
-    stamp: { generation: "test-generation", computedAt: "2026-09-08T00:00:00.000Z" },
+    sigmaAfterTick: options.sigmaAfterTick,
+    stamp: { generation: options.generation ?? "test-generation", computedAt: "2026-09-08T00:00:00.000Z" },
   }) as TeamSeasonArtifact;
 }
 
@@ -124,22 +132,7 @@ describe("mergeTeamSeasonArtifact — official-only seasonStats.record", () => {
 
   it("preserves an existing record and adds only the official match on top of it", () => {
     const existing = mergeOne(makeMatch());
-    const merged = mergeTeamSeasonArtifact({
-      existing,
-      teamKey: TEAM,
-      season: SEASON,
-      algorithmId: "vpr",
-      algorithmVersion: "11.0.0+rolling-2026-09e",
-      eventKey: "2026ex",
-      matches: [makeMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", eventType: OFFSEASON_EVENT_TYPE })],
-      predictions: new Map([["2026ex_qm1", makePrediction()]]),
-      metrics: METRICS,
-      upcomingRows: [],
-      bands: new Map(),
-      playedRowFacts: new Map(),
-      sigmaAfterTick: undefined,
-      stamp: { generation: "test-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-    }) as TeamSeasonArtifact;
+    const merged = mergeOne(makeMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", eventType: OFFSEASON_EVENT_TYPE }), { existing });
 
     expect(merged.seasonStats.record, "the prior official win survives; the offseason one is not added").toEqual({
       wins: 1,
@@ -182,23 +175,7 @@ describe("mergeTeamSeasonArtifact — preserves offline-published fields", () =>
   }
 
   function mergeOnto(existing: TeamSeasonArtifact): TeamSeasonArtifact {
-    const match = makeMatch();
-    return mergeTeamSeasonArtifact({
-      existing,
-      teamKey: TEAM,
-      season: SEASON,
-      algorithmId: "vpr",
-      algorithmVersion: "11.0.0+rolling-2026-09e",
-      eventKey: match.eventKey,
-      matches: [match],
-      predictions: new Map([[match.matchKey, makePrediction()]]),
-      metrics: METRICS,
-      upcomingRows: [],
-      bands: new Map(),
-      playedRowFacts: new Map(),
-      sigmaAfterTick: undefined,
-      stamp: { generation: "live-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-    }) as TeamSeasonArtifact;
+    return mergeOne(makeMatch(), { existing, generation: "live-generation" });
   }
 
   it("does not carry a stale artifact's retired or unknown per-team field forward", () => {
@@ -248,23 +225,7 @@ describe("mergeTeamSeasonArtifact — preserves offline-published fields", () =>
  */
 describe("mergeTeamSeasonArtifact — Sigma on appended history rows", () => {
   it("appends sigma.value as the LAST key on every NEW history row when sigmaAfterTick is defined", () => {
-    const match = makeMatch();
-    const merged = mergeTeamSeasonArtifact({
-      existing: undefined,
-      teamKey: TEAM,
-      season: SEASON,
-      algorithmId: "spr",
-      algorithmVersion: "3.0.0+baseline",
-      eventKey: match.eventKey,
-      matches: [match],
-      predictions: new Map([[match.matchKey, makePrediction()]]),
-      metrics: { total: { value: 42 } },
-      upcomingRows: [],
-      bands: new Map(),
-      playedRowFacts: new Map(),
-      stamp: { generation: "test-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-      sigmaAfterTick: 27.834,
-    }) as TeamSeasonArtifact;
+    const merged = mergeOne(makeMatch(), { algorithm: { id: "spr", version: "3.0.0+baseline" }, sigmaAfterTick: 27.834 });
 
     expect(merged.metricHistory).toHaveLength(1);
     expect(merged.metricHistory[0]?.metrics).toEqual({ total: { value: 42 }, sigma: { value: 27.83 } });
@@ -272,23 +233,7 @@ describe("mergeTeamSeasonArtifact — Sigma on appended history rows", () => {
   });
 
   it("appends no sigma key on new rows when sigmaAfterTick is undefined", () => {
-    const match = makeMatch();
-    const merged = mergeTeamSeasonArtifact({
-      existing: undefined,
-      teamKey: TEAM,
-      season: SEASON,
-      algorithmId: "opr",
-      algorithmVersion: "1.0.0+baseline",
-      eventKey: match.eventKey,
-      matches: [match],
-      predictions: new Map([[match.matchKey, makePrediction()]]),
-      metrics: { total: { value: 42 } },
-      upcomingRows: [],
-      bands: new Map(),
-      playedRowFacts: new Map(),
-      stamp: { generation: "test-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-      sigmaAfterTick: undefined,
-    }) as TeamSeasonArtifact;
+    const merged = mergeOne(makeMatch(), { algorithm: { id: "opr", version: "1.0.0+baseline" } });
 
     expect(merged.metricHistory).toHaveLength(1);
     expect(merged.metricHistory[0]?.metrics).toEqual({ total: { value: 42 } });
@@ -314,23 +259,7 @@ describe("mergeTeamSeasonArtifact — Sigma on appended history rows", () => {
       ],
     } as unknown as TeamSeasonArtifact;
 
-    const match = makeMatch();
-    const merged = mergeTeamSeasonArtifact({
-      existing,
-      teamKey: TEAM,
-      season: SEASON,
-      algorithmId: "spr",
-      algorithmVersion: "3.0.0+baseline",
-      eventKey: match.eventKey,
-      matches: [match],
-      predictions: new Map([[match.matchKey, makePrediction()]]),
-      metrics: { total: { value: 42 } },
-      upcomingRows: [],
-      bands: new Map(),
-      playedRowFacts: new Map(),
-      stamp: { generation: "live-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-      sigmaAfterTick: 27.83,
-    }) as TeamSeasonArtifact;
+    const merged = mergeOne(makeMatch(), { existing, algorithm: { id: "spr", version: "3.0.0+baseline" }, generation: "live-generation", sigmaAfterTick: 27.83 });
 
     expect(merged.seasonStats.metrics.sigma).toEqual({ value: 72.97, percentile: 1 });
     expect(merged.metricHistory).toHaveLength(3);
@@ -344,7 +273,7 @@ describe("mergeTeamSeasonArtifact — Sigma on appended history rows", () => {
 
 /**
  * A newly played match REPLACES the publisher's unplayed row for that match
- * in place (260915-isq DD-3), so a live tick never leaves a team's event with
+ * in place, so a live tick never leaves a team's event with
  * a duplicate row, and the played row keeps the offline chronological
  * position. Every other row, unplayed ones included, is left as published.
  */
@@ -391,24 +320,7 @@ describe("mergeTeamSeasonArtifact — replaces a match's unplayed row in place",
   }
 
   function mergePlayed(existing: TeamSeasonArtifact, match: MatchResult): TeamSeasonArtifact {
-    return TeamSeasonArtifactSchema.parse(
-      mergeTeamSeasonArtifact({
-        existing,
-        teamKey: TEAM,
-        season: SEASON,
-        algorithmId: "spr",
-        algorithmVersion: "4.0.0+test",
-        eventKey: match.eventKey,
-        matches: [match],
-        predictions: new Map([[match.matchKey, makePrediction()]]),
-        metrics: METRICS,
-        upcomingRows: [],
-        bands: new Map(),
-        playedRowFacts: new Map(),
-        sigmaAfterTick: undefined,
-        stamp: { generation: "live-generation", computedAt: "2026-09-08T00:00:00.000Z" },
-      })
-    );
+    return TeamSeasonArtifactSchema.parse(mergeOne(match, { existing, algorithm: { id: "spr", version: "4.0.0+test" }, generation: "live-generation" }));
   }
 
   it("leaves exactly one row for the played match, at the unplayed row's index, carrying the result", () => {

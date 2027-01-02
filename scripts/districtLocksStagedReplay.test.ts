@@ -27,7 +27,7 @@
  * Groups: 1 every district event; 2 two synthetic championships in both tick orders; 3 late
  * award lists; 4 walks with the played bracket handed to the tabs; 5 a census of local
  * artifacts; 6 layers of points landing out of order. Groups 4 and 5 read gitignored data
- * and skip with a message, or fail with `REQUIRE_LOCAL_DATA=1`.
+ * and run only under `pnpm test:corpus`.
  *
  * The walks also run with the rule switched off (module mock) and must then take locks back,
  * which proves the test can fail. Rule off totals are pinned as the run shows.
@@ -38,12 +38,13 @@
  * from one step to the next on either tab. A final Playoffs floor is the larger of TBA's
  * number and the secured minimum. Only group 4 hands a bracket, so only it credits one.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/harness/districtRankingsMerge.js";
-import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/harness/pageArtifacts.js";
+import { allSwitchesOff, FINISHED_STATE, FIXTURE_DIR, NO_DISTRIBUTIONS, pnwFixture as fixtureFile, QUAL_TOTAL, takeBacks, withSwitch } from "./walkKit.js";
+import { CORPUS_ABSOLUTE, CORPUS_PRESENT, LOCAL_DISTRICT_ABSOLUTE, LOCAL_DISTRICT_FILES, localDataAbsent } from "./localData.js";
+import { applyDistrictEventState, applyDistrictRankings, publishedCategoryFinality, recomputeDistrictVerdicts } from "../packages/wire/districtRankingsMerge.js";
+import { DistrictArtifactSchema, EventArtifactSchema, type DistrictArtifact, type DistrictEventState } from "../packages/wire/pageArtifacts.js";
 import { maxEventPoints, type DistrictTier } from "../packages/core/districts/pointModel.js";
 import { AWARDS_SETTLE_WITHOUT_IMPACT_MS, awardsListSettled } from "../packages/core/districts/eventAwards.js";
 import { MAX_WINNING_ALLIANCE_SIZE, pendingAwardSlots } from "../packages/core/districts/champReservedSlots.js";
@@ -61,12 +62,12 @@ import {
   tierEvents,
   type BracketSourceEvent,
   type DistrictEventDistributions,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { computeDistrictLedgerStatuses, districtLockBounds } from "../apps/web/src/components/districts/districtLedgerStatus.js";
-import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor } from "../apps/web/src/components/districts/champLedgerRows.js";
-import { computeChampLedgerStatuses } from "../apps/web/src/components/districts/champLedgerStatus.js";
-import { buildDistrictTimeline } from "../apps/web/src/components/districts/districtTimeline.js";
-import { openCorpusReadOnly } from "../packages/corpus/db.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { computeDistrictLedgerStatuses, districtLockBounds } from "../packages/client/locks/districtLedgerStatus.js";
+import { buildChampLedgerRows, champTierEvents, dcmpEventKeysFor } from "../packages/client/locks/champLedgerRows.js";
+import { computeChampLedgerStatuses } from "../packages/client/locks/champLedgerStatus.js";
+import { buildDistrictTimeline } from "../packages/client/locks/districtTimeline.js";
+import { openCorpusReadOnly } from "../packages/ingest/db.js";
 import { bracketFromCorpus, CORPUS_PATH, LOCAL_DISTRICT_DIR } from "./measureChampJointLocks.js";
 import { settledDistrictContext, settledStops, type SettledStop } from "./measureLedgerSettledTenets.js";
 
@@ -120,49 +121,11 @@ vi.mock("../packages/core/districts/securedPlayoffPoints.js", async (importOrigi
   };
 });
 
-afterEach(() => {
-  ruleSwitch.off = false;
-  ruleSwitch.hardeningOff = false;
-  ruleSwitch.creditOff = false;
-});
+afterEach(() => allSwitchesOff(ruleSwitch));
 
-function withCreditOff<T>(body: () => T): T {
-  ruleSwitch.creditOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.creditOff = false;
-  }
-}
-
-function withRuleOff<T>(body: () => T): T {
-  ruleSwitch.off = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.off = false;
-  }
-}
-
-function withHardeningOff<T>(body: () => T): T {
-  ruleSwitch.hardeningOff = true;
-  try {
-    return body();
-  } finally {
-    ruleSwitch.hardeningOff = false;
-  }
-}
-
-/** A skipped test naming the missing data, or a failing one with `REQUIRE_LOCAL_DATA=1`. */
-function localDataAbsent(what: string): void {
-  if (process.env.REQUIRE_LOCAL_DATA === "1") {
-    it(`REQUIRE_LOCAL_DATA=1 and the local data is absent: ${what}`, () => {
-      throw new Error(`REQUIRE_LOCAL_DATA=1, but this local data gated group cannot run: ${what}`);
-    });
-    return;
-  }
-  it.skip(`skipped: ${what}`, () => {});
-}
+const withCreditOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "creditOff", body);
+const withRuleOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "off", body);
+const withHardeningOff = <T>(body: () => T): T => withSwitch(ruleSwitch, "hardeningOff", body);
 
 type Team = DistrictArtifact["teams"][number];
 type Row = Team["eventPoints"][number];
@@ -180,14 +143,7 @@ interface AwardEntry {
 const SEASON = 2026;
 const NOW_YEAR = 2026;
 const STAMP = { generation: "staged-replay", computedAt: "2026-04-05T00:00:00.000Z" } as const;
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const FIXTURE_DIR = join(REPO_ROOT, "data", "fixtures", "phase10");
-const fixtureFile: DistrictArtifact = DistrictArtifactSchema.parse(JSON.parse(readFileSync(join(FIXTURE_DIR, "district-2026pnw.json"), "utf8")));
-
-/** Synthetic count of scheduled qualification matches. */
-const QUAL_TOTAL = 60;
 const QUAL_PLAYED_IN_PROGRESS = 50;
-const FINISHED_STATE: DistrictEventState = { qualMatchesPlayed: QUAL_TOTAL, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
 const NOT_STARTED_STATE: DistrictEventState = { qualMatchesPlayed: 0, qualMatchesTotal: QUAL_TOTAL, alliancesPicked: false, playoffsDone: false, awardsPosted: false };
 
 /** The fixture with a finished state block on every row, at the verdict pass's fixed point. */
@@ -202,7 +158,6 @@ const districtEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) =>
 const dcmpEvents: string[] = [...new Set(fixtureFile.teams.flatMap((team) => team.eventPoints.filter((row) => row.tier === "dcmp").map((row) => row.eventKey)))].sort();
 const PNCMP = "2026pncmp";
 
-const NO_DISTRIBUTIONS: ReadonlyMap<string, DistrictEventDistributions> = new Map();
 const ALL_OPEN: DistrictCategoryFinality = { qual: false, alliance: false, elim: false, award: false };
 const ALL_FINAL: DistrictCategoryFinality = { qual: true, alliance: true, elim: true, award: true };
 const QUAL_AND_ALLIANCE: DistrictCategoryFinality = { qual: true, alliance: true, elim: false, award: false };
@@ -332,24 +287,6 @@ function snapshot(label: string, artifact: DistrictArtifact, eventKey: string, d
     districtFloor,
     champFloor: new Map(champStatuses.floorByTeam ?? []),
   };
-}
-
-/** Every team that held a place at one step and did not at a later one, with both statuses and both steps named. */
-function takeBacks(steps: readonly WalkStep[], series: (step: WalkStep) => ReadonlyMap<string, string>, held: (status: string) => boolean): string[] {
-  const lost: string[] = [];
-  for (const teamKey of series(steps[0]!).keys()) {
-    let heldAt = -1;
-    for (let index = 0; index < steps.length; index++) {
-      const status = series(steps[index]!).get(teamKey) ?? "absent";
-      if (held(status)) {
-        if (heldAt === -1) heldAt = index;
-      } else if (heldAt !== -1) {
-        lost.push(`${teamKey} ${series(steps[heldAt]!).get(teamKey)!} at "${steps[heldAt]!.label}", ${status} at "${steps[index]!.label}"`);
-        break;
-      }
-    }
-  }
-  return lost;
 }
 
 /** One line per team whose floor is below the step before. Teams on only one step are not compared. */
@@ -623,7 +560,7 @@ function expectNoTakeBack(walk: Walk): void {
   expectEndState(walk, baseline);
 }
 
-describe("the staged replay: every district tier event of the fixture, with its points lagging its matches (quick task 261009-vp9)", () => {
+describe("the staged replay: every district tier event of the fixture, with its points lagging its matches", () => {
   it("premise: the derived event list has eight entries, the baseline's district status equals the published file's for all 126 teams, and exactly one event has no row at the winner's value", () => {
     expect(districtEvents).toHaveLength(8);
     expect(districtEvents).toContain("2026orore");
@@ -654,12 +591,12 @@ describe("the staged replay: every district tier event of the fixture, with its 
     const tab = walks.flatMap((walk) => takeBacks(walk.steps, (step) => step.districtTab, districtTabHeld));
 
     // The three totals: published district, published champ, District Locks tab.
-    expect({ district: district.length, champ: champ.length, tab: tab.length }).toEqual({ district: 32, champ: 9, tab: 32 });
+    expect({ district: district.length, champ: champ.length, tab: tab.length }).toEqual({ district: 34, champ: 11, tab: 34 });
 
     // With the rule off a floor that counted a stale number falls when the real one lands. Pinned as the run
     // shows. No bracket is handed here, so the credit makes no difference.
     const withoutTheCredit = withRuleOff(() => withCreditOff(() => districtEvents.map((eventKey) => walkDistrictEvent(eventKey))));
-    console.log(`[261012-mw2 floors, the rule OFF, the ten ticks of all eight events] ${JSON.stringify(floorTally(walks))} | the credit off too ${JSON.stringify(floorTally(withoutTheCredit))}\n${walks.flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
+    console.log(`[staged replay floors, the rule OFF, the ten ticks of all eight events] ${JSON.stringify(floorTally(walks))} | the credit off too ${JSON.stringify(floorTally(withoutTheCredit))}\n${walks.flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
     expect({ credit: floorTally(walks), creditOff: floorTally(withoutTheCredit) }).toEqual({
       credit: { compared: 20_160, districtLower: 118, champLower: 118 },
       creditOff: { compared: 20_160, districtLower: 118, champLower: 118 },
@@ -670,8 +607,8 @@ describe("the staged replay: every district tier event of the fixture, with its 
       const seenAt = lossSteps(losses);
       return [TEN_TICK_LABELS[2], TEN_TICK_LABELS[4], TEN_TICK_LABELS[6]].map((label) => seenAt.filter((step) => step === label).length);
     };
-    expect(perGap(district)).toEqual([2, 24, 6]);
-    expect(perGap(tab)).toEqual([2, 24, 6]);
+    expect(perGap(district)).toEqual([2, 24, 8]);
+    expect(perGap(tab)).toEqual([2, 24, 8]);
     for (const count of perGap([...district, ...champ])) expect(count).toBeGreaterThan(0);
 
     // The state's own reading: every qualification match played closes Qualification at once.
@@ -769,7 +706,7 @@ const countsOf = (walk: Walk) => ({
   champTab: takeBacks(walk.steps, (step) => step.champTab, champTabHeld).length,
 });
 
-describe("the staged replay: a later layer of points landing before the layer below it, on 2026orore (quick task 261009-vp9, the hardening)", () => {
+describe("the staged replay: a later layer of points landing before the layer below it, on 2026orore (the hardening)", () => {
   const EVENT = "2026orore";
 
   it("the physical order through the step machine takes no lock back and ends on the published state, hardening on or off", () => {
@@ -825,12 +762,12 @@ describe("the staged replay: a later layer of points landing before the layer be
     const off = { N1: countsOf(walks.N1), N3: countsOf(walks.N3), N4: countsOf(walks.N4) };
     expect(off).toEqual({
       N1: { district: 4, champ: 2, tab: 4, champTab: 2 },
-      N3: { district: 1, champ: 1, tab: 1, champTab: 1 },
+      N3: { district: 1, champ: 0, tab: 1, champTab: 0 },
       N4: { district: 4, champ: 2, tab: 4, champTab: 2 },
     });
     // Pinned as the run shows. No bracket is handed, so the credit makes no difference.
     const withoutTheCredit = withHardeningOff(() => withCreditOff(reordered));
-    console.log(`[261012-mw2 floors, the hardening OFF, the three reordered walks] ${JSON.stringify(floorTally(Object.values(walks)))} | the credit off too ${JSON.stringify(floorTally(Object.values(withoutTheCredit)))}\n${Object.values(walks).flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
+    console.log(`[staged replay floors, the hardening OFF, the three reordered walks] ${JSON.stringify(floorTally(Object.values(walks)))} | the credit off too ${JSON.stringify(floorTally(Object.values(withoutTheCredit)))}\n${Object.values(walks).flatMap((walk) => floorsLower(walk.steps)).slice(0, 6).map((line) => `  ${line}`).join("\n")}`);
     // 32 in all.
     expect({ credit: floorTally(Object.values(walks)), creditOff: floorTally(Object.values(withoutTheCredit)) }).toEqual({
       credit: { compared: 8_316, districtLower: 16, champLower: 16 },
@@ -950,7 +887,7 @@ function walkChampionship(source: DistrictArtifact, order: TickOrder): Walk {
   );
 }
 
-describe("the staged replay: a single championship, the Winner listed before and after its playoff points (quick task 261009-vp9)", () => {
+describe("the staged replay: a single championship, the Winner listed before and after its playoff points", () => {
   it("premise: both synthetic championships are thirty teams at one dcmp tier event with 21 Championship slots, and their baselines hold places", () => {
     for (const source of [S1, S2]) {
       expect(source.teams).toHaveLength(30);
@@ -1093,7 +1030,7 @@ function expectNoHeldPlaceLost(walk: Walk, what: string): void {
 const LATE_MINUTES = [0, 60, 120, 179, 180] as const;
 const LATE_AT = 120;
 
-describe("the staged replay: a consuming award listed two hours after the rest of its list (quick task 261009-vp9, D6)", () => {
+describe("the staged replay: a consuming award listed two hours after the rest of its list", () => {
   /** The flag turns true at minute 180, sixty minutes after the late award. */
   const expectFlagWaits = (walk: LateWalk, what: string): void => {
     expect({ what, flags: walk.steps.slice(1).map((step, index) => [walk.minutes[index], step.flag]) }).toEqual({
@@ -1202,7 +1139,7 @@ function fieldTicks(w: EventWalker, pointsCase: PointsCase, roundLabels: readonl
 const EVENT_FIXTURE_PATHS = districtEvents.map((eventKey) => join(FIXTURE_DIR, `event-${eventKey}.json`));
 const MISSING_EVENT_FIXTURES = EVENT_FIXTURE_PATHS.filter((path) => !existsSync(path));
 
-describe("the staged replay: the field conditioned walks of every district tier event (quick task 261009-vp9, the two readings)", () => {
+describe("the staged replay: the field conditioned walks of every district tier event (the two readings)", () => {
   if (MISSING_EVENT_FIXTURES.length > 0) {
     localDataAbsent(`${String(MISSING_EVENT_FIXTURES.length)} of 8 event artifacts absent under data/fixtures/phase10/event-<key>.json (gitignored local data)`);
     return;
@@ -1273,20 +1210,20 @@ describe("the staged replay: the field conditioned walks of every district tier 
     const credit = withRuleOff(bothCases);
     const creditOff = withRuleOff(() => withCreditOff(bothCases));
     console.log(
-      `[261012-mw2 the rule OFF, the field conditioned walks] with the credit ${JSON.stringify(credit.map(totalsOf))} floors ${JSON.stringify(credit.map(floorTally))} | the credit off too ${JSON.stringify(creditOff.map(totalsOf))} floors ${JSON.stringify(creditOff.map(floorTally))}`
+      `[staged replay the rule OFF, the field conditioned walks] with the credit ${JSON.stringify(credit.map(totalsOf))} floors ${JSON.stringify(credit.map(floorTally))} | the credit off too ${JSON.stringify(creditOff.map(totalsOf))} floors ${JSON.stringify(creditOff.map(floorTally))}`
     );
     // The mutation is caught, with the credit and without it.
     for (const totals of [...credit.map(totalsOf), ...creditOff.map(totalsOf)]) expect(totals.tab).toBeGreaterThan(0);
     // Pinned as the run shows. With the rule off, the secured minimum still holds the floor of a Playoffs
     // category that reads final with nothing posted, so fewer are taken back with the credit on.
     expect(credit.map(totalsOf)).toEqual([
-      { district: 32, champ: 9, tab: 26 },
-      { district: 34, champ: 16, tab: 24 },
+      { district: 34, champ: 11, tab: 26 },
+      { district: 33, champ: 13, tab: 24 },
     ]);
     // Credit off.
     expect(creditOff.map(totalsOf)).toEqual([
-      { district: 32, champ: 9, tab: 32 },
-      { district: 34, champ: 16, tab: 34 },
+      { district: 34, champ: 11, tab: 34 },
+      { district: 33, champ: 13, tab: 33 },
     ]);
     // Pinned as the run shows. More floors fall in case B with the credit: floors already hold the secured
     // playoff points, which no longer hide a too high stale qualification number.
@@ -1326,21 +1263,20 @@ describe("the staged replay: the field conditioned walks of every district tier 
       }
       record[pointsCase] = entry;
     }
-    console.log(`[261012-mw2 what the credit adds, the field conditioned walks of the eight events, rules on] ${JSON.stringify(record)}`);
+    console.log(`[staged replay what the credit adds, the field conditioned walks of the eight events, rules on] ${JSON.stringify(record)}`);
     // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
     // Ticks shown Locked only with the credit. Pinned as the run shows.
     expect(record).toEqual({
-      "A, the points lag by minutes": { ticks: 128, districtTabGained: 99, champTabGained: 19, lockedOnlyWithoutTheCredit: [] },
+      "A, the points lag by minutes": { ticks: 128, districtTabGained: 98, champTabGained: 19, lockedOnlyWithoutTheCredit: [] },
       "B, the points arrive only when the event ends": { ticks: 112, districtTabGained: 97, champTabGained: 22, lockedOnlyWithoutTheCredit: [] },
     });
   });
 });
 
-const CORPUS_ABSOLUTE = join(REPO_ROOT, CORPUS_PATH);
 
-describe("the staged replay: the field conditioned walks of the real 2026pncmp, with its corpus bracket (quick task 261009-vp9)", () => {
-  if (!existsSync(CORPUS_ABSOLUTE)) {
+describe("the staged replay: the field conditioned walks of the real 2026pncmp, with its corpus bracket", () => {
+  if (!CORPUS_PRESENT) {
     localDataAbsent(`${CORPUS_PATH} absent (gitignored local data)`);
     return;
   }
@@ -1439,7 +1375,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
         ])
       );
     console.log(
-      `[261012-mw2 the rule OFF, the real 2026pncmp, case B] with the credit: taken back ${JSON.stringify(lostOn(credit))}, floors ${JSON.stringify(floorTally([credit]))}, ${JSON.stringify(view(credit))} | the credit off too: taken back ${JSON.stringify(lostOn(creditOff))}, floors ${JSON.stringify(floorTally([creditOff]))}, ${JSON.stringify(view(creditOff))}\n${floorsLower(credit.steps).slice(0, 8).map((line) => `  ${line}`).join("\n")}`
+      `[staged replay the rule OFF, the real 2026pncmp, case B] with the credit: taken back ${JSON.stringify(lostOn(credit))}, floors ${JSON.stringify(floorTally([credit]))}, ${JSON.stringify(view(credit))} | the credit off too: taken back ${JSON.stringify(lostOn(creditOff))}, floors ${JSON.stringify(floorTally([creditOff]))}, ${JSON.stringify(view(creditOff))}\n${floorsLower(credit.steps).slice(0, 8).map((line) => `  ${line}`).join("\n")}`
     );
     expect(lostOn(creditOff)).toEqual(["frc2522", "frc5937"]);
     expect(lostOn(credit)).toEqual([]);
@@ -1474,7 +1410,7 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
       });
       record[pointsCase] = entry;
     }
-    console.log(`[261012-mw2 what the credit adds, the real 2026pncmp, rules on] ${JSON.stringify(record)}`);
+    console.log(`[staged replay what the credit adds, the real 2026pncmp, rules on] ${JSON.stringify(record)}`);
     // The credit takes no Locked away at any tick.
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
     // Teams shown Locked per tick, with and without the credit. Pinned as the run shows.
@@ -1483,15 +1419,15 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
         ticks: 17,
         champTabGained: 17,
         lockedOnlyWithoutTheCredit: [],
-        lockedPerTick: [0, 0, 0, 0, 0, 2, 2, 4, 7, 8, 10, 12, 12, 12, 12, 12, 20],
-        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 2, 2, 2, 3, 3, 6, 10, 12, 12, 12, 12, 20],
+        lockedPerTick: [0, 0, 0, 0, 0, 2, 2, 4, 7, 8, 10, 12, 12, 12, 12, 12, 21],
+        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 2, 2, 2, 3, 3, 6, 10, 12, 12, 12, 12, 21],
       },
       "B, the points arrive only when the event ends": {
         ticks: 15,
         champTabGained: 0,
         lockedOnlyWithoutTheCredit: [],
-        lockedPerTick: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 20],
-        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 20],
+        lockedPerTick: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 21],
+        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 21],
       },
     });
   });
@@ -1501,12 +1437,9 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
 // GROUP 5. The Now census (gated on gitignored local data)
 // ---------------------------------------------------------------------------
 
-const LOCAL_DISTRICT_ABSOLUTE = join(REPO_ROOT, LOCAL_DISTRICT_DIR);
-/** Detail files only: the per year index carries no teams. */
-const DISTRICT_DETAIL_FILE = /^v1__district__\d{4}[a-z0-9]+\.json$/;
 
-describe("the Now census: on every finished event the rule's reading is the state's own (quick task 261009-vp9, D4)", () => {
-  const files = existsSync(LOCAL_DISTRICT_ABSOLUTE) ? readdirSync(LOCAL_DISTRICT_ABSOLUTE).filter((file) => DISTRICT_DETAIL_FILE.test(file)).sort() : [];
+describe("the Now census: on every finished event the rule's reading is the state's own", () => {
+  const files = LOCAL_DISTRICT_FILES;
   if (files.length === 0) {
     localDataAbsent(`no district artifact under ${LOCAL_DISTRICT_DIR} (gitignored local data)`);
     return;

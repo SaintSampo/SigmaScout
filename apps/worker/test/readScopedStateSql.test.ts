@@ -1,7 +1,7 @@
 /**
- * Quick task 260822-wqt: a regression test against a REAL SQLite engine
+ * A regression test against a REAL SQLite engine
  * (`better-sqlite3`, D1's own underlying engine — the same dependency
- * `packages/corpus/db.ts` already uses), not the hand-rolled JS fakes the
+ * `packages/ingest/db.ts` already uses), not the hand-rolled JS fakes the
  * rest of this directory uses for `readScopedState`. This is deliberate: the
  * bug this test pins is a SQL operator-precedence defect in the query TEXT
  * itself (`AND` binds tighter than `OR` — `algorithm_id = ? AND (groups) OR
@@ -14,8 +14,7 @@
  * text can't catch a bug IN the SQL text. Only a real SQL engine, given the
  * real query string, can.
  *
- * Reproduced live (quick task 260822-wqt, Task 2's own deployment
- * verification): with `opr`/`epa` seeded and the then-premier algorithm
+ * Reproduced on the deployed Worker: with `opr`/`epa` seeded and the then-premier algorithm
  * cold-started (no league row of its own yet), the deployed Worker
  * deterministically deserialized OPR's league row as that algorithm's own,
  * throwing `TypeError: state.componentOrder is not iterable` in `predict()`

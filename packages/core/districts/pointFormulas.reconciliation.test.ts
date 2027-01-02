@@ -8,7 +8,7 @@
  */
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import {
   bracketDecisionKey,
   bracketDecisionsFromPlayedMatches,
@@ -783,7 +783,7 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
     expect(checked).toBeGreaterThanOrEqual(EXPECTED_PLAYOFF_CHECKED);
   });
 
-  it("pays a losing finalist the base second place value, never more, and every row at base 25 sits on the winning alliance (quick task 261009-tx8)", () => {
+  it("pays a losing finalist the base second place value, never more, and every row at base 25 sits on the winning alliance", () => {
     // The 2026 manual (11.1.3) pays 5 per Finals match won, which would let a
     // losing finalist that won one reach 25 (75 at DCMP). TBA does not pay that.
     // `PLAYOFF_PLACEMENT_MAX_POINTS` keeps 25 as a lock ceiling (the safe
@@ -866,8 +866,8 @@ describe("playoff bracket populations and the divisioned-dcmp fallback, across 2
       `[divisioned dcmp] parentEvents=${parentEvents} unresolvedAlliances=${unresolvedAlliances} proratedAlliances=${proratedAlliances}`
     );
 
-    expect(parentEvents, "the divisioned-dcmp parent population is not the 16 events Fact 2 measured").toBe(16);
-    expect(proratedAlliances, "a prorated alliance appeared at a divisioned-dcmp parent, which Fact 2 did not observe").toBe(0);
+    expect(parentEvents, "the divisioned-dcmp parent population is not the 16 events measured").toBe(16);
+    expect(proratedAlliances, "a prorated alliance appeared at a divisioned-dcmp parent, where none was observed").toBe(0);
     expect(unresolvedAlliances).toBe(7);
 
     // The measured and committed tables must carry the same alliance counts.

@@ -1,5 +1,5 @@
 /**
- * `measureChampCutoff.ts`' coverage (quick task 260927-6bf).
+ * `measureChampCutoff.ts`' coverage.
  *
  * THREE JOBS:
  *
@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import { CHAMP_CUTOFF_DEFAULT_SETTING } from "../packages/core/districts/hypotheticalDcmp.js";
 import {
   backtestDistrict,
@@ -29,7 +29,7 @@ import {
 
 const FINAL_STATE = { qualMatchesPlayed: 60, qualMatchesTotal: 60, alliancesPicked: true, playoffsDone: true, awardsPosted: true };
 
-/** The committed fixture predates `state`; stamp an all final block on every event row, as the 260926-37q harness did. */
+/** The committed fixture predates `state`; stamp an all final block on every event row. */
 function stampedFixture(): DistrictArtifact {
   const raw = JSON.parse(readFileSync("data/fixtures/phase10/district-2026pnw.json", "utf8")) as {
     teams: { eventPoints: Record<string, unknown>[]; remainingEvents: Record<string, unknown>[] }[];
@@ -177,7 +177,7 @@ describe("selectSetting", () => {
   });
 });
 
-describe("--dir (quick task 261014-qje)", () => {
+describe("--dir", () => {
   it("reads the district artifacts from the directory --dir names, and the default directory without it", () => {
     expect(districtDirFromArgv([])).toBe(LOCAL_DISTRICT_DIR);
     expect(districtDirFromArgv(["--check-history"])).toBe(LOCAL_DISTRICT_DIR);

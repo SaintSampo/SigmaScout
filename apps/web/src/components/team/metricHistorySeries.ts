@@ -1,6 +1,6 @@
-// Series maths for the metric history chart. No React or Recharts, so the eager tab can import it.
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import { SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/harness/sigmaScore.js";
+// Series maths for the metric history chart. No React, so the eager tab can import it.
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import { SIGMA_METRIC_KEY, usesSigmaScore } from "../../../../../packages/wire/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../../../packages/core/algorithms/types.js";
 
 /** Shared by the chart legend and the skeleton spacer to avoid layout shift. */
@@ -70,9 +70,8 @@ export function drawsSigmaBand(rows: readonly MetricHistoryRow[], algorithmId: s
 const Y_AXIS_TARGET_INTERVALS = 4;
 
 /**
- * Rounds both bounds out to a nice step and returns the ticks. Recharts starts
- * ticks at the domain minimum, so an arbitrary band edge would make every label
- * arbitrary. `toPrecision` and `+ 0` remove float noise and `-0`.
+ * Rounds both bounds out to a nice step and returns the ticks. Ticks counted from
+ * the raw domain minimum would make every label as arbitrary as the band edge. `toPrecision` and `+ 0` remove float noise and `-0`.
  */
 export function niceYAxis(min: number, max: number): { domain: [number, number]; ticks: number[] } {
   const raw = (max - min) / Y_AXIS_TARGET_INTERVALS;

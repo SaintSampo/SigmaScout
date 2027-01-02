@@ -1,7 +1,6 @@
 /**
- * Behavior coverage for `scripts/publishEpaComparison.ts` (quick task
- * 260908-n5o Task 2; revised same day to take one report file instead of
- * two — see the module's own header comment). Every test builds a small,
+ * Behavior coverage for `scripts/publishEpaComparison.ts`, which takes one
+ * report file (see the module's own header comment). Every test builds a small,
  * hand-built fixture report inline and calls `composeEpaComparisonArtifact`
  * directly — no `fs`, no network, no `putObject`. The missing-arm case is
  * the test that matters most: it asserts the specific named error class AND
@@ -11,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { composeEpaComparisonArtifact, MissingOfficialOnlyArmError } from "./publishEpaComparison.js";
-import { EpaComparisonArtifactSchema } from "../packages/harness/pageArtifacts.js";
+import { EpaComparisonArtifactSchema } from "../packages/wire/pageArtifacts.js";
 import type { EpaVsStatboticsReport, SeasonReportEntry } from "./epaVsStatbotics.js";
 
 function buildSeasonEntry(season: number, overrides: Partial<SeasonReportEntry> = {}): SeasonReportEntry {

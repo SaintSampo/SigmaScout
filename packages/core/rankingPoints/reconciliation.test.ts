@@ -14,7 +14,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { eventTierFor, type EventTier } from "./constants.js";
 import { RP_REGISTERED_SEASONS, rpRuleModuleForSeason } from "./rules.js";
 
@@ -246,7 +246,7 @@ describe.each(RP_REGISTERED_SEASONS)("season %i RP reconciliation", (year) => {
  * skipped (a single boundary is not well-defined). A tier with no boundary matches is
  * logged explicitly rather than silently passing.
  */
-describe("exact-boundary behaviour (>= semantics, must_haves backstop)", () => {
+describe("exact-boundary behaviour (>= semantics)", () => {
   if (!CORPUS_AVAILABLE) {
     it.skip(`skipped: ${CORPUS_PATH} not found`, () => {});
     return;

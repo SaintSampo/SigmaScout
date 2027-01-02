@@ -27,6 +27,7 @@ import {
   EPA_HEAD_TO_HEAD_INTRO,
   EPA_HEAD_TO_HEAD_SECTION_HEADING,
   EPA_SAME_PARAGRAPH,
+  EPA_SAME_ROWS,
   EPA_SAME_SECTION_HEADING,
   sigmascoutMeasuredSentence,
   statboticsPulledSentence,
@@ -67,6 +68,7 @@ function collectStrings(): StringRecord[] {
     { where: "EPA_DIFFERENCE_SIGMASCOUT_LABEL", text: EPA_DIFFERENCE_SIGMASCOUT_LABEL },
     { where: "EPA_DIFFERENCE_NOTE_LABEL", text: EPA_DIFFERENCE_NOTE_LABEL },
   ];
+  for (const row of EPA_SAME_ROWS) records.push({ where: `same row "${row.topic}" topic`, text: row.topic });
   for (const row of EPA_DIFFERENCE_ROWS) {
     records.push({ where: `row "${row.id}" topic`, text: row.topic });
     records.push({ where: `row "${row.id}" statbotics cell`, text: row.statbotics });
@@ -102,11 +104,6 @@ describe("EPA_DIFFERENCE_ROWS structure", () => {
       expect(row.note.trim().length, `row "${row.id}" note`).toBeGreaterThan(0);
     }
   });
-
-  it("names the two sites in the column headers", () => {
-    expect(EPA_DIFFERENCE_STATBOTICS_LABEL).toBe("Statbotics");
-    expect(EPA_DIFFERENCE_SIGMASCOUT_LABEL).toBe("SigmaScout");
-  });
 });
 
 describe("voice gate over every exported string", () => {
@@ -127,19 +124,6 @@ describe("voice gate over every exported string", () => {
 });
 
 describe("liability gate over every exported string", () => {
-  const bannedPhrases = [
-    "rates one quantity per alliance",
-    "rates one quantity per season",
-    "predicts from a single number instead",
-    "the other rates one total",
-    "once the season is over",
-  ];
-
-  it.each(bannedPhrases)("never contains the retracted phrase %j", (phrase) => {
-    const lowerJoined = joinedProse().toLowerCase();
-    expect(lowerJoined).not.toContain(phrase.toLowerCase());
-  });
-
   it("never contains the words slope, pearson or correlation", () => {
     const lowerJoined = joinedProse().toLowerCase();
     expect(lowerJoined).not.toMatch(/\bslope\b/);

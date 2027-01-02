@@ -1,7 +1,7 @@
 /**
  * `categoryCorroboration.ts`: a category's NUMBER reads final only when the
  * event's state says the stage is over AND the points that prove it are in the
- * district artifact's rows (quick task 261009-vp9).
+ * district artifact's rows.
  *
  * Pure and synthetic. The rule is four booleans read against three presence
  * facts, so every case here is a state block and a presence object, and the

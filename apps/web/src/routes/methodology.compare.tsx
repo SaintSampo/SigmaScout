@@ -11,7 +11,7 @@ import { CompLevelSwitcher, DEFAULT_COMP_LEVEL_VIEW } from "../components/compar
 import { MethodologyNote } from "../components/compare/MethodologyNote.js";
 import { COMPARE_LEAD, COMPARE_LEAD_TESTID, COMPARE_PAGE_TITLE } from "../components/compare/compareCopy.js";
 import { CalibrationSection } from "../components/compare/CalibrationSection.js";
-import type { CompareArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { CompareArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The accuracy comparison page. It ignores `year` and `algorithm`: the seasons

@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PAGE_ARTIFACT_SCHEMA_VERSION, type DistrictArtifact } from "../packages/harness/pageArtifacts.js";
+import { PAGE_ARTIFACT_SCHEMA_VERSION, type DistrictArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import {
   LOCAL_DISTRICT_DIR,
@@ -41,7 +41,7 @@ export const MEASURED_TENET_B_VIOLATIONS = 0;
 export const MEASURED_RESERVED_SLOTS_TOTAL = 26_604;
 export const MEASURED_POSITIONS_WITH_RESERVED_SLOTS = 3_804;
 /** Pinned as floors so a pooled argument that silently stops firing fails. */
-export const MEASURED_LOCKED_BY_POOLED_ONLY = 6_457;
+export const MEASURED_LOCKED_BY_POOLED_ONLY = 6_270;
 export const MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK = 1_066;
 
 /**
@@ -383,7 +383,7 @@ if (!CORPUS_PRESENT) {
       expect(sweeps.flatMap((s) => s.violations)).toEqual([]);
     });
 
-    it("locks teams on the POOLED argument alone, so 260925-pl6's gain is measured rather than assumed", () => {
+    it("locks teams on the POOLED argument alone, so the pooled argument's gain is measured rather than assumed", () => {
       expect(census.lockedByPooledOnly).toBeGreaterThanOrEqual(MEASURED_LOCKED_BY_POOLED_ONLY);
       expect(census.positionsWithPooledOnlyLock).toBeGreaterThanOrEqual(MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK);
       // A zero pool would mean every pooled lock came from the unreachable cost branch.

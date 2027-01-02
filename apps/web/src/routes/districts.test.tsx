@@ -1,7 +1,5 @@
 /**
- * Route-level coverage for `/districts` — the Locks page (quick task
- * 260905-lic Task 3; narrowed to the two locks tabs 2026-09-10, when the
- * Insights and Breakdown tabs were removed).
+ * Route-level coverage for `/districts` — the Locks page and its two locks tabs.
  *
  * Builds a small, SELF-CONTAINED route tree the same way
  * `routes/event.$eventKey.test.tsx` does — `Route.update({...})` mirrors
@@ -212,10 +210,10 @@ describe("/districts route", () => {
     const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);
     expect(chipLocked).toBe(2);
-    await waitFor(() => expect(screen.getByTestId("district-locks-tab-count").textContent).toBe(`${chipLocked} of 54 slots called`));
+    await waitFor(() => expect(screen.getByTestId("district-locks-tab-count").textContent).toBe(`${chipLocked} of 54 places locked`));
     // The Champ Locks ledger never mounted, so its count is the published
     // verdicts' own: one `locked` team of 19 slots.
-    expect(screen.getByTestId("champ-locks-tab-count").textContent).toBe("1 of 19 slots called");
+    expect(screen.getByTestId("champ-locks-tab-count").textContent).toBe("1 of 19 places locked");
     const tabs = screen.getAllByRole("tab");
     expect(within(tabs[0]!).getByTestId("district-locks-tab-count")).toBeDefined();
     expect(within(tabs[1]!).getByTestId("champ-locks-tab-count")).toBeDefined();
@@ -242,7 +240,7 @@ describe("/districts route", () => {
     // `lockedAward`. The champ count is the mounted champ ledger's own chip.
     renderDistrictsRoute("/districts?algorithm=spr&district=2026fnc&tab=champ-locks");
 
-    expect((await screen.findByTestId("district-locks-tab-count")).textContent).toBe("2 of 54 slots called");
+    expect((await screen.findByTestId("district-locks-tab-count")).textContent).toBe("2 of 54 places locked");
     // The Locked in count above the table is the number the tab prints.
     const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);
@@ -298,10 +296,10 @@ describe("/districts route", () => {
     expect(screen.getByTestId("road-to-district-champs-panel").hasAttribute("hidden")).toBe(false);
   });
 
-  // Phase 10 review, WR-10: `?district=` used to be an unchecked `z.string()`
-  // that flowed into `districtDetailKey` and then into a fetch URL PATH
-  // SEGMENT, unencoded, while the Worker validated the very same value with
-  // `DISTRICT_KEY_PATTERN` before it could become an R2 key.
+  // `?district=` flows into `districtDetailKey` and then into a fetch URL PATH
+  // SEGMENT, unencoded, so it is checked against the same
+  // `DISTRICT_KEY_PATTERN` the Worker validates it with before it can become
+  // an R2 key.
   it("a malformed ?district= resolves to no selection, and fires no detail fetch at all", async () => {
     const fetchSpy = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);

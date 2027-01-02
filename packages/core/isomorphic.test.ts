@@ -1,11 +1,9 @@
 /**
- * Architectural fitness test (ARCHITECTURE.md Pattern 1, Anti-Pattern 2):
- * `packages/core` must stay importable unchanged by the Phase 4 Cloudflare
+ * Architectural fitness test:
+ * `packages/core` must stay importable unchanged by the Cloudflare
  * Worker. This test enumerates every non-test source file under
  * packages/core and fails if any of them imports a Node built-in module or
- * `better-sqlite3` — the constraint is invisible until Phase 4, at which
- * point a violation is a rewrite rather than a fix. Assert it now, while
- * compliance is free.
+ * `better-sqlite3`, neither of which the Worker runtime has.
  *
  * This test file itself uses `node:fs`/`node:path`/`node:url` — that's
  * fine, it never ships to the Worker (test files are excluded from the

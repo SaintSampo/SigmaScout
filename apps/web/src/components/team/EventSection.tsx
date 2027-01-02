@@ -9,13 +9,15 @@ import { formatEventDate } from "../../lib/eventDates.js";
 import { METRIC_GROUPS } from "../../lib/metricGroups.js";
 import { metricKeysFor, TOTAL_KEY } from "../../lib/metricKeys.js";
 import { resolveMetricTier, type Tier } from "../../lib/tiers.js";
+import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
+import { BonusKey } from "./BonusRpDots.js";
 import { MatchCard } from "./MatchCard.js";
 import { MatchTable } from "./MatchTable.js";
 import type { AxisDomain, TeamSeasonEvent } from "./matchAxis.js";
-import type { MetricHistoryRow } from "../../../../../packages/harness/metricHistorySchema.js";
-import type { SeasonTierCuts } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { MetricHistoryRow } from "../../../../../packages/wire/metricHistorySchema.js";
+import type { SeasonTierCuts } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 export interface EventSectionProps {
   event: TeamSeasonEvent;
@@ -103,6 +105,13 @@ export function EventSection({ event, domain, teamKey, algorithmId, season, metr
       {/* Closed events render no rows, which keeps a long season light. */}
       {open && (
         <div id={panelId}>
+          {/* A phone card shows earned dots once played and likely dots before. */}
+          <BonusKey
+            season={season}
+            actual={event.matches.some((match) => isBonusRpCompLevel(match.compLevel) && match.actualWinner !== undefined)}
+            predicted={event.matches.some((match) => isBonusRpCompLevel(match.compLevel) && match.actualWinner === undefined)}
+            className="border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)] md:hidden"
+          />
           <ul className="md:hidden">
             {event.matches.map((match) => (
               <MatchCard key={match.matchKey} match={match} domain={domain} teamKey={teamKey} season={season} algorithm={algorithmId} />

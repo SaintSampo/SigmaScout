@@ -1,14 +1,22 @@
 /**
  * One command re-baseline: ingest, Worker deploy, publish, D1 seed, verify, prune.
  *
+ * The Worker loads the seed itself within a minute or two of the publish (`seedLoader.ts`), so
+ * the seed step only waits for it. `--manual-seed` applies the SQL files with wrangler instead,
+ * for a Worker that did not load it.
+ *
  *   pnpm rebaseline                  (the whole chain, current season)
  *   pnpm rebaseline --year 2026
  *   pnpm rebaseline --skip-ingest --skip-deploy
  *   pnpm rebaseline --from seed      (resume: ingest | deploy | publish | seed | verify | prune)
  *
+ * It refuses to start a publish while an event is live or about to be, or from a tree that is
+ * not clean at a pushed commit (`packages/harness/publishGuard.ts`). `--allow-live-event`
+ * and `--allow-unpushed` override, for an emergency only.
+ *
  * The Worker deploys before the publish: a new manifest can carry things an older
  * Worker does not understand, while a newer Worker on an older seed only refuses
- * to fold until the seed lands. See docs/worker-operations.md "Re-baselining".
+ * to fold until the seed lands. See docs/worker-operations.md "Rebaseline / republish".
  *
  * A failed step stops the chain and prints the `--from` flag that resumes it. A
  * failed prune does not: `pruneR2Generations.ts` refuses generations written in
@@ -21,6 +29,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { assertSafeToPublish } from "../packages/harness/publishGuard.js";
+import { SEED_STATUS_KEY, type SeedStatus } from "../packages/wire/seedBundle.js";
 
 const STEPS = ["ingest", "deploy", "publish", "seed", "verify", "prune"] as const;
 type Step = (typeof STEPS)[number];
@@ -33,7 +43,7 @@ const SEED_DIR = "reports/publish";
 const SEED_FILES = ["seed-opr.sql", "seed-epa.sql", "seed-spr.sql", "seed-cursors.sql"] as const;
 /** The pre-publish manifest is parked here so a later `--from prune` knows what was superseded. */
 const SUPERSEDED_PATH = resolve(REPO_ROOT, SEED_DIR, "rebaseline-superseded.json");
-const INGEST_PASSES = ["", "--rankings-only", "--alliances-only", "--event-teams-only", "--awards-only"] as const;
+export const INGEST_PASSES = ["", "--rankings-only", "--alliances-only", "--event-teams-only", "--awards-only"] as const;
 
 interface ManifestAlgorithm {
   readonly id: string;
@@ -88,6 +98,31 @@ export function seedCommand(file: string, repoRoot: string = REPO_ROOT): { reado
     command: `npx wrangler d1 execute ${D1_DATABASE} --remote --env-file "${envFile}" --file "${seedFile}"`,
     cwd: resolve(repoRoot, "apps/worker"),
   };
+}
+
+/** How long the seed step waits for the Worker to report the new generation loaded. */
+const SEED_WAIT_MS = 15 * 60 * 1000;
+const SEED_POLL_MS = 15_000;
+
+/** Waits for the Worker's own load of the live generation. */
+async function awaitWorkerSeed(): Promise<void> {
+  const { generation } = await fetchManifest();
+  const deadline = Date.now() + SEED_WAIT_MS;
+  console.log(`\n[rebaseline:seed] waiting for the Worker to load generation ${generation}`);
+  for (;;) {
+    const response = await fetch(`${ARTIFACT_ORIGIN}/${SEED_STATUS_KEY}`, { cache: "no-store" });
+    if (response.ok) {
+      const status = (await response.json()) as SeedStatus;
+      if (status.generation === generation) {
+        console.log(`[rebaseline:seed] the Worker loaded ${status.rows} rows at ${status.loadedAt}`);
+        return;
+      }
+    }
+    if (Date.now() >= deadline) {
+      throw new StepFailure("seed", `the Worker has not loaded generation ${generation} after ${SEED_WAIT_MS / 60_000} minutes. Look for seed-load-failed in wrangler tail, or seed by hand: pnpm rebaseline --from seed --manual-seed`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, SEED_POLL_MS));
+  }
 }
 
 function seed(): void {
@@ -155,6 +190,9 @@ async function main(): Promise<void> {
       "skip-ingest": { type: "boolean", default: false },
       "skip-deploy": { type: "boolean", default: false },
       "skip-prune": { type: "boolean", default: false },
+      "manual-seed": { type: "boolean", default: false },
+      "allow-live-event": { type: "boolean", default: false },
+      "allow-unpushed": { type: "boolean", default: false },
     },
   });
   const year = values.year === undefined ? new Date().getUTCFullYear() : Number(values.year);
@@ -168,8 +206,11 @@ async function main(): Promise<void> {
   if (values["skip-prune"]) skipped.add("prune");
   const wants = (step: Step): boolean => !skipped.has(step);
 
+  const overrides = [values["allow-live-event"] ? "--allow-live-event" : "", values["allow-unpushed"] ? "--allow-unpushed" : ""].filter((flag) => flag !== "");
   let before: AlgorithmsManifest | undefined;
   if (wants("publish")) {
+    // Checked here as well as in the publisher, so a refusal comes before the ingest and the deploy.
+    await assertSafeToPublish({ allowLiveEvent: values["allow-live-event"], allowUnpushed: values["allow-unpushed"] });
     // Prune first: what the last run could not prune (one hour guard) is old enough
     // by now, so no cleanup is ever left to a person.
     if (wants("prune")) await prune();
@@ -181,8 +222,11 @@ async function main(): Promise<void> {
 
   if (wants("ingest")) ingest(year);
   if (wants("deploy")) run("deploy", "npx wrangler deploy", resolve(REPO_ROOT, "apps/worker"));
-  if (wants("publish")) run("publish", "pnpm publish:seasons");
-  if (wants("seed")) seed();
+  if (wants("publish")) run("publish", ["pnpm publish:seasons", ...overrides].join(" "));
+  if (wants("seed")) {
+    if (values["manual-seed"]) seed();
+    else await awaitWorkerSeed();
+  }
   if (wants("verify")) await verify(before);
   if (wants("prune")) await prune();
 

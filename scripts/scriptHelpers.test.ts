@@ -1,7 +1,5 @@
 /**
- * Unit tests for `scriptHelpers.ts`. Both describe blocks were copied verbatim
- * by quick task 260913-it4 from the tests of the script these helpers were
- * relocated from.
+ * Unit tests for `scriptHelpers.ts`.
  *
  * What is tested here is what could be silently wrong in a way no console
  * output would reveal: a bucketer that drops rows, or a season parser that

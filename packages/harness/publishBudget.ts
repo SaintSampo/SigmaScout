@@ -4,7 +4,7 @@
  * until the doc agrees.
  */
 import { join } from "node:path";
-import type { PageKind } from "./pageArtifacts.js";
+import type { PageKind } from "../wire/pageArtifacts.js";
 
 export const PUBLISH_BUDGET_DOC_PATH = join("docs", "publish-budget.md");
 
@@ -151,7 +151,7 @@ export class DistrictBudgetExceededError extends Error {
 }
 
 /**
- * Throws above `ceiling`; exactly at it passes. `scripts/publishDistricts.ts` calls it before upload.
+ * Throws above `ceiling`; exactly at it passes. `packages/harness/publishDistricts.ts` calls it before upload.
  */
 export function assertWithinDistrictBudget(key: string, bytes: number, ceiling: number): void {
   if (bytes > ceiling) throw new DistrictBudgetExceededError(key, bytes, ceiling);

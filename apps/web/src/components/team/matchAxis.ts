@@ -1,4 +1,4 @@
-import type { TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /** Shared score axis and row geometry for the team page match tables. Every mark position derives from here. */
 

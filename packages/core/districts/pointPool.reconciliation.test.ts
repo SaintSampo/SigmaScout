@@ -31,7 +31,7 @@
  */
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly } from "../../corpus/db.js";
+import { openCorpusReadOnly } from "../../ingest/db.js";
 import { PLAYOFF_POOL, SELECTION_POOL, awardPool, qualificationPool } from "./pointPool.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
@@ -51,7 +51,7 @@ const MEASURED_DISTRICT_TIER_EVENTS = 951;
 /**
  * The highest award, selection and playoff totals ever handed out at one district event.
  *
- * THE PLAYOFF POOL IS NOT THE THIRD OF THESE PLUS A MARGIN ANY MORE. Since quick task 261013-lve it is the most TBA's
+ * THE PLAYOFF POOL IS NOT THE THIRD OF THESE PLUS A MARGIN. It is the most TBA's
  * playoff pay rule can pay one event, 216, proven (`pointPool.ts`). The 212 stays here as what has been SEEN, so a
  * higher total shows in a failure message. A total of 213 to 216 would be a pin to read again and not a broken
  * pool; a total above 216 would be a broken pool.
@@ -154,7 +154,7 @@ if (!CORPUS_AVAILABLE) {
       const over = events.filter(([, totals]) => totals.elim > PLAYOFF_POOL).map(([key, totals]) => `${key}: ${String(totals.elim)}`);
       expect(over).toEqual([]);
       expect(Math.max(...events.map(([, totals]) => totals.elim))).toBe(MEASURED_MAX_PLAYOFF_TOTAL);
-      // The pool is proven from the pay rule (quick task 261013-lve), so it is above anything seen.
+      // The pool is proven from the pay rule, so it is above anything seen.
       expect(PLAYOFF_POOL).toBeGreaterThan(MEASURED_MAX_PLAYOFF_TOTAL);
       // The totals by value, for the record. 210 is the placement table times three; every point above it is a
       // share rounded up for an alliance that fielded a fourth robot.

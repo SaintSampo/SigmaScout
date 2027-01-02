@@ -6,7 +6,7 @@
  * team learned from the result. Never fall back to season values: they are from
  * a different moment.
  */
-import type { TeamSeasonArtifact } from "../../../../packages/harness/pageArtifacts.js";
+import type { TeamSeasonArtifact } from "../../../../packages/wire/pageArtifacts.js";
 
 type MetricHistoryRows = TeamSeasonArtifact["metricHistory"];
 type MetricHistoryRowMetrics = MetricHistoryRows[number]["metrics"];

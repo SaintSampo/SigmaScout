@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSimulationAsOfWorker, createSimulationWorker } from "../../workers/createSimulationWorker.js";
-import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../../workers/simulationProtocol.js";
-import type { SimulationOutboundMessage, SimulationRequest } from "../../workers/simulationProtocol.js";
-import type { SimulationAsOfBlock, SimulationAsOfRequest } from "../../workers/simulationAsOfJob.js";
+import { DEFAULT_SIMULATION_SEED, SIMULATION_DRAWS } from "../../../../../packages/client/simulation/simulationProtocol.js";
+import type { SimulationOutboundMessage, SimulationRequest } from "../../../../../packages/client/simulation/simulationProtocol.js";
+import type { SimulationAsOfBlock, SimulationAsOfRequest } from "../../../../../packages/client/simulation/simulationAsOfJob.js";
 import type { SimMatchInput, SimResult, SimTeamBaseline } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
 
 /**

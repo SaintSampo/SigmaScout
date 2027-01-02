@@ -3,16 +3,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MetricValue } from "@/components/MetricValue";
 import { TotalSigmaValue, totalColumnHeader } from "@/components/TotalSigmaValue";
 import { cn } from "@/lib/utils";
-import { Link } from "@tanstack/react-router";
+import { Surface } from "@/components/kit/Surface";
+import { TeamLink, teamLabel, teamNickname } from "@/components/team/TeamLink";
+import { useIsMobile } from "@/lib/breakpoints";
+import { formatRating, formatRatingNumber } from "@/lib/formatRating";
 import { METRIC_GROUPS } from "../../lib/metricGroups.js";
 import { TOTAL_KEY } from "../../lib/metricKeys.js";
 import { metricDisplayLabel } from "../../lib/metricLabels.js";
 import { resolveMetricTier } from "../../lib/tiers.js";
-import { teamNumberFromKey } from "../../lib/teamKey.js";
 import type { PreMatchBasis, PreMatchMetrics } from "../../lib/preMatchMetrics.js";
-import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import { SIGMA_METRIC_KEY } from "../../../../../packages/harness/sigmaScore.js";
+import type { SeasonTierCuts, TeamSeasonArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
 
 /** The match page's six robot grid. No fetching: the route builds `byTeamKey`. */
 export interface MatchRobotRecord {
@@ -45,18 +47,9 @@ const PER_CARD_BASIS_NOTE: Readonly<Record<PreMatchBasis, string>> = {
 
 const NO_PRE_MATCH_METRICS_NOTE = "No pre-match metrics for this team.";
 
-/** The team number, or the raw key if it is not `frc{number}`. */
-function robotNumberLabel(teamKey: string): string {
-  try {
-    return `${teamNumberFromKey(teamKey)}`;
-  } catch {
-    return teamKey;
-  }
-}
-
-function robotNickname(artifact: MatchRobotRecord["artifact"], numberLabel: string): string {
-  if (artifact === undefined || artifact.nickname === "") return `Team ${numberLabel}`;
-  return artifact.nickname;
+/** A second robot with no name reads "Second robot", as it does on a phone. */
+function robotNickname(teamKey: string, artifact: MatchRobotRecord["artifact"], numberLabel: string): string {
+  return teamNickname(teamKey, artifact?.nickname) || `Team ${numberLabel}`;
 }
 
 interface MetricCellSpec {
@@ -145,11 +138,11 @@ function RobotCard({
   showPerCardBasisNote: boolean;
   tierCuts: SeasonTierCuts | undefined;
 }) {
-  const numberLabel = robotNumberLabel(teamKey);
-  const nickname = robotNickname(record.artifact, numberLabel);
+  const numberLabel = teamLabel(teamKey);
+  const nickname = robotNickname(teamKey, record.artifact, numberLabel);
 
   return (
-    <div data-testid={`robot-card-${teamKey}`} className={cn("data-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]")}>
+    <Surface data-testid={`robot-card-${teamKey}`} className="flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]">
       <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
         {/* Radix swaps to `AvatarFallback` if the image fails to load. */}
         <Avatar className="size-16 shrink-0 rounded-[var(--radius)] after:rounded-[var(--radius)]">
@@ -163,14 +156,7 @@ function RobotCard({
           />
         </Avatar>
         <div className="flex min-w-0 flex-col">
-          <Link
-            to="/team/$teamNumber"
-            params={{ teamNumber: numberLabel }}
-            search={{ year: season, algorithm, tab: "overview" }}
-            className={cn("numeric-cell text-role-body hover:underline", side === "red" ? "text-[var(--alliance-red)]" : "text-[var(--alliance-blue)]")}
-          >
-            {numberLabel}
-          </Link>
+          <TeamLink teamKey={teamKey} season={season} algorithm={algorithm} className={cn("numeric-cell text-role-body hover:underline", side === "red" ? "text-[var(--alliance-red)]" : "text-[var(--alliance-blue)]")} />
           <span title={nickname} className="text-role-label min-w-0 truncate text-[var(--color-text-muted)]">
             {nickname}
           </span>
@@ -180,7 +166,46 @@ function RobotCard({
         <span className="text-role-label text-[var(--color-text-muted)]">{PER_CARD_BASIS_NOTE[record.preMatch.basis]}</span>
       )}
       <RobotMetricCells preMatch={record.preMatch} isPending={record.isPending} algorithm={algorithm} tierCuts={tierCuts} />
-    </div>
+    </Surface>
+  );
+}
+
+/**
+ * One robot as a phone row: who it is, its rating, and the parts under the
+ * name. The whole row opens the team.
+ */
+function RobotRow({ teamKey, record, season, algorithm, showPerCardBasisNote, tierCuts }: { teamKey: string; record: MatchRobotRecord; season: number; algorithm: PublishedAlgorithmId; showPerCardBasisNote: boolean; tierCuts: SeasonTierCuts | undefined }) {
+  const numberLabel = teamLabel(teamKey);
+  const metrics = record.preMatch?.metrics;
+  const total = metrics?.[TOTAL_KEY];
+  const parts = METRIC_GROUPS.filter((group) => metrics?.[group.metricKey] !== undefined).map((group) => `${group.label} ${formatRatingNumber(metrics![group.metricKey]!.value)}`);
+  return (
+    <TeamLink
+      teamKey={teamKey}
+      season={season}
+      algorithm={algorithm}
+      className="grid min-h-[64px] grid-cols-[44px_minmax(0,1fr)_auto] content-center items-center gap-x-[var(--spacing-sm)] gap-y-0.5 border-t border-[var(--color-border)] px-[var(--spacing-md)] py-[var(--spacing-sm)]"
+    >
+      <Avatar data-testid={`robot-card-${teamKey}`} className="row-span-2 size-11 rounded-[var(--radius)] after:rounded-[var(--radius)]">
+        {record.artifact?.robotImageUrl !== undefined && <AvatarImage src={record.artifact.robotImageUrl} alt="" className="rounded-[var(--radius)]" />}
+        <AvatarFallback className="rounded-[var(--radius)] bg-[var(--color-bg-inset)]" />
+      </Avatar>
+      <span className="truncate">
+        <span className="font-semibold tabular-nums">{numberLabel}</span> <span className="text-[var(--color-text-muted)]">{teamNickname(teamKey, record.artifact?.nickname)}</span>
+      </span>
+      {record.isPending ? (
+        <Skeleton className="h-6 w-16" />
+      ) : total !== undefined ? (
+        <span className={`metric-tier metric-tier--${resolveMetricTier(total, TOTAL_KEY, tierCuts) ?? "common"} min-w-0! font-semibold whitespace-nowrap`}>{formatRating(total.value, metrics?.[SIGMA_METRIC_KEY]?.value)}</span>
+      ) : (
+        <span />
+      )}
+      {/* Under the name and the rating, so the three parts get the full width. */}
+      <span className="text-role-small col-span-2 col-start-2 text-[var(--color-text-muted)] tabular-nums">
+          {record.isPending ? "\u00a0" : record.preMatch === undefined ? "No rating before this match" : parts.join(" · ")}
+          {showPerCardBasisNote && record.preMatch !== undefined && ` · ${PER_CARD_BASIS_NOTE[record.preMatch.basis]}`}
+      </span>
+    </TeamLink>
   );
 }
 
@@ -194,6 +219,30 @@ export function MatchRobotGrid({ redTeams, blueTeams, byTeamKey, season, algorit
   // One shared note when all cards agree; otherwise each card states its own.
   const combinedBasis = uniqueBases.size === 1 ? [...uniqueBases][0] : undefined;
   const basesDisagree = uniqueBases.size > 1;
+  const isMobile = useIsMobile();
+
+  if (isMobile) {
+    return (
+      <div className="flex flex-col gap-[var(--spacing-md)]">
+        {([["red", "Red alliance", redTeams], ["blue", "Blue alliance", blueTeams]] as const).map(([side, title, teams]) => (
+          <Surface key={side} className="overflow-hidden">
+            <h2 className="text-role-body flex items-center gap-[var(--spacing-sm)] bg-[var(--color-bg-inset)] px-[var(--spacing-md)] py-[var(--spacing-sm)] font-semibold">
+              <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: `var(--alliance-${side})` }} />
+              {title}
+            </h2>
+            {teams.map((teamKey) => (
+              <RobotRow key={teamKey} teamKey={teamKey} record={byTeamKey[teamKey] ?? { isPending: false }} season={season} algorithm={algorithm} showPerCardBasisNote={basesDisagree} tierCuts={tierCuts} />
+            ))}
+          </Surface>
+        ))}
+        {combinedBasis !== undefined && (
+          <p data-testid="match-robot-grid-as-of" className="text-role-label text-[var(--color-text-muted)]">
+            {COMBINED_BASIS_NOTE[combinedBasis]}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-[var(--spacing-md)]">

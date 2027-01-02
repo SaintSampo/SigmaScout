@@ -1,307 +1,36 @@
 /**
  * PHASE B's R2 WRITE SET, end to end through the REAL `runTick`.
  *
- * WHAT THIS FILE WAS. It was `scheduled.liveRows.test.ts` (quick task
- * 260918-16t, itself `scheduled.sidecar.test.ts` retargeted), and its subject was
- * the ephemeral `live` block the tick spliced into the event artifact so the
- * browser could overlay a team page. Quick task 260923-3w6 deleted that block
- * along with its whole reason: the tick writes the team artifact itself again.
- * The eight cases that were about the block's contents, its accumulation, its
- * drift guard and its scrub are deleted with it; each deletion is recorded in
- * place rather than left as a gap.
- *
- * WHAT IT IS NOW, and why it still earns a file. Only a DRIVEN tick can settle
+ * WHY IT EARNS A FILE. Only a DRIVEN tick can settle
  * the shape of Phase B's write set:
  *  - one team-artifact read and one write per touched team per algorithm;
  *  - EXACTLY TWO R2 calls per algorithm-EVENT — the event artifact, read then
  *    written — and nothing under any other per-event key, asserted by equality so
  *    a third per-event object fails by name;
- *  - nothing at all under the deleted live-object prefix;
  *  - `runGlobalRebuild`'s touched-team bookkeeping reaching `teams/{year}` with
  *    the right per-team match delta, and staying gated on officialness.
  *
- * Fakes are deliberately duplicated from `scheduled.test.ts` rather than
- * shared, following this directory's established convention (see
- * `scheduled.replay.test.ts`'s header for the reasoning): independent fakes
- * are what make a real divergence detectable rather than tautological. THIS
- * file's fake R2 additionally logs GETS, which `scheduled.test.ts`'s does not
- * — the team-READ half of the claim is unassertable without it.
+ * The fakes come from `support/`. The fake R2 logs GETs; the team-READ half
+ * of the claim is unassertable without it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runTick } from "../src/scheduled.js";
-import { LIVE_WINDOWS_MANIFEST_KEY, ALGORITHMS_MANIFEST_KEY } from "../src/liveWindows.js";
-import { artifactKey, EventsArtifactSchema, TeamsArtifactSchema } from "../../../packages/harness/pageArtifacts.js";
+import { artifactKey, EventsArtifactSchema, TeamsArtifactSchema } from "../../../packages/wire/pageArtifacts.js";
 import { opr } from "../../../packages/core/algorithms/opr.js";
 import { spr } from "../../../packages/core/algorithms/spr.js";
-import { SIGMA_METRIC_KEY } from "../../../packages/harness/sigmaScore.js";
+import { SIGMA_METRIC_KEY } from "../../../packages/wire/sigmaScore.js";
 import { TOTAL_METRIC_KEY } from "../../../packages/core/algorithms/types.js";
-import { PUBLISHED_ALGORITHM_IDS } from "../../../packages/harness/publishedAlgorithms.js";
-import { seedStateBaselineMarkers } from "./support/stateBaseline.js";
 import type { Env } from "../src/env.js";
-import type { D1Database } from "@cloudflare/workers-types";
-import { IngestLogFakeStore, isIngestLogSql } from "./support/ingestLogFake.js";
-import { EventLeaseFakeStore, isEventLeaseSql } from "./support/eventLeaseFake.js";
-import { officialDataStubResponse } from "./support/officialDataStubs.js";
-
-// ---------------------------------------------------------------------------
-// Fakes
-// ---------------------------------------------------------------------------
-
-interface FakeAlgorithmStateRow {
-  algorithm_id: string;
-  algorithm_version: string;
-  scope_kind: string;
-  scope_key: string;
-  state_json: string;
-  generation: string;
-  computed_at: string;
-}
-
-interface FakeEventCursorRow {
-  event_key: string;
-  tba_etag: string | null;
-  last_folded_match_key: string | null;
-  last_polled_at: string | null;
-  last_advanced_at: string | null;
-  roster_etag: string | null;
-}
-
-class FakePreparedStatement {
-  readonly sql: string;
-  boundArgs: readonly unknown[] = [];
-  constructor(
-    sql: string,
-    private readonly db: FakeD1Database
-  ) {
-    this.sql = sql;
-  }
-  bind(...args: unknown[]): FakePreparedStatement {
-    const bound = new FakePreparedStatement(this.sql, this.db);
-    bound.boundArgs = args;
-    return bound;
-  }
-  async all<T = unknown>(): Promise<{ results: T[] }> {
-    return { results: this.db.executeSelect(this.sql, this.boundArgs) as T[] };
-  }
-  async first<T = unknown>(): Promise<T | null> {
-    const results = this.db.executeSelect(this.sql, this.boundArgs) as T[];
-    return results.length > 0 ? results[0]! : null;
-  }
-  async run(): Promise<{ success: true; meta: { changes: number } }> {
-    return { success: true, meta: { changes: this.db.executeWrite(this.sql, this.boundArgs) } };
-  }
-}
-
-class FakeD1Database {
-  algorithmState = new Map<string, FakeAlgorithmStateRow>();
-  eventCursors = new Map<string, FakeEventCursorRow>();
-  /** The ingest log table (quick task 261004-uyc). */
-  readonly ingestLog = new IngestLogFakeStore();
-  /** The event lease table (quick task 261019-oim). */
-  readonly eventLease = new EventLeaseFakeStore();
-
-  /**
-   * Every statement this fake executed, in order: the literal `"d1-batch"` for a
-   * `batch()` call and the SQL text for a single `run()`. The schedule-only
-   * cases below assert on the ABSENCE of two specific statements — the
-   * `algorithm_state` batch and the claim's compare-and-swap — which is
-   * unassertable without a log.
-   */
-  statements: string[] = [];
-
-  constructor() {
-    // Every fixture's algorithms manifest publishes `generation: "gen-1"`
-    // (see `algorithmsManifest` below) — seeding a marker at that generation
-    // for every published algorithm id keeps every pre-existing test in this
-    // file folding exactly as before quick task 260920-q75.
-    seedStateBaselineMarkers(this.eventCursors, PUBLISHED_ALGORITHM_IDS, "gen-1");
-  }
-
-  prepare(sql: string): FakePreparedStatement {
-    return new FakePreparedStatement(sql, this);
-  }
-
-  async batch(statements: readonly FakePreparedStatement[]): Promise<{ success: true; meta: { changes: number } }[]> {
-    // The event lease (quick task 261019-oim) first, before any counter, log or
-    // rejection below: those model the fold's state writes, and a lease batch
-    // must never consume a rejection meant for Phase A.
-    if (statements.length > 0 && statements.every((stmt) => isEventLeaseSql(stmt.sql))) {
-      return statements.map((stmt) => ({ success: true as const, meta: { changes: this.eventLease.apply(stmt.sql, stmt.boundArgs) } }));
-    }
-    this.statements.push("d1-batch");
-    return statements.map((stmt) => ({ success: true as const, meta: { changes: this.executeWrite(stmt.sql, stmt.boundArgs) } }));
-  }
-
-  executeSelect(sql: string, args: readonly unknown[]): unknown[] {
-    if (sql.includes("FROM algorithm_state")) {
-      const algorithmId = args[0] as string;
-      const groupSizes = [...sql.matchAll(/\(scope_kind = \? AND scope_key IN \(([^)]*)\)\)/g)].map((m) => m[1]!.split(",").filter((s) => s.length > 0).length);
-      if (groupSizes.length === 0) {
-        return [...this.algorithmState.values()].filter((row) => row.algorithm_id === algorithmId && row.scope_kind === "league");
-      }
-      let idx = 1;
-      const matchers: { scopeKind: string; keySet: Set<string> }[] = [];
-      for (const size of groupSizes) {
-        const scopeKind = args[idx] as string;
-        idx += 1;
-        const keys = args.slice(idx, idx + size) as string[];
-        idx += size;
-        matchers.push({ scopeKind, keySet: new Set(keys) });
-      }
-      return [...this.algorithmState.values()].filter((row) => {
-        if (row.algorithm_id !== algorithmId) return false;
-        if (row.scope_kind === "league") return true;
-        return matchers.some((m) => m.scopeKind === row.scope_kind && m.keySet.has(row.scope_key));
-      });
-    }
-    if (sql.includes("FROM event_cursor")) {
-      // Every bound argument is an `event_key` to match — one for
-      // `readEventCursor`, several for `readEventCursors`'s `IN (...)` list
-      // (quick task 260920-q75). Returning every hit serves both shapes.
-      const eventKeys = args as string[];
-      return eventKeys.map((key) => this.eventCursors.get(key)).filter((row): row is FakeEventCursorRow => row !== undefined);
-    }
-    throw new Error(`FakeD1Database.executeSelect: unrecognized SQL: ${sql}`);
-  }
-
-  executeWrite(sql: string, args: readonly unknown[]): number {
-    if (isEventLeaseSql(sql)) return this.eventLease.apply(sql, args);
-    this.statements.push(sql);
-    if (isIngestLogSql(sql)) return this.ingestLog.apply(sql, args);
-    if (sql.includes("INSERT INTO algorithm_state")) {
-      const [algorithmId, algorithmVersion, scopeKind, scopeKey, stateJson, generation, computedAt] = args as string[];
-      this.algorithmState.set(`${algorithmId}::${scopeKind}::${scopeKey}`, {
-        algorithm_id: algorithmId!,
-        algorithm_version: algorithmVersion!,
-        scope_kind: scopeKind!,
-        scope_key: scopeKey!,
-        state_json: stateJson!,
-        generation: generation!,
-        computed_at: computedAt!,
-      });
-      return 1;
-    }
-    // BEFORE the claim's compare-and-swap below, and that ORDER IS LOAD-BEARING:
-    // the roster UPDATE matches `UPDATE event_cursor` + `WHERE event_key` too, and
-    // falling into the CAS branch would bind the wrong arity (quick task
-    // 260925-uy5).
-    if (sql.includes("SET roster_etag")) {
-      const [rosterEtag, lastPolledAt, eventKey] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      if (!existing) return 0; // no row matched -- the caller falls through to its INSERT
-      this.eventCursors.set(eventKey!, { ...existing, roster_etag: rosterEtag ?? null, last_polled_at: lastPolledAt ?? null });
-      return 1;
-    }
-    // `writeEventRosterEtag`'s insert fallback names `roster_etag` in its column
-    // list; `claimEventAdvance`'s does not. That is what tells the two apart.
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("roster_etag") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, rosterEtag] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        roster_etag: rosterEtag ?? null,
-      });
-      return 1;
-    }
-    if (sql.includes("UPDATE event_cursor") && sql.includes("WHERE event_key")) {
-      const [tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, eventKey, expectedPrior] = args as (string | null)[];
-      const existing = this.eventCursors.get(eventKey!);
-      if (!existing || (existing.last_folded_match_key ?? null) !== (expectedPrior ?? null)) return 0;
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        // The claim's UPDATE does not NAME `roster_etag`, so a fold can never
-        // clobber it — mirrored here rather than assumed.
-        roster_etag: existing.roster_etag,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor") && sql.includes("WHERE NOT EXISTS")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt] = args as (string | null)[];
-      if (this.eventCursors.has(eventKey as string)) return 0;
-      this.eventCursors.set(eventKey as string, {
-        event_key: eventKey as string,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        roster_etag: null,
-      });
-      return 1;
-    }
-    if (sql.includes("INSERT INTO event_cursor")) {
-      const [eventKey, tbaEtag, lastFoldedMatchKey, lastPolledAt, lastAdvancedAt, rosterEtag] = args as (string | null)[];
-      this.eventCursors.set(eventKey!, {
-        event_key: eventKey!,
-        tba_etag: tbaEtag ?? null,
-        last_folded_match_key: lastFoldedMatchKey ?? null,
-        last_polled_at: lastPolledAt ?? null,
-        last_advanced_at: lastAdvancedAt ?? null,
-        roster_etag: rosterEtag ?? null,
-      });
-      return 1;
-    }
-    throw new Error(`FakeD1Database.executeWrite: unrecognized SQL: ${sql}`);
-  }
-}
-
-class FakeR2Object {
-  constructor(private readonly value: string) {}
-  async text(): Promise<string> {
-    return this.value;
-  }
-}
-
-class FakeR2Bucket {
-  puts: { key: string; body: string }[] = [];
-  /** Every key the tick asked for. The zero-team-READ half of the claim is unassertable without this. */
-  gets: string[] = [];
-  /** Keys whose `put` throws (quick task 261024-jdz): a per-key hook, because a global put failure would fail the event write too. */
-  failPutsForKey: string | undefined;
-  private readonly store = new Map<string, string>();
-
-  async put(key: string, body: string): Promise<void> {
-    if (key === this.failPutsForKey) throw new Error("simulated R2 put failure");
-    this.puts.push({ key, body });
-    this.store.set(key, body);
-  }
-
-  async get(key: string): Promise<FakeR2Object | null> {
-    this.gets.push(key);
-    const value = this.store.get(key);
-    return value === undefined ? null : new FakeR2Object(value);
-  }
-
-  /** Pre-load an object as if an earlier tick or an offline publish had written it — never counted in `puts`/`gets`. */
-  seed(key: string, body: string): void {
-    this.store.set(key, body);
-  }
-
-  peek(key: string): string | undefined {
-    return this.store.get(key);
-  }
-}
-
-// THE FAKE KV BINDING IS GONE (quick task 260923-3w4): the Worker reads both
-// manifests straight from R2, so every `makeEnv` below seeds them into the R2
-// fake instead of into a second store that production never wrote to.
+import { FakeD1Database } from "./support/fakeD1.js";
+import { FakeR2Bucket } from "./support/fakeR2.js";
+import { BLUE_TEAMS, NOW_MS, RED_TEAMS, SEASON, emptyResponse, makeTbaFetchStub as tbaStubOver, openWindow, tbaMatch as tbaWireMatch, tickEnv, tickManifests, type TbaFetch } from "./support/tickFixtures.js";
 
 // ---------------------------------------------------------------------------
 // Fixture
 // ---------------------------------------------------------------------------
 
-const NOW_MS = Date.parse("2026-08-22T12:00:00.000Z");
-const SEASON = 2026;
 const EVENT_KEY = "2026casj";
-const RED_TEAMS = ["frc1", "frc2", "frc3"];
-const BLUE_TEAMS = ["frc4", "frc5", "frc6"];
+const NOW_SEC = Math.floor(NOW_MS / 1000);
 const ALL_TEAMS = [...RED_TEAMS, ...BLUE_TEAMS];
 
 interface MatchFixture {
@@ -324,29 +53,15 @@ function matchKeyOf(f: MatchFixture): string {
 }
 
 function tbaMatch(f: MatchFixture, played: boolean): unknown {
-  return {
-    key: matchKeyOf(f),
-    event_key: EVENT_KEY,
-    comp_level: "qm",
-    set_number: 1,
-    match_number: f.matchNumber,
-    time: null,
-    predicted_time: played ? null : Math.floor(NOW_MS / 1000) + 3600,
-    actual_time: played ? Math.floor(NOW_MS / 1000) - 60 : null,
-    winning_alliance: played ? (f.redScore > f.blueScore ? "red" : "blue") : "",
-    alliances: {
-      red: { team_keys: f.redTeams, surrogate_team_keys: [], dq_team_keys: [], score: played ? f.redScore : null },
-      blue: { team_keys: f.blueTeams, surrogate_team_keys: [], dq_team_keys: [], score: played ? f.blueScore : null },
-    },
-    score_breakdown: null,
-  };
+  const base = { key: matchKeyOf(f), eventKey: EVENT_KEY, matchNumber: f.matchNumber, redTeams: f.redTeams, blueTeams: f.blueTeams };
+  return tbaWireMatch(played ? { ...base, redScore: f.redScore, blueScore: f.blueScore, actualTimeSec: NOW_SEC - 60 } : { ...base, predictedTimeSec: NOW_SEC + 3600 });
 }
 
 /** How many of `MATCHES` are revealed as PLAYED by the TBA stub. Advanced between ticks. */
 let revealed = 0;
 
 /**
- * What the stub answers `/event/{key}/matches` with (quick task 260925-uy5).
+ * What the stub answers `/event/{key}/matches` with.
  * `"200"` is every pre-existing case's behaviour; `"304"` isolates the roster
  * pass, so a roster case asserts the roster write and nothing else.
  */
@@ -362,62 +77,25 @@ let rosterPoll: { teams: readonly unknown[] | null; etag: string } | null = null
 /** Replaces `MATCHES` in the TBA stub when set (the live Sigma block needs a demo team in a match). */
 let matchesOverride: readonly MatchFixture[] | undefined;
 
-function makeTbaFetchStub(eventType = 0): ReturnType<typeof vi.fn> {
-  return vi.fn(async (url: unknown) => {
+function makeTbaFetchStub(eventType = 0) {
+  const base = tbaStubOver(() => ({ matches: (matchesOverride ?? MATCHES).map((f, i) => tbaMatch(f, i < revealed)), etag: `etag-${revealed}`, eventType, season: SEASON, alwaysFresh: true }));
+  return vi.fn<TbaFetch>(async (url, init) => {
     const u = String(url);
-    const quietOfficialData = officialDataStubResponse(u);
-    if (quietOfficialData !== undefined) return quietOfficialData;
-    if (/\/event\/[^/]+\/teams\/simple$/.test(u)) {
-      if (rosterPoll === null) return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? rosterPoll!.etag : null) }, json: async () => rosterPoll!.teams };
+    if (rosterPoll !== null && /\/event\/[^/]+\/teams\/simple$/.test(u)) {
+      const roster = rosterPoll;
+      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? roster.etag : null) }, json: async () => roster.teams };
     }
-    if (/\/event\/[^/]+\/matches$/.test(u)) {
-      if (matchPoll === "304") return { status: 304, ok: false, headers: new Map(), json: async () => ({}) };
-      const body = (matchesOverride ?? MATCHES).map((f, i) => tbaMatch(f, i < revealed));
-      return { status: 200, ok: true, headers: { get: (name: string) => (name === "etag" ? `etag-${revealed}` : null) }, json: async () => body };
-    }
-    if (/\/event\/[^/]+$/.test(u)) {
-      // `tbaEventSchema` REQUIRES `name`; omitting it throws inside
-      // `processEvent`'s swallowed try/catch and silently degrades `eventType`
-      // to the `-1` sentinel (which counts as official), regardless of what
-      // this stub was asked to report. `scheduled.test.ts` carries the same
-      // note for the same reason.
-      return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ key: EVENT_KEY, name: EVENT_KEY, year: SEASON, event_type: eventType, start_date: "2026-08-01" }) };
-    }
-    throw new Error(`unexpected TBA fetch URL in test stub: ${u}`);
+    if (matchPoll === "304" && /\/event\/[^/]+\/matches$/.test(u)) return emptyResponse(304);
+    return base(url, init);
   });
 }
 
-function algorithmsManifest(ids: readonly string[]): string {
-  const algorithms = ids.map((id) =>
-    id === "spr"
-      ? { id: "spr", version: spr.version, codeVersion: spr.version.split("+")[0]!, paramSetName: spr.version.split("+")[1] ?? "baseline" }
-      : { id: "opr", version: opr.version, codeVersion: opr.version.split("+")[0]!, paramSetName: opr.version.split("+")[1] ?? "baseline" }
-  );
-  return JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", algorithms });
-}
-
-function makeManifests(ids: readonly string[] = ["opr"]): Map<string, string> {
-  const windows = [{ eventKey: EVENT_KEY, season: SEASON, startMs: NOW_MS - 3_600_000, endMs: NOW_MS + 3_600_000, inferred: false }];
-  return (
-    new Map([
-      [LIVE_WINDOWS_MANIFEST_KEY, JSON.stringify({ schemaVersion: 1, generation: "gen-1", computedAt: "2026-08-22T00:00:00.000Z", windows })],
-      [ALGORITHMS_MANIFEST_KEY, algorithmsManifest(ids)],
-    ])
-  );
+function makeManifests(ids: readonly ("opr" | "spr")[] = ["opr"]): Map<string, string> {
+  return tickManifests([openWindow(EVENT_KEY)], ids.map((id) => (id === "spr" ? spr : opr)));
 }
 
 function makeEnv(manifests: Map<string, string>, d1: FakeD1Database, r2: FakeR2Bucket, overrides: Partial<Env> = {}): Env {
-  for (const [key, body] of manifests) r2.seed(key, body);
-
-  return {
-    DB: d1 as unknown as D1Database,
-    ARTIFACTS: r2 as unknown,
-    TBA_API_KEY: "test-key",
-    TBA_BASE_URL: "https://tba.example.invalid/api/v3",
-    LIVE_ALGORITHM_IDS: "opr",
-    ...overrides,
-  } as Env;
+  return { ...tickEnv(manifests, d1, r2, "opr"), ...overrides };
 }
 
 function eventKeyFor(algorithmId: "opr" | "spr"): string {
@@ -454,7 +132,7 @@ describe("the live tick's team half is one read and one write per touched team",
 
     await driveTicks(env, 3);
 
-    // Reinstated by quick task 260923-3w6: one algorithm (`LIVE_ALGORITHM_IDS`
+    // One algorithm (`LIVE_ALGORITHM_IDS`
     // is "opr" here), six teams per match, three folding ticks. Reads are
     // asserted alongside writes because a read costs a subrequest and a round
     // trip whether or not a write follows it, which is why this file's fake R2
@@ -492,47 +170,20 @@ describe("the live tick's team half is one read and one write per touched team",
     // rebuild's SEASON-wide feed, not per-event work, and it is asserted by the
     // teams-bookkeeping cases at the bottom of this file.
     expect(new Set(r2.gets.filter((key) => key.includes(EVENT_KEY)))).toEqual(new Set([eventKeyFor("opr")]));
-    // ONE per-event object, by equality. 260921-5qw's live roster was the second
-    // one and quick task 260923-3w6 deleted it: a robot page finds a promoted
-    // event through its own team file again, which the tick now writes.
+    // ONE per-event object, by equality. There is no live roster object:
+    // a robot page finds a promoted
+    // event through its own team file, which the tick writes.
     expect(new Set(r2.puts.filter((p) => p.key.includes(EVENT_KEY)).map((p) => p.key))).toEqual(new Set([eventKeyFor("opr")]));
     expect(r2.puts.filter((p) => p.key.startsWith("v1/live-roster/"))).toEqual([]);
   });
-
-  it("issues no R2 call whatsoever under the DELETED live-object prefix", async () => {
-    const r2 = new FakeR2Bucket();
-    const env = makeEnv(makeManifests(), new FakeD1Database(), r2);
-    vi.stubGlobal("fetch", makeTbaFetchStub());
-
-    await driveTicks(env, 3);
-
-    // Spelled as a concatenation on purpose. The module that built this prefix
-    // is deleted, so nothing imports it and nothing can re-derive it — and the
-    // repo-wide grep gate forbids the literal appearing in source at all.
-    const deletedPrefix = "v1/" + "live" + "/";
-    expect(r2.gets.filter((key) => key.startsWith(deletedPrefix))).toEqual([]);
-    expect(r2.puts.filter((p) => p.key.startsWith(deletedPrefix))).toEqual([]);
-  });
 });
-
-// TWO DESCRIBES STOOD HERE AND ARE DELETED (quick task 260923-3w6), eight cases
-// in all. "The live block accumulates across ticks" pinned the block's row order,
-// its per-match rosters and metrics, its position last in the body and its Sigma
-// header; "the live block's failure modes are logged, not silent" pinned that the
-// event write's secret scrub covered the rows (they sat inside the body it already
-// scrubbed) and that a drifted metric-key header was logged and self-healed.
-// Nothing emits a `live` block any more, so all eight describe a code path that no
-// longer exists. `packages/harness/liveEventRows.ts` and its unit test, which
-// survived 260923-3w6 for the WEB's decode path, are deleted by quick task
-// 260923-3w7 along with that decode path.
 
 describe("runGlobalRebuild's touched-team bookkeeping", () => {
   /**
    * WHAT THE TEAM LOOP CARRIES BESIDES ITS ARTIFACT WORK. Its `seasonMap.set`
    * feeds `touchedTeamsByAlgorithm`, which `runGlobalRebuild` turns into each
    * `teams/{year}` row's `matchCount`. A refactor that dropped that contribution
-   * — which is exactly what 260917-jr4 risked when it emptied the loop, and what
-   * 260923-3w6 risked again when it refilled it — would leave every live
+   * would leave every live
    * `matchCount` frozen at its last published value, silently and with no test
    * failing. So the delta is asserted by VALUE here, not merely by the artifact's
    * existence.
@@ -590,7 +241,7 @@ describe("runGlobalRebuild's touched-team bookkeeping", () => {
 });
 
 // ---------------------------------------------------------------------------
-// A POSTED BUT UNSCORED SCHEDULE (quick task 260925-uy5). Before it, an event
+// A POSTED BUT UNSCORED SCHEDULE. Before it, an event
 // whose match poll 200d with nothing played returned `unchanged` and wrote
 // nothing at all, so seven promoted offseason events served a stub with zero
 // upcoming rows while TBA already had their full schedules. These cases pin the
@@ -622,8 +273,8 @@ describe("schedule-only pricing: a 200 that folds nothing but leaves a schedule"
     expect(result.eventsFailed).toBe(0);
 
     // The event artifact carries PRICED upcoming rows — a real win probability
-    // and real predicted scores, never the unpriced schedule-only row shape
-    // quick task 260923-3w6 exists to retire, and never `upcoming: []`.
+    // and real predicted scores, never an unpriced schedule-only row,
+    // and never `upcoming: []`.
     const eventPuts = r2.puts.filter((put) => put.key === eventKeyFor("opr"));
     expect(eventPuts).toHaveLength(1);
     const eventArtifact = JSON.parse(eventPuts[0]!.body) as {
@@ -704,11 +355,11 @@ describe("schedule-only pricing: a 200 that folds nothing but leaves a schedule"
 });
 
 // ---------------------------------------------------------------------------
-// THE ROSTER PASS (quick task 260925-uy5). One conditional
+// THE ROSTER PASS. One conditional
 // `GET /event/{key}/teams/simple` per open window per tick, appending the teams
 // TBA says are registered. These cases pin what a 304, an empty roster and an
 // already-complete roster each cost — nothing beyond the etag — and the combined
-// ordering case pins the property the whole task exists for: a roster write and a
+// ordering case pins the property the pass exists for: a roster write and a
 // schedule-only write in the SAME tick must not lose each other's rows.
 // ---------------------------------------------------------------------------
 
@@ -785,6 +436,27 @@ describe("the roster pass", () => {
     expect(result.rosterTeamsAppended).toBe(0);
     expect(r2.puts).toEqual([]);
     expect(d1.eventCursors.get(EVENT_KEY)?.roster_etag ?? null).toBeNull();
+  });
+
+  it("asks about a roster it already has only every fifth minute, and a webhook tick always asks", async () => {
+    const r2 = new FakeR2Bucket();
+    const d1 = new FakeD1Database();
+    const env = makeEnv(makeManifests(), d1, r2);
+    seedZeroTeamEventArtifact(r2);
+    matchPoll = "304";
+    rosterPoll = { teams: [], etag: "roster-etag-empty" };
+    vi.stubGlobal("fetch", makeTbaFetchStub());
+    const MINUTE = 60_000;
+
+    // No roster yet: asked at once, whatever the minute.
+    expect((await runTick(env, { nowMs: NOW_MS + MINUTE })).rostersPolled).toBe(1);
+    expect(d1.eventCursors.get(EVENT_KEY)?.roster_etag).toBe("roster-etag-empty");
+
+    const polled: number[] = [];
+    for (let minute = 2; minute <= 10; minute++) polled.push((await runTick(env, { nowMs: NOW_MS + minute * MINUTE })).rostersPolled);
+    expect(polled).toEqual([0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+    expect((await runTick(env, { nowMs: NOW_MS + 11 * MINUTE, onlyEventKeys: [EVENT_KEY], trigger: "webhook" })).rostersPolled).toBe(1);
   });
 
   it("a 200 with an empty roster writes the etag and nothing else", async () => {
@@ -898,9 +570,9 @@ describe("the roster pass", () => {
 });
 
 // ---------------------------------------------------------------------------
-// LIVE SIGMA ON THE EVENT ROW (quick task 261004-uyc plan 03). An event no publish
-// has written has no Sigma entry on any team row, so the Total and Sigma pill showed
-// no Sigma at all. The tick now writes one, from the accumulator it already holds.
+// LIVE SIGMA ON THE EVENT ROW. An event no publish
+// has written has no Sigma entry on any team row, so the Total and Sigma pill would show
+// no Sigma at all. The tick writes one, from the accumulator it already holds.
 // ---------------------------------------------------------------------------
 
 describe("the live Sigma on the event row", () => {
@@ -985,13 +657,13 @@ describe("the live Sigma on the event row", () => {
 });
 
 // ---------------------------------------------------------------------------
-// THE EVENTS LIST (quick task 261024-jdz). The Events page Matches column used
+// THE EVENTS LIST. The Events page Matches column used
 // to freeze at its publish-time value during a live event, because the live tick
 // wrote the event, team and teams artifacts and never the list. These cases drive
 // the real `runTick` and read the list back out of R2.
 // ---------------------------------------------------------------------------
 
-describe("the events list (quick task 261024-jdz)", () => {
+describe("the events list", () => {
   const LIST_KEY = artifactKey({ page: "events", year: SEASON, algorithmId: "opr", version: opr.version });
 
   function listRow(eventKey: string, overrides: Record<string, unknown> = {}) {

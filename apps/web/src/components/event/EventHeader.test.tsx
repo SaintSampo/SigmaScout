@@ -5,7 +5,7 @@ import {
   EventArtifactSchema,
   PAGE_ARTIFACT_SCHEMA_VERSION,
   type EventArtifact,
-} from "../../../../../packages/harness/pageArtifacts.js";
+} from "../../../../../packages/wire/pageArtifacts.js";
 import { EventHeader, eventMetaLine, formatEventStartDate, tbaEventUrl } from "./EventHeader.js";
 
 function baseArtifactInput(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -228,7 +228,7 @@ describe("EventHeader — the TBA link", () => {
     // artifact whose eventKey the pattern rejects would produce zero links —
     // proven directly against the pure function above rather than by trying
     // to construct an artifact carrying an invalid key (the schema/route
-    // already gate that upstream of this component, PD-01).
+    // already gate that upstream of this component).
     expect(screen.queryAllByRole("link", { name: "The Blue Alliance" })).toHaveLength(1);
   });
 });

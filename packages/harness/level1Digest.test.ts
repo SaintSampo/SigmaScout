@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { openCorpusReadOnly, selectMatchesChronological } from "./../corpus/db.js";
+import { openCorpusReadOnly, selectMatchesChronological } from "../ingest/db.js";
 import type { MatchResult } from "../core/algorithms/types.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { SigmaScoutLayer } from "./sigmaScoutLayer.js";
@@ -156,7 +156,7 @@ describe("level-1 output byte-identity gate", () => {
   }
 });
 
-describe("the gate's failure mode, demonstrated rather than asserted (this task's acceptance criterion)", () => {
+describe("the gate's failure mode, demonstrated rather than asserted", () => {
   if (!CORPUS_AVAILABLE && !FIXTURE_AVAILABLE) {
     it.skip(`skipped: neither ${CORPUS_PATH} nor ${DIGEST_SLICE_FIXTURE_PATH} was found`, () => {});
   } else if (!existsSync(LEVEL1_BASELINE_PATH)) {

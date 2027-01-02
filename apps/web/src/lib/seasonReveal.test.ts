@@ -1,5 +1,5 @@
 /**
- * The reveal rehearsal (quick task 261024-lfa). The committed `CURRENT_SEASON` stays on the newest
+ * The reveal rehearsal. The committed `CURRENT_SEASON` stays on the newest
  * game season until the roster-only season's artifacts are verified on the live origin. This file
  * mocks `./seasons.js` to the state that one-line reveal produces, so the reveal is proven safe
  * without being made.
@@ -18,7 +18,7 @@ import { BREAKDOWN_REGISTERED_SEASONS } from "../../../../packages/core/algorith
 
 vi.mock("./seasons.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("./seasons.js")>();
-  const { NEWEST_GAME_SEASON } = await import("../../../../packages/harness/rosterOnlySeason.js");
+  const { NEWEST_GAME_SEASON } = await import("../../../../packages/wire/rosterOnlySeason.js");
   const revealed = NEWEST_GAME_SEASON + 1;
   return {
     ...original,

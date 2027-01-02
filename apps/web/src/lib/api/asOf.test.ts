@@ -1,11 +1,11 @@
 /**
- * The as-of object fetchers (quick task 261005-5g0): the key each one reads, a
+ * The as-of object fetchers: the key each one reads, a
  * 404 as a typed "not published" `null`, any other failure thrown, and a body
  * that does not parse thrown as a validation error.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey } from "../../../../../packages/harness/pageArtifacts.js";
-import { FIXTURE_VERSION, OBJECTS } from "../../components/districts/asOfTestFixtures.js";
+import { asOfIndexKey, asOfLogKey, asOfSeasonKey, asOfStartKey } from "../../../../../packages/wire/pageArtifacts.js";
+import { FIXTURE_VERSION, OBJECTS } from "../../../../../packages/client/locks/asOfTestFixtures.js";
 import { asOfIndexQueryOptions, asOfLogQueryOptions, asOfSeasonQueryOptions, asOfStartQueryOptions, fetchAsOfIndex, fetchAsOfLog, fetchAsOfSeason, fetchAsOfStart } from "./asOf.js";
 import { ArtifactFetchError, ArtifactValidationError } from "./errors.js";
 

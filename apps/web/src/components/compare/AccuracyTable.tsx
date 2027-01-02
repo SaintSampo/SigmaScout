@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SkeletonRows } from "@/components/Skeletons";
 import { FilterChips } from "@/components/kit/FilterChips";
 import { Surface } from "@/components/kit/Surface";
@@ -14,8 +14,8 @@ import {
 } from "@/lib/compareTie";
 import { algorithmDisplayLabel } from "../ribbon/AlgorithmSelect.js";
 import { COMPARE_SEASONS, type CompareCompLevelView } from "../../lib/api/compare.js";
-import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
-import type { CompareArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import { PUBLISHED_ALGORITHM_IDS, type PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
+import type { CompareArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
  * The Compare accuracy table: one row per season, a column group per algorithm.
@@ -208,8 +208,7 @@ export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableP
       data-testid={COMPARE_ACCURACY_SCROLL_TESTID}
       className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain"
     >
-      {/* A raw <table>: shadcn's <Table> adds its own scroll wrapper, so this region would never overflow. */}
-      <table data-slot="table" className="zebra-rows w-auto caption-bottom text-sm">
+      <Table bare className="zebra-rows w-auto caption-bottom">
         <AccuracyTableHeader />
         <TableBody>
           {rows.map((row) => {
@@ -249,7 +248,7 @@ export function AccuracyTable({ artifactsByYear, compLevelView }: AccuracyTableP
             );
           })}
         </TableBody>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -261,12 +260,12 @@ export function AccuracyTableSkeleton() {
       data-testid={COMPARE_ACCURACY_SCROLL_TESTID}
       className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain"
     >
-      <table data-slot="table" className="zebra-rows w-auto caption-bottom text-sm">
+      <Table bare className="zebra-rows w-auto caption-bottom">
         <AccuracyTableHeader />
         <TableBody>
           <SkeletonRows rows={ACCURACY_TABLE_ROW_COUNT} columns={ACCURACY_TABLE_COLUMN_COUNT} />
         </TableBody>
-      </table>
+      </Table>
     </div>
   );
 }

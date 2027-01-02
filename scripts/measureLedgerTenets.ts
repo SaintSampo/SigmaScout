@@ -48,7 +48,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/harness/pageArtifacts.js";
+import { DistrictArtifactSchema, type DistrictArtifact, type EventArtifact } from "../packages/wire/pageArtifacts.js";
 import type { LockStatus } from "../packages/core/districts/locks.js";
 import { maxEventPoints } from "../packages/core/districts/pointModel.js";
 import {
@@ -58,13 +58,13 @@ import {
   type DistrictEventDistributions,
   type DistrictLedgerTeam,
   type DistrictStageFinality,
-} from "../apps/web/src/components/districts/districtLedgerRows.js";
-import { buildDistrictTimeline, districtStageAtPosition } from "../apps/web/src/components/districts/districtTimeline.js";
+} from "../packages/client/locks/districtLedgerRows.js";
+import { buildDistrictTimeline, districtStageAtPosition } from "../packages/client/locks/districtTimeline.js";
 import {
   computeDistrictLedgerStatuses,
   districtLockBounds,
   type DistrictCategoryCeilings,
-} from "../apps/web/src/components/districts/districtLedgerStatus.js";
+} from "../packages/client/locks/districtLedgerStatus.js";
 
 /** Where the offline publish writes district artifacts. */
 export const LOCAL_DISTRICT_DIR = "data/local-publish/districts";
@@ -538,10 +538,10 @@ function reportTotals(census: LedgerTenetCensus, loaded: LoadedDistricts): void 
   console.log(`  Prequalified shown                  ${String(census.prequalifiedShown)}  (no prequalification exists at this tier)`);
   console.log(`  Capacity-unknown shown              ${String(census.capacityUnknownShown)}`);
   console.log(``);
-  console.log(`  slots held back for awards to come   ${String(census.reservedSlotsTotal)}  (summed over every position; 260925-ms7's reservation)`);
+  console.log(`  slots held back for awards to come   ${String(census.reservedSlotsTotal)}  (summed over every position; the award reservation)`);
   console.log(`  positions holding back at least one  ${String(census.positionsWithReservedSlots)} of ${String(census.positions)}`);
   console.log(``);
-  console.log(`  Locked on the POOLED argument alone  ${String(census.lockedByPooledOnly)}  (260925-pl6's gain: the ceiling test did not reach these)`);
+  console.log(`  Locked on the POOLED argument alone  ${String(census.lockedByPooledOnly)}  (the pooled argument's gain: the ceiling test did not reach these)`);
   console.log(`  positions where it fired alone       ${String(census.positionsWithPooledOnlyLock)} of ${String(census.positions)}`);
   console.log(`  district points still to hand out    ${String(census.pooledRemainingPointsTotal)}  (summed over every position; the pool the argument was asked against)`);
   console.log(``);

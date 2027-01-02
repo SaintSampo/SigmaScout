@@ -4,7 +4,7 @@
  * `normalizeEventAwards`, whose filter must not be widened because
  * `qualification.ts` throws on other award types.
  */
-import type { Corpus } from "../corpus/db.js";
+import type { Corpus } from "./db.js";
 import type { TbaEventAwardsResponse } from "./schemas.js";
 
 /**

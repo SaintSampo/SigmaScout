@@ -4,8 +4,8 @@
  * guessed from the events it attended (`deriveTeamRegions`), not its address. A
  * row with no value never matches a set filter.
  */
-import type { TeamsArtifact } from "../../../../../packages/harness/pageArtifacts.js";
-import { isRealTeamKey } from "../../lib/teamKey.js";
+import type { TeamsArtifact } from "../../../../../packages/wire/pageArtifacts.js";
+import { isRealTeamKey } from "../../../../../packages/client/teamKey.js";
 
 export type TeamFilterRow = TeamsArtifact["teams"][number];
 

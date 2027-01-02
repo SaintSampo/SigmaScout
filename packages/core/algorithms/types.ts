@@ -166,7 +166,7 @@ export interface AlgorithmModule<S> {
   /**
    * What `predict` assumes for a team never seen, as a `TOTAL_METRIC_KEY` row.
    * Publishes no rating. Used to rate roster teams that have no Sigma yet
-   * (`packages/harness/sigmaCarry.ts`). Only SPR implements it.
+   * (`packages/wire/sigmaCarry.ts`). Only SPR implements it.
    */
   unseenTeamMetrics?(state: S): TeamMetrics[string];
 }

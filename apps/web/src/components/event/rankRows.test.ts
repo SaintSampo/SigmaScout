@@ -9,10 +9,10 @@ import {
   rankBandLabel,
 } from "./rankRows.js";
 import type { SimResult } from "../../../../../packages/core/algorithms/simulation/rankSimulation.js";
-import type { EventArtifact } from "../../../../../packages/harness/pageArtifacts.js";
+import type { EventArtifact } from "../../../../../packages/wire/pageArtifacts.js";
 
 /**
- * 08-14-PLAN.md Task 1's TDD coverage: `medianDisplayRank`, `histBarHeight`
+ * Coverage for `medianDisplayRank`, `histBarHeight`
  * and `rankBandLabel` as isolated pure functions, then `buildRankDistributionRows`
  * regressed against sketch 005's three real histograms through the SHIPPED
  * path (`continuousQuantile` -> `simAxis.ts`'s `SIM_GEOMETRY` -> this row
@@ -70,8 +70,7 @@ function team(overrides: Partial<EventTeam> = {}): EventTeam {
   } as EventTeam;
 }
 
-// Sketch 005's three real histograms (08-04-SUMMARY.md's own recomputed
-// figures), expanded to full length-39 arrays — the same fixtures
+// Sketch 005's three real histograms, expanded to full length-39 arrays — the same fixtures
 // `simAxis.test.ts` already uses for `rankBandExtent`.
 const DIST_3467 = histogramFromCounts({ 1: 996, 2: 3, 3: 1 });
 const DIST_95 = histogramFromCounts({ 1: 3, 2: 666, 3: 330, 5: 1 });

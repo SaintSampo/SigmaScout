@@ -3,7 +3,7 @@
  * character for character by a test. Methodology prose lives elsewhere, in
  * `components/methodology/districtLedgerContent.ts`.
  */
-import type { DistrictPlayoffFinishId } from "./districtLedgerOutcomes.js";
+import type { DistrictPlayoffFinishId } from "../../../../../packages/client/locks/districtLedgerOutcomes.js";
 
 /** The tab's label and test id root. */
 export const DISTRICT_LEDGER_TAB_LABEL = "District Locks";
@@ -109,16 +109,18 @@ export const DISTRICT_LEDGER_MILESTONE_SUB_WORDS = {
 } as const;
 
 /**
- * Shorter sub words for phone width, where a column is about 24px and "Done"
- * would overlap its neighbor. Titles and accessible names keep the long words.
+ * Shorter sub words for phone width, where a column is about 24px. The three
+ * stops that sit alone under their group say so in a word, because a phone has
+ * no room for a one stop group's label. Titles and accessible names keep the
+ * long words.
  */
 export const DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS: Partial<Record<keyof typeof DISTRICT_LEDGER_MILESTONE_SUB_WORDS, string>> = {
-  schedule: "Out",
+  schedule: "Start",
   q1: "¼",
   q2: "½",
   q3: "¾",
-  qualsDone: "Q",
-  alliance: "A",
+  qualsDone: "All",
+  alliance: "Pick",
   round1: "R1",
   round2: "R2",
   round3: "R3",
@@ -174,6 +176,9 @@ export function locksPickerGroupLabel(group: { readonly week: number | null; rea
 
 /** The timeline card's title. */
 export const LOCKS_PICKER_TITLE = "Timeline";
+/** The one button that opens and closes the rewind on a phone. */
+export const LOCKS_PICKER_OPEN_LABEL = "Rewind";
+export const LOCKS_PICKER_CLOSE_LABEL = "Close";
 export const LOCKS_PICKER_WEEK_LABEL = "Week";
 /** An event whose awards are done, in the Event row. */
 export const LOCKS_PICKER_FINISHED = "finished";
@@ -260,9 +265,32 @@ export function districtLedgerCutoffRange(p10: number, p90: number): string {
 
 /**
  * Printed beside every predicted cutoff. A reader must not take a predicted
- * line as a total that is safe to reach: only the Locked status is proven.
+ * cutoff as a total that is safe to reach: only the Locked status is proven.
+ * Beside a range it also says, once, what the range is.
  */
-export const DISTRICT_LEDGER_CUTOFF_WARNING = "This line can move. Only Locked is a guarantee.";
+export const DISTRICT_LEDGER_CUTOFF_WARNING = "The cutoff can move. Only Locked is a guarantee.";
+export const DISTRICT_LEDGER_CUTOFF_RANGE_WARNING = `8 of 10 runs land in this range. ${DISTRICT_LEDGER_CUTOFF_WARNING}`;
+
+/** The words on the dashed band that marks the cutoff among the open teams. They never name one total as enough. */
+export function districtLedgerCutoffBandWords(low: number, high: number): { readonly lead: string; readonly rest: string } {
+  return { lead: "The cutoff is likely to land here.", rest: low === high ? "" : ` 8 of 10 runs put it between ${String(low)} and ${String(high)} points.` };
+}
+
+/** What a plain number and a blue number mean, printed once above the table while a blue number is on screen. */
+export const DISTRICT_LEDGER_KEY = {
+  final: "A plain number is earned and final.",
+  open: "A blue number is our guess: the range 8 of 10 runs land in.",
+  openHintWide: "Click it to see how it could turn out.",
+  openHintPhone: "Tap a team to see how it could turn out.",
+} as const;
+
+/** The three groups a reader sorts teams into, as the counts above the table name them. */
+export const LOCKS_GROUP_LABELS = { locked: "Locked", open: "Still open", out: "Out" } as const;
+
+/** Beside the Locked count when the real field is bigger than the published places. The two numbers count different things, so they are never printed as one fraction. */
+export function locksFieldOverCapacityNote(capacity: number): string {
+  return `${String(capacity)} places were published`;
+}
 
 /** A blue cell's top line: where 8 of 10 runs land, as whole points, or one number where both ends round to it. Never below zero. */
 export function districtLedgerRangeWords(p10: number, p90: number): string {
@@ -473,10 +501,10 @@ export function districtLedgerCellChance(chance: number): string {
 /** The champ tab's label. Its URL id is `champ-locks`. */
 export const CHAMP_LEDGER_TAB_LABEL = "Champ Locks";
 
-/** The count beside each Locks tab label: published slots already held by Locked teams. */
+/** The count beside each Locks tab label: published places already held by Locked teams. */
 export function locksTabSlotsText(locked: number, slots: number | null): string {
   if (slots === null) return `${String(locked)} locked`;
-  return `${String(locked)} of ${String(slots)} slots called`;
+  return `${String(locked)} of ${String(slots)} places locked`;
 }
 
 /** Champ column labels. "Source" and "Subtotal" because each row sums events. */
@@ -571,7 +599,7 @@ export const CHAMP_LEDGER_NO_CALL_REASONS = {
   noFieldChance: "a team's chance of reaching the District Championship could not be computed",
   runRefused: "the championship run could not be built at this position",
   teamsExcluded: "a team's grand total could not be built, so the run would rank a smaller field",
-  noLine: "no run left a points slot to read a line at",
+  noLine: "no run left a place on points to read a cutoff at",
   workerError: "the simulation did not finish in this browser",
 } as const;
 
@@ -596,7 +624,7 @@ export const DISTRICT_LEDGER_VERDICT_NOTE = "A range is where 8 of 10 runs land.
 export const DISTRICT_LEDGER_VERDICT_TILE_LABELS = {
   median: "middle",
   likely: "8 of 10 runs",
-  cutoff: "the line",
+  cutoff: "cutoff",
   mostLikely: "most likely",
   chanceOfPoints: "chance of points",
 } as const;
@@ -609,8 +637,8 @@ export const DISTRICT_LEDGER_VERDICT_LEGEND = {
   bars: "how often each total came up",
   band: "8 of 10 runs land here",
   tick: "middle",
-  cutoff: "the line",
-  zone: "where the line lands in 8 of 10 runs",
+  cutoff: "cutoff",
+  zone: "where the cutoff lands in 8 of 10 runs",
 } as const;
 
 /** The cutoff tile's value where there is no figure. */
@@ -746,7 +774,7 @@ export function districtLedgerVerdictEventCellTitle(title: string, eventName: st
 
 /** The label beside the chart's dashed cutoff line. */
 export function districtLedgerVerdictCutoffLabel(figure: string): string {
-  return `the line, ${figure}`;
+  return `cutoff, ${figure}`;
 }
 
 /** The label at the top right of a Qualification chart. */

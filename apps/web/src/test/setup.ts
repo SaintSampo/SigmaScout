@@ -14,7 +14,7 @@ afterEach(() => {
 // that wants to exercise its real matching behavior — not just its no-crash
 // fallback — needs a callable stub. Always matches `false` (desktop);
 // individual tests can override `window.matchMedia` per-case if they need to
-// simulate a mobile viewport (05-03-PLAN.md Task 2).
+// simulate a mobile viewport.
 if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
   window.matchMedia = (query: string): MediaQueryList => {
     const listeners = new Set<(event: MediaQueryListEvent) => void>();
@@ -35,7 +35,7 @@ if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
   };
 }
 
-// 05-05-PLAN.md Task 3: jsdom provides none of these DOM APIs Radix's
+// jsdom provides none of these DOM APIs Radix's
 // `Select` (used by `YearSelect`/`AlgorithmSelect`) calls when opening its
 // listbox — without these, any test that opens a Select throws before the
 // popover ever mounts, well before assertions run.

@@ -5,11 +5,11 @@ import { SEASONS } from "@/lib/seasons";
 import { isRosterOnlySeason } from "@/lib/seasonGame";
 import { applyYearChange, type YearChangeableSearch } from "@/lib/searchParams";
 import { teamQueryOptions } from "@/lib/api/team";
-import { toTeamKey } from "@/lib/teamKey";
+import { toTeamKey } from "../../../../../packages/client/teamKey";
 import { algorithmsManifestQueryOptions } from "@/lib/api/manifests";
 import { eventsQueryOptions } from "@/lib/api/events";
 import { eventKeyForSeason, isValidEventKey, seasonFromEventKey } from "@/lib/eventKey";
-import type { PublishedAlgorithmId } from "../../../../../packages/harness/publishedAlgorithms.js";
+import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 
 /**
  * A narrow cast: no search updater type covers "any route". `to`/`params` are
@@ -144,7 +144,7 @@ export function YearSelect() {
     <Select value={String(shownYear)} onValueChange={handleChange}>
       <SelectTrigger
         aria-label="Year"
-        className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
+        className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-role-lead text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
         {/* Explicit children: a routed year outside `years` has no `SelectItem`,
               so Radix would render the closed trigger blank. */}

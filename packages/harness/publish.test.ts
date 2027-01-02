@@ -14,10 +14,9 @@ import { epa } from "../core/algorithms/epa.js";
 import { spr } from "../core/algorithms/spr.js";
 import { OFFSEASON_EVENT_TYPE } from "../core/algorithms/eventTypes.js";
 import { isCancelledEvent } from "../core/algorithms/cancelledEvent.js";
-import { PUBLISHED_ALGORITHM_IDS } from "./publishedAlgorithms.js";
+import { PUBLISHED_ALGORITHM_IDS } from "../wire/publishedAlgorithms.js";
 import type { CorpusEvent, CorpusMatch } from "../ingest/normalize.js";
 import {
-  openCorpus,
   openCorpusReadOnly,
   selectScheduledMatches,
   upsertEvent,
@@ -28,10 +27,10 @@ import {
   upsertTeam,
   upsertTeamMedia,
   type Corpus,
-} from "../corpus/db.js";
+} from "../ingest/db.js";
 import { buildSeasonStream, WalkForwardSimulator, type PredictionRecord } from "./replay.js";
-import type { CompareArtifact, EventArtifact, TeamSeasonArtifact } from "./pageArtifacts.js";
-import type { MetricHistoryRow } from "./metricHistorySchema.js";
+import type { CompareArtifact, EventArtifact, TeamSeasonArtifact } from "../wire/pageArtifacts.js";
+import type { MetricHistoryRow } from "../wire/metricHistorySchema.js";
 import {
   actualBonusFlagsForSeason,
   attachRpCalibration,
@@ -59,13 +58,17 @@ import {
   SCHEDULE_STALE_AFTER_MS,
   type ActualBonusFlags,
   type BuildEventArtifactParams,
+  type BuildTeamSeasonArtifactParams,
+  type BuildTeamsArtifactParams,
   type EventTeamRankingInput,
   type PublishedObjectRecord,
   type PublishSeasonsOptions,
   type RpCalibrationMeasurement,
+  type TeamsArtifactTeamInput,
+  type TeamSeasonEventInput,
 } from "./publish.js";
 import { buildLiveWindowsManifest } from "./manifests.js";
-import { matchesPerTeamFor } from "./generatedSchedules.js";
+import { matchesPerTeamFor } from "../wire/generatedSchedules.js";
 import {
   artifactKey,
   decodeTeamsRowMetrics,
@@ -73,14 +76,14 @@ import {
   publishedTierForPercentile,
   PublishedPreScheduleArtifactSchema,
   TeamsArtifactSchema,
-} from "./pageArtifacts.js";
-import { publishesRankingPoints, SIGMA_METRIC_KEY } from "./sigmaScore.js";
-import { compareTeamsByTotal, isRealPublishedTeamKey } from "./teamRanks.js";
-import { roundPmf, roundTo, ROUNDING_RULE } from "./rounding.js";
+} from "../wire/pageArtifacts.js";
+import { publishesRankingPoints, SIGMA_METRIC_KEY } from "../wire/sigmaScore.js";
+import { compareTeamsByTotal, isRealPublishedTeamKey } from "../wire/teamRanks.js";
+import { roundPmf, roundTo, ROUNDING_RULE } from "../wire/rounding.js";
 import type { ScoreSlice } from "./score.js";
 import { RP_RULE_MODULES } from "../core/rankingPoints/rules.js";
 import { seasonBoundaryFor } from "./seasonBoundary.js";
-import { isRosterOnlySeason, selectRosterOnlySeasons } from "./rosterOnlySeason.js";
+import { isRosterOnlySeason, selectRosterOnlySeasons } from "../wire/rosterOnlySeason.js";
 import { BREAKDOWN_REGISTERED_SEASONS } from "../core/algorithms/breakdown/index.js";
 import {
   goodnessPercentileAgainstPools,
@@ -94,26 +97,23 @@ vi.mock("./r2Client.js", () => ({
   getObject: vi.fn(async () => ""),
 }));
 import { putObject } from "./r2Client.js";
+import { openTempCorpus, putKeys, puts, seasonEvent, seasonMatch, unplayedMatch, useTempCorpus } from "./publishTestKit.js";
+import { PresimReuseMismatchError, type PresimReuseRecord, type PresimReuseStore } from "./presimReuse.js";
+import { PUBLISHED_SEASONS } from "../wire/seasons.js";
+import type { SeedIndex } from "../wire/seedBundle.js";
 // A mutable copy of the ceilings, so the ceiling-gate tests can lower one and restore it.
 vi.mock("./publishBudget.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("./publishBudget.js")>();
   return { ...real, PAGE_BUDGET_MAX_BYTES: { ...real.PAGE_BUDGET_MAX_BYTES } };
 });
 import { PAGE_BUDGET_MAX_BYTES, PublishBudgetExceededError } from "./publishBudget.js";
-// Captures the D1 seed rows instead of writing a file. Only the `skipState: false` state-block describe
-// reaches it; every other test here skips state.
+// Captures the D1 seed rows instead of writing a file. Only the `skipState: false` describe reaches it.
 const capturedSeedRows = vi.hoisted(() => new Map<string, readonly unknown[]>());
-// `emitCursorSeedSql` (quick task 260920-q75) is stubbed alongside `emitSeedSql` for the same reason:
-// the `skipState: false` describe block below reaches BOTH now that publishSeasons emits a fourth seed
-// file. Captured rather than a no-op so a future test can assert on it without a second mock edit.
-const capturedCursorSeedCalls = vi.hoisted(() => [] as unknown[]);
 vi.mock("./seedSql.js", () => ({
   emitSeedSql: vi.fn((rows: readonly unknown[], options: { algorithmId: string }) => {
     capturedSeedRows.set(options.algorithmId, rows);
   }),
-  emitCursorSeedSql: vi.fn((options: unknown) => {
-    capturedCursorSeedCalls.push(options);
-  }),
+  emitCursorSeedSql: vi.fn(),
   writeSeedCommandsFile: vi.fn(() => undefined),
 }));
 import { corpusColdStartIndex } from "./corpusColdStart.js";
@@ -128,7 +128,11 @@ import {
   withSigmaBeliefs,
   withSigmaPopulation,
   type StateRow,
-} from "./stateSnapshot.js";
+} from "../wire/stateSnapshot.js";
+
+beforeEach(() => {
+  vi.mocked(putObject).mockClear();
+});
 
 function fixtureMatch(overrides: Partial<MatchResult> = {}): MatchResult {
   return {
@@ -209,64 +213,16 @@ function eventArtifactParams(
   };
 }
 
-/** `findTeamArtifact`'s counterpart for `v1/event/{eventKey}/{algorithmId}@...` uploads. */
 function findEventArtifact(eventKey: string, algorithmId: string): EventArtifact {
-  const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/event/${eventKey}/${algorithmId}@`));
-  expect(call, `expected a v1/event/${eventKey}/${algorithmId}@... putObject call`).toBeDefined();
-  return JSON.parse(call![2] as string) as EventArtifact;
-}
-
-/** An instant inside the default fixture event's span (start_date 2026-03-01): a zero-match event is in progress, so it is not cancelled (quick task 260929-mcf). */
-const IN_PROGRESS_AT = "2026-03-02T00:00:00.000Z";
-
-function seasonEvent(overrides: Partial<CorpusEvent> = {}): CorpusEvent {
-  return {
-    eventKey: "2026casj",
-    year: 2026,
-    eventType: 0,
-    isOffseason: false,
-    startDate: "2026-03-01",
-    name: "2026casj",
-    week: null,
-    country: null,
-    stateProv: null,
-    districtKey: null,
-    ...overrides,
-  };
-}
-
-function seasonMatch(overrides: Partial<CorpusMatch> = {}): CorpusMatch {
-  return {
-    matchKey: "2026casj_qm1",
-    eventKey: "2026casj",
-    compLevel: "qm",
-    matchNumber: 1,
-    setNumber: 1,
-    sortTime: 1_000,
-    redTeams: ["frc1", "frc2", "frc3"],
-    blueTeams: ["frc4", "frc5", "frc6"],
-    redSurrogates: [],
-    blueSurrogates: [],
-    redDqs: [],
-    blueDqs: [],
-    winner: "red",
-    winnerImputed: false,
-    redScore: 100,
-    blueScore: 80,
-    redRpEarned: 2,
-    blueRpEarned: 0,
-    hasScoreBreakdown: false,
-    scoreBreakdownRaw: null,
-    videoKey: null,
-    ...overrides,
-  };
+  return parsedPut(`v1/event/${eventKey}/${algorithmId}@`);
 }
 
 function findTeamArtifact(teamKey: string, year = 2026): TeamSeasonArtifact {
-  const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/team/${teamKey}/${year}/`));
-  expect(call, `expected a v1/team/${teamKey}/${year}/... putObject call`).toBeDefined();
-  return JSON.parse(call![2] as string) as TeamSeasonArtifact;
+  return parsedPut(`v1/team/${teamKey}/${year}/`);
 }
+
+/** An instant inside the default fixture event's span (start_date 2026-03-01): a zero-match event is in progress, so it is not cancelled. */
+const IN_PROGRESS_AT = "2026-03-02T00:00:00.000Z";
 
 /** A complete `EventTeamRankingInput`, overridable field-by-field. */
 function seasonRankingRow(overrides: Partial<EventTeamRankingInput> = {}): EventTeamRankingInput {
@@ -278,6 +234,93 @@ function seasonRankingRow(overrides: Partial<EventTeamRankingInput> = {}): Event
     rankingScore: 3.835,
     ...overrides,
   };
+}
+
+/** Uploads through the mocked `putObject` and writes no seed. */
+const RUN = { bucket: "test-bucket", dryRun: false, skipState: true } as const;
+
+/** The parsed body of the first upload whose key starts with `prefix`. */
+function parsedPut<T>(prefix: string): T {
+  const put = puts(prefix)[0];
+  expect(put, `expected a ${prefix}... putObject call`).toBeDefined();
+  return JSON.parse(put!.body) as T;
+}
+
+function findTeamsArtifact(year: number) {
+  return TeamsArtifactSchema.parse(parsedPut(`v1/teams/${year}/`));
+}
+
+/** A complete `buildTeamSeasonArtifact` input for frc254 with no events, overridable field by field. */
+function teamSeasonParams(overrides: Partial<BuildTeamSeasonArtifactParams> = {}): BuildTeamSeasonArtifactParams {
+  return {
+    teamKey: "frc254",
+    teamNumber: 254,
+    nickname: "The Cheesy Poofs",
+    season: 2026,
+    algorithmId: "opr",
+    algorithmVersion: "3.0.0+baseline",
+    seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 45.6 } }, metricsBasis: "last-official-match" },
+    events: [],
+    metricHistory: [],
+    generation: "g1",
+    computedAt: "2026-08-22T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+/** One event section of a team-season input, named after its key and starting on March 1 of its year. */
+function eventSection(matches: TeamSeasonEventInput["matches"], eventKey = "2026casj"): TeamSeasonEventInput {
+  return { eventKey, eventName: eventKey, startDate: `${eventKey.slice(0, 4)}-03-01`, matches };
+}
+
+/** A `buildTeamsArtifact` input holding one frc254 row; `row` overrides that row. */
+function teamsParams(row: Partial<TeamsArtifactTeamInput> = {}): BuildTeamsArtifactParams {
+  return {
+    season: 2026,
+    algorithmId: "opr",
+    algorithmVersion: "3.0.0+baseline",
+    teams: [{ teamKey: "frc254", teamNumber: 254, nickname: "The Cheesy Poofs", record: { wins: 10, losses: 2, ties: 0 }, metrics: { total: { value: 50 } }, eventCount: 3, matchCount: 36, ...row }],
+    generation: "g1",
+  };
+}
+
+function scoreSlice(overrides: Partial<ScoreSlice> = {}): ScoreSlice {
+  return {
+    algorithmId: "opr",
+    season: 2026,
+    headlineEligible: true,
+    compLevelView: "combined",
+    brierScore: 0.18,
+    winnerAccuracy: 0.72,
+    scoredCount: 1000,
+    tieCount: 0,
+    noCallCount: 0,
+    exclusionCounts: { offseason: 0, surrogateAffected: 0, missingResult: 0, quarantined: 0, coldStart: 0 },
+    candidateCount: 1000,
+    calibrationBins: [],
+    ...overrides,
+  };
+}
+
+/** One playoff alliance row with no declines; `extra` sets its name or its TBA status. */
+function seedAlliance(db: Corpus, eventKey: string, allianceNumber: number, picks: string[], extra: { name?: string | null; statusRaw?: string | null } = {}): void {
+  upsertEventAlliance(db, { eventKey, allianceNumber, name: null, picks, declines: [], statusRaw: null, fetchedAt: "2026-01-01T00:00:00.000Z", ...extra });
+}
+
+/** frc1..frc6 win one official match at 2026casj, then play a later offseason match at 2026ex. */
+function seedOfficialThenOffseason(db: Corpus): void {
+  upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event" }));
+  upsertMatch(db, seasonMatch());
+  upsertEvent(db, seasonEvent({ eventKey: "2026ex", name: "Exhibition", eventType: OFFSEASON_EVENT_TYPE, isOffseason: true }));
+  upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 9_000 }));
+}
+
+/** frc10..frc15 play the official 2026casj, so the season is in scope; frc1..frc6 play only the offseason 2026ex. */
+function seedOffseasonOnlyTeams(db: Corpus, official: Partial<CorpusEvent> = {}, offseason: Partial<CorpusEvent> = {}): void {
+  upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", ...official }));
+  upsertMatch(db, seasonMatch({ sortTime: 500, redTeams: ["frc10", "frc11", "frc12"], blueTeams: ["frc13", "frc14", "frc15"] }));
+  upsertEvent(db, seasonEvent({ eventKey: "2026ex", name: "Exhibition", eventType: OFFSEASON_EVENT_TYPE, isOffseason: true, ...offseason }));
+  upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 9_000 }));
 }
 
 /**
@@ -292,63 +335,16 @@ function seedTwoEventSeason(db: Corpus): { earlyEventKey: string; lateEventKey: 
   const teamKeys = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"];
 
   upsertEvent(db, seasonEvent({ eventKey: earlyEventKey, name: "Early Event" }));
+  upsertMatch(db, seasonMatch({ matchKey: `${earlyEventKey}_qm1`, eventKey: earlyEventKey, redScore: 150, blueScore: 90 }));
   upsertMatch(
     db,
-    seasonMatch({
-      matchKey: `${earlyEventKey}_qm1`,
-      eventKey: earlyEventKey,
-      matchNumber: 1,
-      sortTime: 1_000,
-      redTeams: ["frc1", "frc2", "frc3"],
-      blueTeams: ["frc4", "frc5", "frc6"],
-      redScore: 150,
-      blueScore: 90,
-      winner: "red",
-    })
+    seasonMatch({ matchKey: `${earlyEventKey}_qm2`, eventKey: earlyEventKey, matchNumber: 2, sortTime: 2_000, redTeams: ["frc1", "frc4", "frc5"], blueTeams: ["frc2", "frc3", "frc6"], redScore: 100, blueScore: 140, winner: "blue" })
   );
-  upsertMatch(
-    db,
-    seasonMatch({
-      matchKey: `${earlyEventKey}_qm2`,
-      eventKey: earlyEventKey,
-      matchNumber: 2,
-      sortTime: 2_000,
-      redTeams: ["frc1", "frc4", "frc5"],
-      blueTeams: ["frc2", "frc3", "frc6"],
-      redScore: 100,
-      blueScore: 140,
-      winner: "blue",
-    })
-  );
-
   upsertEvent(db, seasonEvent({ eventKey: lateEventKey, name: "Late Event" }));
+  upsertMatch(db, seasonMatch({ matchKey: `${lateEventKey}_qm1`, eventKey: lateEventKey, sortTime: 10_000, redScore: 60, blueScore: 200, winner: "blue" }));
   upsertMatch(
     db,
-    seasonMatch({
-      matchKey: `${lateEventKey}_qm1`,
-      eventKey: lateEventKey,
-      matchNumber: 1,
-      sortTime: 10_000,
-      redTeams: ["frc1", "frc2", "frc3"],
-      blueTeams: ["frc4", "frc5", "frc6"],
-      redScore: 60,
-      blueScore: 200,
-      winner: "blue",
-    })
-  );
-  upsertMatch(
-    db,
-    seasonMatch({
-      matchKey: `${lateEventKey}_qm2`,
-      eventKey: lateEventKey,
-      matchNumber: 2,
-      sortTime: 11_000,
-      redTeams: ["frc1", "frc5", "frc6"],
-      blueTeams: ["frc2", "frc3", "frc4"],
-      redScore: 180,
-      blueScore: 80,
-      winner: "red",
-    })
+    seasonMatch({ matchKey: `${lateEventKey}_qm2`, eventKey: lateEventKey, matchNumber: 2, sortTime: 11_000, redTeams: ["frc1", "frc5", "frc6"], blueTeams: ["frc2", "frc3", "frc4"], redScore: 180, blueScore: 80 })
   );
 
   return { earlyEventKey, lateEventKey, teamKeys };
@@ -393,20 +389,13 @@ describe("resolvePublishAlgorithms — default publish set and rename", () => {
 
 describe("buildEventArtifact", () => {
   it("assembles a two-match fixture with upcoming and teams into a valid EventArtifact", () => {
-    const predictions: PredictionRecord[] = [
-      { match: fixtureMatch(), prediction: fixturePrediction() },
-    ];
-    const artifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      predictions,
-      upcoming: [{ match: fixtureUpcoming(), prediction: fixturePrediction({ pRedWin: 0.4321 }) }],
-      teams: [{ teamKey: "frc254", teamNumber: 254, nickname: "The Cheesy Poofs", metrics: { total: { value: 45.6789, spread: 3.14159 } } }],
-      generation: "test-generation-1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-    });
+    const artifact = buildEventArtifact(
+      eventArtifactParams({
+        algorithmId: "opr",
+        upcomingPrediction: { pRedWin: 0.4321 },
+        teams: [{ teamKey: "frc254", teamNumber: 254, nickname: "The Cheesy Poofs", metrics: { total: { value: 45.6789, spread: 3.14159 } } }],
+      })
+    );
     expect(artifact.matches).toHaveLength(1);
     expect(artifact.upcoming).toHaveLength(1);
     expect(artifact.teams).toHaveLength(1);
@@ -414,28 +403,14 @@ describe("buildEventArtifact", () => {
   });
 
   it("defaults upcoming and teams to [] when omitted", () => {
-    const predictions: PredictionRecord[] = [{ match: fixtureMatch(), prediction: fixturePrediction() }];
-    const artifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      predictions,
-      generation: "test-generation-1",
-    });
+    const { upcoming: _upcoming, teams: _teams, ...required } = eventArtifactParams({ algorithmId: "opr" });
+    const artifact = buildEventArtifact(required);
     expect(artifact.upcoming).toEqual([]);
     expect(artifact.teams).toEqual([]);
   });
 
   it("rounds pRedWin to 4 decimals and predicted scores to 2 decimals", () => {
-    const artifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      predictions: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-      generation: "g1",
-    });
+    const artifact = buildEventArtifact(eventArtifactParams({ algorithmId: "opr" }));
     expect(artifact.matches[0]?.pRedWin).toBe(0.6235);
     expect(artifact.matches[0]?.predictedRedScore).toBe(110.12);
     expect(artifact.matches[0]?.predictedBlueScore).toBe(100.65);
@@ -444,7 +419,7 @@ describe("buildEventArtifact", () => {
 
 /** Each alliance's own predicted-score variance and each row's `sortTime` on both event match row builders. */
 describe("buildEventArtifact — own predicted-score variance and sortTime", () => {
-  it("Test 1 (regression floor): a call supplying none of this plan's new parameters still produces a parsing artifact with both fields undefined", () => {
+  it("Test 1 (regression floor): a call supplying neither optional parameter still produces a parsing artifact with both fields undefined", () => {
     const artifact = buildEventArtifact(eventArtifactParams());
     expect(artifact.matches[0]?.redScoreVarianceOwn).toBeUndefined();
     expect(artifact.matches[0]?.sortTime).toBeUndefined();
@@ -525,7 +500,6 @@ describe("buildEventArtifact — own predicted-score variance and sortTime", () 
   });
 
   it("Test 10: a match key absent from a supplied map, and a call supplying no map at all, both leave sortTime absent and never 0", () => {
-    const match = fixtureMatch();
     const withEmptyMap = buildEventArtifact(eventArtifactParams({ sortTimeByMatchKey: new Map() }));
     expect(withEmptyMap.matches[0]?.sortTime).toBeUndefined();
     expect(withEmptyMap.matches[0]?.sortTime).not.toBe(0);
@@ -537,7 +511,6 @@ describe("buildEventArtifact — own predicted-score variance and sortTime", () 
     expect(withNoMap.matches[0]?.sortTime).not.toBe(0);
     const roundTrippedNoMap = JSON.parse(JSON.stringify(withNoMap)) as typeof withNoMap;
     expect(roundTrippedNoMap.matches[0]).not.toHaveProperty("sortTime");
-    void match; // referenced for clarity that this map deliberately omits this match's key
   });
 });
 
@@ -643,41 +616,37 @@ describe("buildEventArtifact — actualRedRp/actualBlueRp on played matches", ()
     expect(artifact.matches[0]?.actualBlueRp).toBe(0);
   });
 
-  it("Test 8 (ledger #14 regression): a non-integer corpus value degrades to null rather than aborting the build", () => {
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+  it("Test 8 (regression): a non-integer corpus value degrades to null rather than aborting the build", () => {
+    const artifact = buildEventArtifact(eventArtifactParams({
       predictions: [{ match: fixtureMatch({ redRpEarned: 32.5, blueRpEarned: 7.5 }), prediction: fixturePrediction() }],
-    });
+    }));
     expect(artifact.matches[0]?.actualRedRp).toBeNull();
     expect(artifact.matches[0]?.actualBlueRp).toBeNull();
   });
 
   it("Test 9: a null source value publishes as null, never as 0", () => {
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const artifact = buildEventArtifact(eventArtifactParams({
       predictions: [{ match: fixtureMatch({ redRpEarned: null }), prediction: fixturePrediction() }],
-    });
+    }));
     expect(artifact.matches[0]?.actualRedRp).toBeNull();
     expect(artifact.matches[0]?.actualRedRp).not.toBe(0);
   });
 
   it("Test 10: both keys are present on every played row after a JSON round trip, even when one is null", () => {
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const artifact = buildEventArtifact(eventArtifactParams({
       predictions: [{ match: fixtureMatch({ redRpEarned: null }), prediction: fixturePrediction() }],
-    });
+    }));
     const roundTripped = JSON.parse(JSON.stringify(artifact)) as typeof artifact;
     expect(roundTripped.matches[0]).toHaveProperty("actualRedRp");
     expect(roundTripped.matches[0]).toHaveProperty("actualBlueRp");
   });
 
   it("Test 11: a playoff row carries the pair too — elimination matches award no bonus RP, so a real zero from TBA is the honest published value, not an omission", () => {
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const artifact = buildEventArtifact(eventArtifactParams({
       predictions: [
         { match: fixtureMatch({ matchKey: "2026casj_sf1m1", compLevel: "sf", redRpEarned: 0, blueRpEarned: 0 }), prediction: fixturePrediction() },
       ],
-    });
+    }));
     expect(artifact.matches[0]?.actualRedRp).toBe(0);
     expect(artifact.matches[0]?.actualBlueRp).toBe(0);
   });
@@ -689,30 +658,12 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — cross-builder equival
     const sharedMatch = fixtureMatch({ matchKey: "2026casj_sf1m1", compLevel: "sf", redRpEarned: 0, blueRpEarned: 0 });
     const sharedPrediction = fixturePrediction({ redRpPmf: [1], blueRpPmf: [1] });
 
-    const eventArtifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const eventArtifact = buildEventArtifact(eventArtifactParams({
       predictions: [{ match: sharedMatch, prediction: sharedPrediction }],
-    });
-    const teamArtifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "spr",
-      algorithmVersion: "2.0.0+test",
-      seasonStats: { record: { wins: 10, losses: 2, ties: 0 }, metrics: { total: { value: 12.34567 } }, metricsBasis: "last-official-match" },
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: sharedMatch, prediction: sharedPrediction }],
-        },
-      ],
-      metricHistory: [],
-      generation: "g-cross-builder",
-      computedAt: "2026-08-31T00:00:00.000Z",
-    });
+    }));
+    const teamArtifact = buildTeamSeasonArtifact(
+      teamSeasonParams({ algorithmId: "spr", algorithmVersion: "2.0.0+test", events: [eventSection([{ match: sharedMatch, prediction: sharedPrediction }])] })
+    );
 
     const eventRow = eventArtifact.matches[0]!;
     const teamRow = teamArtifact.events[0]!.matches[0]!;
@@ -731,14 +682,13 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — videoByMatchKey", () 
   it("buildEventArtifact publishes `video` on a mapped played match and omits it on an unmapped one", () => {
     const mappedMatch = fixtureMatch({ matchKey: "2026casj_qm1" });
     const unmappedMatch = fixtureMatch({ matchKey: "2026casj_qm3" });
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const artifact = buildEventArtifact(eventArtifactParams({
       predictions: [
         { match: mappedMatch, prediction: fixturePrediction() },
         { match: unmappedMatch, prediction: fixturePrediction() },
       ],
       videoByMatchKey: new Map([["2026casj_qm1", "abc123XYZ90"]]),
-    });
+    }));
 
     const mappedRow = artifact.matches.find((m) => m.matchKey === "2026casj_qm1")!;
     const unmappedRow = artifact.matches.find((m) => m.matchKey === "2026casj_qm3")!;
@@ -747,10 +697,9 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — videoByMatchKey", () 
   });
 
   it("buildEventArtifact never publishes `video` on an upcoming row, even when the match key is in the map", () => {
-    const artifact = buildEventArtifact({
-      ...eventArtifactParams(),
+    const artifact = buildEventArtifact(eventArtifactParams({
       videoByMatchKey: new Map([["2026casj_qm2", "abc123XYZ90"]]), // fixtureUpcoming's matchKey
-    });
+    }));
 
     expect(Object.keys(artifact.upcoming[0]!)).not.toContain("video");
   });
@@ -765,30 +714,14 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — videoByMatchKey", () 
   it("buildTeamSeasonArtifact publishes `video` on a mapped played match and omits it on an unmapped one", () => {
     const mappedMatch = fixtureMatch({ matchKey: "2026casj_qm1" });
     const unmappedMatch = fixtureMatch({ matchKey: "2026casj_qm3" });
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "spr",
-      algorithmVersion: "2.0.0+test",
-      seasonStats: { record: { wins: 10, losses: 2, ties: 0 }, metrics: { total: { value: 12.34567 } }, metricsBasis: "last-official-match" },
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [
-            { match: mappedMatch, prediction: fixturePrediction() },
-            { match: unmappedMatch, prediction: fixturePrediction() },
-          ],
-        },
-      ],
-      metricHistory: [],
-      generation: "g-video-test",
-      computedAt: "2026-08-31T00:00:00.000Z",
-      videoByMatchKey: new Map([["2026casj_qm1", "abc123XYZ90"]]),
-    });
+    const artifact = buildTeamSeasonArtifact(
+      teamSeasonParams({
+        algorithmId: "spr",
+        algorithmVersion: "2.0.0+test",
+        events: [eventSection([{ match: mappedMatch, prediction: fixturePrediction() }, { match: unmappedMatch, prediction: fixturePrediction() }])],
+        videoByMatchKey: new Map([["2026casj_qm1", "abc123XYZ90"]]),
+      })
+    );
 
     const rows = artifact.events[0]!.matches;
     const mappedRow = rows.find((m) => m.matchKey === "2026casj_qm1")!;
@@ -798,26 +731,9 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — videoByMatchKey", () 
   });
 
   it("buildTeamSeasonArtifact with no map supplied at all parses and no row carries `video`", () => {
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "spr",
-      algorithmVersion: "2.0.0+test",
-      seasonStats: { record: { wins: 10, losses: 2, ties: 0 }, metrics: { total: { value: 12.34567 } }, metricsBasis: "last-official-match" },
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-        },
-      ],
-      metricHistory: [],
-      generation: "g-video-test-2",
-      computedAt: "2026-08-31T00:00:00.000Z",
-    });
+    const artifact = buildTeamSeasonArtifact(
+      teamSeasonParams({ algorithmId: "spr", algorithmVersion: "2.0.0+test", events: [eventSection([{ match: fixtureMatch(), prediction: fixturePrediction() }])] })
+    );
 
     expect(Object.keys(artifact.events[0]!.matches[0]!)).not.toContain("video");
   });
@@ -825,25 +741,14 @@ describe("buildEventArtifact / buildTeamSeasonArtifact — videoByMatchKey", () 
 
 /** The variance/sortTime fields and the playoff bonus-RP rule, checked on real published JSON through `publishSeasons`. */
 describe("buildEventArtifact — own predicted-score variance, sortTime and playoff bonus-RP criterion, end-to-end", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-event-variance-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("Test 7: a real publishSeasons run with spr publishes a finite redScoreVarianceOwn and the seeded sortTime on a played event row", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj" }));
     upsertMatch(db, seasonMatch({ sortTime: 12_345 }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026casj", spr.id);
     const row = artifact.matches.find((m) => m.matchKey === "2026casj_qm1");
@@ -863,32 +768,11 @@ describe("buildEventArtifact — own predicted-score variance, sortTime and play
     // Two warm-up matches give every "2024casj_qm1" team prior played history.
     upsertMatch(db, seasonMatch({ matchKey: "2024early_qm1", eventKey: "2024early", compLevel: "qm", sortTime: 100, redScore: 90, blueScore: 70 }));
     upsertMatch(db, seasonMatch({ matchKey: "2024early_qm2", eventKey: "2024early", compLevel: "qm", sortTime: 200, redScore: 85, blueScore: 75 }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2024casj_qm1",
-        eventKey: "2024casj",
-        compLevel: "qm",
-        sortTime: 1_000,
-        hasScoreBreakdown: true,
-        scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()),
-      })
-    );
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2024casj_sf1m1",
-        eventKey: "2024casj",
-        compLevel: "sf",
-        setNumber: 1,
-        matchNumber: 1,
-        sortTime: 2_000,
-        hasScoreBreakdown: true,
-        scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()),
-      })
-    );
+    const breakdown = { hasScoreBreakdown: true, scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()) };
+    upsertMatch(db, seasonMatch({ matchKey: "2024casj_qm1", eventKey: "2024casj", ...breakdown }));
+    upsertMatch(db, seasonMatch({ matchKey: "2024casj_sf1m1", eventKey: "2024casj", compLevel: "sf", sortTime: 2_000, ...breakdown }));
 
-    await publishSeasons(db, { seasons: [2024], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2024], algorithms: [spr], ...RUN });
 
     const teamArtifact = findTeamArtifact("frc1", 2024);
     const eventArtifact = findEventArtifact("2024casj", spr.id);
@@ -929,12 +813,17 @@ describe("buildEventArtifact — event identity and playoff alliances", () => {
     expect(artifact).not.toHaveProperty("alliances");
   });
 
+  const meta = (overrides: Partial<NonNullable<BuildEventArtifactParams["eventMeta"]>> = {}) => ({
+    name: "Some Event",
+    startDate: "2026-03-01",
+    country: null,
+    stateProv: null,
+    week: null,
+    ...overrides,
+  });
+
   it("Test 2: full identity round-trip", () => {
-    const artifact = buildEventArtifact(
-      eventArtifactParams({
-        eventMeta: { name: "Sacramento Regional", startDate: "2026-03-01", country: "USA", stateProv: "CA", week: 3 },
-      })
-    );
+    const artifact = buildEventArtifact(eventArtifactParams({ eventMeta: meta({ name: "Sacramento Regional", country: "USA", stateProv: "CA", week: 3 }) }));
     expect(artifact.name).toBe("Sacramento Regional");
     expect(artifact.startDate).toBe("2026-03-01");
     expect(artifact.location).toBe("CA, USA");
@@ -942,9 +831,7 @@ describe("buildEventArtifact — event identity and playoff alliances", () => {
   });
 
   it("Test 3: a null location and a null week are real, distinguishable from the absent case", () => {
-    const artifact = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "Some Event", startDate: "2026-03-01", country: null, stateProv: null, week: null } })
-    ) as object & { location: unknown; week: unknown };
+    const artifact = buildEventArtifact(eventArtifactParams({ eventMeta: meta() })) as object & { location: unknown; week: unknown };
     expect(artifact.location).toBeNull();
     expect(artifact).toHaveProperty("location");
     expect(artifact.week).toBeNull();
@@ -952,47 +839,29 @@ describe("buildEventArtifact — event identity and playoff alliances", () => {
   });
 
   it("Test 4: week: 0 survives as a real zero, not null and not undefined", () => {
-    const artifact = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "Some Event", startDate: "2026-03-01", country: null, stateProv: null, week: 0 } })
-    );
+    const artifact = buildEventArtifact(eventArtifactParams({ eventMeta: meta({ week: 0 }) }));
     expect(artifact.week).toBe(0);
   });
 
   it("Test 5: a null name AND an empty-string name both fall back to the event key", () => {
-    const nullName = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: null, startDate: "2026-03-01", country: null, stateProv: null, week: null } })
-    );
+    const nullName = buildEventArtifact(eventArtifactParams({ eventMeta: meta({ name: null }) }));
     expect(nullName.name).toBe("2026casj");
-    const emptyName = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "", startDate: "2026-03-01", country: null, stateProv: null, week: null } })
-    );
+    const emptyName = buildEventArtifact(eventArtifactParams({ eventMeta: meta({ name: "" }) }));
     expect(emptyName.name).toBe("2026casj");
   });
 
   it("Test 6: an empty startDate is never invented — the key is entirely absent", () => {
-    const artifact = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "Some Event", startDate: "", country: null, stateProv: null, week: null } })
-    ) as object;
+    const artifact = buildEventArtifact(eventArtifactParams({ eventMeta: meta({ startDate: "" }) })) as object;
     expect(artifact).not.toHaveProperty("startDate");
   });
 
   it("Test 7: composeEventLocation's four input combinations, pinned through buildEventArtifact's own output", () => {
-    const both = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "E", startDate: "2026-03-01", country: "USA", stateProv: "CA", week: null } })
-    );
-    expect(both.location).toBe("CA, USA");
-    const countryOnly = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "E", startDate: "2026-03-01", country: "USA", stateProv: null, week: null } })
-    );
-    expect(countryOnly.location).toBe("USA");
-    const stateProvOnly = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "E", startDate: "2026-03-01", country: null, stateProv: "CA", week: null } })
-    );
-    expect(stateProvOnly.location).toBe("CA");
-    const neither = buildEventArtifact(
-      eventArtifactParams({ eventMeta: { name: "E", startDate: "2026-03-01", country: null, stateProv: null, week: null } })
-    );
-    expect(neither.location).toBeNull();
+    const locationFor = (country: string | null, stateProv: string | null) =>
+      buildEventArtifact(eventArtifactParams({ eventMeta: meta({ country, stateProv }) })).location;
+    expect(locationFor("USA", "CA")).toBe("CA, USA");
+    expect(locationFor("USA", null)).toBe("USA");
+    expect(locationFor(null, "CA")).toBe("CA");
+    expect(locationFor(null, null)).toBeNull();
   });
 
   it("Test 8: an empty alliances array IS a property, distinct from the omitted-parameter case", () => {
@@ -1052,43 +921,16 @@ describe("buildEventArtifact — event identity and playoff alliances", () => {
 
 /** Identity and alliances through the seeded-corpus `publishSeasons` path. */
 describe("buildEventArtifact — event identity and playoff alliances, end-to-end", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-event-identity-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("Test 11a: name/startDate/location/week and two alliance entries all reach the published v1/event/... body", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Sacramento Regional", week: 3, country: "USA", stateProv: "CA" }));
     upsertMatch(db, seasonMatch());
-    upsertEventAlliance(db, {
-      eventKey: "2026casj",
-      allianceNumber: 1,
-      name: "The Alliance",
-      picks: ["frc1", "frc2", "frc3"],
-      declines: [],
-      statusRaw: null,
-      fetchedAt: "2026-01-01T00:00:00.000Z",
-    });
-    upsertEventAlliance(db, {
-      eventKey: "2026casj",
-      allianceNumber: 2,
-      name: null,
-      picks: ["frc4", "frc5", "frc6"],
-      declines: [],
-      statusRaw: null,
-      fetchedAt: "2026-01-01T00:00:00.000Z",
-    });
+    seedAlliance(db, "2026casj", 1, ["frc1", "frc2", "frc3"], { name: "The Alliance" });
+    seedAlliance(db, "2026casj", 2, ["frc4", "frc5", "frc6"]);
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026casj", spr.id);
     expect(artifact.name).toBe("Sacramento Regional");
@@ -1104,7 +946,7 @@ describe("buildEventArtifact — event identity and playoff alliances, end-to-en
     upsertEvent(db, seasonEvent({ eventKey: "2026noselect" }));
     upsertMatch(db, seasonMatch({ matchKey: "2026noselect_qm1", eventKey: "2026noselect" }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026noselect", spr.id);
     expect(artifact.alliances).toEqual([]);
@@ -1113,26 +955,12 @@ describe("buildEventArtifact — event identity and playoff alliances, end-to-en
   it("Test 11c: a real status_raw round-trips through the corpus to the published record, and an absent status_raw publishes no record key", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj2" }));
     upsertMatch(db, seasonMatch({ matchKey: "2026casj2_qm1", eventKey: "2026casj2" }));
-    upsertEventAlliance(db, {
-      eventKey: "2026casj2",
-      allianceNumber: 1,
-      name: null,
-      picks: ["frc1", "frc2", "frc3"],
-      declines: [],
+    seedAlliance(db, "2026casj2", 1, ["frc1", "frc2", "frc3"], {
       statusRaw: JSON.stringify({ record: { wins: 4, losses: 3, ties: 0 }, status: "eliminated", level: "f" }),
-      fetchedAt: "2026-01-01T00:00:00.000Z",
     });
-    upsertEventAlliance(db, {
-      eventKey: "2026casj2",
-      allianceNumber: 2,
-      name: null,
-      picks: ["frc4", "frc5", "frc6"],
-      declines: [],
-      statusRaw: null,
-      fetchedAt: "2026-01-01T00:00:00.000Z",
-    });
+    seedAlliance(db, "2026casj2", 2, ["frc4", "frc5", "frc6"]);
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026casj2", spr.id);
     expect(artifact.alliances?.[0]?.record).toEqual({ wins: 4, losses: 3, ties: 0 });
@@ -1289,37 +1117,16 @@ describe("buildEventArtifact — rank/record/rp on team rows", () => {
 
 /** Rank, record and RP through the seeded-corpus `publishSeasons` path. */
 describe("buildEventArtifact — rank/record/rp on team rows, end-to-end", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-event-ranking-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("Test 9a: rank/record/rp reach the published v1/event/... body for a ranked team", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj" }));
     upsertMatch(db, seasonMatch());
     upsertTeam(db, { teamKey: "frc1", teamNumber: 1, nickname: "" });
-    upsertEventRanking(db, {
-      eventKey: "2026casj",
-      teamKey: "frc1",
-      rank: 2,
-      totalTeams: 40,
-      fetchedAt: "2026-01-01T00:00:00.000Z",
-      recordWins: 5,
-      recordLosses: 2,
-      recordTies: 0,
-      rankingScore: 2.71,
-    });
+    upsertEventRanking(db, { eventKey: "2026casj", teamKey: "frc1", rank: 2, totalTeams: 40, fetchedAt: "2026-01-01T00:00:00.000Z", recordWins: 5, recordLosses: 2, recordTies: 0, rankingScore: 2.71 });
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026casj", spr.id);
     const row = artifact.teams.find((t) => t.teamKey === "frc1");
@@ -1332,7 +1139,7 @@ describe("buildEventArtifact — rank/record/rp on team rows, end-to-end", () =>
     upsertEvent(db, seasonEvent({ eventKey: "2026norank" }));
     upsertMatch(db, seasonMatch({ matchKey: "2026norank_qm1", eventKey: "2026norank" }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const artifact = findEventArtifact("2026norank", spr.id);
     for (const row of artifact.teams) {
@@ -1346,68 +1153,22 @@ describe("buildEventArtifact — rank/record/rp on team rows, end-to-end", () =>
 
 describe("schema-parse failure occurs before any upload call is made", () => {
   it("buildEventArtifact throws on malformed input and putObject is never called", () => {
-    vi.mocked(putObject).mockClear();
     const malformedPredictions = [
       { match: fixtureMatch({ compLevel: "invalid-level" as unknown as MatchResult["compLevel"] }), prediction: fixturePrediction() },
     ];
-    expect(() =>
-      buildEventArtifact({
-        eventKey: "2026casj",
-        season: 2026,
-        algorithmId: "opr",
-        algorithmVersion: "3.0.0+baseline",
-        predictions: malformedPredictions,
-        generation: "g1",
-      })
-    ).toThrow();
+    expect(() => buildEventArtifact(eventArtifactParams({ algorithmId: "opr", predictions: malformedPredictions }))).toThrow();
     expect(putObject).not.toHaveBeenCalled();
   });
 
   it("buildTeamsArtifact throws on a negative match count and putObject is never called", () => {
-    vi.mocked(putObject).mockClear();
-    expect(() =>
-      buildTeamsArtifact({
-        season: 2026,
-        algorithmId: "opr",
-        algorithmVersion: "3.0.0+baseline",
-        teams: [
-          {
-            teamKey: "frc254",
-            teamNumber: 254,
-            nickname: "The Cheesy Poofs",
-            record: { wins: 1, losses: 0, ties: 0 },
-            metrics: {},
-            eventCount: 1,
-            matchCount: -1,
-          },
-        ],
-        generation: "g1",
-      })
-    ).toThrow();
+    expect(() => buildTeamsArtifact(teamsParams({ matchCount: -1 }))).toThrow();
     expect(putObject).not.toHaveBeenCalled();
   });
 });
 
 describe("buildTeamsArtifact", () => {
   it("assembles a small fixture that parses against TeamsArtifactWireSchema, rounding metrics and encoding positionally", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [
-        {
-          teamKey: "frc254",
-          teamNumber: 254,
-          nickname: "The Cheesy Poofs",
-          record: { wins: 10, losses: 2, ties: 0 },
-          metrics: { total: { value: 12.34567 } },
-          eventCount: 3,
-          matchCount: 36,
-        },
-      ],
-      generation: "g1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-    });
+    const artifact = buildTeamsArtifact(teamsParams({ metrics: { total: { value: 12.34567 } } }));
     expect(artifact.teams).toHaveLength(1);
     // Wire shape: `metricKeys` is the ordered key list and each row's `metrics`
     // is a positional array aligned to it; decoded with the schema's own helper.
@@ -1417,49 +1178,14 @@ describe("buildTeamsArtifact", () => {
   });
 
   it("given a team input with region fields, emits them on that row", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [
-        {
-          teamKey: "frc1114",
-          teamNumber: 1114,
-          nickname: "Simbotics",
-          record: { wins: 10, losses: 2, ties: 0 },
-          metrics: { total: { value: 50 } },
-          eventCount: 3,
-          matchCount: 36,
-          country: "USA",
-          stateProv: "MI",
-          districtKey: "fim",
-        },
-      ],
-      generation: "g1",
-    });
+    const artifact = buildTeamsArtifact(teamsParams({ country: "USA", stateProv: "MI", districtKey: "fim" }));
     expect(artifact.teams[0]?.country).toBe("USA");
     expect(artifact.teams[0]?.stateProv).toBe("MI");
     expect(artifact.teams[0]?.districtKey).toBe("fim");
   });
 
   it("given a team input with no region fields, omits the keys entirely rather than emitting null or empty string", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [
-        {
-          teamKey: "frc254",
-          teamNumber: 254,
-          nickname: "The Cheesy Poofs",
-          record: { wins: 10, losses: 2, ties: 0 },
-          metrics: { total: { value: 50 } },
-          eventCount: 3,
-          matchCount: 36,
-        },
-      ],
-      generation: "g1",
-    });
+    const artifact = buildTeamsArtifact(teamsParams());
     const row = artifact.teams[0] as object;
     expect(row).not.toHaveProperty("country");
     expect(row).not.toHaveProperty("stateProv");
@@ -1468,27 +1194,11 @@ describe("buildTeamsArtifact", () => {
 });
 
 describe("buildTeamsArtifact — sigma metric", () => {
-  function baseTeamInput(metrics: Record<string, TeamMetric & { percentile?: number; tier?: "rare" | "epic" | "legendary" }>) {
-    return {
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      record: { wins: 10, losses: 2, ties: 0 },
-      metrics,
-      eventCount: 3,
-      matchCount: 36,
-    };
-  }
+  type TieredMetrics = Record<string, TeamMetric & { percentile?: number; tier?: "rare" | "epic" | "legendary" }>;
+  const build = (metrics: TieredMetrics) => buildTeamsArtifact(teamsParams({ metrics }));
 
   it("a row whose sigma entry carries value + tier (no percentile) encodes positionally without throwing, and metricKeys includes SIGMA_METRIC_KEY", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [baseTeamInput({ [SIGMA_METRIC_KEY]: { value: 8.42, tier: "legendary" } })],
-      generation: "g1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-    });
+    const artifact = build({ [SIGMA_METRIC_KEY]: { value: 8.42, tier: "legendary" } });
     expect(artifact.metricKeys).toContain(SIGMA_METRIC_KEY);
     const sigmaIndex = artifact.metricKeys!.indexOf(SIGMA_METRIC_KEY);
     // [value, spread | null, tier] -- the three-element boxed-tier form.
@@ -1496,25 +1206,13 @@ describe("buildTeamsArtifact — sigma metric", () => {
   });
 
   it("a row whose sigma entry still carries percentile THROWS -- the merge must happen on the correct side of withPublishedTiers", () => {
-    expect(() =>
-      buildTeamsArtifact({
-        season: 2026,
-        algorithmId: "opr",
-        algorithmVersion: "3.0.0+baseline",
-        teams: [baseTeamInput({ [SIGMA_METRIC_KEY]: { value: 8.42, percentile: 97 } })],
-        generation: "g1",
-      })
-    ).toThrow("encodeTeamMetricEntry: the teams-table positional encoding has no slot for `percentile`");
+    expect(() => build({ [SIGMA_METRIC_KEY]: { value: 8.42, percentile: 97 } })).toThrow(
+      "encodeTeamMetricEntry: the teams-table positional encoding has no slot for `percentile`"
+    );
   });
 
   it("TeamsArtifactSchema.parse decodes the sigma entry back to {value, tier} losslessly", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [baseTeamInput({ [SIGMA_METRIC_KEY]: { value: 8.42, tier: "legendary" } })],
-      generation: "g1",
-    });
+    const artifact = build({ [SIGMA_METRIC_KEY]: { value: 8.42, tier: "legendary" } });
     // TeamsArtifactSchema (the decoding schema) already restores record-form
     // metrics and drops metricKeys, so this is a direct field read.
     const parsed = TeamsArtifactSchema.parse(artifact);
@@ -1522,13 +1220,7 @@ describe("buildTeamsArtifact — sigma metric", () => {
   });
 
   it("rounds the sigma value at ROUNDING_RULE.metric exactly once, matching the metrics beside it", () => {
-    const artifact = buildTeamsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      teams: [baseTeamInput({ total: { value: 12.34567 }, [SIGMA_METRIC_KEY]: { value: 8.426789, tier: "epic" } })],
-      generation: "g1",
-    });
+    const artifact = build({ total: { value: 12.34567 }, [SIGMA_METRIC_KEY]: { value: 8.426789, tier: "epic" } });
     const sigmaIndex = artifact.metricKeys!.indexOf(SIGMA_METRIC_KEY);
     const entry = (artifact.teams[0]!.metrics as unknown[])[sigmaIndex] as [number, number | null, string];
     expect(entry[0]).toBe(roundTo(8.426789, ROUNDING_RULE.metric));
@@ -1536,56 +1228,29 @@ describe("buildTeamsArtifact — sigma metric", () => {
 });
 
 describe("buildEventsArtifact", () => {
-  it("assembles a small fixture that parses against EventsArtifactSchema", () => {
-    const artifact = buildEventsArtifact({
+  type EventsParams = Parameters<typeof buildEventsArtifact>[0];
+
+  /** A `buildEventsArtifact` input holding one regional row; `row` overrides that row. */
+  function eventsParams(row: Partial<EventsParams["events"][number]> = {}): EventsParams {
+    return {
       season: 2026,
       algorithmId: "opr",
       algorithmVersion: "3.0.0+baseline",
       events: [
-        {
-          eventKey: "2026casj",
-          name: "2026casj",
-          eventType: 0,
-          isOffseason: false,
-          startDate: "2026-03-01",
-          week: null,
-          teamCount: 40,
-          matchCount: 80,
-          playedMatchCount: 80,
-          country: null,
-          stateProv: null,
-          districtKey: null,
-        },
+        { eventKey: "2026casj", name: "2026casj", eventType: 0, isOffseason: false, startDate: "2026-03-01", week: null, teamCount: 40, matchCount: 80, playedMatchCount: 80, country: null, stateProv: null, districtKey: null, ...row },
       ],
       generation: "g1",
-    });
+    };
+  }
+
+  it("assembles a small fixture that parses against EventsArtifactSchema", () => {
+    const artifact = buildEventsArtifact(eventsParams());
     expect(artifact.events).toHaveLength(1);
     expect(artifact.events[0]?.week).toBeNull();
   });
 
   it("round-trips name, week, country, stateProv and districtKey", () => {
-    const artifact = buildEventsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      events: [
-        {
-          eventKey: "2026fim",
-          name: "FIM District Champs",
-          eventType: 0,
-          isOffseason: false,
-          startDate: "2026-03-01",
-          week: 3,
-          teamCount: 40,
-          matchCount: 80,
-          playedMatchCount: 80,
-          country: "USA",
-          stateProv: "MI",
-          districtKey: "fim",
-        },
-      ],
-      generation: "g1",
-    });
+    const artifact = buildEventsArtifact(eventsParams({ eventKey: "2026fim", name: "FIM District Champs", week: 3, country: "USA", stateProv: "MI", districtKey: "fim" }));
     const row = artifact.events[0]!;
     expect(row.name).toBe("FIM District Champs");
     expect(row.week).toBe(3);
@@ -1595,28 +1260,7 @@ describe("buildEventsArtifact", () => {
   });
 
   it("a null week and a null district survive the build unchanged — not dropped by JSON.stringify or defaulted", () => {
-    const artifact = buildEventsArtifact({
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      events: [
-        {
-          eventKey: "2026off",
-          name: "Some Offseason Event",
-          eventType: 99,
-          isOffseason: true,
-          startDate: "2026-09-01",
-          week: null,
-          teamCount: 10,
-          matchCount: 20,
-          playedMatchCount: 20,
-          country: null,
-          stateProv: null,
-          districtKey: null,
-        },
-      ],
-      generation: "g1",
-    });
+    const artifact = buildEventsArtifact(eventsParams({ eventKey: "2026off", name: "Some Offseason Event", eventType: 99, isOffseason: true, startDate: "2026-09-01" }));
     const roundTripped = JSON.parse(JSON.stringify(artifact)) as typeof artifact;
     const row = roundTripped.events[0]!;
     expect("week" in row).toBe(true);
@@ -1628,26 +1272,7 @@ describe("buildEventsArtifact", () => {
 
 describe("buildTeamSeasonArtifact", () => {
   it("assembles a team-season fixture, rounding every match's numeric fields to their ROUNDING_RULE decimal count", () => {
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      seasonStats: { record: { wins: 10, losses: 2, ties: 0 }, metrics: { total: { value: 12.34567 } }, metricsBasis: "last-official-match" },
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-        },
-      ],
-      metricHistory: [],
-      generation: "g1",
-      computedAt: "2026-08-22T00:00:00.000Z",
-    });
+    const artifact = buildTeamSeasonArtifact(teamSeasonParams({ events: [eventSection([{ match: fixtureMatch(), prediction: fixturePrediction() }])] }));
 
     const row = artifact.events[0]?.matches[0];
     expect(row).toBeDefined();
@@ -1661,61 +1286,25 @@ describe("buildTeamSeasonArtifact", () => {
   });
 
   it("accepts a team with no matches — events: [] and metricHistory: [] parse as a valid, non-missing artifact", () => {
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc9999",
-      teamNumber: 9999,
-      nickname: "Nobody",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: {}, metricsBasis: "last-official-match" },
-      events: [],
-      metricHistory: [],
-      generation: "g1",
-    });
+    const artifact = buildTeamSeasonArtifact(
+      teamSeasonParams({ teamKey: "frc9999", teamNumber: 9999, nickname: "Nobody", seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: {}, metricsBasis: "last-official-match" } })
+    );
     expect(artifact.events).toEqual([]);
     expect(artifact.metricHistory).toEqual([]);
   });
 });
 
 describe("buildTeamSeasonArtifact — sigma metric", () => {
+  const withMetrics = (metrics: BuildTeamSeasonArtifactParams["seasonStats"]["metrics"]) =>
+    buildTeamSeasonArtifact(teamSeasonParams({ seasonStats: { record: { wins: 10, losses: 2, ties: 0 }, metrics, metricsBasis: "last-official-match" } }));
+
   it("seasonStats.metrics.sigma.percentile round-trips", () => {
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      seasonStats: {
-        record: { wins: 10, losses: 2, ties: 0 },
-        metrics: { total: { value: 50 }, [SIGMA_METRIC_KEY]: { value: 8.42, percentile: 97 } },
-        metricsBasis: "last-official-match",
-      },
-      events: [],
-      metricHistory: [],
-      generation: "g1",
-    });
+    const artifact = withMetrics({ total: { value: 50 }, [SIGMA_METRIC_KEY]: { value: 8.42, percentile: 97 } });
     expect(artifact.seasonStats.metrics[SIGMA_METRIC_KEY]?.percentile).toBe(97);
   });
 
   it("rounds the sigma value at ROUNDING_RULE.metric exactly once, matching the metrics beside it", () => {
-    const artifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      seasonStats: {
-        record: { wins: 10, losses: 2, ties: 0 },
-        metrics: { [SIGMA_METRIC_KEY]: { value: 8.426789, percentile: 97 } },
-        metricsBasis: "last-official-match",
-      },
-      events: [],
-      metricHistory: [],
-      generation: "g1",
-    });
+    const artifact = withMetrics({ [SIGMA_METRIC_KEY]: { value: 8.426789, percentile: 97 } });
     expect(artifact.seasonStats.metrics[SIGMA_METRIC_KEY]?.value).toBe(roundTo(8.426789, ROUNDING_RULE.metric));
   });
 });
@@ -1734,25 +1323,9 @@ describe("withPublishedTiers — sigma tier stamping", () => {
 });
 
 describe("buildTeamSeasonArtifact — ranks", () => {
-  function minimalParams(overrides: Partial<Parameters<typeof buildTeamSeasonArtifact>[0]> = {}): Parameters<typeof buildTeamSeasonArtifact>[0] {
-    return {
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      seasonStats: { record: { wins: 0, losses: 0, ties: 0 }, metrics: {}, metricsBasis: "last-official-match" },
-      events: [],
-      metricHistory: [],
-      generation: "g1",
-      ...overrides,
-    };
-  }
-
   it("emits the given rank scopes", () => {
     const artifact = buildTeamSeasonArtifact(
-      minimalParams({
+      teamSeasonParams({
         ranks: [
           { scope: "world", rank: 12, total: 3481 },
           { scope: "district", value: "fim", rank: 3, total: 60 },
@@ -1766,94 +1339,40 @@ describe("buildTeamSeasonArtifact — ranks", () => {
   });
 
   it("omits the ranks key (yields ranks: undefined) when given an empty array, rather than publishing an empty array", () => {
-    const artifact = buildTeamSeasonArtifact(minimalParams({ ranks: [] }));
+    const artifact = buildTeamSeasonArtifact(teamSeasonParams({ ranks: [] }));
     expect(artifact.ranks).toBeUndefined();
   });
 
   it("omits the ranks key (yields ranks: undefined) when not given at all", () => {
-    const artifact = buildTeamSeasonArtifact(minimalParams());
+    const artifact = buildTeamSeasonArtifact(teamSeasonParams());
     expect(artifact.ranks).toBeUndefined();
   });
 });
 
 describe("buildTeamSeasonArtifact — per-match fields", () => {
-  const baseParams = {
-    teamKey: "frc254",
-    teamNumber: 254,
-    nickname: "The Cheesy Poofs",
-    season: 2026,
-    algorithmId: "opr",
-    algorithmVersion: "3.0.0+baseline",
-    seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 45.6 } }, metricsBasis: "last-official-match" },
-    metricHistory: [],
-    generation: "test-generation-1",
-    computedAt: "2026-08-22T00:00:00.000Z",
-  } as const;
+  type SectionRecord = TeamSeasonEventInput["matches"][number];
+
+  /** The published rows of a one-event artifact holding exactly these matches. */
+  const rowsFor = (...records: SectionRecord[]) => buildTeamSeasonArtifact(teamSeasonParams({ events: [eventSection(records)] })).events[0]!.matches;
 
   it("rounds a variance-carrying prediction's own-variance fields to 4 decimals; an OPR-shaped prediction leaves both undefined", () => {
-    const varianceArtifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [
-            { match: fixtureMatch(), prediction: fixturePrediction({ redScoreVarianceOwn: 12.345678, blueScoreVarianceOwn: 9.876543 }) },
-          ],
-        },
-      ],
-    });
-    const varianceRow = varianceArtifact.events[0]?.matches[0];
+    const [varianceRow] = rowsFor({ match: fixtureMatch(), prediction: fixturePrediction({ redScoreVarianceOwn: 12.345678, blueScoreVarianceOwn: 9.876543 }) });
     expect(varianceRow?.redScoreVarianceOwn).toBe(12.3457);
     expect(varianceRow?.blueScoreVarianceOwn).toBe(9.8765);
 
-    const oprArtifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-        },
-      ],
-    });
-    const oprRow = oprArtifact.events[0]?.matches[0];
+    const [oprRow] = rowsFor({ match: fixtureMatch(), prediction: fixturePrediction() });
     expect(oprRow?.redScoreVarianceOwn).toBeUndefined();
     expect(oprRow?.blueScoreVarianceOwn).toBeUndefined();
   });
 
   it("actualRedRp/actualBlueRp round-trip an integer RP from MatchResult.redRpEarned/blueRpEarned", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureMatch({ redRpEarned: 2, blueRpEarned: 0 }), prediction: fixturePrediction() }],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor({ match: fixtureMatch({ redRpEarned: 2, blueRpEarned: 0 }), prediction: fixturePrediction() });
     expect(row?.actualRedRp).toBe(2);
     expect(row?.actualBlueRp).toBe(0);
   });
 
   it("a null redRpEarned publishes as null — never coerced to 0, never omitted", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureMatch({ redRpEarned: null }), prediction: fixturePrediction() }],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor({ match: fixtureMatch({ redRpEarned: null }), prediction: fixturePrediction() });
     expect(row).toBeDefined();
     expect("actualRedRp" in (row as object)).toBe(true);
     expect(row?.actualRedRp).toBeNull();
@@ -1863,37 +1382,13 @@ describe("buildTeamSeasonArtifact — per-match fields", () => {
     // SQLite does not enforce integer RP columns, so an offseason non-integer `rp`
     // (2024orbb/2025orbb) can reach this builder; without toIntegerRpOrNull the
     // schema parse would abort the batch.
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2024orbb",
-          eventName: "2024orbb",
-          startDate: "2024-12-14",
-          matches: [
-            { match: fixtureMatch({ redRpEarned: 32.5, blueRpEarned: 7.5 }), prediction: fixturePrediction() },
-          ],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor({ match: fixtureMatch({ redRpEarned: 32.5, blueRpEarned: 7.5 }), prediction: fixturePrediction() });
     expect(row?.actualRedRp).toBeNull();
     expect(row?.actualBlueRp).toBeNull();
   });
 
   it("a scheduled match publishes predicted fields with every actual field undefined, and the row parses", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "2026casj",
-          startDate: "2026-03-01",
-          matches: [{ match: fixtureUpcoming(), prediction: fixturePrediction() }],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor({ match: fixtureUpcoming(), prediction: fixturePrediction() });
     expect(row?.predictedRedScore).toBeDefined();
     expect(row?.predictedBlueScore).toBeDefined();
     expect(row?.actualWinner).toBeUndefined();
@@ -1904,30 +1399,19 @@ describe("buildTeamSeasonArtifact — per-match fields", () => {
   });
 
   it("own variance, actual RP, percentile, robot image and active years together, with a played and a scheduled match in the same event, parse as one artifact", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      seasonStats: {
-        record: { wins: 1, losses: 0, ties: 0 },
-        metrics: { total: { value: 45.6, spread: 3.1, percentile: 82.4 } },
-        metricsBasis: "last-official-match",
-      },
-      robotImageUrl: "https://i.imgur.com/example.jpg",
-      activeYears: [2024, 2025, 2026],
-      events: [
-        {
-          eventKey: "2026casj",
-          eventName: "Sacramento Regional",
-          startDate: "2026-03-01",
-          matches: [
-            {
-              match: fixtureMatch({ redRpEarned: 2, blueRpEarned: 0 }),
-              prediction: fixturePrediction({ redScoreVarianceOwn: 15.4321, blueScoreVarianceOwn: 11.2233 }),
-            },
+    const artifact = buildTeamSeasonArtifact(
+      teamSeasonParams({
+        seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 45.6, spread: 3.1, percentile: 82.4 } }, metricsBasis: "last-official-match" },
+        robotImageUrl: "https://i.imgur.com/example.jpg",
+        activeYears: [2024, 2025, 2026],
+        events: [
+          eventSection([
+            { match: fixtureMatch({ redRpEarned: 2, blueRpEarned: 0 }), prediction: fixturePrediction({ redScoreVarianceOwn: 15.4321, blueScoreVarianceOwn: 11.2233 }) },
             { match: fixtureUpcoming(), prediction: fixturePrediction({ redScoreVarianceOwn: 14.1, blueScoreVarianceOwn: 10.2 }) },
-          ],
-        },
-      ],
-    });
+          ]),
+        ],
+      })
+    );
 
     expect(artifact.robotImageUrl).toBe("https://i.imgur.com/example.jpg");
     expect(artifact.activeYears).toEqual([2024, 2025, 2026]);
@@ -1944,18 +1428,7 @@ describe("buildTeamSeasonArtifact — per-match fields", () => {
 });
 
 describe("buildTeamSeasonArtifact — event rank", () => {
-  const baseParams = {
-    teamKey: "frc254",
-    teamNumber: 254,
-    nickname: "The Cheesy Poofs",
-    season: 2024,
-    algorithmId: "opr",
-    algorithmVersion: "3.0.0+baseline",
-    seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 45.6 } }, metricsBasis: "last-official-match" },
-    metricHistory: [],
-    generation: "test-generation-1",
-    computedAt: "2026-08-26T00:00:00.000Z",
-  } as const;
+  const baseParams = teamSeasonParams({ season: 2024 });
 
   it("copies rank/totalTeams from TeamSeasonEventInput onto the parsed artifact's matching event when present", () => {
     const artifact = buildTeamSeasonArtifact({
@@ -2008,12 +1481,15 @@ function rawBreakdown2024(): unknown {
 }
 
 describe("actualBonusFlagsForSeason", () => {
-  it("2022: a played qm match at an RP-eligible event type with a parseable breakdown produces arrays matching rp2022's own parse result, bonus by bonus", () => {
-    const match = fixtureMatch({ matchKey: "2022casj_qm1", eventType: 0, scoreBreakdownRaw: JSON.stringify(rawBreakdown2022()) });
-    const result = actualBonusFlagsForSeason([match], 2022);
+  it.each([
+    [2022, rawBreakdown2022],
+    [2024, rawBreakdown2024],
+  ])("%i: a played qm match at an RP-eligible event type with a parseable breakdown produces arrays matching that season's own rule module parse result, bonus by bonus", (season, rawBreakdown) => {
+    const match = fixtureMatch({ matchKey: `${season}casj_qm1`, eventType: 0, scoreBreakdownRaw: JSON.stringify(rawBreakdown()) });
+    const result = actualBonusFlagsForSeason([match], season);
     const flags = result.get(match.matchKey);
     expect(flags).not.toBeNull();
-    const ruleModule = RP_RULE_MODULES[2022]!;
+    const ruleModule = RP_RULE_MODULES[season]!;
     const rawJson = JSON.parse(match.scoreBreakdownRaw!);
     const expectedRed = ruleModule.parse(rawJson, "red", match.eventType);
     const expectedBlue = ruleModule.parse(rawJson, "blue", match.eventType);
@@ -2021,24 +1497,15 @@ describe("actualBonusFlagsForSeason", () => {
     expect((flags as ActualBonusFlags).blue).toEqual(ruleModule.bonusNames.map((name) => expectedBlue.bonusFlags[name]));
   });
 
-  it("2024: a played qm match at an RP-eligible event type with a parseable breakdown produces arrays matching rp2024's own parse result, bonus by bonus", () => {
-    const match = fixtureMatch({ matchKey: "2024casj_qm1", eventType: 0, scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()) });
-    const result = actualBonusFlagsForSeason([match], 2024);
-    const flags = result.get(match.matchKey);
-    expect(flags).not.toBeNull();
-    const ruleModule = RP_RULE_MODULES[2024]!;
-    const rawJson = JSON.parse(match.scoreBreakdownRaw!);
-    const expectedRed = ruleModule.parse(rawJson, "red", match.eventType);
-    const expectedBlue = ruleModule.parse(rawJson, "blue", match.eventType);
-    expect((flags as ActualBonusFlags).red).toEqual(ruleModule.bonusNames.map((name) => expectedRed.bonusFlags[name]));
-    expect((flags as ActualBonusFlags).blue).toEqual(ruleModule.bonusNames.map((name) => expectedBlue.bonusFlags[name]));
-  });
-
-  it("publishes null (strictly, not undefined) for an RP-ineligible event type", () => {
-    // eventType 6 (Festival of Champions) is not in EVENT_TYPE_TIERS — isRpEligibleEventType returns false.
-    const match = fixtureMatch({ matchKey: "2024fcc_qm1", eventType: 6, scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()) });
-    const result = actualBonusFlagsForSeason([match], 2024);
-    expect(result.get(match.matchKey)).toBeNull();
+  it.each<[string, Partial<MatchResult>]>([
+    // eventType 6 (Festival of Champions) is not in EVENT_TYPE_TIERS, so isRpEligibleEventType returns false.
+    ["an RP-ineligible event type", { matchKey: "2024fcc_qm1", eventType: 6, scoreBreakdownRaw: JSON.stringify(rawBreakdown2024()) }],
+    ["a match with no score breakdown", { matchKey: "2024casj_qm2", eventType: 0, hasScoreBreakdown: false, scoreBreakdownRaw: null }],
+    ["a match whose score breakdown throws on parse, rather than propagating the throw", { matchKey: "2024casj_qm3", eventType: 0, scoreBreakdownRaw: JSON.stringify({ red: {}, blue: {} }) }],
+  ])("publishes null (strictly, not undefined) for %s", (_title, overrides) => {
+    const match = fixtureMatch(overrides);
+    expect(() => actualBonusFlagsForSeason([match], 2024)).not.toThrow();
+    expect(actualBonusFlagsForSeason([match], 2024).get(match.matchKey)).toBeNull();
   });
 
   it("offseason (event type 99) is a base tier RP event: a parseable breakdown publishes real flags, the same as a regional's", () => {
@@ -2056,19 +1523,6 @@ describe("actualBonusFlagsForSeason", () => {
     const result = actualBonusFlagsForSeason([malformed, missing], 2024);
     expect(result.get(malformed.matchKey)).toBeNull();
     expect(result.get(missing.matchKey)).toBeNull();
-  });
-
-  it("publishes null (strictly, not undefined) for a match with no score breakdown", () => {
-    const match = fixtureMatch({ matchKey: "2024casj_qm2", eventType: 0, hasScoreBreakdown: false, scoreBreakdownRaw: null });
-    const result = actualBonusFlagsForSeason([match], 2024);
-    expect(result.get(match.matchKey)).toBeNull();
-  });
-
-  it("publishes null (strictly, not undefined) for a match whose score breakdown throws on parse, rather than propagating the throw", () => {
-    const match = fixtureMatch({ matchKey: "2024casj_qm3", eventType: 0, scoreBreakdownRaw: JSON.stringify({ red: {}, blue: {} }) });
-    expect(() => actualBonusFlagsForSeason([match], 2024)).not.toThrow();
-    const result = actualBonusFlagsForSeason([match], 2024);
-    expect(result.get(match.matchKey)).toBeNull();
   });
 
   it("returns an empty map for a season with no registered RP rule module", () => {
@@ -2104,125 +1558,57 @@ describe("actualBonusFlagsForSeason", () => {
 });
 
 describe("buildTeamSeasonArtifact — predicted/actual per-bonus RP fields", () => {
-  const baseParams = {
-    teamKey: "frc254",
-    teamNumber: 254,
-    nickname: "The Cheesy Poofs",
-    season: 2024,
-    algorithmId: "spr",
-    algorithmVersion: "2.0.0+test",
-    seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 45.6 } }, metricsBasis: "last-official-match" },
-    metricHistory: [],
-    generation: "test-generation-1",
-    computedAt: "2026-08-26T00:00:00.000Z",
-  } as const;
+  /** The published rows of a one-event 2024 artifact holding these matches. SPR unless `extra` says otherwise. */
+  const rowsFor = (records: TeamSeasonEventInput["matches"], extra: Partial<BuildTeamSeasonArtifactParams> = {}) =>
+    buildTeamSeasonArtifact(
+      teamSeasonParams({ season: 2024, algorithmId: "spr", algorithmVersion: "2.0.0+test", events: [eventSection(records, "2024casj")], ...extra })
+    ).events[0]!.matches;
+  const FLAGS: ActualBonusFlags = { red: [true, false], blue: [false, true] };
 
   it("a prediction carrying predicted bonus marginals publishes them rounded to exactly four decimals", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2024casj",
-          eventName: "2024casj",
-          startDate: "2024-03-01",
-          matches: [{ match: fixtureMatch(), prediction: fixturePrediction({ redBonusRp: [0.123456789, 0.987654321] }) }],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor([{ match: fixtureMatch(), prediction: fixturePrediction({ redBonusRp: [0.123456789, 0.987654321] }) }]);
     expect(row?.redBonusRp).toEqual([0.1235, 0.9877]);
   });
 
   it("a prediction without predicted bonus marginals publishes no predicted bonus key", () => {
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2024casj",
-          eventName: "2024casj",
-          startDate: "2024-03-01",
-          matches: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-        },
-      ],
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor([{ match: fixtureMatch(), prediction: fixturePrediction() }]);
     // Direct assignment, so the key is present as undefined; the `.optional()` field still parses.
     expect(row?.redBonusRp).toBeUndefined();
     expect(row?.blueBonusRp).toBeUndefined();
   });
 
   it("a missing map entry leaves both actual bonus keys absent (never a synthetic default)", () => {
-    const match = fixtureMatch();
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [{ eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match, prediction: fixturePrediction() }] }],
-      actualBonusFlagsByMatchKey: new Map(),
-    });
-    const row = artifact.events[0]?.matches[0] as object;
+    const row = rowsFor([{ match: fixtureMatch(), prediction: fixturePrediction() }], { actualBonusFlagsByMatchKey: new Map() })[0] as object;
     expect(row).not.toHaveProperty("actualRedBonusRp");
     expect(row).not.toHaveProperty("actualBlueBonusRp");
   });
 
   it("a null map entry publishes an explicit null for both actual bonus fields", () => {
     const match = fixtureMatch();
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [{ eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match, prediction: fixturePrediction() }] }],
-      actualBonusFlagsByMatchKey: new Map([[match.matchKey, null]]),
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor([{ match, prediction: fixturePrediction() }], { actualBonusFlagsByMatchKey: new Map([[match.matchKey, null]]) });
     expect(row?.actualRedBonusRp).toBeNull();
     expect(row?.actualBlueBonusRp).toBeNull();
   });
 
   it("a real map entry publishes the copied boolean arrays for both alliances", () => {
     const match = fixtureMatch();
-    const flags: ActualBonusFlags = { red: [true, false], blue: [false, true] };
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [{ eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match, prediction: fixturePrediction() }] }],
-      actualBonusFlagsByMatchKey: new Map([[match.matchKey, flags]]),
-    });
-    const row = artifact.events[0]?.matches[0];
+    const [row] = rowsFor([{ match, prediction: fixturePrediction() }], { actualBonusFlagsByMatchKey: new Map([[match.matchKey, FLAGS]]) });
     expect(row?.actualRedBonusRp).toEqual([true, false]);
     expect(row?.actualBlueBonusRp).toEqual([false, true]);
   });
 
   it("an unplayed (scheduled) match's row has neither actual bonus key, even with a populated flag map", () => {
     const upcoming = fixtureUpcoming();
-    const flags: ActualBonusFlags = { red: [true, false], blue: [false, true] };
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        { eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match: upcoming, prediction: fixturePrediction() }] },
-      ],
-      actualBonusFlagsByMatchKey: new Map([[upcoming.matchKey, flags]]),
-    });
-    const row = artifact.events[0]?.matches[0] as object;
+    const row = rowsFor([{ match: upcoming, prediction: fixturePrediction() }], { actualBonusFlagsByMatchKey: new Map([[upcoming.matchKey, FLAGS]]) })[0] as object;
     expect(row).not.toHaveProperty("actualRedBonusRp");
     expect(row).not.toHaveProperty("actualBlueBonusRp");
   });
 
   it("algorithm independence: the same match built into two artifacts under different algorithm ids carries identical actual bonus arrays", () => {
     const match = fixtureMatch();
-    const flags: ActualBonusFlags = { red: [true, false], blue: [false, true] };
-    const flagMap = new Map([[match.matchKey, flags]]);
-    const oprArtifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      algorithmId: "opr",
-      algorithmVersion: "3.0.0+baseline",
-      events: [{ eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match, prediction: fixturePrediction() }] }],
-      actualBonusFlagsByMatchKey: flagMap,
-    });
-    const sprArtifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      algorithmId: "spr",
-      algorithmVersion: "2.0.0+test",
-      events: [{ eventKey: "2024casj", eventName: "2024casj", startDate: "2024-03-01", matches: [{ match, prediction: fixturePrediction() }] }],
-      actualBonusFlagsByMatchKey: flagMap,
-    });
-    const oprRow = oprArtifact.events[0]?.matches[0];
-    const sprRow = sprArtifact.events[0]?.matches[0];
+    const flagMap = { actualBonusFlagsByMatchKey: new Map([[match.matchKey, FLAGS]]) };
+    const [oprRow] = rowsFor([{ match, prediction: fixturePrediction() }], { ...flagMap, algorithmId: "opr", algorithmVersion: "3.0.0+baseline" });
+    const [sprRow] = rowsFor([{ match, prediction: fixturePrediction() }], flagMap);
     expect(oprRow?.actualRedBonusRp).toEqual(sprRow?.actualRedBonusRp);
     expect(oprRow?.actualBlueBonusRp).toEqual(sprRow?.actualBlueBonusRp);
   });
@@ -2236,27 +1622,14 @@ describe("buildTeamSeasonArtifact — predicted/actual per-bonus RP fields", () 
     const qmMatch = fixtureMatch({ matchKey: "2024casj_qm1", compLevel: "qm" });
     const sfMatch = fixtureMatch({ matchKey: "2024casj_sf1m1", compLevel: "sf" });
     const bonusPrediction = fixturePrediction({ redBonusRp: [0.7, 0.2], blueBonusRp: [0.1, 0.9] });
-    const flags: ActualBonusFlags = { red: [true, false], blue: [false, true] };
-    const artifact = buildTeamSeasonArtifact({
-      ...baseParams,
-      events: [
-        {
-          eventKey: "2024casj",
-          eventName: "2024casj",
-          startDate: "2024-03-01",
-          matches: [
-            { match: qmMatch, prediction: bonusPrediction },
-            { match: sfMatch, prediction: bonusPrediction },
-          ],
-        },
-      ],
+    const rows = rowsFor([{ match: qmMatch, prediction: bonusPrediction }, { match: sfMatch, prediction: bonusPrediction }], {
       actualBonusFlagsByMatchKey: new Map([
-        [qmMatch.matchKey, flags],
-        [sfMatch.matchKey, flags],
+        [qmMatch.matchKey, FLAGS],
+        [sfMatch.matchKey, FLAGS],
       ]),
     });
-    const qmRow = artifact.events[0]?.matches.find((m) => m.matchKey === qmMatch.matchKey) as object;
-    const sfRow = artifact.events[0]?.matches.find((m) => m.matchKey === sfMatch.matchKey) as object;
+    const qmRow = rows.find((m) => m.matchKey === qmMatch.matchKey) as object;
+    const sfRow = rows.find((m) => m.matchKey === sfMatch.matchKey) as object;
 
     expect(qmRow).toHaveProperty("redBonusRp");
     expect(qmRow).toHaveProperty("blueBonusRp");
@@ -2394,23 +1767,12 @@ describe("withHistorySigma", () => {
  * pools, the Teams row and seasonStats never see it.
  */
 describe("publishSeasons — metric history rows carry the per-match Sigma Score", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-history-sigma-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("SPR: every metricHistory row across all six team-season artifacts carries a value-only sigma entry, as the LAST metrics key (24 rows: 6 teams x 4 matches)", async () => {
     const { teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     let compared = 0;
     for (const teamKey of teamKeys) {
@@ -2431,7 +1793,7 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
 
   it("the last history row's sigma value equals seasonStats.metrics.sigma.value exactly, since every team plays the season's final match", async () => {
     const { teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     for (const teamKey of teamKeys) {
       const artifact = findTeamArtifact(teamKey, 2026);
@@ -2443,7 +1805,7 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
 
   it("at least one team's four sigma values are not all equal — the values are per-match, not the season-final value stamped on every row", async () => {
     const { teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     const anyVaries = teamKeys.some((teamKey) => {
       const artifact = findTeamArtifact(teamKey, 2026);
@@ -2455,7 +1817,7 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
 
   it("seasonStats.metrics.sigma keeps exactly value and percentile, unchanged by the per-match merge", async () => {
     const { teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     for (const teamKey of teamKeys) {
       const artifact = findTeamArtifact(teamKey, 2026);
@@ -2465,10 +1827,9 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
 
   it("OPR: no v1/team/ putObject body contains the sigma key", async () => {
     seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
-    const calls = vi.mocked(putObject).mock.calls.map(([, key, body]) => ({ key: key as string, body: String(body) }));
-    const teamBodies = calls.filter((c) => c.key.startsWith("v1/team/"));
+    const teamBodies = puts("v1/team/");
     expect(teamBodies.length, "non-vacuous: OPR team artifacts were actually written").toBeGreaterThan(0);
     for (const { key, body } of teamBodies) {
       expect(body.includes(`"${SIGMA_METRIC_KEY}"`), `no sigma key on ${key}`).toBe(false);
@@ -2476,24 +1837,13 @@ describe("publishSeasons — metric history rows carry the per-match Sigma Score
   });
 });
 
-describe("publishSeasons — tierCuts is ONE block per (algorithm, season), written to both artifact kinds (quick task 260923-3x0)", () => {
-  let dir: string;
+describe("publishSeasons — tierCuts is ONE block per (algorithm, season), written to both artifact kinds", () => {
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-tiercuts-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("every published team-season artifact carries tierCuts byte-equal to BOTH events' artifacts for the same (algorithm, season)", async () => {
     const { earlyEventKey, lateEventKey, teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const early = findEventArtifact(earlyEventKey, "opr");
     const late = findEventArtifact(lateEventKey, "opr");
@@ -2519,7 +1869,7 @@ describe("publishSeasons — tierCuts is ONE block per (algorithm, season), writ
 
   it("the block never carries a sigma entry on a team-season artifact either (SPR, the one algorithm that publishes a Sigma Score)", async () => {
     const { teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     let checked = 0;
     for (const teamKey of teamKeys) {
@@ -2621,19 +1971,8 @@ describe("withHistoryPercentiles — real-corpus pool-member agreement invariant
 });
 
 describe("publishSeasons — team-artifact wiring against a real corpus", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-team-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("fixes the eventName defect (real name published, null-column corpus degrades to the event key) and keeps an event with only a scheduled match as its own section, not dropped", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Sacramento Regional" }));
@@ -2642,23 +1981,9 @@ describe("publishSeasons — team-artifact wiring against a real corpus", () => 
     upsertEvent(db, seasonEvent({ eventKey: "2026null", name: "will be nulled" }));
     // Simulate an un-refreshed corpus whose name column is null.
     db.prepare(`UPDATE events SET name = NULL WHERE event_key = ?`).run("2026null");
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026null_qm1",
-        eventKey: "2026null",
-        sortTime: 5_000,
-        winner: null,
-        redScore: null,
-        blueScore: null,
-        redRpEarned: null,
-        blueRpEarned: null,
-        hasScoreBreakdown: false,
-        scoreBreakdownRaw: null,
-      })
-    );
+    upsertMatch(db, unplayedMatch({ matchKey: "2026null_qm1", eventKey: "2026null", sortTime: 5_000 }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true, computedAt: IN_PROGRESS_AT });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, computedAt: IN_PROGRESS_AT });
 
     const artifact = findTeamArtifact("frc1");
     const casj = artifact.events.find((e) => e.eventKey === "2026casj");
@@ -2678,7 +2003,7 @@ describe("publishSeasons — team-artifact wiring against a real corpus", () => 
     upsertMatch(db, seasonMatch({ matchKey: "2026ord_qm2", eventKey: "2026ord", matchNumber: 2, sortTime: 5_000 }));
     upsertMatch(db, seasonMatch({ matchKey: "2026ord_qm1", eventKey: "2026ord", matchNumber: 1, sortTime: 5_000 }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const artifact = findTeamArtifact("frc1");
     const ordEvent = artifact.events.find((e) => e.eventKey === "2026ord");
@@ -2694,15 +2019,9 @@ describe("publishSeasons — team-artifact wiring against a real corpus", () => 
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", year: 2026, name: "2026 Event" }));
     upsertMatch(db, seasonMatch({ matchKey: "2026casj_qm1", eventKey: "2026casj", sortTime: 2_000 }));
     upsertTeam(db, { teamKey: "frc1", teamNumber: 1, nickname: "" });
-    upsertTeamMedia(db, {
-      teamKey: "frc1",
-      year: 2026,
-      imageUrl: "https://i.imgur.com/example.jpg",
-      mediaType: "imgur",
-      fetchedAt: "2026-01-01T00:00:00.000Z",
-    });
+    upsertTeamMedia(db, { teamKey: "frc1", year: 2026, imageUrl: "https://i.imgur.com/example.jpg", mediaType: "imgur", fetchedAt: "2026-01-01T00:00:00.000Z" });
 
-    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], ...RUN });
 
     const artifact2026 = findTeamArtifact("frc1", 2026);
     const artifact2025 = findTeamArtifact("frc1", 2025);
@@ -2733,7 +2052,7 @@ describe("publishSeasons — team-artifact wiring against a real corpus", () => 
       captured.push(args);
     };
     try {
-      await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+      await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
     } finally {
       console.log = originalLog;
     }
@@ -2752,25 +2071,8 @@ describe("publishSeasons — team-artifact wiring against a real corpus", () => 
  * range- or loop-derived one.
  */
 describe("publishSeasons — compare artifact eligibility sources the CORPUS, not the published range", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-compare-eligibility-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function findCompareArtifact(year: number): CompareArtifact {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => key === `v1/compare/${year}.json`);
-    expect(call, `expected a v1/compare/${year}.json putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string) as CompareArtifact;
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("2024, published alone, is headline-eligible for opr because the CORPUS (not the publish range) supplies its two priors", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2022prior", year: 2022 }));
@@ -2782,9 +2084,9 @@ describe("publishSeasons — compare artifact eligibility sources the CORPUS, no
     upsertEvent(db, seasonEvent({ eventKey: "2024casj", year: 2024 }));
     upsertMatch(db, seasonMatch({ matchKey: "2024casj_qm1", eventKey: "2024casj" }));
 
-    await publishSeasons(db, { seasons: [2024], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2024], algorithms: [opr], ...RUN });
 
-    const artifact = findCompareArtifact(2024);
+    const artifact = parsedPut<CompareArtifact>("v1/compare/2024.json");
     const oprCombined2024 = artifact.slices.find(
       (s) => s.algorithmId === "opr" && s.season === 2024 && s.compLevelView === "combined"
     );
@@ -2801,39 +2103,19 @@ describe("publishSeasons — compare artifact eligibility sources the CORPUS, no
  * `frc9970`-`frc9999` "Off-Season Demo Team" keys, asserted on the real uploads.
  */
 describe("publishSeasons — off-season demo team exclusion from every published team surface", () => {
-  let dir: string;
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-demo-team-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function findTeamsArtifact(year: number): { teams: readonly { teamKey: string }[] } {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string) as { teams: readonly { teamKey: string }[] };
+  /** One match at 2026demo with the demo key frc9985 on a mixed red alliance. */
+  function seedMixedDemoMatch(): void {
+    upsertEvent(db, seasonEvent({ eventKey: "2026demo" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2026demo_qm1", eventKey: "2026demo", redTeams: ["frc1", "frc2", "frc9985"] }));
   }
 
   it("publishes no team/{teamKey}/{year} page for a demo key, even though it played a real, mixed alliance match", async () => {
-    upsertEvent(db, seasonEvent({ eventKey: "2026demo" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026demo_qm1",
-        eventKey: "2026demo",
-        redTeams: ["frc1", "frc2", "frc9985"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-      })
-    );
+    seedMixedDemoMatch();
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const teamCalls = vi.mocked(putObject).mock.calls.filter(([, key]) => (key as string).startsWith("v1/team/"));
     expect(teamCalls.some(([, key]) => (key as string).startsWith("v1/team/frc9985/"))).toBe(false);
@@ -2842,18 +2124,9 @@ describe("publishSeasons — off-season demo team exclusion from every published
   });
 
   it("the teams/{year} list carries no row at all for a demo key", async () => {
-    upsertEvent(db, seasonEvent({ eventKey: "2026demo" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026demo_qm1",
-        eventKey: "2026demo",
-        redTeams: ["frc1", "frc2", "frc9985"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-      })
-    );
+    seedMixedDemoMatch();
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const teamsArtifact = findTeamsArtifact(2026);
     expect(teamsArtifact.teams.some((row) => row.teamKey === "frc9985")).toBe(false);
@@ -2862,31 +2135,13 @@ describe("publishSeasons — off-season demo team exclusion from every published
 
   it("excludes every one of the 30 demo keys, including a fully-demo forfeit alliance at a non-qm comp level", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026demo" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2026demo_qm1", eventKey: "2026demo" }));
     upsertMatch(
       db,
-      seasonMatch({
-        matchKey: "2026demo_qm1",
-        eventKey: "2026demo",
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-      })
-    );
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026demo_sf1m1",
-        eventKey: "2026demo",
-        compLevel: "sf",
-        setNumber: 1,
-        sortTime: 2_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc9970", "frc9971", "frc9972"],
-        redScore: 200,
-        blueScore: 0,
-      })
+      seasonMatch({ matchKey: "2026demo_sf1m1", eventKey: "2026demo", compLevel: "sf", sortTime: 2_000, blueTeams: ["frc9970", "frc9971", "frc9972"], redScore: 200, blueScore: 0 })
     );
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const teamCalls = vi.mocked(putObject).mock.calls.filter(([, key]) => (key as string).startsWith("v1/team/"));
     for (const demoKey of ["frc9970", "frc9971", "frc9972"]) {
@@ -2901,19 +2156,6 @@ describe("publishSeasons — off-season demo team exclusion from every published
 
 /** Unit coverage of `lastOfficialMetricsByTeam`, the Teams-list official-play snapshot. */
 describe("lastOfficialMetricsByTeam — direct", () => {
-  function historyRow(overrides: Partial<MetricHistoryRow> = {}): MetricHistoryRow {
-    return {
-      matchKey: "2026casj_qm1",
-      season: 2026,
-      eventKey: "2026casj",
-      algorithmId: "opr",
-      teamKey: "frc1",
-      matchIndex: 0,
-      metrics: { total: { value: 10 } },
-      ...overrides,
-    };
-  }
-
   it("for rows official-A, official-A, offseason-B, returns the SECOND row's metrics, not the third's", () => {
     const rows = [
       historyRow({ eventKey: "2026a", matchIndex: 0, metrics: { total: { value: 10 } } }),
@@ -3005,65 +2247,18 @@ describe("seasonStatsMetricsForTeam — direct", () => {
 
 /** End to end: the Teams-list snapshot is scoped to official play while team and event artifacts are untouched. */
 describe("publishSeasons — Teams-list official-play scoping", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-official-scoping-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function findTeamsArtifactRaw(year: number): unknown {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string);
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("a team's teams/{year} row equals its official-event value, not its season-final value — while the team artifact still carries the offseason event and its metric-history rows", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026casj_qm1",
-        eventKey: "2026casj",
-        sortTime: 1_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        redScore: 100,
-        blueScore: 50,
-      })
-    );
-
+    upsertMatch(db, seasonMatch({ redScore: 100, blueScore: 50 }));
     upsertEvent(db, seasonEvent({ eventKey: "2026off", name: "Offseason Event", eventType: 99, isOffseason: true }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026off_qm1",
-        eventKey: "2026off",
-        sortTime: 2_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        redScore: 250,
-        blueScore: 10,
-      })
-    );
+    upsertMatch(db, seasonMatch({ matchKey: "2026off_qm1", eventKey: "2026off", sortTime: 2_000, redScore: 250, blueScore: 10 }));
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
     const row = teamsArtifact.teams.find((t) => t.teamKey === "frc1");
     expect(row).toBeDefined();
 
@@ -3085,41 +2280,11 @@ describe("publishSeasons — Teams-list official-play scoping", () => {
   });
 
   it("a team appearing ONLY at an offseason event still has a teams/{year} row (teamKey, teamNumber, nickname, record present) with an empty metrics record", async () => {
-    // An unrelated official event, so `selectCorpusSeasons` puts 2026 in scope.
-    upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026casj_qm1",
-        eventKey: "2026casj",
-        sortTime: 500,
-        redTeams: ["frc10", "frc11", "frc12"],
-        blueTeams: ["frc13", "frc14", "frc15"],
-      })
-    );
+    seedOffseasonOnlyTeams(db);
 
-    upsertEvent(db, seasonEvent({ eventKey: "2026off", name: "Offseason Event", eventType: 99, isOffseason: true }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026off_qm1",
-        eventKey: "2026off",
-        sortTime: 1_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-      })
-    );
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
-
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
     const row = teamsArtifact.teams.find((t) => t.teamKey === "frc1");
     expect(row).toBeDefined();
     expect(row?.teamNumber).toBe(1);
@@ -3148,19 +2313,8 @@ describe("publishSeasons — one ranking pool across every tier surface", () => 
   const OFFSEASON_ONLY_TEAM = "frc99";
   const MIN_OFFICIAL_TEAMS = 9;
 
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-one-pool-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   function seedMatches(eventKey: string, sortTimeBase: number, rows: readonly [number[], number[], number, number][]): void {
     rows.forEach(([red, blue, redScore, blueScore], i) => {
@@ -3205,22 +2359,9 @@ describe("publishSeasons — one ranking pool across every tier surface", () => 
     ]);
   }
 
-  function findTeamsArtifact(year: number) {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return TeamsArtifactSchema.parse(JSON.parse(call![2] as string));
-  }
-
   it("the Teams-list tier, the seasonStats percentile, the last official history row and the event standing all agree, for every published team", async () => {
     seedSeparatingSeason();
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [epa],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [epa], ...RUN, includeOffseason: true });
 
     const teamsArtifact = findTeamsArtifact(2026);
     const rankedRows = teamsArtifact.teams.filter((row) => row.metrics[TOTAL_METRIC_KEY] !== undefined);
@@ -3291,52 +2432,15 @@ describe("publishSeasons — one ranking pool across every tier surface", () => 
 });
 
 describe("publishSeasons — official-only record, eventCount and matchCount", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-official-counts-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  /** Local copy of the sibling block's helper — `findTeamsArtifactRaw` there is describe-scoped. */
-  function findTeamsArtifactRaw(year: number): unknown {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string);
-  }
-
-  /** frc1 plays one official match (a win) and one offseason match (also a win). */
-  function seedOneOfficialOneOffseason(): void {
-    upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0 }));
-    upsertMatch(db, seasonMatch({ matchKey: "2026casj_qm1", eventKey: "2026casj", sortTime: 1_000 }));
-
-    upsertEvent(
-      db,
-      seasonEvent({ eventKey: "2026ex", name: "Exhibition", eventType: OFFSEASON_EVENT_TYPE, isOffseason: true })
-    );
-    upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 9_000 }));
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("the Teams-list row counts the official match only, with matchCount 1 and eventCount 1", async () => {
-    seedOneOfficialOneOffseason();
+    seedOfficialThenOffseason(db);
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
     const row = teamsArtifact.teams.find((t) => t.teamKey === "frc1");
     expect(row?.record).toEqual({ wins: 1, losses: 0, ties: 0 });
     expect(row?.matchCount).toBe(1);
@@ -3344,23 +2448,12 @@ describe("publishSeasons — official-only record, eventCount and matchCount", (
   });
 
   it("the per-team artifact publishes the same official-only record while still carrying the offseason event, its matches and its metricHistory rows", async () => {
-    seedOneOfficialOneOffseason();
+    seedOfficialThenOffseason(db);
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
     const artifact = findTeamArtifact("frc1", 2026);
-    expect(artifact.seasonStats.record, "same population as the Teams-list row").toEqual({
-      wins: 1,
-      losses: 0,
-      ties: 0,
-    });
+    expect(artifact.seasonStats.record, "same population as the Teams-list row").toEqual({ wins: 1, losses: 0, ties: 0 });
 
     // The re-scoping half: nothing about the offseason event is hidden.
     const exhibition = artifact.events.find((e) => e.eventKey === "2026ex");
@@ -3373,46 +2466,12 @@ describe("publishSeasons — official-only record, eventCount and matchCount", (
   });
 
   it("region derivation is untouched: an offseason event never contributed a region (deriveTeamRegions filters officially on its own), and a team with official play still gets one", async () => {
-    // frc10..frc15 play an OFFICIAL event carrying geography.
-    upsertEvent(
-      db,
-      seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0, country: "USA", stateProv: "CA" })
-    );
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026casj_qm1",
-        eventKey: "2026casj",
-        sortTime: 500,
-        redTeams: ["frc10", "frc11", "frc12"],
-        blueTeams: ["frc13", "frc14", "frc15"],
-      })
-    );
+    // Both events carry geography.
+    seedOffseasonOnlyTeams(db, { country: "USA", stateProv: "CA" }, { country: "USA", stateProv: "TX" });
 
-    // frc1..frc6 play ONLY an offseason event, which also carries geography.
-    upsertEvent(
-      db,
-      seasonEvent({
-        eventKey: "2026ex",
-        name: "Exhibition",
-        eventType: OFFSEASON_EVENT_TYPE,
-        isOffseason: true,
-        country: "USA",
-        stateProv: "TX",
-      })
-    );
-    upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 9_000 }));
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
-
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
 
     // The offseason-only team has no region because `deriveTeamRegions` filters
     // with `isRegionEligibleEvent`, not because the region input was narrowed.
@@ -3430,46 +2489,15 @@ describe("publishSeasons — official-only record, eventCount and matchCount", (
 
 /** End to end: `seasonStats.metrics` uses the last official match, falling back to season-final for a team with no official play. */
 describe("publishSeasons — seasonStats.metrics official-with-fallback", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-seasonstats-basis-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function findTeamsArtifactRaw(year: number): unknown {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string);
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("a team with one official and one offseason match: seasonStats.metrics equals the Teams-list row's metrics, tagged last-official-match, while metricHistory still carries the offseason row", async () => {
-    upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0 }));
-    upsertMatch(db, seasonMatch({ matchKey: "2026casj_qm1", eventKey: "2026casj", sortTime: 1_000 }));
+    seedOfficialThenOffseason(db);
 
-    upsertEvent(
-      db,
-      seasonEvent({ eventKey: "2026ex", name: "Exhibition", eventType: OFFSEASON_EVENT_TYPE, isOffseason: true })
-    );
-    upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 9_000 }));
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
-
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
     const listRow = teamsArtifact.teams.find((t) => t.teamKey === "frc1");
     expect(listRow).toBeDefined();
 
@@ -3483,34 +2511,10 @@ describe("publishSeasons — seasonStats.metrics official-with-fallback", () => 
     ).toBe(true);
   });
 
-  it("an offseason-only team publishes NON-EMPTY seasonStats.metrics, tagged season-final — the trap this task closes", async () => {
-    // An unrelated official event, so the season qualifies for aggregation.
-    upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0 }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026casj_qm1",
-        eventKey: "2026casj",
-        sortTime: 500,
-        redTeams: ["frc10", "frc11", "frc12"],
-        blueTeams: ["frc13", "frc14", "frc15"],
-      })
-    );
+  it("an offseason-only team publishes NON-EMPTY seasonStats.metrics, tagged season-final", async () => {
+    seedOffseasonOnlyTeams(db);
 
-    upsertEvent(
-      db,
-      seasonEvent({ eventKey: "2026ex", name: "Exhibition", eventType: OFFSEASON_EVENT_TYPE, isOffseason: true })
-    );
-    upsertMatch(db, seasonMatch({ matchKey: "2026ex_qm1", eventKey: "2026ex", sortTime: 1_000 }));
-
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
     const teamArtifact = findTeamArtifact("frc1", 2026);
     expect(teamArtifact.seasonStats.metricsBasis).toBe("season-final");
@@ -3526,14 +2530,7 @@ describe("publishSeasons — seasonStats.metrics official-with-fallback", () => 
     upsertEvent(db, seasonEvent({ eventKey: "2026casj", name: "Official Event", eventType: 0 }));
     upsertMatch(db, seasonMatch({ matchKey: "2026casj_qm1", eventKey: "2026casj", sortTime: 1_000 }));
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [opr],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, includeOffseason: true });
 
     const teamArtifact = findTeamArtifact("frc1", 2026);
     expect(teamArtifact.seasonStats.metricsBasis).toBe("last-official-match");
@@ -3548,69 +2545,25 @@ describe("publishSeasons — seasonStats.metrics official-with-fallback", () => 
  * because the risk is publish.ts's two call sites drifting apart.
  */
 describe("publishSeasons — World rank cross-artifact agreement", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-ranks-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function findTeamsArtifactRaw(year: number): unknown {
-    const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/teams/${year}/`));
-    expect(call, `expected a v1/teams/${year}/... putObject call`).toBeDefined();
-    return JSON.parse(call![2] as string);
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("every real team's published World rank equals its index+1 in the teams artifact's rows sorted by compareTeamsByTotal", async () => {
     upsertEvent(db, seasonEvent({ eventKey: "2026rnk", name: "Ranking Event", country: "USA", stateProv: "MI", districtKey: "fim" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2026rnk_qm1", eventKey: "2026rnk", redScore: 120, blueScore: 60 }));
     upsertMatch(
       db,
-      seasonMatch({
-        matchKey: "2026rnk_qm1",
-        eventKey: "2026rnk",
-        sortTime: 1_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        redScore: 120,
-        blueScore: 60,
-      })
+      seasonMatch({ matchKey: "2026rnk_qm2", eventKey: "2026rnk", sortTime: 2_000, redTeams: ["frc1", "frc4", "frc7"], blueTeams: ["frc2", "frc5", "frc8"], redScore: 90, blueScore: 110 })
     );
+    // frc9B (non-real key) must be excluded from every ranking pool.
     upsertMatch(
       db,
-      seasonMatch({
-        matchKey: "2026rnk_qm2",
-        eventKey: "2026rnk",
-        sortTime: 2_000,
-        redTeams: ["frc1", "frc4", "frc7"],
-        blueTeams: ["frc2", "frc5", "frc8"],
-        redScore: 90,
-        blueScore: 110,
-      })
-    );
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026rnk_qm3",
-        eventKey: "2026rnk",
-        sortTime: 3_000,
-        // frc9B (non-real key) must be excluded from every ranking pool.
-        redTeams: ["frc3", "frc6", "frc9"],
-        blueTeams: ["frc1", "frc8", "frc9B"],
-        redScore: 70,
-        blueScore: 130,
-      })
+      seasonMatch({ matchKey: "2026rnk_qm3", eventKey: "2026rnk", sortTime: 3_000, redTeams: ["frc3", "frc6", "frc9"], blueTeams: ["frc1", "frc8", "frc9B"], redScore: 70, blueScore: 130 })
     );
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
-    const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+    const teamsArtifact = findTeamsArtifact(2026);
     const realRows = teamsArtifact.teams.filter((t) => isRealPublishedTeamKey(t.teamKey));
     expect(realRows.length).toBeGreaterThan(0);
     const sorted = [...realRows].sort(compareTeamsByTotal);
@@ -3643,46 +2596,19 @@ describe("publishSeasons — World rank cross-artifact agreement", () => {
       // frc1 and frc2 always play together with the same teammates, so OPR's minimum-norm solve
       // gives them exactly equal ratings: a guaranteed tie, not a float coincidence.
       upsertEvent(db, seasonEvent({ eventKey: "2026tie", name: "Tie Event", country: "USA", stateProv: "MI", districtKey: "fim" }));
+      upsertMatch(db, seasonMatch({ matchKey: "2026tie_qm1", eventKey: "2026tie", redScore: 100, blueScore: 60 }));
       upsertMatch(
         db,
-        seasonMatch({
-          matchKey: "2026tie_qm1",
-          eventKey: "2026tie",
-          sortTime: 1_000,
-          redTeams: ["frc1", "frc2", "frc3"],
-          blueTeams: ["frc4", "frc5", "frc6"],
-          redScore: 100,
-          blueScore: 60,
-        })
+        seasonMatch({ matchKey: "2026tie_qm2", eventKey: "2026tie", sortTime: 2_000, redTeams: ["frc1", "frc2", "frc7"], blueTeams: ["frc8", "frc9", "frc10"], redScore: 90, blueScore: 70 })
       );
       upsertMatch(
         db,
-        seasonMatch({
-          matchKey: "2026tie_qm2",
-          eventKey: "2026tie",
-          sortTime: 2_000,
-          redTeams: ["frc1", "frc2", "frc7"],
-          blueTeams: ["frc8", "frc9", "frc10"],
-          redScore: 90,
-          blueScore: 70,
-        })
-      );
-      upsertMatch(
-        db,
-        seasonMatch({
-          matchKey: "2026tie_qm3",
-          eventKey: "2026tie",
-          sortTime: 3_000,
-          redTeams: ["frc1", "frc2", "frc11"],
-          blueTeams: ["frc12", "frc13", "frc14"],
-          redScore: 110,
-          blueScore: 50,
-        })
+        seasonMatch({ matchKey: "2026tie_qm3", eventKey: "2026tie", sortTime: 3_000, redTeams: ["frc1", "frc2", "frc11"], blueTeams: ["frc12", "frc13", "frc14"], redScore: 110, blueScore: 50 })
       );
 
-      await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+      await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
-      const teamsArtifact = TeamsArtifactSchema.parse(findTeamsArtifactRaw(2026));
+      const teamsArtifact = findTeamsArtifact(2026);
       const frc1Row = teamsArtifact.teams.find((t) => t.teamKey === "frc1");
       const frc2Row = teamsArtifact.teams.find((t) => t.teamKey === "frc2");
       expect(frc1Row?.metrics.total?.value).toBe(frc2Row?.metrics.total?.value);
@@ -3788,19 +2714,8 @@ describe("withEventPercentiles — direct", () => {
  * makes different as-of-event and season-final values cheap to construct.
  */
 describe("publishSeasons — as-of-event value + season-pool percentile on published event artifacts", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-event-percentiles-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("Test 7 (non-vacuous): the early event publishes its as-of-event OPR value, distinct from the season-final value the late event publishes", async () => {
     const { earlyEventKey, lateEventKey, teamKeys } = seedTwoEventSeason(db);
@@ -3824,7 +2739,7 @@ describe("publishSeasons — as-of-event value + season-pool percentile on publi
     expect(asOfEarlyEventValue).toBeDefined();
     expect(seasonFinalValue).toBeDefined();
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const earlyArtifact = findEventArtifact(earlyEventKey, "opr");
     const lateArtifact = findEventArtifact(lateEventKey, "opr");
@@ -3848,20 +2763,10 @@ describe("publishSeasons — as-of-event value + season-pool percentile on publi
     // frc7/frc8 play only the late event, so the early roster (six) and season pool (eight) differ.
     upsertMatch(
       db,
-      seasonMatch({
-        matchKey: "2026lat_qm3",
-        eventKey: "2026lat",
-        matchNumber: 3,
-        sortTime: 12_000,
-        redTeams: ["frc7", "frc2", "frc3"],
-        blueTeams: ["frc8", "frc5", "frc6"],
-        redScore: 115,
-        blueScore: 95,
-        winner: "red",
-      })
+      seasonMatch({ matchKey: "2026lat_qm3", eventKey: "2026lat", matchNumber: 3, sortTime: 12_000, redTeams: ["frc7", "frc2", "frc3"], blueTeams: ["frc8", "frc5", "frc6"], redScore: 115, blueScore: 95 })
     );
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const earlyArtifact = findEventArtifact(earlyEventKey, "opr");
     const earlyRow = earlyArtifact.teams.find((t) => t.teamKey === "frc1")!;
@@ -3902,26 +2807,9 @@ describe("publishSeasons — as-of-event value + season-pool percentile on publi
   it("Test 9: an event with no completed matches publishes season-final metrics through the same merge, not an empty record", async () => {
     seedTwoEventSeason(db);
     upsertEvent(db, seasonEvent({ eventKey: "2026sch", name: "Scheduled Only" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026sch_qm1",
-        eventKey: "2026sch",
-        matchNumber: 1,
-        sortTime: 20_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        winner: null,
-        redScore: null,
-        blueScore: null,
-        redRpEarned: null,
-        blueRpEarned: null,
-        hasScoreBreakdown: false,
-        scoreBreakdownRaw: null,
-      })
-    );
+    upsertMatch(db, unplayedMatch({ matchKey: "2026sch_qm1", eventKey: "2026sch", sortTime: 20_000 }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true, computedAt: IN_PROGRESS_AT });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, computedAt: IN_PROGRESS_AT });
 
     const schedArtifact = findEventArtifact("2026sch", "opr");
     const row = schedArtifact.teams.find((t) => t.teamKey === "frc1")!;
@@ -3936,26 +2824,9 @@ describe("publishSeasons — as-of-event value + season-pool percentile on publi
 
   it("Test 10: a team the as-of-event state knows nothing about publishes metrics: {} — no fabricated value", async () => {
     const { earlyEventKey } = seedTwoEventSeason(db);
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: `${earlyEventKey}_qm3`,
-        eventKey: earlyEventKey,
-        matchNumber: 3,
-        sortTime: 3_000,
-        redTeams: ["frc1", "frc2", "frc9"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        winner: null,
-        redScore: null,
-        blueScore: null,
-        redRpEarned: null,
-        blueRpEarned: null,
-        hasScoreBreakdown: false,
-        scoreBreakdownRaw: null,
-      })
-    );
+    upsertMatch(db, unplayedMatch({ matchKey: `${earlyEventKey}_qm3`, eventKey: earlyEventKey, matchNumber: 3, sortTime: 3_000, redTeams: ["frc1", "frc2", "frc9"] }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const earlyArtifact = findEventArtifact(earlyEventKey, "opr");
     const row = earlyArtifact.teams.find((t) => t.teamKey === "frc9")!;
@@ -3965,7 +2836,7 @@ describe("publishSeasons — as-of-event value + season-pool percentile on publi
 
   it("Test 11b (ordering): the published teams array order is the caller's order, not a value-derived one", async () => {
     const { earlyEventKey } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
     const earlyArtifact = findEventArtifact(earlyEventKey, "opr");
     // Derived from the artifact's own chronological matches, as publishSeasons does, never hand-typed.
     const expectedOrder = Array.from(new Set(earlyArtifact.matches.flatMap((m) => [...m.redTeams, ...m.blueTeams])));
@@ -4004,35 +2875,16 @@ const fakeRpAlgorithm: AlgorithmModule<FakeRpState> = {
 };
 
 describe("publishSeasons — pre-event walk-forward state, scheduleless events, and the presim sidecar", () => {
-  let dir: string;
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
 
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-presim-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  it("a zero-match event that gets a PROBE window also gets a stub event artifact (identity and tier cuts, nothing else), and one whose window has closed gets none (quick task 260921-5qw)", async () => {
+  it("a zero-match event that gets a PROBE window also gets a stub event artifact (identity and tier cuts, nothing else), and one whose window has closed gets none", async () => {
     seedTwoEventSeason(db);
     // Both have no match, no schedule and no registered roster: exactly the 40 fall 2026 events.
     upsertEvent(db, seasonEvent({ eventKey: "2026soon", name: "Soon Invitational", eventType: 99, isOffseason: true, startDate: "2026-09-26", stateProv: "TX", country: "USA" }));
     upsertEvent(db, seasonEvent({ eventKey: "2026gone", name: "Gone Invitational", eventType: 99, isOffseason: true, startDate: "2026-05-02" }));
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [fakeRpAlgorithm],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-      computedAt: "2026-09-21T00:00:00.000Z",
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, includeOffseason: true, computedAt: "2026-09-21T00:00:00.000Z" });
 
     const bodyFor = (eventKey: string): Record<string, unknown> | undefined => {
       const call = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith(`v1/event/${eventKey}/`));
@@ -4075,13 +2927,70 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(bodyFor("2026gone"), "a closed window can never be promoted, so it needs no stub").toBeUndefined();
   });
 
-  function findPresimCall(eventKey: string, algorithmId: string): [unknown, unknown, unknown, unknown] | undefined {
-    return vi
-      .mocked(putObject)
-      .mock.calls.find(([, key]) => (key as string).startsWith(`v1/presim/${eventKey}/${algorithmId}@`)) as
-      | [unknown, unknown, unknown, unknown]
-      | undefined;
-  }
+  const findPresimCall = (eventKey: string, algorithmId: string) => puts(`v1/presim/${eventKey}/${algorithmId}@`)[0];
+
+  describe("sidecar reuse", () => {
+    function memoryStore(checkOneIn?: number): PresimReuseStore & { record: PresimReuseRecord | undefined } {
+      const store = {
+        record: undefined as PresimReuseRecord | undefined,
+        load: async () => store.record,
+        save: async (record: PresimReuseRecord) => void (store.record = record),
+        ...(checkOneIn === undefined ? {} : { checkOneIn }),
+      };
+      return store;
+    }
+    const run = (store: PresimReuseStore) => publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, presimReuse: store });
+
+    it("a second publish with unchanged inputs uploads no sidecar, still uploads the event and reports the same sidecar sizes", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      const first = await run(store);
+      expect(puts("v1/presim/")).toHaveLength(1);
+      expect(store.record!["2026"]!.sidecars.map((sidecar) => sidecar.key)).toEqual([puts("v1/presim/")[0]!.key]);
+
+      vi.mocked(putObject).mockClear();
+      const second = await run(store);
+      expect(puts("v1/presim/")).toEqual([]);
+      expect(puts("v1/event/2026lat/")).toHaveLength(1);
+      expect(second.sidecars).toEqual(first.sidecars);
+      expect(store.record!["2026"]!.sidecars).toHaveLength(1);
+    });
+
+    it("builds the sidecars again once a match before them changes", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      await run(store);
+      const before = store.record!["2026"]!;
+      upsertMatch(db, seasonMatch({ matchKey: "2026ear_qm1", eventKey: "2026ear", redScore: 151, blueScore: 90 }));
+
+      vi.mocked(putObject).mockClear();
+      await run(store);
+      expect(puts("v1/presim/")).toHaveLength(1);
+      expect(store.record!["2026"]!.inputs).not.toBe(before.inputs);
+    });
+
+    it("a dry run reuses but does not save the record", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, dryRun: true, presimReuse: store });
+      expect(store.record).toBeUndefined();
+    });
+
+    it("fails when a reused sidecar, rebuilt as a check, differs from what was recorded", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore(1);
+      await run(store);
+      // Every sidecar is rebuilt as a check and agrees.
+      await expect(run(store)).resolves.toBeDefined();
+
+      const season = store.record!["2026"]!;
+      store.record = { "2026": { inputs: season.inputs, sidecars: season.sidecars.map((sidecar) => ({ ...sidecar, hash: "stale" })) } };
+      await expect(run(store)).rejects.toThrow(PresimReuseMismatchError);
+      // Recorded, but this run would build none.
+      store.record = { "2026": { inputs: season.inputs, sidecars: [] } };
+      await expect(run(store)).rejects.toThrow(PresimReuseMismatchError);
+    });
+  });
 
   it("the later event's sidecar is priced from the PRE-event walk-forward state (the state after the earlier event's last match), never its post-event state — and the cold-start season's first event gets NO sidecar", async () => {
     seedTwoEventSeason(db);
@@ -4102,22 +3011,16 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     const postEventMatchCount = 4;
     expect(preEventMatchCount, "fixture-vacuity guard: pre- and post-event matchCount must differ").not.toBe(postEventMatchCount);
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [recordingAlgorithm],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [recordingAlgorithm], ...RUN });
 
     // The later event's sidecar exists, under the ONE key spelling.
     const call = findPresimCall("2026lat", spr.id);
     expect(call, `expected a v1/presim/2026lat/${spr.id}@... putObject call`).toBeDefined();
-    expect(call![1]).toBe(preScheduleKey({ eventKey: "2026lat", algorithmId: spr.id, version: "9.9.9+presim-test" }));
+    expect(call!.key).toBe(preScheduleKey({ eventKey: "2026lat", algorithmId: spr.id, version: "9.9.9+presim-test" }));
 
     // On the raw bytes, before any parse: no own `schedules`, and `scheduleCount`
     // is PRESIM_SCHEDULE_COUNT (1,000; it moves with the 50,000-draw arithmetic below).
-    const rawBody = JSON.parse(call![2] as string) as Record<string, unknown>;
+    const rawBody = JSON.parse(call!.body) as Record<string, unknown>;
     expect(Object.hasOwn(rawBody, "schedules")).toBe(false);
     expect(rawBody.scheduleCount).toBe(1000);
 
@@ -4132,7 +3035,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(presimRecordings.length, "fixture-vacuity guard: at least one presim call must have been recorded").toBeGreaterThan(0);
     expect(
       presimRecordings.every((r) => r.matchCount === preEventMatchCount),
-      "C-06: every synthetic presim match must be priced at the pre-event state, never the post-event state"
+      "every synthetic presim match must be priced at the pre-event state, never the post-event state"
     ).toBe(true);
     expect(presimRecordings.some((r) => r.matchCount === postEventMatchCount)).toBe(false);
 
@@ -4148,7 +3051,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(presimIndex, "sidecar must be uploaded before the event artifact for the same event").toBeLessThan(eventIndex);
   });
 
-  it("C-15/C-17: an event with event_teams rows and zero matches publishes a full event artifact — registered roster, non-empty (season-final fallback) metrics, empty matches/upcoming", async () => {
+  it("an event with event_teams rows and zero matches publishes a full event artifact — registered roster, non-empty (season-final fallback) metrics, empty matches/upcoming", async () => {
     seedTwoEventSeason(db); // gives frc1..frc6 real season play, so season-final metrics exist
     upsertEvent(db, seasonEvent({ eventKey: "2026reg", name: "Registered Only" }));
     // Inserted in reverse order deliberately: the published roster must be
@@ -4156,7 +3059,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     upsertEventTeam(db, { eventKey: "2026reg", teamKey: "frc2", fetchedAt: "2026-09-05T00:00:00.000Z" });
     upsertEventTeam(db, { eventKey: "2026reg", teamKey: "frc1", fetchedAt: "2026-09-05T00:00:00.000Z" });
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true, computedAt: IN_PROGRESS_AT });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN, computedAt: IN_PROGRESS_AT });
 
     const artifact = findEventArtifact("2026reg", "opr");
     expect(artifact.teams.map((t) => t.teamKey)).toEqual(["frc1", "frc2"]);
@@ -4166,11 +3069,11 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(artifact.teams[0]?.metrics.total?.value).toBeDefined();
   });
 
-  it("C-17 negative half: an event with neither matches nor registered teams is still skipped entirely", async () => {
+  it("the negative half: an event with neither matches nor registered teams is still skipped entirely", async () => {
     seedTwoEventSeason(db);
     upsertEvent(db, seasonEvent({ eventKey: "2026emp", name: "Empty Event" }));
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const emptyCall = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith("v1/event/2026emp/"));
     expect(emptyCall).toBeUndefined();
@@ -4196,23 +3099,16 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
       })
     );
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [fakeRpAlgorithm],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      computedAt: IN_PROGRESS_AT,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, computedAt: IN_PROGRESS_AT });
 
     const call = findPresimCall("2026sch", spr.id);
     expect(call, "a scheduled-but-unplayed event must still publish a sidecar").toBeDefined();
-    const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(call![2] as string));
+    const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(call!.body));
     // With no match played, "before the event" is "now", so `current-state` is the honest label.
     expect(artifact.pricedFrom).toBe("current-state");
   });
 
-  it("offseason events are RP eligible (261004-uyc) but still get NO pre schedule sidecar: the sidecar set is the one it was before, and an official sibling with the same schedule still gets one", async () => {
+  it("offseason events are RP eligible but still get NO pre schedule sidecar: the sidecar set is the one it was before, and an official sibling with the same schedule still gets one", async () => {
     seedTwoEventSeason(db);
     const schedule = (eventKey: string) =>
       seasonMatch({
@@ -4236,15 +3132,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
       logs.push(args.map(String).join(" "));
     });
     try {
-      await publishSeasons(db, {
-        seasons: [2026],
-        algorithms: [fakeRpAlgorithm],
-        bucket: "test-bucket",
-        dryRun: false,
-        skipState: true,
-        includeOffseason: true,
-        computedAt: IN_PROGRESS_AT,
-      });
+      await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, includeOffseason: true, computedAt: IN_PROGRESS_AT });
     } finally {
       log.mockRestore();
     }
@@ -4254,17 +3142,10 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     expect(logs.some((line) => line.includes("presim skip 2026off") && line.includes("offseason"))).toBe(true);
   });
 
-  it("C-05: preScheduleFromSeason is a real parameter — a cutoff above the season suppresses every sidecar", async () => {
+  it("preScheduleFromSeason is a real parameter — a cutoff above the season suppresses every sidecar", async () => {
     seedTwoEventSeason(db);
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [fakeRpAlgorithm],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      preScheduleFromSeason: 2027,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, preScheduleFromSeason: 2027 });
 
     const presimCall = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith("v1/presim/"));
     expect(presimCall).toBeUndefined();
@@ -4325,27 +3206,23 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     extra?: (target: Corpus) => void,
     knobs?: Pick<PublishSeasonsOptions, "sigmaCarry" | "computedAt">
   ): Promise<(readonly [string, string])[]> {
-    const variantDir = mkdtempSync(join(tmpdir(), "sigmascout-publish-f3-"));
-    const variantDb = openCorpus(join(variantDir, "corpus.sqlite"));
+    const variant = openTempCorpus();
     try {
-      seedPreEventPair2024(variantDb, rewriteLate, lateCompLevel);
-      extra?.(variantDb);
+      seedPreEventPair2024(variant.db, rewriteLate, lateCompLevel);
+      extra?.(variant.db);
       vi.mocked(putObject).mockClear();
-      await publishSeasons(variantDb, {
+      await publishSeasons(variant.db, {
         seasons: [2024],
         algorithms: [spr],
-        bucket: "test-bucket",
-        dryRun: false,
-        skipState: true,
+        ...RUN,
         preScheduleFromSeason: 2024,
         generation: "f3-fixed-generation",
         computedAt: "2026-09-28T00:00:00.000Z",
         ...knobs,
       });
-      return vi.mocked(putObject).mock.calls.map(([, key, body]) => [key as string, body as string] as const);
+      return puts().map((put) => [put.key, put.body] as const);
     } finally {
-      variantDb.close();
-      rmSync(variantDir, { recursive: true, force: true });
+      variant.close();
     }
   }
 
@@ -4425,7 +3302,7 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     const puts = await publishPreEventPair2024(false, "qm", (target) => {
       upsertEvent(target, seasonEvent({ eventKey: "2024reg", year: 2024, name: "Registered Only", startDate: "2024-04-01" }));
       for (const teamKey of roster) upsertEventTeam(target, { eventKey: "2024reg", teamKey, fetchedAt: "2024-03-20T00:00:00.000Z" });
-    }, { computedAt: "2024-04-02T00:00:00.000Z" }); // inside 2024reg's span (start 2024-04-01): in progress, not cancelled (quick task 260929-mcf)
+    }, { computedAt: "2024-04-02T00:00:00.000Z" }); // inside 2024reg's span (start 2024-04-01): in progress, not cancelled
     const body = putBody(puts, `v1/presim/2024reg/${spr.id}@`);
     expect(body, "an unplayed event with no schedule yet must keep its pre-schedule forecast").toBeDefined();
     const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(body!));
@@ -4439,36 +3316,24 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
     async (algorithmId) => {
       seedTwoEventSeason(db);
 
-      await publishSeasons(db, {
-        seasons: [2026],
-        algorithms: [{ ...fakeRpAlgorithm, id: algorithmId }],
-        bucket: "test-bucket",
-        dryRun: false,
-        skipState: true,
-      });
+      await publishSeasons(db, { seasons: [2026], algorithms: [{ ...fakeRpAlgorithm, id: algorithmId }], ...RUN });
 
-      const keys = vi.mocked(putObject).mock.calls.map(([, key]) => key as string);
+      const keys = putKeys();
       expect(keys.some((key) => key.startsWith(`v1/event/2026lat/${algorithmId}@`)), "non-vacuous: the event artifact itself is published").toBe(true);
       expect(keys.some((key) => key.startsWith("v1/presim/"))).toBe(false);
     }
   );
 
-  it("the same RP-modeling fake registered under epa DOES get a sidecar, priced from its own predict with no SPR filler (quick task 260929-mat)", async () => {
+  it("the same RP-modeling fake registered under epa DOES get a sidecar, priced from its own predict with no SPR filler", async () => {
     seedTwoEventSeason(db);
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [{ ...fakeRpAlgorithm, id: epa.id }],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [{ ...fakeRpAlgorithm, id: epa.id }], ...RUN });
 
-    const keys = vi.mocked(putObject).mock.calls.map(([, key]) => key as string);
+    const keys = putKeys();
     expect(keys.some((key) => key.startsWith(`v1/presim/2026lat/${epa.id}@`))).toBe(true);
   });
 
-  it("the sidecar roster is the qualification field: a playoff only demo robot is not ranked, and matchesPerTeam follows the real field (261007-il9)", async () => {
+  it("the sidecar roster is the qualification field: a playoff only demo robot is not ranked, and matchesPerTeam follows the real field", async () => {
     const { lateEventKey, teamKeys } = seedTwoEventSeason(db);
     upsertMatch(
       db,
@@ -4489,23 +3354,17 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
       })
     );
 
-    await publishSeasons(db, {
-      seasons: [2026],
-      algorithms: [fakeRpAlgorithm],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-    });
+    await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN });
 
     const call = findPresimCall(lateEventKey, spr.id);
     expect(call, "the event with a playoff only demo robot still gets its sidecar").toBeDefined();
-    const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(call![2] as string));
+    const artifact = PublishedPreScheduleArtifactSchema.parse(JSON.parse(call!.body));
     expect(artifact.roster).toEqual(teamKeys);
     expect(artifact.matchesPerTeam).toBe(matchesPerTeamFor(teamKeys.length, 2));
   });
 });
 
-describe("qualificationRosterKeys — the presim sidecar roster rule (261007-il9)", () => {
+describe("qualificationRosterKeys — the presim sidecar roster rule", () => {
   const row = (redTeams: string[], blueTeams: string[]) => ({ redTeams, blueTeams });
 
   it("keeps only keys on a qualification row, in input order", () => {
@@ -4529,20 +3388,7 @@ describe("qualificationRosterKeys — the presim sidecar roster rule (261007-il9
 
 describe("buildCompareArtifact", () => {
   it("assembles a fixture that parses against CompareArtifactSchema without rounding scoring figures", () => {
-    const slice: ScoreSlice = {
-      algorithmId: "opr",
-      season: 2025,
-      headlineEligible: true,
-      compLevelView: "combined",
-      brierScore: 0.181234567,
-      winnerAccuracy: 0.712345,
-      scoredCount: 1000,
-      tieCount: 0,
-      noCallCount: 0,
-      exclusionCounts: { offseason: 0, surrogateAffected: 0, missingResult: 0, quarantined: 0, coldStart: 0 },
-      candidateCount: 1000,
-      calibrationBins: [],
-    };
+    const slice = scoreSlice({ season: 2025, brierScore: 0.181234567, winnerAccuracy: 0.712345 });
     const artifact = buildCompareArtifact({
       algorithms: [{ id: "opr", version: "3.0.0+baseline" }],
       slices: [slice],
@@ -4565,22 +3411,7 @@ describe("buildCompareArtifact", () => {
 });
 
 describe("buildCompareArtifact — rpCalibration attachment", () => {
-  function sliceFor(algorithmId: string, compLevelView: ScoreSlice["compLevelView"]): ScoreSlice {
-    return {
-      algorithmId,
-      season: 2026,
-      headlineEligible: true,
-      compLevelView,
-      brierScore: 0.18,
-      winnerAccuracy: 0.72,
-      scoredCount: 1000,
-      tieCount: 0,
-      noCallCount: 0,
-      exclusionCounts: { offseason: 0, surrogateAffected: 0, missingResult: 0, quarantined: 0, coldStart: 0 },
-      candidateCount: 1000,
-      calibrationBins: [],
-    };
-  }
+  const sliceFor = (algorithmId: string, compLevelView: ScoreSlice["compLevelView"]): ScoreSlice => scoreSlice({ algorithmId, compLevelView });
 
   const MEASUREMENT: RpCalibrationMeasurement = {
     measuredAt: "2026-09-11T00:00:00.000Z",
@@ -4632,7 +3463,7 @@ describe("buildCompareArtifact — rpCalibration attachment", () => {
     expect(MEASUREMENT.records[0]?.calibration.bonuses[0]?.meanPredicted).toBe(0.123456789);
   });
 
-  it("a measurement record for opr attaches nothing; one for spr attaches as before, and one for epa attaches since EPA publishes ranking points (quick task 260929-mat)", () => {
+  it("a measurement record for opr attaches nothing; one for spr attaches as before, and one for epa attaches since EPA publishes ranking points", () => {
     const record = MEASUREMENT.records[0]!;
     const measurement: RpCalibrationMeasurement = {
       ...MEASUREMENT,
@@ -4779,64 +3610,12 @@ describe("computeSizeStats", () => {
 });
 
 describe("selectScheduledMatches never carries an outcome key — publish.ts's own re-check", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  function corpusEvent(overrides: Partial<CorpusEvent> = {}): CorpusEvent {
-    return {
-      eventKey: "2026casj",
-      year: 2026,
-      eventType: 0,
-      isOffseason: false,
-      startDate: "2026-03-01",
-      name: "2026casj",
-      week: null,
-      country: null,
-      stateProv: null,
-      districtKey: null,
-      ...overrides,
-    };
-  }
-  function corpusMatch(overrides: Partial<CorpusMatch> = {}): CorpusMatch {
-    return {
-      matchKey: "2026casj_qm2",
-      eventKey: "2026casj",
-      compLevel: "qm",
-      matchNumber: 2,
-      setNumber: 1,
-      sortTime: 2_000,
-      redTeams: ["frc254", "frc118", "frc1114"],
-      blueTeams: ["frc971", "frc2910", "frc330"],
-      redSurrogates: [],
-      blueSurrogates: [],
-      redDqs: [],
-      blueDqs: [],
-      winner: null,
-      winnerImputed: false,
-      redScore: null,
-      blueScore: null,
-      redRpEarned: null,
-      blueRpEarned: null,
-      hasScoreBreakdown: false,
-      scoreBreakdownRaw: null,
-      videoKey: null,
-      ...overrides,
-    };
-  }
+  useTempCorpus((opened) => (db = opened));
 
   it("a real not-yet-played match read via publish.ts's import path carries no key from OUTCOME_KEYS", () => {
-    upsertEvent(db, corpusEvent());
-    upsertMatch(db, corpusMatch());
+    upsertEvent(db, seasonEvent());
+    upsertMatch(db, unplayedMatch({ matchKey: "2026casj_qm2", matchNumber: 2, sortTime: 2_000 }));
 
     const scheduled = selectScheduledMatches(db, { eventKey: "2026casj" });
     expect(scheduled).toHaveLength(1);
@@ -4849,49 +3628,44 @@ describe("selectScheduledMatches never carries an outcome key — publish.ts's o
 });
 
 describe("parseSeasonsRange — gapped list form", () => {
-  it("a single year is unchanged", () => {
-    expect(parseSeasonsRange("2026")).toEqual([2026]);
+  it.each([
+    ["a single year is unchanged", "2026", [2026]],
+    ["a contiguous range is unchanged", "2022-2026", [2022, 2023, 2024, 2025, 2026]],
+    ["a comma-separated list of single years and ranges parses to the gapped seven-season corpus", "2019,2020,2022-2026", [2019, 2020, 2022, 2023, 2024, 2025, 2026]],
+    ["terms out of order and repeated collapse to the same ascending, de-duplicated result", "2026,2019,2022-2026,2020,2019", [2019, 2020, 2022, 2023, 2024, 2025, 2026]],
+  ])("%s", (_title, spec, expected) => {
+    expect(parseSeasonsRange(spec)).toEqual(expected);
   });
 
-  it("a contiguous range is unchanged", () => {
-    expect(parseSeasonsRange("2022-2026")).toEqual([2022, 2023, 2024, 2025, 2026]);
+  it.each([
+    ["a malformed term throws and the message names both the range form and the list form", "2019,not-a-year,2022-2026", /single year like "2026"|range like "2022-2026"/],
+    ["a term whose end precedes its start still throws", "2026-2019", /must be >= start/],
+    ["an empty spec throws", "", /must not be empty/],
+  ])("%s", (_title, spec, message) => {
+    expect(() => parseSeasonsRange(spec)).toThrowError(message);
   });
 
-  it("a comma-separated list of single years and ranges parses to the gapped seven-season corpus", () => {
-    expect(parseSeasonsRange("2019,2020,2022-2026")).toEqual([2019, 2020, 2022, 2023, 2024, 2025, 2026]);
-  });
+  function publishSeasonsScript(): string {
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
+    const script = pkg.scripts["publish:seasons"];
+    expect(script, "publish:seasons script must exist in package.json").toBeDefined();
+    return script!;
+  }
 
-  it("terms out of order and repeated collapse to the same ascending, de-duplicated result", () => {
-    expect(parseSeasonsRange("2026,2019,2022-2026,2020,2019")).toEqual([2019, 2020, 2022, 2023, 2024, 2025, 2026]);
-  });
-
-  it("a malformed term throws and the message names both the range form and the list form", () => {
-    expect(() => parseSeasonsRange("2019,not-a-year,2022-2026")).toThrowError(/single year like "2026"|range like "2022-2026"/);
-  });
-
-  it("a term whose end precedes its start still throws", () => {
-    expect(() => parseSeasonsRange("2026-2019")).toThrowError(/must be >= start/);
-  });
-
-  it("an empty spec throws", () => {
-    expect(() => parseSeasonsRange("")).toThrowError(/must not be empty/);
-  });
+  function scriptFlag(script: string, flag: string): string {
+    const match = new RegExp(`--${flag}\\s+(\\S+)`).exec(script);
+    expect(match, `--${flag} argument not found in publish:seasons script: ${script}`).not.toBeNull();
+    return match![1]!;
+  }
 
   // Fails when the script and the corpus disagree, so the list tracks the
   // corpus. Keep the exact equality (never `toContain` or a length check): 2021
   // is absent, so a contiguous `2016-2026` must fail. 2027 is listed as a
-  // roster-only season (quick task 261024-lfa): events and rosters only, until
+  // roster-only season: events and rosters only, until
   // its game rules are registered.
-  it("the script/parser drift tripwire: package.json's publish:seasons --seasons argument parses to exactly the ten game seasons plus the roster-only 2027", () => {
-    const packageJsonRaw = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
-    const pkg = JSON.parse(packageJsonRaw) as { scripts: Record<string, string> };
-    const script = pkg.scripts["publish:seasons"];
-    expect(script, "publish:seasons script must exist in package.json").toBeDefined();
-
-    const match = /--seasons\s+(\S+)/.exec(script!);
-    expect(match, `--seasons argument not found in publish:seasons script: ${script}`).not.toBeNull();
-
-    const parsed = parseSeasonsRange(match![1]!);
+  it("publish:seasons names no season, and the derived list is exactly the ten game seasons plus the roster-only 2027", () => {
+    expect(publishSeasonsScript()).not.toMatch(/--seasons\b/);
+    const parsed = [...PUBLISHED_SEASONS];
     expect(parsed).toEqual([2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025, 2026, 2027]);
     expect(parsed, "2021 is a permanent exclusion — the at-home season has no conventional 3v3 matches").not.toContain(2021);
     for (const season of parsed) {
@@ -4903,47 +3677,22 @@ describe("parseSeasonsRange — gapped list form", () => {
     expect(selectRosterOnlySeasons(parsed), "2027 is the one roster-only season until its game rules are registered").toEqual([2027]);
   });
 
-  // A `--presim-from-season` above every published season silently writes zero
-  // sidecars while each run reports success (a committed `9999` once went
-  // unnoticed through several full publishes). The cutoff is asserted as a
-  // relation to the latest published season, never a literal year, so it
-  // widens with the corpus.
+  // A `--presim-from-season` above every published season writes zero sidecars while each run
+  // still reports success. The cutoff is checked against the latest published season, never a
+  // literal year, so it widens with the corpus.
   it("the presim-flag drift tripwire: package.json's publish:seasons --presim-from-season is an integer year no later than the latest season it publishes", () => {
-    const packageJsonRaw = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
-    const pkg = JSON.parse(packageJsonRaw) as { scripts: Record<string, string> };
-    const script = pkg.scripts["publish:seasons"];
-    expect(script, "publish:seasons script must exist in package.json").toBeDefined();
+    const script = publishSeasonsScript();
+    // The flag keeps an explicit value on purpose: deleting it falls back silently to DEFAULT_PRESCHEDULE_FROM_SEASON.
+    const presimValue = scriptFlag(script, "presim-from-season");
+    const presimFromSeason = Number.parseInt(presimValue, 10);
+    expect(Number.isInteger(presimFromSeason), `--presim-from-season must be an integer year, got "${presimValue}"`).toBe(true);
 
-    const presimMatch = /--presim-from-season\s+(\S+)/.exec(script!);
-    expect(
-      presimMatch,
-      `--presim-from-season argument not found in publish:seasons script: ${script}. ` +
-        `The flag is kept with an EXPLICIT value on purpose: the value is a recorded decision, ` +
-        `so an explicit year is deliberate while a deletion ` +
-        `is a silent fallback to DEFAULT_PRESCHEDULE_FROM_SEASON — and this tripwire needs something ` +
-        `to assert equality against rather than an absence.`
-    ).not.toBeNull();
-
-    const presimFromSeason = Number.parseInt(presimMatch![1]!, 10);
-    expect(
-      Number.isInteger(presimFromSeason),
-      `--presim-from-season must be an integer year, got "${presimMatch![1]}"`
-    ).toBe(true);
-
-    const seasonsMatch = /--seasons\s+(\S+)/.exec(script!);
-    expect(seasonsMatch, `--seasons argument not found in publish:seasons script: ${script}`).not.toBeNull();
-    const publishedSeasons = parseSeasonsRange(seasonsMatch![1]!);
-    const latestPublishedSeason = Math.max(...publishedSeasons);
-
+    const latestPublishedSeason = Math.max(...PUBLISHED_SEASONS);
     expect(
       presimFromSeason,
-      `--presim-from-season is ${presimFromSeason}, later than the latest season this same script ` +
-        `publishes (${latestPublishedSeason}). A cutoff above every season in the corpus makes ` +
-        `publish.ts's \`season >= preScheduleFromSeason\` gate false for EVERY season: the run logs a ` +
-        `"below presim-from-season" skip per season, writes ZERO pre-schedule sidecars, and still ` +
-        `reports success. That is exactly what commit 1a759198's \`9999\` did for three full publish ` +
-        `runs, leaving the Simulation tab's pre-schedule stop dark site-wide. If presim generation is ` +
-        `being switched off deliberately, remove the flag and record why — do not park it in the future.`
+      `--presim-from-season is ${presimFromSeason}, later than the latest season this same script publishes (${latestPublishedSeason}). ` +
+        `A cutoff above every season makes publish.ts's \`season >= preScheduleFromSeason\` gate false for every season: ` +
+        `the run writes no pre-schedule sidecar and still reports success. To switch presim off on purpose, remove the flag.`
     ).toBeLessThanOrEqual(latestPublishedSeason);
   });
 
@@ -4965,19 +3714,8 @@ describe("parseSeasonsRange — gapped list form", () => {
 });
 
 describe("publishSeasons — EPA carries from the last official match", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-carry-instant-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   /**
    * Season A: one official event, then a later lopsided offseason event. Season
@@ -4986,53 +3724,12 @@ describe("publishSeasons — EPA carries from the last official match", () => {
    * published metric must match the former and not the latter.
    */
   function seedTwoSeasons(): void {
-    upsertEvent(db, seasonEvent({ eventKey: "2025off1", year: 2025, eventType: 0, name: "Official A" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2025off1_qm1",
-        eventKey: "2025off1",
-        sortTime: 1_000,
-        redScore: 100,
-        blueScore: 80,
-        winner: "red",
-      })
-    );
-
-    upsertEvent(
-      db,
-      seasonEvent({
-        eventKey: "2025ex",
-        year: 2025,
-        eventType: OFFSEASON_EVENT_TYPE,
-        isOffseason: true,
-        name: "Exhibition Blowout",
-      })
-    );
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2025ex_qm1",
-        eventKey: "2025ex",
-        sortTime: 9_000,
-        redScore: 400,
-        blueScore: 5,
-        winner: "red",
-      })
-    );
-
-    upsertEvent(db, seasonEvent({ eventKey: "2026off1", year: 2026, eventType: 0, name: "Official B" }));
-    upsertMatch(
-      db,
-      seasonMatch({
-        matchKey: "2026off1_qm1",
-        eventKey: "2026off1",
-        sortTime: 20_000,
-        redScore: 90,
-        blueScore: 85,
-        winner: "red",
-      })
-    );
+    upsertEvent(db, seasonEvent({ eventKey: "2025off1", year: 2025, name: "Official A" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2025off1_qm1", eventKey: "2025off1" }));
+    upsertEvent(db, seasonEvent({ eventKey: "2025ex", year: 2025, eventType: OFFSEASON_EVENT_TYPE, isOffseason: true, name: "Exhibition Blowout" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2025ex_qm1", eventKey: "2025ex", sortTime: 9_000, redScore: 400, blueScore: 5 }));
+    upsertEvent(db, seasonEvent({ eventKey: "2026off1", name: "Official B" }));
+    upsertMatch(db, seasonMatch({ matchKey: "2026off1_qm1", eventKey: "2026off1", sortTime: 20_000, redScore: 90, blueScore: 85 }));
   }
 
   /** Replays season B from a prior taken at the given instant, returning frc1's published `total`. */
@@ -5063,14 +3760,7 @@ describe("publishSeasons — EPA carries from the last official match", () => {
       "the seeded offseason blowout must move the season-B prior, or this test proves nothing"
     ).toBeGreaterThan(0.5);
 
-    await publishSeasons(db, {
-      seasons: [2025, 2026],
-      algorithms: [epa],
-      bucket: "test-bucket",
-      dryRun: false,
-      skipState: true,
-      includeOffseason: true,
-    });
+    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [epa], ...RUN, includeOffseason: true });
 
     const artifact = findTeamArtifact("frc1", 2026);
     const publishedTotal = artifact.seasonStats.metrics[TOTAL_METRIC_KEY]!.value;
@@ -5085,32 +3775,10 @@ describe("SigmaScout-layer match band", () => {
   // One match, one shared PredictionRecord, so the same band on event and team
   // pages; both builders get the identical object, as in publishSeasons.
   it("publishes a byte-identical band on the event artifact and the team artifact from one shared record", () => {
-    const match = fixtureMatch();
-    const prediction = fixturePrediction();
-    const shared: PredictionRecord = { match, prediction, matchBand: { red: 812.3456789, blue: 640.1234567 } };
+    const shared: PredictionRecord = { match: fixtureMatch(), prediction: fixturePrediction(), matchBand: { red: 812.3456789, blue: 640.1234567 } };
 
-    const eventArtifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "4.0.0+baseline",
-      predictions: [shared],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
-    const teamArtifact = buildTeamSeasonArtifact({
-      teamKey: "frc254",
-      teamNumber: 254,
-      nickname: "The Cheesy Poofs",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "4.0.0+baseline",
-      seasonStats: { record: { wins: 1, losses: 0, ties: 0 }, metrics: { total: { value: 10 } }, metricsBasis: "last-official-match" },
-      events: [{ eventKey: "2026casj", eventName: "2026casj", startDate: "2026-03-01", matches: [shared] }],
-      metricHistory: [],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
+    const eventArtifact = buildEventArtifact(eventArtifactParams({ algorithmId: "opr", predictions: [shared] }));
+    const teamArtifact = buildTeamSeasonArtifact(teamSeasonParams({ events: [eventSection([shared])] }));
 
     const eventRow = eventArtifact.matches[0];
     const teamRow = teamArtifact.events[0]?.matches[0];
@@ -5122,89 +3790,42 @@ describe("SigmaScout-layer match band", () => {
   });
 
   it("omits the band keys entirely for a record with no matchBand — absent on the wire, never present-and-undefined", () => {
-    const artifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "4.0.0+baseline",
-      predictions: [{ match: fixtureMatch(), prediction: fixturePrediction() }],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
+    const artifact = buildEventArtifact(eventArtifactParams({ algorithmId: "opr" }));
     expect(artifact.matches[0]).not.toHaveProperty("redMatchBandVariance");
     expect(artifact.matches[0]).not.toHaveProperty("blueMatchBandVariance");
   });
 
   it("reads an upcoming row's band from the upcoming record's matchBand, rounded once, per side", () => {
-    const upcomingMatch = fixtureUpcoming();
-    const withBand = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "spr",
-      algorithmVersion: "4.0.0+baseline",
-      predictions: [],
-      upcoming: [{ match: upcomingMatch, prediction: fixturePrediction(), matchBand: { red: 900.123456, blue: 750 } }],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
+    const withUpcomingBand = (matchBand: NonNullable<PredictionRecord["matchBand"]>): EventArtifact =>
+      buildEventArtifact(eventArtifactParams({ predictions: [], upcoming: [{ match: fixtureUpcoming(), prediction: fixturePrediction(), matchBand }] }));
+    const withBand = withUpcomingBand({ red: 900.123456, blue: 750 });
     expect(withBand.upcoming[0]?.redMatchBandVariance).toBe(900.1235);
     expect(withBand.upcoming[0]?.blueMatchBandVariance).toBe(750);
 
-    const oneSided = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "spr",
-      algorithmVersion: "4.0.0+baseline",
-      predictions: [],
-      upcoming: [{ match: upcomingMatch, prediction: fixturePrediction(), matchBand: { blue: 300 } }],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
+    const oneSided = withUpcomingBand({ blue: 300 });
     expect(oneSided.upcoming[0]).not.toHaveProperty("redMatchBandVariance");
     // The blue alliance is untouched by red's gap.
     expect(oneSided.upcoming[0]?.blueMatchBandVariance).toBe(300);
   });
 
   it("omits an upcoming row's band keys entirely when the record carries no matchBand (OPR, EPA)", () => {
-    const artifact = buildEventArtifact({
-      eventKey: "2026casj",
-      season: 2026,
-      algorithmId: "opr",
-      algorithmVersion: "4.0.0+baseline",
-      predictions: [],
-      upcoming: [{ match: fixtureUpcoming(), prediction: fixturePrediction() }],
-      generation: "g1",
-      computedAt: "2026-09-08T00:00:00.000Z",
-    });
+    const artifact = buildEventArtifact(eventArtifactParams({ algorithmId: "opr", predictions: [] }));
     expect(artifact.upcoming[0]).not.toHaveProperty("redMatchBandVariance");
     expect(artifact.upcoming[0]).not.toHaveProperty("blueMatchBandVariance");
   });
-
 });
 
 describe("publishSeasons — OPR publishes no band or ranking-point odds", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-two-path-parity-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("OPR publishes no band and no ranking-point field on any row of any event, team or teams artifact", async () => {
     seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
-    const calls = vi.mocked(putObject).mock.calls.map(([, key, body]) => ({ key: key as string, body: String(body) }));
-    const eventBodies = calls.filter((c) => c.key.startsWith("v1/event/"));
-    const teamBodies = calls.filter((c) => c.key.startsWith("v1/team/"));
-    const teamsBodies = calls.filter((c) => c.key.startsWith("v1/teams/"));
+    const eventBodies = puts("v1/event/");
+    const teamBodies = puts("v1/team/");
+    const teamsBodies = puts("v1/teams/");
     // Non-vacuous: every surface under test was actually written.
     expect(eventBodies.length).toBeGreaterThan(0);
     expect(teamBodies.length).toBeGreaterThan(0);
@@ -5224,9 +3845,8 @@ describe("publishSeasons — OPR publishes no band or ranking-point odds", () =>
 
   it("SPR still publishes ranking-point pmfs on the same fixture (the OPR absence above is a gate, not a broken fixture)", async () => {
     seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
-    const calls = vi.mocked(putObject).mock.calls.map(([, key, body]) => ({ key: key as string, body: String(body) }));
-    const played = calls.filter((c) => c.key.startsWith("v1/event/")).flatMap((c) => (JSON.parse(c.body) as EventArtifact).matches);
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
+    const played = puts("v1/event/").flatMap((c) => (JSON.parse(c.body) as EventArtifact).matches);
     expect(played.some((m) => m.redRpPmf !== undefined)).toBe(true);
   });
 });
@@ -5237,19 +3857,8 @@ describe("publishSeasons — OPR publishes no band or ranking-point odds", () =>
  * event; alliance 2 picks `frc9001`, who appears on no match anywhere this season.
  */
 describe("publishSeasons — allianceTeams (unplayed alliance members), end-to-end", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-alliance-teams-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   /**
    * An early event every fixture team plays, a late event only some of them play, and — when
@@ -5258,64 +3867,23 @@ describe("publishSeasons — allianceTeams (unplayed alliance members), end-to-e
    */
   function seedFixture(corpus: Corpus, withLateAlliances: boolean): void {
     upsertEvent(corpus, seasonEvent({ eventKey: "2026ear", name: "Early Event" }));
-    upsertMatch(
-      corpus,
-      seasonMatch({
-        matchKey: "2026ear_qm1",
-        eventKey: "2026ear",
-        matchNumber: 1,
-        sortTime: 1_000,
-        redTeams: ["frc1", "frc2", "frc3"],
-        blueTeams: ["frc4", "frc5", "frc6"],
-        redScore: 150,
-        blueScore: 90,
-        winner: "red",
-      })
-    );
-
+    upsertMatch(corpus, seasonMatch({ matchKey: "2026ear_qm1", eventKey: "2026ear", redScore: 150, blueScore: 90 }));
     upsertEvent(corpus, seasonEvent({ eventKey: "2026lat", name: "Late Event" }));
     upsertMatch(
       corpus,
-      seasonMatch({
-        matchKey: "2026lat_qm1",
-        eventKey: "2026lat",
-        matchNumber: 1,
-        sortTime: 10_000,
-        redTeams: ["frc2", "frc3", "frc4"],
-        blueTeams: ["frc5", "frc6", "frc7"],
-        redScore: 120,
-        blueScore: 100,
-        winner: "red",
-      })
+      seasonMatch({ matchKey: "2026lat_qm1", eventKey: "2026lat", sortTime: 10_000, redTeams: ["frc2", "frc3", "frc4"], blueTeams: ["frc5", "frc6", "frc7"], redScore: 120, blueScore: 100 })
     );
-
     if (withLateAlliances) {
-      upsertEventAlliance(corpus, {
-        eventKey: "2026lat",
-        allianceNumber: 1,
-        name: null,
-        // frc1 played only the early event; a real pick here, but never took the field at 2026lat.
-        picks: ["frc2", "frc3", "frc1"],
-        declines: [],
-        statusRaw: null,
-        fetchedAt: "2026-01-01T00:00:00.000Z",
-      });
-      upsertEventAlliance(corpus, {
-        eventKey: "2026lat",
-        allianceNumber: 2,
-        name: null,
-        // frc9001 is picked but appears on no match anywhere this season.
-        picks: ["frc5", "frc6", "frc9001"],
-        declines: [],
-        statusRaw: null,
-        fetchedAt: "2026-01-01T00:00:00.000Z",
-      });
+      // frc1 played only the early event: a real pick who never took the field at 2026lat.
+      seedAlliance(corpus, "2026lat", 1, ["frc2", "frc3", "frc1"]);
+      // frc9001 is picked but appears on no match anywhere this season.
+      seedAlliance(corpus, "2026lat", 2, ["frc5", "frc6", "frc9001"]);
     }
   }
 
   it("Test E: a pick who played only the earlier event reaches allianceTeams at the later event with a total, absent from teams; a pick the season never saw yields no row", async () => {
     seedFixture(db, true);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
     const lateArtifact = findEventArtifact("2026lat", "opr");
     expect(lateArtifact.teams.find((t) => t.teamKey === "frc1"), "frc1 must carry no teams row at 2026lat").toBeUndefined();
@@ -5330,16 +3898,15 @@ describe("publishSeasons — allianceTeams (unplayed alliance members), end-to-e
 
   it("Test F: teams/matches/upcoming are byte-identical published from a corpus with and without the later event's alliance rows", async () => {
     seedFixture(db, true);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
     const withAlliances = findEventArtifact("2026lat", "opr");
     expect(withAlliances.allianceTeams?.length, "fixture-vacuity guard: this run must actually produce allianceTeams").toBeGreaterThan(0);
 
-    const controlDir = mkdtempSync(join(tmpdir(), "sigmascout-publish-alliance-teams-control-"));
-    const controlDb = openCorpus(join(controlDir, "corpus.sqlite"));
+    const control = openTempCorpus();
     try {
-      seedFixture(controlDb, false);
+      seedFixture(control.db, false);
       vi.mocked(putObject).mockClear();
-      await publishSeasons(controlDb, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+      await publishSeasons(control.db, { seasons: [2026], algorithms: [opr], ...RUN });
       const withoutAlliances = findEventArtifact("2026lat", "opr");
 
       expect(withoutAlliances).not.toHaveProperty("allianceTeams");
@@ -5347,8 +3914,7 @@ describe("publishSeasons — allianceTeams (unplayed alliance members), end-to-e
       expect(JSON.stringify(withAlliances.matches)).toBe(JSON.stringify(withoutAlliances.matches));
       expect(JSON.stringify(withAlliances.upcoming)).toBe(JSON.stringify(withoutAlliances.upcoming));
     } finally {
-      controlDb.close();
-      rmSync(controlDir, { recursive: true, force: true });
+      control.close();
     }
   });
 });
@@ -5359,23 +3925,12 @@ describe("publishSeasons — allianceTeams (unplayed alliance members), end-to-e
  * pill without fetching the ~200KB Teams artifact.
  */
 describe("publishSeasons — event standings carry the season-final Sigma entry", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-event-sigma-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("SPR: every event standings row with a published team-season artifact carries metrics.sigma deep-equal to that artifact's seasonStats.metrics.sigma, as the LAST key", async () => {
     const { earlyEventKey, lateEventKey, teamKeys } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN });
 
     let compared = 0;
     for (const eventKey of [earlyEventKey, lateEventKey]) {
@@ -5397,62 +3952,34 @@ describe("publishSeasons — event standings carry the season-final Sigma entry"
 
   it("OPR: no event artifact team row has a sigma key", async () => {
     seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true });
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN });
 
-    const calls = vi.mocked(putObject).mock.calls.map(([, key, body]) => ({ key: key as string, body: String(body) }));
-    const eventBodies = calls.filter((c) => c.key.startsWith("v1/event/"));
+    const eventBodies = puts("v1/event/");
     expect(eventBodies.length, "non-vacuous: OPR event artifacts were actually written").toBeGreaterThan(0);
     for (const { key, body } of eventBodies) {
       expect(body.includes(`"${SIGMA_METRIC_KEY}"`), `no sigma key on ${key}`).toBe(false);
     }
   });
-
 });
 
 describe("publishSeasons — the pre-schedule sidecar is built for SPR and EPA, never OPR", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-sidecar-parity-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it("OPR builds no pre-schedule sidecar on the fixture where SPR and EPA each build one; EPA's is keyed by its own version", async () => {
     const { lateEventKey } = seedTwoEventSeason(db);
-    await publishSeasons(db, { seasons: [2026], algorithms: [opr, epa, spr], bucket: "test-bucket", dryRun: false, skipState: true });
-    const presimKeys = vi
-      .mocked(putObject)
-      .mock.calls.map(([, key]) => key as string)
-      .filter((key) => key.startsWith(`v1/presim/${lateEventKey}/`));
+    await publishSeasons(db, { seasons: [2026], algorithms: [opr, epa, spr], ...RUN });
+    const presimKeys = putKeys().filter((key) => key.startsWith(`v1/presim/${lateEventKey}/`));
     expect(presimKeys.some((key) => key.startsWith(`v1/presim/${lateEventKey}/${spr.id}@`)), "non-vacuous: SPR's sidecar is built").toBe(true);
     expect(presimKeys.some((key) => key.startsWith(`v1/presim/${lateEventKey}/${opr.id}@`))).toBe(false);
     expect(epa.version).toBe("15.0.0+baseline");
     expect(presimKeys.some((key) => key.startsWith(`v1/presim/${lateEventKey}/${epa.id}@${epa.version}`)), "EPA's own sidecar is built").toBe(true);
   });
-
 });
 
 describe("publishSeasons — per-object ceiling gate and upload failures", () => {
-  let dir: string;
   let db: Corpus;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-budget-gate-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  useTempCorpus((opened) => (db = opened));
 
   it.each([true, false])("dryRun=%s: a teams artifact above its ceiling rejects with the ceiling error before any put", async (dryRun) => {
     seedTwoEventSeason(db);
@@ -5473,22 +4000,7 @@ describe("publishSeasons — per-object ceiling gate and upload failures", () =>
     seedTwoEventSeason(db);
     const failure = new Error("R2 PUT failed after 5 attempts");
     vi.mocked(putObject).mockRejectedValueOnce(failure);
-    await expect(publishSeasons(db, { seasons: [2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true })).rejects.toBe(failure);
-  });
-});
-
-describe("buildCompareArtifact — one write path", () => {
-  it("every buildCompareArtifact({ call site in publish.ts passes an rpCalibration argument — a second call site added later cannot silently omit it", () => {
-    const source = readFileSync(new URL("./publish.ts", import.meta.url), "utf8");
-    const callSiteCount = (source.match(/buildCompareArtifact\(\{/g) ?? []).length;
-    expect(callSiteCount, "expected at least one buildCompareArtifact({ call site").toBeGreaterThan(0);
-    // Each call site's own object literal, from its `buildCompareArtifact({`
-    // opener to its closing `});`, must contain an `rpCalibration:` key.
-    const callSites = [...source.matchAll(/buildCompareArtifact\(\{[\s\S]*?\n\s*\}\);/g)];
-    expect(callSites).toHaveLength(callSiteCount);
-    for (const callSite of callSites) {
-      expect(callSite[0]).toMatch(/rpCalibration:/);
-    }
+    await expect(publishSeasons(db, { seasons: [2026], algorithms: [opr], ...RUN })).rejects.toBe(failure);
   });
 });
 
@@ -5503,7 +4015,7 @@ describe("RP_CALIBRATION_MEASUREMENT_PATH — the measurement the publisher atta
     // page with no RP card.
     const rpAlgorithmIds = PUBLISHED_ALGORITHM_IDS.filter(publishesRankingPoints);
 
-    it("the ranking-point algorithms are exactly epa and spr, in PUBLISHED_ALGORITHM_IDS order (literal ids, quick task 260929-mat)", () => {
+    it("the ranking-point algorithms are exactly epa and spr, in PUBLISHED_ALGORITHM_IDS order (literal ids)", () => {
       expect(rpAlgorithmIds).toEqual(["epa", "spr"]);
     });
 
@@ -5514,21 +4026,8 @@ describe("RP_CALIBRATION_MEASUREMENT_PATH — the measurement the publisher atta
     });
 
     it("attachRpCalibration puts a card on every qualification slice that should carry one", () => {
-      const slices: ScoreSlice[] = Object.keys(RP_RULE_MODULES).flatMap((season) =>
-        rpAlgorithmIds.map((algorithmId) => ({
-          algorithmId,
-          season: Number(season),
-          headlineEligible: true,
-          compLevelView: "qualification" as const,
-          brierScore: 0.18,
-          winnerAccuracy: 0.72,
-          scoredCount: 1000,
-          tieCount: 0,
-          noCallCount: 0,
-          exclusionCounts: { offseason: 0, surrogateAffected: 0, missingResult: 0, quarantined: 0, coldStart: 0 },
-          candidateCount: 1000,
-          calibrationBins: [],
-        }))
+      const slices = Object.keys(RP_RULE_MODULES).flatMap((season) =>
+        rpAlgorithmIds.map((algorithmId) => scoreSlice({ algorithmId, season: Number(season), compLevelView: "qualification" }))
       );
       expect(slices.length).toBeGreaterThan(0);
       for (const slice of attachRpCalibration(slices, measurement)) {
@@ -5595,34 +4094,19 @@ describe("RP calibration wire-budget cost", () => {
 });
 
 /**
- * NO EVENT ARTIFACT CARRIES A `state` BLOCK (quick task 260923-3w6, reversing 260915-isq). The live
- * Worker prices upcoming matches itself again, so the publisher stopped cutting a copy of the D1 seed
- * rows into every SPR event artifact. What must NOT have changed is the D1 seed itself, which is what
- * the tick resumes from — `emitSeedSql` is mocked (hoisted at the top of this file) to capture its
- * rows, and the first test below asserts the seed is still emitted while no block is.
- *
- * Every other test in this file uses `skipState: true` and never reaches `emitSeedSql`.
+ * The D1 seed is what the live tick resumes from. `emitSeedSql` is mocked at the top of this file
+ * to capture its rows, and this is the only describe that runs with `skipState: false`.
  */
-describe("publishSeasons — the seed rows are still emitted, and no event artifact carries a state block (260923-3w6)", () => {
-  let dir: string;
+describe("publishSeasons — the seed rows are still emitted, and no event artifact carries a state block", () => {
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
   const SEASON_2024 = 2024;
-  // The fixture's sortTimes are small epoch-ms values, so the run clock sits just after them, which
-  // is what made the (now deleted) staleness gate attach a block. Kept so this fixture is still the
-  // "live event, current schedule" case rather than a long-finished one.
+  // Just after the fixture's small epoch-ms sortTimes, so 2024live is a live event with a current schedule.
   const FIXTURE_SCHEDULE_CLOCK = new Date(6_000).toISOString();
   const TEAMS = ["frc1", "frc2", "frc3", "frc4", "frc5", "frc6"];
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-state-block-corpus-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
     capturedSeedRows.clear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
   });
 
   /** "2024done" is fully played; "2024live" has eight played matches and two unplayed ones. */
@@ -5679,6 +4163,25 @@ describe("publishSeasons — the seed rows are still emitted, and no event artif
     seedCorpus();
     await publishSeasons(db, { seasons: [SEASON_2024], algorithms: [opr, spr], bucket: "test-bucket", dryRun: false, skipState: false, computedAt: FIXTURE_SCHEDULE_CLOCK });
   }
+
+  it("uploads the same seed rows as a bundle for the Worker, index after chunks, and the manifests last of all", async () => {
+    await publish();
+    const keys = putKeys();
+    const indexAt = keys.findIndex((key) => /^v1\/seed\/[^/]+\/index\.json$/.test(key));
+    expect(indexAt).toBeGreaterThan(-1);
+    const index = JSON.parse(puts()[indexAt]!.body) as SeedIndex;
+    const chunkKeys = keys.filter((key) => key.startsWith(`v1/seed/${index.generation}/`) && !key.endsWith("index.json"));
+    expect(chunkKeys.length).toBe(index.algorithms.reduce((sum, algorithm) => sum + algorithm.chunks, 0));
+    for (const key of chunkKeys) expect(keys.indexOf(key)).toBeLessThan(indexAt);
+
+    const sprRows = puts(`v1/seed/${index.generation}/${spr.id}-`).flatMap((put) => JSON.parse(put.body) as StateRow[]);
+    expect(sprRows).toEqual(capturedSeedRows.get(spr.id));
+    expect(index.algorithms.find((algorithm) => algorithm.id === spr.id)!.rows).toBe(sprRows.length);
+
+    // The manifests announce the generation, so nothing may follow them.
+    expect(keys.slice(-2)).toEqual(["v1/manifest/live-windows.json", "v1/manifest/algorithms.json"]);
+    expect(indexAt).toBe(keys.length - 3);
+  });
 
   it("the D1 seed rows are still emitted, and the live SPR event with upcoming matches carries NO state block", async () => {
     await publish();
@@ -5794,21 +4297,10 @@ describe("publishSeasons — the seed rows are still emitted, and no event artif
   });
 });
 
-describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
-  let dir: string;
+describe("publishSeasons — cancelled events", () => {
   let db: Corpus;
+  useTempCorpus((opened) => (db = opened));
   const COMPUTED_AT = "2026-09-29T00:00:00.000Z";
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "sigmascout-publish-cancelled-"));
-    db = openCorpus(join(dir, "corpus.sqlite"));
-    vi.mocked(putObject).mockClear();
-  });
-
-  afterEach(() => {
-    db.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
 
   function eventsListKeys(algorithm: { id: string; version: string }): string[] {
     const key = artifactKey({ page: "events", year: 2026, algorithmId: algorithm.id, version: algorithm.version });
@@ -5818,10 +4310,6 @@ describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
     // Every row this publisher writes is one the browser's computedAt filter would keep.
     for (const row of body.events) expect(isCancelledEvent(row, Date.parse(body.computedAt))).toBe(false);
     return body.events.map((e) => e.eventKey);
-  }
-
-  function unplayed(overrides: Partial<CorpusMatch>): CorpusMatch {
-    return seasonMatch({ winner: null, redScore: null, blueScore: null, redRpEarned: null, blueRpEarned: null, hasScoreBreakdown: false, scoreBreakdownRaw: null, ...overrides });
   }
 
   it("a past zero-match event is not listed and gets no artifact; upcoming and in-progress ones stay listed (2026gone / 2026soon / 2026edge)", async () => {
@@ -5835,10 +4323,10 @@ describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
       upsertEventTeam(db, { eventKey: "2026soon", teamKey, fetchedAt: "2026-09-05T00:00:00.000Z" });
     }
 
-    await publishSeasons(db, { seasons: [2026], algorithms: [spr], bucket: "test-bucket", dryRun: false, skipState: true, computedAt: COMPUTED_AT });
+    await publishSeasons(db, { seasons: [2026], algorithms: [spr], ...RUN, computedAt: COMPUTED_AT });
 
     expect(eventsListKeys(spr)).toEqual(["2026casj", "2026edge", "2026soon"]);
-    const keys = vi.mocked(putObject).mock.calls.map(([, key]) => key as string);
+    const keys = putKeys();
     expect(keys.filter((k) => k.includes("/2026gone/"))).toEqual([]);
     expect(keys.some((k) => k.startsWith("v1/event/2026soon/"))).toBe(true);
   });
@@ -5855,7 +4343,7 @@ describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
       for (const n of [1, 2]) {
         upsertMatch(
           db,
-          unplayed({
+          unplayedMatch({
             matchKey: `${eventKey}_qm${n}`,
             eventKey,
             matchNumber: n,
@@ -5871,15 +4359,14 @@ describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
   it("a team seen only in a cancelled event's never-scored schedule gets no 2026 page, no Teams row and no activeYears entry; the cancelled schedule is not priced (2026dead)", async () => {
     seedNeverScored();
 
-    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true, includeOffseason: true, computedAt: COMPUTED_AT });
+    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], ...RUN, includeOffseason: true, computedAt: COMPUTED_AT });
 
-    const keys = vi.mocked(putObject).mock.calls.map(([, key]) => key as string);
+    const keys = putKeys();
     expect(keys.filter((k) => k.includes("/team/frc77/2026/"))).toEqual([]);
     expect(keys.filter((k) => k.includes("/event/2026dead/"))).toEqual([]);
     expect(findTeamArtifact("frc77", 2025).activeYears).toEqual([2025]);
     expect(findTeamArtifact("frc1").events.map((e) => e.eventKey)).not.toContain("2026dead");
-    const teamsCall = vi.mocked(putObject).mock.calls.find(([, key]) => (key as string).startsWith("v1/teams/2026/"));
-    const teams = (JSON.parse(teamsCall![2] as string) as { teams: { teamKey: string }[] }).teams.map((t) => t.teamKey);
+    const teams = findTeamsArtifact(2026).teams.map((t) => t.teamKey);
     expect(teams).not.toContain("frc77");
     expect(teams).toContain("frc1");
   });
@@ -5887,18 +4374,12 @@ describe("publishSeasons — cancelled events (quick task 260929-mcf)", () => {
   it("an upcoming schedule is still priced: 2026later keeps its event artifact and its section on a team page", async () => {
     seedNeverScored();
 
-    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], bucket: "test-bucket", dryRun: false, skipState: true, includeOffseason: true, computedAt: COMPUTED_AT });
+    await publishSeasons(db, { seasons: [2025, 2026], algorithms: [opr], ...RUN, includeOffseason: true, computedAt: COMPUTED_AT });
 
     expect(findEventArtifact("2026later", opr.id).upcoming.length).toBe(2);
     expect(findTeamArtifact("frc1").events.map((e) => e.eventKey)).toContain("2026later");
   });
 });
-
-// ---------------------------------------------------------------------------
-// Quick task 260929-mat tracer: EPA's own RP odds reach the published event
-// artifact end to end (predict -> SigmaScoutLayer -> buildEventArtifact), and
-// OPR's never do.
-// ---------------------------------------------------------------------------
 
 describe("EPA 14.0.0 ranking-point odds, end to end through the layer into the event artifact", () => {
   const breakdown2026 = (redHub: number, blueHub: number): string => {

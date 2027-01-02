@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * G-12 (07-UAT.md): `Ribbon.tsx`'s `<header>` carried `overflow-x-hidden`
+ * The defect this guards against: `Ribbon.tsx`'s `<header>` carried `overflow-x-hidden`
  * with no authored `overflow-y` — per the CSS Overflow spec, that alone
  * forces `overflow-y`'s USED value to `auto`, so the header silently became
  * a Y-axis scroll container the instant the search box's absolutely-
@@ -18,12 +18,10 @@ import { expect, test } from "@playwright/test";
  * Radix `Portal` straight to `document.body` — entirely outside the
  * header's DOM subtree, so this defect shape cannot reproduce there. The
  * 390px test below is a REGRESSION guard (the header must never become a
- * scroll container, full stop), not a second reproduction — mirroring
- * 07-UAT.md G-9's own precedent of keeping an already-passing assertion as
- * a regression guard alongside a proven-RED one.
+ * scroll container, full stop), not a second reproduction.
  */
 const ROUTE = "/teams?year=2026&algorithm=spr";
-/** Matches many team numbers by prefix (D-09) — enough combined results to hit `SEARCH_RESULT_CAP` (8) and make the header's content taller than the header itself. */
+/** Matches many team numbers by prefix — enough combined results to hit `SEARCH_RESULT_CAP` (8) and make the header's content taller than the header itself. */
 const QUERY = "1";
 const SEARCH_PLACEHOLDER = "Search teams or events";
 
@@ -49,7 +47,7 @@ test("desktop: search results overlay the page below the header instead of scrol
   });
   console.log(JSON.stringify({ test: "search-results-overflow desktop", ...overflow }));
 
-  // Supporting signal, not the primary proof (07-UAT.md G-12 correction):
+  // Supporting signal, not the primary proof:
   // `overflow-y: auto`/`scroll` are the only computed values that CAN make an
   // element a scroll container, so ruling both out is still meaningful. What
   // it does NOT prove is that the element currently scrolls — `scrollHeight >

@@ -1,6 +1,5 @@
 /**
- * `MatchVideoCell` coverage (quick task 260906-7eu Task 2, TDD RED): the four
- * component bullets in the plan's `<behavior>` block.
+ * `MatchVideoCell` coverage: the component's four behaviors.
  */
 import { describe, expect, it } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
