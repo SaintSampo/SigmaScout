@@ -74,12 +74,16 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 ## 2. Backend safety
 
-- [ ] Alerts. Post to a webhook when a tick fails, any `*-failed` line is logged, a live
+- [x] Alerts. Post to a webhook when a tick fails, any `*-failed` line is logged, a live
       event does not advance for N minutes, or a live day has no webhooks.
-- [ ] `rebaseline.ts` and `publish.ts` refuse to run while any event window is open, and
-      require a clean tree at a pushed commit.
-- [ ] Rewrite `docs/worker-operations.md` as a runbook of about 300 lines. Remove
+      Built in `apps/worker/src/alerts.ts`. Not live until the owner applies migration
+      `0005_alert_marks.sql`, sets the `ALERT_WEBHOOK_URL` secret and deploys the Worker.
+- [x] `rebaseline.ts` and `publish.ts` refuse to run while any event window is open, and
+      require a clean tree at a pushed commit. `packages/harness/publishGuard.ts`; a window
+      opening within 6 hours counts. A roster-only publish is exempt from the live check.
+- [x] Rewrite `docs/worker-operations.md` as a runbook of about 300 lines. Remove
       `publish:stubs` and `publish:live-windows`, which do not exist, and fix the deploy order.
+      374 lines, down from 2,313. Five dated records still cite sections that are gone.
 - [ ] Measure one simulated busy Saturday (30 or more events). The only busy day numbers are
       older than two fixes.
 
@@ -91,7 +95,9 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 - [ ] Publish to new keys and flip the manifest last, so folding is down for about a minute.
 - [ ] The Worker loads its own seed when it sees a new generation.
 - [ ] Nightly GitHub Action: ingest, district publish, verify. Needs the corpus in R2.
-- [ ] Derive season constants and script year ranges from the rule registries.
+- [x] Derive season constants and script year ranges from the rule registries.
+      `packages/wire/seasons.ts`. Two numbers are still set by hand: `NEWEST_LISTED_SEASON`
+      there (what is published) and `CURRENT_SEASON` in the web app (what is revealed).
 - [ ] Deploy the Worker from CI, migrations first.
 
 ## 4. Backend correctness and speed

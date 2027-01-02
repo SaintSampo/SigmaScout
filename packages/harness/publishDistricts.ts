@@ -101,6 +101,7 @@ import {
   type AwardInstance,
 } from "./awardHistory.js";
 import { selectCorpusSeasons } from "../ingest/db.js";
+import { DISTRICT_PUBLISHED_SEASONS } from "../wire/seasons.js";
 
 const DEFAULT_BUCKET = "sigmascout-artifacts";
 const CORPUS_PATH = "data/corpus.sqlite";
@@ -1290,9 +1291,6 @@ export function parseOptions(argv: readonly string[]): CliOptions {
   });
 
   const yearsSpec = values.years;
-  if (yearsSpec === undefined) {
-    throw new Error('publishDistricts: --years is required, e.g. --years "2019,2020,2022-2026"');
-  }
 
   const now = Date.now();
   let asOf = new Date(now).toISOString();
@@ -1330,7 +1328,8 @@ export function parseOptions(argv: readonly string[]): CliOptions {
   }
 
   return {
-    years: parseYearsSpec(yearsSpec),
+    // No flag publishes every district season.
+    years: yearsSpec === undefined ? [...DISTRICT_PUBLISHED_SEASONS] : parseYearsSpec(yearsSpec),
     bucket: values.bucket ?? DEFAULT_BUCKET,
     dryRun: values["dry-run"] === true,
     asOf,
@@ -1651,7 +1650,7 @@ export async function run(options: CliOptions): Promise<void> {
       console.log(
         `publishDistricts: ${skippedDistricts.size} live district(s) skipped, ${runDistricts.length - skippedDistricts.size} district(s) published. ` +
           `Run this again later, or pass --allow-live to publish them now. ` +
-          `See "The offline district publish skips a district while one of its events is live" in docs/worker-operations.md.`
+          `See "District publish" in docs/worker-operations.md.`
       );
     }
   } finally {

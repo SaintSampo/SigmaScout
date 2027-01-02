@@ -48,8 +48,7 @@ TBA_BASE_URL = "https://www.thebluealliance.com/api/v3"
 # from the algorithms manifest. `apps/worker/test/liveAlgorithmTier.test.ts`
 # pins this value by EQUALITY, so narrowing or widening it fails there rather
 # than silently going untested; any change needs the version bump and republish
-# that moving published numbers requires. See docs/worker-operations.md's
-# live-folding-tier section. The id `spr` (Sigma Power Rating) has had two
+# that moving published numbers requires. The id `spr` (Sigma Power Rating) has had two
 # older names, the last of them `vpr`. An operator who remembers an old name
 # should know it was retired rather than mistyped.
 LIVE_ALGORITHM_IDS = "opr,epa,spr"
@@ -66,8 +65,7 @@ crons = ["* * * * *"]
 # The tick emits one structured JSON line per invocation
 # (src/scheduled.ts's default export). Without this block those lines are
 # visible to a live `wrangler tail` but are NOT retained, so an operator
-# asking "was the cron firing an hour ago, while I was asleep?" — the
-# question docs/worker-operations.md's troubleshooting table opens with —
+# asking "was the cron firing an hour ago, while I was asleep?"
 # has no way to answer it after the fact. Sampling stays at 1.0 because a
 # once-a-minute cron produces ~1,440 events/day, far too few for sampling to
 # save anything worth the blind spots it would create.

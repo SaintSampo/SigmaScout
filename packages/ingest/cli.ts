@@ -74,6 +74,7 @@ import {
   TbaRequestCounter,
   type TbaClientContext,
 } from "./tbaClient.js";
+import { ROSTER_ONLY_SEASONS } from "../wire/seasons.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 
@@ -139,8 +140,14 @@ function parseCliOptions(): CliOptions {
       "event-teams-only": { type: "boolean", default: false },
       "awards-all-only": { type: "boolean", default: false },
       "teams-only": { type: "boolean", default: false },
+      "roster-seasons": { type: "boolean", default: false },
     },
   });
+  // The seasons listed before their game is known, so no command has to name the year.
+  if (values["roster-seasons"]) {
+    if (ROSTER_ONLY_SEASONS.length === 0) throw new Error("--roster-seasons: every listed season has game rules; there is no roster-only season");
+    values.years = `${ROSTER_ONLY_SEASONS[0]!}-${ROSTER_ONLY_SEASONS.at(-1)!}`;
+  }
   const eventsOnly = values["events-only"] ?? false;
   const mediaOnly = values["media-only"] ?? false;
   const rankingsOnly = values["rankings-only"] ?? false;

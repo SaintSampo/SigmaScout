@@ -36,6 +36,7 @@ vi.mock("./seedSql.js", () => ({
   writeSeedCommandsFile: vi.fn(() => undefined),
 }));
 import { emitCursorSeedSql, emitSeedSql } from "./seedSql.js";
+import { PUBLISHED_SEASONS, ROSTER_ONLY_SEASONS } from "../wire/seasons.js";
 
 beforeEach(() => {
   vi.mocked(putObject).mockClear();
@@ -396,40 +397,28 @@ describe("package.json publish:roster-seasons", () => {
     return (JSON.parse(raw) as { scripts: Record<string, string> }).scripts;
   }
 
-  it("ingests exactly the roster-only seasons of publish:seasons, publishes only them, then reads them back", () => {
+  it("names no season, ingests the roster-only seasons, publishes only them, then reads them back", () => {
     const all = scripts();
     const script = all["publish:roster-seasons"];
-    const seasonsScript = all["publish:seasons"];
     expect(script, "publish:roster-seasons must exist in package.json").toBeDefined();
-    expect(seasonsScript).toBeDefined();
-    const seasonsSpec = /--seasons\s+(\S+)/.exec(seasonsScript!)![1]!;
-    const parsedSeasons = parseSeasonsRange(seasonsSpec);
+    // The season lists come from `packages/wire/seasons.ts`, so no publish command spells one.
+    for (const name of ["publish:seasons", "publish:roster-seasons", "publish:districts"]) expect(all[name], name).not.toMatch(/--(seasons|years?)\b/);
 
     expect(script).toContain("--roster-seasons-only");
     expect(script).toContain("--include-offseason");
     expect(script).not.toContain("--write-budget");
-
-    const specs = [...script!.matchAll(/--seasons\s+(\S+)/g)].map((m) => m[1]!);
-    expect(specs.length, "the publish and the verify step each carry --seasons").toBe(2);
-    for (const spec of specs) expect(parseSeasonsRange(spec)).toEqual(parsedSeasons);
-
-    const ingestYears = new Set<number>();
-    for (const m of script!.matchAll(/--year\s+(\d{4})(?!\S)/g)) ingestYears.add(Number(m[1]));
-    for (const m of script!.matchAll(/--years\s+(\d{4})-(\d{4})(?!\S)/g)) {
-      for (let y = Number(m[1]); y <= Number(m[2]); y++) ingestYears.add(y);
-    }
-    const rosterOnly = selectRosterOnlySeasons(parsedSeasons);
     expect(
-      rosterOnly.length,
-      "publish:seasons has no roster-only season left: that season's game rules are registered, so delete or retarget publish:roster-seasons"
+      ROSTER_ONLY_SEASONS.length,
+      "no roster-only season is left: that season's game rules are registered, so delete publish:roster-seasons or raise NEWEST_LISTED_SEASON"
     ).toBeGreaterThan(0);
-    expect([...ingestYears].sort((a, b) => a - b)).toEqual(rosterOnly);
+    expect(selectRosterOnlySeasons(PUBLISHED_SEASONS)).toEqual([...ROSTER_ONLY_SEASONS]);
 
     const steps = script!.split("&&").map((s) => s.trim());
     const publishIdx = steps.findIndex((s) => s.includes("packages/harness/publish.ts"));
     const verifyIdx = steps.findIndex((s) => s.includes("scripts/verifyRosterSeason.ts"));
     expect(publishIdx).toBeGreaterThanOrEqual(0);
     expect(verifyIdx, "the read-back runs after the publish").toBeGreaterThan(publishIdx);
+    for (const step of steps.filter((s) => s.includes("packages/ingest/cli.ts"))) expect(step).toContain("--roster-seasons");
     for (const step of steps.filter((s) => s.includes("packages/ingest/cli.ts") || s.includes("packages/harness/publish.ts"))) {
       expect(step, `credentials come from --env-file: ${step}`).toContain("--env-file=.env");
     }

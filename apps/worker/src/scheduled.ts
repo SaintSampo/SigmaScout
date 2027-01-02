@@ -106,7 +106,8 @@ import { deriveLivePhaseFacts } from "./eventPhase.js";
 import { NO_OFFICIAL_DATA, readOpenWindowCursors, runLiveEventPass, type LiveEventPassResult } from "./liveEventPass.js";
 import { refreshCalendar } from "./calendar.js";
 import type { Env } from "./env.js";
-import { logFailure, raiseAlerts } from "./alerts.js";
+import { raiseAlerts } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /** Stored as JSON in the `TICK_META_EVENT_KEY` cursor row, so a field can be added without a migration. */
 interface TickMeta {

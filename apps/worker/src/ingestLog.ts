@@ -10,7 +10,7 @@
  */
 import type { D1Database } from "@cloudflare/workers-types";
 import type { LivePhaseFacts } from "./eventPhase.js";
-import { logFailure } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /** Rows older than this are pruned when an event completes. */
 export const INGEST_LOG_RETENTION_DAYS = 60;

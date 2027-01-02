@@ -163,6 +163,7 @@ import {
 } from "./publishBudget.js";
 import { AsOfSeasonCapture } from "./asOfCapture.js";
 import { AsOfIndexSchema, AsOfLogSchema, AsOfSeasonSchema, AsOfStartSchema } from "../wire/asOfState.js";
+import { PUBLISHED_SEASONS } from "../wire/seasons.js";
 
 const CORPUS_PATH = "data/corpus.sqlite";
 const DEFAULT_BUCKET = "sigmascout-artifacts";
@@ -2941,12 +2942,14 @@ async function main(): Promise<void> {
   }
 
   // A dry run uploads nothing, so it needs no guard.
-  if (!dryRun) await assertSafeToPublish({ allowLiveEvent: values["allow-live-event"] === true, allowUnpushed: values["allow-unpushed"] === true });
+  // A roster-only run writes no manifest, seed or page the Worker folds into, so a live event does not block it.
+  if (!dryRun) await assertSafeToPublish({ allowLiveEvent: values["allow-live-event"] === true || values["roster-seasons-only"] === true, allowUnpushed: values["allow-unpushed"] === true });
 
-  if (values.seasons) {
+  {
     const concurrency = values.concurrency ? Number.parseInt(values.concurrency, 10) : DEFAULT_CONCURRENCY;
     await runSeasonsCliMode(
-      values.seasons,
+      // No flag publishes every listed season.
+      values.seasons ?? PUBLISHED_SEASONS.join(","),
       values.algorithm,
       bucket,
       concurrency,
@@ -2957,8 +2960,6 @@ async function main(): Promise<void> {
       values["write-budget"] === true,
       values["roster-seasons-only"] === true
     );
-  } else {
-    throw new Error("--seasons is required");
   }
 }
 

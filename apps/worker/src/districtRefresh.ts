@@ -66,7 +66,7 @@ import { readEventCursors, writeEventCursor, type EventCursor } from "./stateSto
 import type { SubrequestCounter } from "./subrequestCounter.js";
 import { pollDistrictRankings, pollEventAwards, type TbaClientContext, type TbaConditionalBody } from "./tbaPoll.js";
 import type { Env } from "./env.js";
-import { logFailure } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /**
  * District and event key shapes. Keys become TBA URL segments and R2 or D1 keys, so they are checked

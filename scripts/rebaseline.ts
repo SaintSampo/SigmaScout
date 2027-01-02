@@ -12,7 +12,7 @@
  *
  * The Worker deploys before the publish: a new manifest can carry things an older
  * Worker does not understand, while a newer Worker on an older seed only refuses
- * to fold until the seed lands. See docs/worker-operations.md "Re-baselining".
+ * to fold until the seed lands. See docs/worker-operations.md "Rebaseline / republish".
  *
  * A failed step stops the chain and prints the `--from` flag that resumes it. A
  * failed prune does not: `pruneR2Generations.ts` refuses generations written in

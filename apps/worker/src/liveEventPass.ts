@@ -28,7 +28,7 @@ import { sortEventKeys, type SubrequestCounter } from "./subrequestCounter.js";
 import { EVENT_CONCURRENCY, mapWithConcurrency } from "./boundedConcurrency.js";
 import { pollEventAlliances, pollEventRankings, type TbaClientContext } from "./tbaPoll.js";
 import type { Env } from "./env.js";
-import { logFailure } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /** D1 allows 100 bound parameters per statement; 90 keys per read leaves headroom. */
 const CURSOR_READ_KEYS_PER_STATEMENT = 90;

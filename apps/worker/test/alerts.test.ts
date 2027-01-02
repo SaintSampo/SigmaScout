@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ALERT_REPEAT_MS, BLOCKED_FOR_MS, drainFailures, dueProblems, logFailure, raiseAlerts, tickProblems, WEBHOOK_MARK_KEY, WEBHOOK_SILENCE_MS, type TickOutcome } from "../src/alerts.js";
+import { drainFailures, logFailure } from "../src/failureLog.js";
+import { ALERT_REPEAT_MS, BLOCKED_FOR_MS, dueProblems, raiseAlerts, tickProblems, WEBHOOK_MARK_KEY, WEBHOOK_SILENCE_MS, type TickOutcome } from "../src/alerts.js";
 import type { Env } from "../src/env.js";
 import type { TickResult } from "../src/scheduled.js";
 

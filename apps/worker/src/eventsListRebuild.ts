@@ -17,7 +17,7 @@ import { readArtifactObject, writeArtifactObject } from "./artifactWriter.js";
 import type { Stamp } from "./artifactMerge.js";
 import type { SubrequestCounter } from "./subrequestCounter.js";
 import type { Env } from "./env.js";
-import { logFailure } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /** As in `scheduled.ts`, which cannot be imported without a cycle. */
 const ERROR_MESSAGE_MAX = 300;

@@ -8,6 +8,7 @@
  */
 import type { Env } from "./env.js";
 import type { TickResult } from "./scheduled.js";
+import { drainFailures } from "./failureLog.js";
 
 /** One alert per problem per hour at most: a tick that fails every minute must not post 60 times. */
 export const ALERT_REPEAT_MS = 60 * 60 * 1000;
@@ -19,27 +20,6 @@ const CONTINUITY_MS = 3 * 60 * 1000;
 export const WEBHOOK_SILENCE_MS = 6 * 60 * 60 * 1000;
 export const WEBHOOK_MARK_KEY = "webhook-accepted";
 const TEXT_MAX = 1500;
-
-const failures = new Map<string, { count: number; sample: string }>();
-
-/**
- * Logs a `*-failed` line and keeps it for the next alert pass. Every swallowed failure goes
- * through here, so none is visible only to someone tailing the log.
- */
-export function logFailure(msg: string, fields: Readonly<Record<string, unknown>>, level: "warn" | "error" = "warn"): void {
-  const line = JSON.stringify({ msg, ...fields });
-  console[level](line);
-  const seen = failures.get(msg);
-  if (seen === undefined) failures.set(msg, { count: 1, sample: line.slice(0, 300) });
-  else seen.count += 1;
-}
-
-/** The failures logged since the last call. */
-export function drainFailures(): Map<string, { count: number; sample: string }> {
-  const drained = new Map(failures);
-  failures.clear();
-  return drained;
-}
 
 export type TickOutcome = { readonly ok: true; readonly result: TickResult } | { readonly ok: false; readonly error: string };
 

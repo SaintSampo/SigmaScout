@@ -301,6 +301,6 @@ export async function guardLivePublish(args: {
     return { compared, notPublished, unparsed, unreadable, regressions, overridden: true };
   }
   throw new DistrictPublishRefusedError(
-    `publishDistricts: refused ${args.stage}. Nothing was uploaded. This run would lose ${regressions.length} live fact(s), listed above: the corpus is older than what is live, so run the ingest first and publish again. See "The offline district publish reads what is live first" in docs/worker-operations.md.`
+    `publishDistricts: refused ${args.stage}. Nothing was uploaded. This run would lose ${regressions.length} live fact(s), listed above: the corpus is older than what is live, so run the ingest first and publish again. See "District publish" in docs/worker-operations.md.`
   );
 }

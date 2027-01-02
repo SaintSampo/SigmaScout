@@ -207,7 +207,7 @@ export function writeSeedCommandsFile(options: WriteSeedCommandsFileOptions): vo
   const { databaseName, seedFiles, out } = options;
   const lines: string[] = [
     "# Applying these files out of order suspends folding rather than corrupting state.",
-    '# See docs/worker-operations.md\'s "Re-baselining" section.',
+    '# See docs/worker-operations.md\'s "Rebaseline / republish" section.',
     ...seedFiles.map((file) => `npx wrangler d1 execute ${databaseName} --remote --env-file .env --file ${file}`),
   ];
   mkdirSync(dirname(out), { recursive: true });

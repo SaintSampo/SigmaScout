@@ -6,7 +6,7 @@
  * Worker safe: no zod at runtime, no Node built in.
  */
 import type { D1Database } from "@cloudflare/workers-types";
-import { logFailure } from "./alerts.js";
+import { logFailure } from "./failureLog.js";
 
 /** The Workers cron wall time ceiling, so an older row belongs to a killed tick. */
 export const EVENT_LEASE_TTL_MS = 15 * 60 * 1000;

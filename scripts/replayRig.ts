@@ -13,7 +13,7 @@
  *
  * It mutates production: it adds a live window, deletes D1 state and published
  * artifacts for the event, and redeploys the Worker twice. Always follow a rig
- * session with a re-baseline (docs/worker-operations.md "Re-baselining").
+ * session with a re-baseline (docs/worker-operations.md "Rebaseline / republish").
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
