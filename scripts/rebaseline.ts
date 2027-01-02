@@ -6,6 +6,10 @@
  *   pnpm rebaseline --skip-ingest --skip-deploy
  *   pnpm rebaseline --from seed      (resume: ingest | deploy | publish | seed | verify | prune)
  *
+ * It refuses to start a publish while an event is live or about to be, or from a tree that is
+ * not clean at a pushed commit (`packages/harness/publishGuard.ts`). `--allow-live-event`
+ * and `--allow-unpushed` override, for an emergency only.
+ *
  * The Worker deploys before the publish: a new manifest can carry things an older
  * Worker does not understand, while a newer Worker on an older seed only refuses
  * to fold until the seed lands. See docs/worker-operations.md "Re-baselining".
@@ -21,6 +25,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { assertSafeToPublish } from "../packages/harness/publishGuard.js";
 
 const STEPS = ["ingest", "deploy", "publish", "seed", "verify", "prune"] as const;
 type Step = (typeof STEPS)[number];
@@ -155,6 +160,8 @@ async function main(): Promise<void> {
       "skip-ingest": { type: "boolean", default: false },
       "skip-deploy": { type: "boolean", default: false },
       "skip-prune": { type: "boolean", default: false },
+      "allow-live-event": { type: "boolean", default: false },
+      "allow-unpushed": { type: "boolean", default: false },
     },
   });
   const year = values.year === undefined ? new Date().getUTCFullYear() : Number(values.year);
@@ -168,8 +175,11 @@ async function main(): Promise<void> {
   if (values["skip-prune"]) skipped.add("prune");
   const wants = (step: Step): boolean => !skipped.has(step);
 
+  const overrides = [values["allow-live-event"] ? "--allow-live-event" : "", values["allow-unpushed"] ? "--allow-unpushed" : ""].filter((flag) => flag !== "");
   let before: AlgorithmsManifest | undefined;
   if (wants("publish")) {
+    // Checked here as well as in the publisher, so a refusal comes before the ingest and the deploy.
+    await assertSafeToPublish({ allowLiveEvent: values["allow-live-event"], allowUnpushed: values["allow-unpushed"] });
     // Prune first: what the last run could not prune (one hour guard) is old enough
     // by now, so no cleanup is ever left to a person.
     if (wants("prune")) await prune();
@@ -181,7 +191,7 @@ async function main(): Promise<void> {
 
   if (wants("ingest")) ingest(year);
   if (wants("deploy")) run("deploy", "npx wrangler deploy", resolve(REPO_ROOT, "apps/worker"));
-  if (wants("publish")) run("publish", "pnpm publish:seasons");
+  if (wants("publish")) run("publish", ["pnpm publish:seasons", ...overrides].join(" "));
   if (wants("seed")) seed();
   if (wants("verify")) await verify(before);
   if (wants("prune")) await prune();

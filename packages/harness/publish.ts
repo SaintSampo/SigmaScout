@@ -17,6 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { assertSafeToPublish } from "./publishGuard.js";
 import { z } from "zod";
 import type {
   AlgorithmModule,
@@ -2924,6 +2925,8 @@ async function main(): Promise<void> {
       "presim-from-season": { type: "string" },
       "write-budget": { type: "boolean" },
       "roster-seasons-only": { type: "boolean" },
+      "allow-live-event": { type: "boolean" },
+      "allow-unpushed": { type: "boolean" },
     },
   });
 
@@ -2936,6 +2939,9 @@ async function main(): Promise<void> {
       throw new Error(`--presim-from-season must be an integer year, got "${values["presim-from-season"]}"`);
     }
   }
+
+  // A dry run uploads nothing, so it needs no guard.
+  if (!dryRun) await assertSafeToPublish({ allowLiveEvent: values["allow-live-event"] === true, allowUnpushed: values["allow-unpushed"] === true });
 
   if (values.seasons) {
     const concurrency = values.concurrency ? Number.parseInt(values.concurrency, 10) : DEFAULT_CONCURRENCY;
