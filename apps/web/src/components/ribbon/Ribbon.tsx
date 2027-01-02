@@ -85,7 +85,7 @@ export function Ribbon() {
       // `overflow-x-clip`, not `-hidden`: `hidden` makes a scroll container and clips the search results.
       <header className="shadow-sm w-full max-w-full overflow-x-clip bg-[var(--ribbon-bg)] px-[var(--spacing-md)] py-[var(--spacing-sm)]">
         <div className="flex min-w-0 items-center gap-[var(--spacing-sm)]">
-          <Link to="/" search={preserveSearch} className="shrink-0 text-[20px] leading-none font-semibold tracking-tight text-[var(--ribbon-ink)]">
+          <Link to="/" search={preserveSearch} className="shrink-0 text-[length:var(--type-heading)] leading-none font-semibold tracking-tight text-[var(--ribbon-ink)]">
             <span className="text-[var(--ribbon-accent)]">Σ</span>igmaScout
           </Link>
           <span className="flex-1" />

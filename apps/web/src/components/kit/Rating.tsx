@@ -11,7 +11,7 @@ export function Rating({ value, sigma, size = "inline", className }: { value: nu
     <span className={cn("whitespace-nowrap tabular-nums", size === "hero" ? "text-role-hero" : "text-role-body font-semibold", className)}>
       {formatRatingNumber(value)}
       {sigma !== undefined && (
-        <span className={cn("font-normal text-[var(--color-text-muted)]", size === "hero" ? "ml-2 text-[22px]" : "ml-1")}>± {formatRatingNumber(sigma)}</span>
+        <span className={cn("font-normal text-[var(--color-text-muted)]", size === "hero" ? "text-role-heading ml-2" : "ml-1")}>± {formatRatingNumber(sigma)}</span>
       )}
     </span>
   );

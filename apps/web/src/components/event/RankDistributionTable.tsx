@@ -6,6 +6,7 @@
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { ExplainLink } from "../methodology/ExplainLink.js";
 import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
 import { cn } from "@/lib/utils";
@@ -181,7 +182,9 @@ export function RankDistributionTable({ rows, teamCount, season, algorithmId }: 
           ))}
         </ul>
       </Surface>
-      <p className="text-role-label text-[var(--color-text-muted)]">{RANK_TABLE_CAPTION}</p>
+      <p className="text-role-label text-[var(--color-text-muted)]">
+        {RANK_TABLE_CAPTION} <ExplainLink card="rank-simulation" />
+      </p>
     </div>
   );
 }

@@ -130,6 +130,10 @@
   /* shadcn's 6px, so Tailwind's radius scale is untouched. */
   --radius: 0.375rem;
 
+  /* Tailwind's two small steps, used by the shadcn parts, are steps of the type scale below. */
+  --text-xs: var(--type-label);
+  --text-sm: var(--type-data);
+
   /* Override the token, not `body { font-family }`: Vite's CSS minifier drops that rule. */
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
@@ -140,6 +144,47 @@
  */
 html {
   overflow-y: scroll;
+}
+
+/*
+ * The one type scale. Every font size on the site reads a step from here,
+ * through a `.text-role-*` class or a rule in this file.
+ */
+:root {
+  --type-nano: 9px;
+  --type-tiny: 10px;
+  --type-micro: 11px;
+  --type-label: 12px;
+  --type-small: 13px;
+  /* Dense rows, controls and navigation: 14px at every width. */
+  --type-data: 14px;
+  /* Reading text: grows on a phone, below. */
+  --type-body: 14px;
+  --type-lead: 15px;
+  --type-subhead: 17px;
+  --type-heading: 20px;
+  --type-title: 32px;
+  --type-display: 28px;
+  --type-hero: 40px;
+
+  /* Win and loss ink: emerald and rose, clear of the alliance and tier colours. */
+  --status-positive-bg: rgba(5, 150, 105, 0.14);
+  --status-positive-fg: #047857;
+  --status-negative-bg: rgba(225, 29, 72, 0.12);
+  --status-negative-fg: #be123c;
+}
+/* The phone line, `MOBILE_BREAKPOINT_PX`. */
+@media (max-width: 767px) {
+  :root {
+    --type-body: 16px;
+    --type-title: 26px;
+  }
+  /* A table or a tier box is sized for 14px digits, so it keeps them. */
+  table,
+  .metric-tier,
+  .metric-pill {
+    --type-body: var(--type-data);
+  }
 }
 
 /*
@@ -196,64 +241,90 @@ body {
 
 /* Two weights only: 400 and 600. */
 .text-role-body {
-  font-size: 14px;
+  font-size: var(--type-body);
   font-weight: 400;
   line-height: 1.5;
 }
 
-/* `.text-role-body` is unlayered and beats Tailwind utilities, so semibold needs this. */
-.text-role-body.font-semibold {
+/* The role classes are unlayered and beat Tailwind utilities, so the two weights need these. */
+[class*="text-role-"].font-semibold {
   font-weight: 600;
+}
+[class*="text-role-"].font-normal {
+  font-weight: 400;
 }
 
 .text-role-label {
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 600;
   line-height: 1.3;
 }
 
 .text-role-heading {
-  font-size: 20px;
+  font-size: var(--type-heading);
   font-weight: 600;
   line-height: 1.2;
 }
 
 .text-role-display {
-  font-size: 28px;
+  font-size: var(--type-display);
   font-weight: 600;
   line-height: 1.2;
 }
 
 .text-role-title {
-  font-size: 26px;
+  font-size: var(--type-title);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
-@media (min-width: 768px) {
-  .text-role-title {
-    font-size: 32px;
-  }
-}
 
 /* A page's biggest number. */
 .text-role-hero {
-  font-size: 40px;
+  font-size: var(--type-hero);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.03em;
 }
 
+/* Secondary lines: a row's second line, a caption under a figure. */
+.text-role-small {
+  font-size: var(--type-small);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* The smallest readable text: axis words and fine print. */
+.text-role-micro {
+  font-size: var(--type-micro);
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+/* Label size at body weight: a caption or an axis word. */
+.text-role-caption {
+  font-size: var(--type-label);
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+/* Ribbon controls: a step above a dense row. */
+.text-role-lead {
+  font-size: var(--type-lead);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
 /* The ± suffix: body weight at label size. */
 .text-role-spread-suffix {
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 400;
   line-height: 1.3;
 }
 
 /* Table headers. Must come after `.text-role-label`, which many of them also carry. */
 .th-cell-label {
-  font-size: 11px;
+  font-size: var(--type-micro);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0.06em;
@@ -268,12 +339,69 @@ body {
   color: inherit;
 }
 
-/* The standard card. No `overflow`: it would beat the utilities of hosts that scroll. */
-.data-card {
-  background-color: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+/*
+ * The one card, drawn by `kit/Surface`. In the components layer so a host's
+ * utilities (padding, overflow, a thicker edge) always win.
+ */
+@layer components {
+  .data-card {
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+  }
+}
+
+/*
+ * The one chip, drawn by `kit/StatusChip`. The word always shows, so colour is
+ * never the only signal.
+ */
+@layer components {
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: var(--type-label);
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .chip--positive {
+    background-color: var(--status-positive-bg);
+    color: var(--status-positive-fg);
+  }
+  .chip--negative {
+    background-color: var(--status-negative-bg);
+    color: var(--status-negative-fg);
+  }
+  .chip--neutral {
+    background-color: var(--color-bg-inset);
+    color: var(--color-text-primary);
+  }
+  .chip--muted {
+    background-color: var(--color-bg-inset);
+    color: var(--color-text-muted);
+  }
+  .chip--strong {
+    background-color: var(--ribbon-bg);
+    color: var(--ribbon-ink);
+  }
+  .chip--info {
+    background-color: var(--lock-status-locked-award-bg);
+    color: var(--lock-status-locked-award-fg);
+  }
+  .chip--special {
+    background-color: var(--lock-status-prequalified-bg);
+    color: var(--lock-status-prequalified-fg);
+  }
+  /* Dashed means unofficial or not yet known. */
+  .chip--outline {
+    outline: 1px dashed var(--tier-common-edge);
+    outline-offset: -1px;
+    color: var(--color-text-muted);
+  }
 }
 
 /* Event type chips: filled official, dark Championship, dashed unofficial. */
@@ -281,7 +409,7 @@ body {
   display: inline-block;
   border-radius: 5px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -302,18 +430,18 @@ body {
 }
 .event-row-unofficial,
 .event-row-unofficial a {
-  color: #94a3b8;
+  color: var(--loser-ink);
 }
 
 .text-role-nav {
-  font-size: 14px;
+  font-size: var(--type-data);
   font-weight: 600;
   line-height: 1.3;
 }
 
 /* Ribbon nav size, apart from the tab strips. 17px is the largest that keeps one row at 1024px. */
 .text-role-ribbon-nav {
-  font-size: 17px;
+  font-size: var(--type-subhead);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.005em;
@@ -397,12 +525,6 @@ body {
 .bubble-tone--legendary {
   fill: var(--tier-legendary-mark);
   background-color: var(--tier-legendary-mark);
-}
-
-.event-card {
-  background-color: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
 }
 
 /* Both row states are painted: with no card behind, a tinted row would vanish into the page. */
@@ -507,7 +629,7 @@ body {
   height: 14px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
-  font-size: 9px;
+  font-size: var(--type-nano);
   line-height: 1;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -646,17 +768,17 @@ body {
   display: inline-block;
   border-radius: 5px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 600;
   line-height: 1.5;
 }
 .result-chip--win {
-  background-color: rgba(5, 150, 105, 0.14);
-  color: #047857;
+  background-color: var(--status-positive-bg);
+  color: var(--status-positive-fg);
 }
 .result-chip--loss {
-  background-color: rgba(225, 29, 72, 0.12);
-  color: #be123c;
+  background-color: var(--status-negative-bg);
+  color: var(--status-negative-fg);
 }
 .result-chip--tie {
   background-color: var(--color-bg-inset);
@@ -668,7 +790,7 @@ body {
   display: inline-block;
   border-radius: 5px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -678,7 +800,7 @@ body {
   color: var(--lock-status-locked-fg);
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 13px;
+  font-size: var(--type-small);
 }
 /* Locked is the one proven status, so it gets a check. */
 .lock-status-chip--locked::before {
@@ -705,7 +827,7 @@ body {
   color: var(--color-text-muted);
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 13px;
+  font-size: var(--type-small);
 }
 .lock-status-chip--in-range {
   background-color: transparent;
@@ -752,7 +874,7 @@ body {
   min-height: 28px;
   padding: 2px 8px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--type-data);
   font-weight: 600;
   line-height: 1.2;
   text-align: right;
@@ -775,7 +897,7 @@ body {
   box-shadow: inset 0 0 0 2px var(--tier-rare-mark);
 }
 .district-ledger-cell--grand {
-  font-size: 17px;
+  font-size: var(--type-subhead);
 }
 .district-ledger-cell__figure {
   white-space: nowrap;
@@ -783,7 +905,7 @@ body {
 /* Wraps, or the last columns go off screen. */
 .district-ledger-cell__small {
   max-width: 104px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   font-weight: 400;
   line-height: 1.25;
   white-space: normal;
@@ -794,7 +916,7 @@ body {
   display: block;
   padding-right: 8px;
   text-align: right;
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--color-text-muted);
 }
 
@@ -848,14 +970,14 @@ body {
 }
 
 .district-ledger-team-number {
-  font-size: 15px;
+  font-size: var(--type-lead);
   font-weight: 600;
 }
 .district-ledger-team-name {
   color: var(--color-text-muted);
 }
 .district-ledger-team-meta {
-  font-size: 12px;
+  font-size: var(--type-label);
   line-height: 1.3;
   color: var(--color-text-muted);
 }
@@ -865,7 +987,7 @@ body {
 }
 .district-ledger-event-week,
 .district-ledger-event-stage {
-  font-size: 12px;
+  font-size: var(--type-label);
   line-height: 1.3;
   color: var(--color-text-muted);
 }
@@ -902,7 +1024,7 @@ body {
 }
 
 .district-ledger-defs {
-  font-size: 12px;
+  font-size: var(--type-label);
   line-height: 1.4;
   color: var(--color-text-muted);
 }
@@ -911,7 +1033,7 @@ body {
   color: var(--color-text-primary);
 }
 .district-ledger-note {
-  font-size: 13px;
+  font-size: var(--type-small);
   line-height: 1.4;
   color: var(--color-text-muted);
   max-width: 90ch;
@@ -950,7 +1072,7 @@ body {
   }
 }
 .district-ledger-verdict__eyebrow {
-  font-size: 11px;
+  font-size: var(--type-micro);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--district-ledger-faint);
@@ -958,7 +1080,7 @@ body {
 }
 .district-ledger-verdict__headline {
   margin: 2px 0 10px;
-  font-size: 18px;
+  font-size: var(--type-subhead);
   line-height: 1.25;
   font-weight: 600;
   text-wrap: balance;
@@ -978,11 +1100,11 @@ body {
 }
 .district-ledger-verdict__tile-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--district-ledger-faint);
 }
 .district-ledger-verdict__tile-value {
-  font-size: 16px;
+  font-size: var(--type-lead);
   font-weight: 600;
   line-height: 1.2;
   color: var(--color-text-primary);
@@ -992,7 +1114,7 @@ body {
 }
 .district-ledger-verdict__note {
   margin: 10px 0 0;
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--district-ledger-faint);
 }
 .district-ledger-verdict__chart {
@@ -1021,19 +1143,19 @@ body {
   stroke: var(--color-border);
 }
 .district-ledger-verdict-hist__tick-label {
-  font-size: 10px;
+  font-size: var(--type-tiny);
   fill: var(--district-ledger-faint);
 }
 .district-ledger-verdict-hist__cutoff {
   stroke: var(--color-text-primary);
 }
 .district-ledger-verdict-hist__cutoff-label {
-  font-size: 11px;
+  font-size: var(--type-micro);
   font-weight: 600;
   fill: var(--color-text-primary);
 }
 .district-ledger-verdict-hist__cap {
-  font-size: 11px;
+  font-size: var(--type-micro);
   fill: var(--district-ledger-faint);
 }
 
@@ -1041,7 +1163,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--district-ledger-faint);
   margin-top: 4px;
 }
@@ -1076,7 +1198,7 @@ body {
   grid-template-columns: max-content 1fr max-content max-content;
   gap: 6px 12px;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--type-small);
   max-width: 560px;
 }
 .district-ledger-verdict-outcomes__row {
@@ -1121,7 +1243,7 @@ body {
 
 .district-ledger-verdict__source {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--color-text-muted);
   display: flex;
   flex-wrap: wrap;
@@ -1159,7 +1281,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--type-data);
   line-height: 1.5;
   color: var(--color-text-primary);
 }
@@ -1179,7 +1301,7 @@ body {
   border-top: 1px solid var(--color-border);
 }
 .locks-picker-lbl {
-  font-size: 12px;
+  font-size: var(--type-label);
   font-weight: 600;
   color: var(--color-text-muted);
   letter-spacing: 0.03em;
@@ -1197,7 +1319,7 @@ body {
   padding: 2px 12px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  font-size: 13px;
+  font-size: var(--type-small);
   color: var(--color-text-muted);
   background: var(--color-bg-surface);
   cursor: pointer;
@@ -1272,7 +1394,7 @@ body {
   min-width: 0;
 }
 .locks-picker-next {
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--color-text-muted);
   min-width: 0;
   overflow: hidden;
@@ -1286,7 +1408,7 @@ body {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-bg-surface);
-  font-size: 14px;
+  font-size: var(--type-data);
   font-weight: 600;
   max-width: 100%;
 }
@@ -1299,7 +1421,7 @@ body {
   grid-template-columns: repeat(var(--locks-picker-stops), minmax(0, 1fr));
 }
 .locks-picker-groups > span {
-  font-size: 11px;
+  font-size: var(--type-micro);
   color: var(--district-ledger-faint);
   text-align: center;
   border-bottom: 1px solid var(--color-border);
@@ -1370,7 +1492,7 @@ body {
   border: 5px solid var(--color-accent);
 }
 .locks-picker-stop-label {
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -1393,7 +1515,7 @@ body {
   position: absolute;
   top: -2px;
   transform: translateX(-50%);
-  font-size: 10px;
+  font-size: var(--type-tiny);
   font-weight: 600;
   color: var(--locks-picker-live);
   display: flex;
@@ -1410,13 +1532,13 @@ body {
   border-radius: 1px;
 }
 .locks-picker-caption {
-  font-size: 12px;
+  font-size: var(--type-label);
   color: var(--district-ledger-faint);
   margin: 4px 0 0;
 }
 @media (max-width: 520px) {
   .locks-picker-stop-label {
-    font-size: 11px;
+    font-size: var(--type-micro);
   }
   /* A `data-short` stop prints its short word at phone width. */
   .locks-picker-stop-label[data-short] {
@@ -1424,7 +1546,7 @@ body {
   }
   .locks-picker-stop-label[data-short]::after {
     content: attr(data-short);
-    font-size: 11px;
+    font-size: var(--type-micro);
   }
 }
 /* Run progress bar. Keep it inside this block and before the reduced motion rules. */
@@ -1482,8 +1604,8 @@ body {
   font-weight: 700;
   line-height: 1;
 }
-.call-hit { background-color: rgba(5, 150, 105, 0.14); color: #047857; }
-.call-miss { background-color: rgba(225, 29, 72, 0.12); color: #be123c; }
+.call-hit { background-color: var(--status-positive-bg); color: var(--status-positive-fg); }
+.call-miss { background-color: var(--status-negative-bg); color: var(--status-negative-fg); }
 .call-none { background-color: var(--color-bg-inset); color: var(--color-text-muted); }
 
 /*
@@ -1498,4 +1620,45 @@ body {
   background-color: var(--tier-legendary-bg);
   color: var(--tier-legendary-fg);
   font-variant-numeric: tabular-nums;
+}
+
+/* Locks page: phone timeline labels. */
+@media (max-width: 520px) {
+  /* A one stop group has no room for its label on a phone. Its stop's own word says it, so the label keeps its rule and hides its text. */
+  .locks-picker-groups > span[data-stops="1"] {
+    color: transparent;
+  }
+}
+
+/* Locks page: the wide table. */
+.district-ledger-table thead th.text-center {
+  white-space: nowrap;
+}
+/* From this width the table fits its card, so the card stops scrolling sideways and the header stays in view down a long list. */
+@media (min-width: 1280px) {
+  .locks-table-scroll {
+    overflow: visible;
+  }
+  .locks-table-scroll .district-ledger-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-shadow: inset 0 -1px 0 var(--color-border);
+  }
+  .locks-table-scroll .district-ledger-table thead th:first-child {
+    border-top-left-radius: 11px;
+  }
+  .locks-table-scroll .district-ledger-table thead th:last-child {
+    border-top-right-radius: 11px;
+  }
+  .locks-table-scroll .district-ledger-table tbody tr:last-child > td:first-child {
+    border-bottom-left-radius: 11px;
+  }
+  .locks-table-scroll .district-ledger-table tbody tr:last-child > td:last-child {
+    border-bottom-right-radius: 11px;
+  }
+}
+/* Room for the Awards cell's small line ("award in 44 of 100 runs") on three lines. */
+.district-ledger-table thead th.text-center:last-child {
+  min-width: 100px;
 }

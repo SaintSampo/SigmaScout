@@ -745,10 +745,19 @@ describe("DistrictLedger — the full table", () => {
     expect(teamCell.querySelector(".district-ledger-team-meta")?.textContent).toBe("24 points earned");
   });
 
-  it("says in one line what a plain number and a blue number mean", async () => {
+  it("shows no key while every number is earned: there is no blue number to explain", async () => {
     installFetch();
     handle = installMockWorker({ script: realRunScript });
     renderLedger(artifactOf([districtTeam("frc100")]));
+
+    await screen.findByTestId("district-ledger-team-cell");
+    expect(screen.queryByTestId("locks-key")).toBeNull();
+  });
+
+  it("says in one line what a plain number and a blue number mean, while a blue number is on screen", async () => {
+    installFetch({ eventArtifact: liveEventArtifact() });
+    handle = installMockWorker({ script: realRunScript });
+    renderLedger(artifactOf(ROSTER.map((teamKey) => withLiveEvent(districtTeam(teamKey)))));
 
     const key = await screen.findByTestId("locks-key");
     expect(key.textContent).toContain("A plain number is earned and final.");
@@ -1353,7 +1362,7 @@ describe("DistrictLedger — the drawer", () => {
     expect(within(drawer).getByTestId("district-hist-marked-line")).toBeDefined();
     const tile = verdictTile(drawer, "cutoff") ?? "";
     expect(tile).toMatch(/^(~\d+|\d+( to \d+)?)$/);
-    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`the line, ${tile}`);
+    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff, ${tile}`);
 
     // THE STAT LINE AND THE PANEL PRINT THE SAME RANGE, and never one figure
     // where there is a range: both come from one call over one set of runs.
@@ -1612,7 +1621,7 @@ describe("DistrictLedger — the drawer", () => {
       const figure = verdictTile(drawer, "cutoff");
       expect(figure).toMatch(/^(~\d+|\d+( to \d+)?)$/);
       if (within(statLine).queryByTestId("district-ledger-cutoff-likely") === null) expect(statLineFigure()).toBe(figure);
-      expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`the line, ${figure ?? ""}`);
+      expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff, ${figure ?? ""}`);
       // The hatched zone is drawn exactly when the stat line prints a likely range.
       const statPrintsLikely = within(statLine).queryByTestId("district-ledger-cutoff-likely") !== null;
       expect(within(drawer).queryByTestId("district-hist-cutoff-zone") !== null).toBe(statPrintsLikely);
@@ -1635,7 +1644,7 @@ describe("DistrictLedger — the drawer", () => {
     await waitFor(() => expect(within(drawer).getByTestId("district-hist-marked-line")).toBeDefined(), { timeout: 15_000 });
     const tile = verdictTile(drawer, "cutoff") ?? "";
     expect(tile).toMatch(/^(~\d+|\d+( to \d+)?)$/);
-    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`the line, ${tile}`);
+    expect(within(drawer).getByTestId("district-hist-cutoff-label").textContent).toBe(`cutoff, ${tile}`);
   });
 
   it("draws NO grand total plot beside a category cell: the playoffs pane is its outcome list, headed by the cell's best guess finish", async () => {
@@ -2099,7 +2108,7 @@ describe("DistrictLedger — the advancement chance", () => {
       await waitFor(() => expect(screen.getAllByTestId("district-ledger-chance").length).toBeGreaterThan(0), { timeout: 15_000 });
 
       const statLine = screen.getByTestId("district-ledger-stat-line");
-      expect(statLine.textContent).toMatch(/^Predicted cutoff ~\d+This line can move\. Only Locked is a guarantee\.$/);
+      expect(statLine.textContent).toMatch(/^Predicted cutoff ~\d+The cutoff can move\. Only Locked is a guarantee\.$/);
       expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).toBeNull();
       expect(statLine.textContent).not.toContain("not available");
 
@@ -2211,7 +2220,7 @@ describe("DistrictLedger — the simulated cutoff's chip timing", () => {
     const latest = held[held.length - 1]!;
     released = true;
     runDistrictWorkerJob(latest.message, latest.post);
-    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff (~\d+|\d+ to \d+ points)This line can move\. Only Locked is a guarantee\.$/), {
+    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff (~\d+|\d+ to \d+ points8 of 10 runs land in this range\. )The cutoff can move\. Only Locked is a guarantee\.$/), {
       timeout: 20_000,
     });
     const settled = statusesOnScreen();
@@ -3072,5 +3081,54 @@ describe("DistrictLedger — the two readings while a live event's points lag", 
       // Round 1 is sets 1 to 4.
       expect(input.playedElimMatches?.map((row) => row.setNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe("DistrictLedger — on a phone", () => {
+  const originalFetch = global.fetch;
+  const originalMatchMedia = window.matchMedia;
+  let handle: MockWorkerHandle | undefined;
+
+  afterEach(() => {
+    handle?.restore();
+    handle = undefined;
+    global.fetch = originalFetch;
+    window.matchMedia = originalMatchMedia;
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("lists one calm row per team with the locked teams first, one line of counts, a key for the blue number, and the points by event behind a tap", async () => {
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    installFetch({ eventArtifact: liveEventArtifact() });
+    handle = installMockWorker({ script: realRunScript });
+    renderLedger(artifactOf(ROSTER.map((teamKey) => withLiveEvent(districtTeam(teamKey)))));
+
+    const list = await screen.findByTestId("ledger-list");
+    expect(screen.queryByRole("table")).toBeNull();
+    const rows = within(list).getAllByTestId("ledger-list-row");
+    expect(rows.length).toBeGreaterThan(0);
+
+    // Locked teams stay first.
+    const groups = rows.map((row) => row.getAttribute("data-group"));
+    expect(groups.slice(groups.lastIndexOf("locked") + 1)).not.toContain("locked");
+    expect(groups.slice(0, groups.lastIndexOf("locked") + 1).every((group) => group === "locked")).toBe(true);
+
+    // The pills drop their counts; the one line under them carries the numbers.
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["All", "Locked", "Still open", "Out"]);
+    expect(screen.getByTestId("locks-stats").querySelector("p")?.textContent).toMatch(/^\d+ locked of \d+ places\d+ still open\d+ out/);
+    await waitFor(() => expect(screen.getByTestId("locks-key").textContent).toContain("Tap a team to see how it could turn out."));
+
+    // A closed row holds no points table. A tap opens that team's.
+    expect(within(list).queryByText("Qual")).toBeNull();
+    const toggle = within(rows[0]!).getByTestId("ledger-list-toggle");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(within(rows[0]!).getByTestId("ledger-list-toggle").getAttribute("aria-expanded")).toBe("true"));
+    expect(within(rows[0]!).getByText("Qual")).toBeTruthy();
+    expect(within(rows[0]!).getByRole("link", { name: "Team page" })).toBeTruthy();
+    expect(within(list).getAllByText("Qual")).toHaveLength(1);
   });
 });

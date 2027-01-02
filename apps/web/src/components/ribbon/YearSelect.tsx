@@ -144,7 +144,7 @@ export function YearSelect() {
     <Select value={String(shownYear)} onValueChange={handleChange}>
       <SelectTrigger
         aria-label="Year"
-        className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-[15px] text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
+        className="data-[size=default]:h-9 w-[5rem] md:w-[6rem] border-[var(--ribbon-control-border)] bg-[var(--ribbon-control-bg)] text-role-lead text-[var(--ribbon-ink)] [&_svg]:text-[var(--ribbon-ink-muted)]"
       >
         {/* Explicit children: a routed year outside `years` has no `SelectItem`,
               so Radix would render the closed trigger blank. */}

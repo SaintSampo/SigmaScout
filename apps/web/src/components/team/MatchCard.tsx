@@ -6,7 +6,9 @@ import { StatusChip } from "@/components/kit/StatusChip";
 import { cn } from "@/lib/utils";
 import { matchConfidencePercent } from "../../lib/predictionPercent.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
-import { CallBadge, formatScheduledTime, matchBandSd, matchLabel, teamNumberLabel } from "./MatchTable.js";
+import { CallBadge, formatScheduledTime, matchBandSd, matchLabel } from "./MatchTable.js";
+import { ExplainLink } from "../methodology/ExplainLink.js";
+import { TeamLink } from "./TeamLink.js";
 import { scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 
 type Side = "red" | "blue";
@@ -33,7 +35,7 @@ export type MatchCardMatch = Pick<TeamSeasonMatch, "matchKey" | "compLevel" | "s
 export function StripCaption({ hasBands }: { hasBands: boolean }) {
   return (
     <p className="text-role-label text-[var(--color-text-muted)]">
-      {hasBands && "The soft bar is where we expected the score to land. "}The line is our best guess. The ring is what happened.
+      {hasBands && "The soft bar is where we expected the score to land. "}The line is our best guess. The ring is what happened. <ExplainLink card="match-row" />
     </p>
   );
 }
@@ -91,7 +93,7 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
         {prediction === undefined || confidence === undefined ? (
           <span className="text-role-label text-[var(--color-text-muted)]">No prediction</span>
         ) : (
-          <span className="text-[13px] text-[var(--color-text-muted)]">
+          <span className="text-role-small whitespace-nowrap text-[var(--color-text-muted)]">
             {played ? "We said " : "We say "}
             <span className="font-semibold" style={{ color: SIDE_INK[prediction.predictedWinner] }}>
               {prediction.predictedWinner === "red" ? "Red" : "Blue"} {matchConfidencePercent(confidence)}%
@@ -105,14 +107,13 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
         {sides.map(({ side, teams, predicted, sd, actual }) => (
           <div key={side} className="contents">
             <span className="size-2.5 rounded-sm" style={{ background: SIDE_INK[side] }} aria-label={side === "red" ? "Red" : "Blue"} role="img" />
-            <span className="flex gap-[var(--spacing-sm)] tabular-nums">
+            {/* Three long names wrap to a second line before they can reach the prediction. */}
+            <span className="flex min-w-0 flex-wrap gap-x-[var(--spacing-sm)] tabular-nums">
               {teams.map((key) => (
-                <Link key={key} to="/team/$teamNumber" params={{ teamNumber: teamNumberLabel(key) }} search={{ year: season, algorithm, tab: "overview" }} className={cn("py-1 text-[var(--color-text-primary)] hover:underline", key === teamKey && "font-semibold")}>
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("py-1 text-[var(--color-text-primary)]", key === teamKey && "font-semibold")} />
               ))}
             </span>
-            <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+            <span className="text-role-small whitespace-nowrap text-[var(--color-text-muted)] tabular-nums">
               {predicted !== undefined && `${played ? "said" : "about"} ${Math.round(predicted)}${sd === undefined ? "" : ` ± ${Math.round(sd)}`}`}
             </span>
             <span className={cn("min-w-8 text-right font-semibold tabular-nums", played && match.actualWinner !== side && match.actualWinner !== "tie" && "text-[var(--loser-ink)]")}>{actual}</span>
@@ -122,7 +123,7 @@ export function MatchCard({ match, domain, teamKey, season, algorithm }: { match
 
       {/* Qualification only: playoffs award no bonus RP. */}
       {bonusCount > 0 && isBonusRpCompLevel(match.compLevel) && (
-        <div data-testid={`match-card-bonus-${match.matchKey}`} className="flex items-center gap-[var(--spacing-md)] text-[13px] text-[var(--color-text-muted)]">
+        <div data-testid={`match-card-bonus-${match.matchKey}`} className="text-role-small flex flex-wrap items-center gap-x-[var(--spacing-md)] text-[var(--color-text-muted)]">
           <span>{played ? "Bonus points earned" : "Bonus points likely"}</span>
           {(["red", "blue"] as const).map((side) =>
             played ? (

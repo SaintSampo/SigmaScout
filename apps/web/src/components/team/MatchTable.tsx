@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { BonusRpDots } from "./BonusRpDots.js";
 import { Link } from "@tanstack/react-router";
-import { teamNumberFromKey } from "../../../../../packages/client/teamKey.js";
+import { TeamLink } from "./TeamLink.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { allianceMarkPositions, axisTicks, MATCH_GEOMETRY, MATCH_ROW_GRID, PLOT_W, scaleToPlot, teamRowPrediction, type AxisDomain, type TeamSeasonMatch } from "./matchAxis.js";
 import { bonusRpForSeason, bonusStatesFromFlags } from "../../lib/bonusRp.js";
@@ -54,15 +54,6 @@ export function formatScheduledTime(sortTime: number): string {
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
   const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" }).format(date);
   return `${weekday} ${time}`;
-}
-
-/** The team number, or the raw key if it is not `frc{number}`. */
-export function teamNumberLabel(teamKey: string): string {
-  try {
-    return `${teamNumberFromKey(teamKey)}`;
-  } catch {
-    return teamKey;
-  }
 }
 
 export interface AllianceRowProps {
@@ -256,30 +247,14 @@ function MatchRow({ match, domain, teamKey, tinted, season, algorithm }: { match
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__red")}>
             <span className={cn("match-alliance-nums", teamIsRed && "match-alliance-nums--mine match-alliance-nums--red")}>
               {match.redTeams.map((key) => (
-                <Link
-                  key={key}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(key) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")}
-                >
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")} />
               ))}
             </span>
           </span>
           <span className={cn("numeric-cell text-role-body whitespace-nowrap text-[var(--color-text-primary)]", "match-row-grid__blue")}>
             <span className={cn("match-alliance-nums", teamIsBlue && "match-alliance-nums--mine match-alliance-nums--blue")}>
               {match.blueTeams.map((key) => (
-                <Link
-                  key={key}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(key) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")}
-                >
-                  {teamNumberLabel(key)}
-                </Link>
+                <TeamLink key={key} teamKey={key} season={season} algorithm={algorithm} className={cn("match-alliance-num hover:underline", key === teamKey && "match-alliance-num--own")} />
               ))}
             </span>
           </span>

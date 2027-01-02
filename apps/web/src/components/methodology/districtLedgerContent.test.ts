@@ -12,7 +12,6 @@ import {
   DISTRICT_LEDGER_HEADINGS,
   DISTRICT_LEDGER_PAGE_TITLE,
   DISTRICT_LEDGER_SECTION_IDS,
-  PAYOUT_AXIS_MAX,
   PAYOUT_CARDS,
   SELECTION_CHART,
   STATUS_ROWS,
@@ -116,7 +115,7 @@ describe("districtLedgerContent structure", () => {
   });
 
   it("names the four statuses in ledger order and marks only the two guarantees", () => {
-    expect(STATUS_ROWS.map((row) => row.label)).toEqual(["Locked", "In range", "Out of range", "Locked out"]);
+    expect(STATUS_ROWS.map((row) => row.label)).toEqual(["Locked", "In range", "Out of range", "Out"]);
     expect(STATUS_ROWS.filter((row) => row.guarantee).map((row) => row.kind)).toEqual(["locked", "lockedOut"]);
     expect(STATUS_STRIP.map((segment) => segment.kind)).toEqual(STATUS_ROWS.map((row) => row.kind));
   });
@@ -138,7 +137,7 @@ describe("districtLedgerContent graphics", () => {
     }
   });
 
-  it("draws the payouts the point formulas give, on one scale", () => {
+  it("prints the payouts the point formulas give", () => {
     const bars = Object.fromEntries(PAYOUT_CARDS.map((card) => [card.title, (card.bars ?? []).map((bar) => bar.value)]));
     expect(bars).toEqual({
       Qualification: [],
@@ -149,7 +148,6 @@ describe("districtLedgerContent graphics", () => {
     });
     for (const card of PAYOUT_CARDS) {
       for (const bar of card.bars ?? []) {
-        expect(bar.value).toBeLessThanOrEqual(PAYOUT_AXIS_MAX);
         expect(bar.display).toBe(String(bar.value));
       }
     }

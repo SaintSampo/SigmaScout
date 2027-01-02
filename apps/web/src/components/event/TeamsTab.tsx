@@ -12,7 +12,6 @@ import { Surface } from "@/components/kit/Surface";
 import { formatRating, formatRatingNumber } from "@/lib/formatRating";
 import { columnSizingFeature, createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { MetricValue } from "@/components/MetricValue";
 import { TotalSigmaValue, totalColumnHeader, totalColumnWidth } from "@/components/TotalSigmaValue";
@@ -32,6 +31,7 @@ import { METRIC_GROUPS, withDerivedGroupMetrics } from "@/lib/metricGroups";
 import { TOTAL_KEY } from "@/lib/metricKeys";
 import { isRosterOnlySeason, NO_TEAMS_SIGNED_UP_HEADING, noTeamsSignedUpBody, rosterRatingHeader } from "@/lib/seasonGame";
 import { teamNumberFromKey } from "../../../../../packages/client/teamKey";
+import { TeamLink, teamLabel, teamNickname } from "@/components/team/TeamLink";
 import { resolveMetricTier, tierForPercentile, type Tier } from "@/lib/tiers";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { SIGMA_METRIC_KEY } from "../../../../../packages/wire/sigmaScore.js";
@@ -106,6 +106,7 @@ export function buildTeamsRows(artifact: EventArtifact, algorithmId: string): Te
     artifact.standings?.ranked === true ? "live" : artifact.teams.some((team) => team.rank !== undefined) ? "official" : "fallback";
 
   const base: TeamsRowBase[] = artifact.teams.map((team) => {
+    // A second robot's key does not parse; its published number is its parent's.
     const teamNumber = team.teamNumber ?? teamNumberFromKey(team.teamKey);
     return {
       teamKey: team.teamKey,
@@ -237,6 +238,10 @@ function metricTier(entry: EventTeamMetrics[string] | undefined, metricKey: stri
 const features = tableFeatures({ columnSizingFeature });
 const columnHelper = createColumnHelper<typeof features, TeamsRow>();
 
+function rowNickname(row: TeamsRow): string {
+  return teamNickname(row.teamKey, row.nickname);
+}
+
 function cellClassName(columnId: string): string {
   return columnId === "nickname" ? "truncate text-role-body" : "numeric-cell text-role-body";
 }
@@ -324,28 +329,18 @@ function buildTeamsColumns(
     columnHelper.accessor("teamNumber", {
       header: "Team #",
       size: isNarrow ? TEAM_NUMBER_COLUMN_WIDTH_NARROW_PX : 88,
-      cell: (info) => (
-        <Link to="/team/$teamNumber" params={{ teamNumber: String(info.getValue()) }} search={{ year: linkYear, algorithm, tab: "overview" }}>
-          {info.getValue()}
-        </Link>
-      ),
+      cell: (info) => <TeamLink teamKey={info.row.original.teamKey} season={linkYear} algorithm={algorithm} />,
     }),
     columnHelper.accessor("nickname", {
       // The column id stays "nickname": test ids and e2e selectors use it.
       header: "Team Name",
       size: isNarrow ? NICKNAME_COLUMN_WIDTH_NARROW_PX : 220,
       cell: (info) => (
-        <Link
-          to="/team/$teamNumber"
-          params={{ teamNumber: String(info.row.original.teamNumber) }}
-          search={{ year: linkYear, algorithm, tab: "overview" }}
-          title={info.getValue()}
-          // `truncate` must sit on the anchor itself, or the cell clips the text
-          // with no ellipsis.
-          className="block max-w-full truncate"
-        >
-          {info.getValue()}
-        </Link>
+        // `truncate` must sit on the anchor itself, or the cell clips the text
+        // with no ellipsis.
+        <TeamLink teamKey={info.row.original.teamKey} season={linkYear} algorithm={algorithm} title={rowNickname(info.row.original)} className="block max-w-full truncate">
+          {rowNickname(info.row.original)}
+        </TeamLink>
       ),
     }),
     // On narrow screens the first metric leads Record and RP, so a tiered value
@@ -633,19 +628,19 @@ function TeamsPhoneRows({
             const record = formatEventRecord(row.record);
             return (
               <li key={row.teamKey} className="border-t border-[var(--color-border)]">
-                <Link
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: String(row.teamNumber) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
+                <TeamLink
+                  teamKey={row.teamKey}
+                  season={season}
+                  algorithm={algorithm}
                   className="grid min-h-[56px] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-[var(--spacing-sm)] px-[var(--spacing-md)] py-[var(--spacing-sm)]"
                 >
-                  <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">{rosterOnly ? "" : row.displayRank}</span>
+                  <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">{rosterOnly ? "" : row.displayRank}</span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">
-                      <span className="font-semibold tabular-nums">{row.teamNumber}</span> <span className="text-[var(--color-text-muted)]">{row.nickname}</span>
+                      <span className="font-semibold tabular-nums">{teamLabel(row.teamKey)}</span> <span className="text-[var(--color-text-muted)]">{rowNickname(row)}</span>
                     </span>
                     {!rosterOnly && (record !== "" || row.rp !== undefined) && (
-                      <span className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                      <span className="text-role-small text-[var(--color-text-muted)] tabular-nums">
                         {[record, row.rp === undefined ? "" : `${row.rp.toFixed(TEAMS_RP_DECIMALS)} RP`].filter((part) => part !== "").join(" · ")}
                       </span>
                     )}
@@ -655,7 +650,7 @@ function TeamsPhoneRows({
                       {metricKey === TOTAL_KEY ? formatRating(metric.value, row.metrics[SIGMA_METRIC_KEY]?.value) : formatRatingNumber(metric.value)}
                     </span>
                   )}
-                </Link>
+                </TeamLink>
               </li>
             );
           })}

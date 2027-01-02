@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Surface } from "@/components/kit/Surface";
 import { Button } from "@/components/ui/button";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   ALLIANCE_PICKS_LEAD,
   CALIBRATION_FIXED_ORDER,
@@ -37,7 +38,7 @@ import {
  */
 
 const PARAGRAPH_CLASS = "max-w-[72ch] text-role-body text-[var(--color-text-primary)]";
-const PANEL_CLASS = "event-card flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]";
+const PANEL_CLASS = "flex min-w-0 flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]";
 const CAPTION_CLASS = "max-w-[72ch] text-role-label text-[var(--color-text-muted)]";
 const AXIS_TEXT = { fontSize: 12, fill: "var(--color-text-muted)" } as const;
 
@@ -86,7 +87,7 @@ function ChartTooltip({ tip, width }: { tip: TooltipState | null; width: number 
 function SmallTable({ head, rows, testId }: { head: readonly string[]; rows: readonly (readonly string[])[]; testId: string }) {
   return (
     <div className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <table data-slot="table" data-testid={testId} className="zebra-rows w-auto text-sm">
+      <Table bare data-testid={testId} className="zebra-rows w-auto">
         <TableHeader>
           <TableRow>
             {head.map((cell) => (
@@ -107,7 +108,7 @@ function SmallTable({ head, rows, testId }: { head: readonly string[]; rows: rea
             </TableRow>
           ))}
         </TableBody>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -161,7 +162,7 @@ export function PickTableChart() {
       : null;
 
   return (
-    <div className={`${PANEL_CLASS} max-w-[760px]`} data-testid="pick-table-chart">
+    <Surface className={`${PANEL_CLASS} max-w-[760px]`} data-testid="pick-table-chart">
       <div className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-sm)]">
         <div role="group" aria-label={PICK_CHART_LABELS.roundGroup} className="inline-flex gap-[var(--spacing-xs)]">
           {(["first", "second"] as const).map((option) => (
@@ -266,7 +267,7 @@ export function PickTableChart() {
           rows={chances.map((chance, index) => [String(index + 1), formatChance(chance)])}
         />
       </TableView>
-    </div>
+    </Surface>
   );
 }
 
@@ -340,7 +341,7 @@ export function CalibrationChart() {
         })();
 
   return (
-    <div className={`${PANEL_CLASS} max-w-[600px]`} data-testid="calibration-chart">
+    <Surface className={`${PANEL_CLASS} max-w-[600px]`} data-testid="calibration-chart">
       <div className="flex flex-wrap gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)] text-role-label text-[var(--color-text-muted)]">
         <span className="inline-flex items-center gap-[var(--spacing-xs)]">
           <span aria-hidden="true" className="inline-block size-[12px] rounded-full border-2 border-[var(--color-text-muted)] bg-[var(--color-bg-surface)]" />
@@ -465,7 +466,7 @@ export function CalibrationChart() {
           ]}
         />
       </TableView>
-    </div>
+    </Surface>
   );
 }
 

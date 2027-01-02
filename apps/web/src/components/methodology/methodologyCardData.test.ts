@@ -15,16 +15,19 @@
  * test that only iterates a list silently absorbs a newly added entry.
  */
 import { describe, expect, it } from "vitest";
-import { METHODOLOGY_CARDS } from "./methodologyCardData.js";
+import { METHODOLOGY_CARDS, METHODOLOGY_GROUPS } from "./methodologyCardData.js";
 
 const HYPHEN_MINUS = "-";
 const EN_DASH = "–";
 const EM_DASH = "—";
 
 const EXPECTED_CARD_ORDER = [
+  "/methodology/reading",
   "/methodology/spr",
-  "/methodology/epa-vs-statbotics",
+  "/methodology/opr",
+  "/methodology/epa",
   "/methodology/compare",
+  "/methodology/epa-vs-statbotics",
   "/methodology/awards",
   "/methodology/district-points",
   "/methodology/alliance-picks",
@@ -32,17 +35,35 @@ const EXPECTED_CARD_ORDER = [
 ];
 
 describe("METHODOLOGY_CARDS", () => {
-  it("lists the seven hub cards in their exact display order, by equality", () => {
+  it("lists the ten hub cards in their exact display order, by equality", () => {
     expect(METHODOLOGY_CARDS.map((card) => card.to)).toEqual(EXPECTED_CARD_ORDER);
   });
 
-  it("keeps the SPR card first, the awards card fourth, district points fifth, alliance picks sixth, and Acknowledgments last; the Sigma card is gone", () => {
-    expect(METHODOLOGY_CARDS[0]?.to).toBe("/methodology/spr");
-    expect(METHODOLOGY_CARDS[3]?.to).toBe("/methodology/awards");
-    expect(METHODOLOGY_CARDS[4]?.to).toBe("/methodology/district-points");
-    expect(METHODOLOGY_CARDS[5]?.to).toBe("/methodology/alliance-picks");
+  it("sorts the cards into three groups by reader, with Acknowledgments last and in none; the Sigma card is gone", () => {
+    expect(METHODOLOGY_GROUPS.map((group) => [group.id, group.heading])).toEqual([
+      ["reading", "Reading the site"],
+      ["ratings", "The ratings"],
+      ["checks", "How we check it"],
+    ]);
+    const inGroup = (id: string) => METHODOLOGY_CARDS.filter((card) => card.group === id).map((card) => card.to);
+    expect(inGroup("reading")).toEqual(["/methodology/reading"]);
+    expect(inGroup("ratings")).toEqual(["/methodology/spr", "/methodology/opr", "/methodology/epa"]);
+    expect(inGroup("checks")).toEqual(["/methodology/compare", "/methodology/epa-vs-statbotics", "/methodology/awards", "/methodology/district-points", "/methodology/alliance-picks"]);
+    expect(METHODOLOGY_CARDS.filter((card) => card.group === undefined).map((card) => card.to)).toEqual(["/methodology/acknowledgments"]);
     expect(METHODOLOGY_CARDS.some((card) => (card.to as string) === "/methodology/sigma")).toBe(false);
     expect(METHODOLOGY_CARDS.at(-1)?.to).toBe("/methodology/acknowledgments");
+  });
+
+  it("gives every group a one line blurb, and no card or group copy carries a dash", () => {
+    for (const group of METHODOLOGY_GROUPS) {
+      expect(group.blurb.trim().length).toBeGreaterThan(0);
+      expect(group.blurb.split(". ").length).toBe(1);
+    }
+    for (const text of [...METHODOLOGY_GROUPS.flatMap((group) => [group.heading, group.blurb]), ...METHODOLOGY_CARDS.flatMap((card) => [card.title, card.blurb])]) {
+      expect(text).not.toContain(HYPHEN_MINUS);
+      expect(text).not.toContain(EN_DASH);
+      expect(text).not.toContain(EM_DASH);
+    }
   });
 
   it("gives every card a non-blank title, blurb and testId", () => {

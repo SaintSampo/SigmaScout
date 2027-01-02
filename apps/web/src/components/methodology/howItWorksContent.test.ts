@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as content from "./howItWorksContent.js";
-import { HOW_EXAMPLE, HOW_RED_WEIGHTED, HOW_RED_WEIGHTED_SUM, HOW_STEPS } from "./howItWorksContent.js";
+import { HOW_EXAMPLE, HOW_RED_ROWS, HOW_RED_SEASON_SHIFT, HOW_RED_TOTAL, HOW_RED_WEIGHTED_SUM, HOW_RINGS_NOTE, HOW_STEPS } from "./howItWorksContent.js";
 
 function strings(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -14,20 +14,22 @@ describe("the How it works example", () => {
     expect([...ratings].sort((a, b) => b - a)).toEqual(ratings);
   });
 
-  it("shows weighted ratings that stay within two points of the prediction the page quotes", () => {
-    // The page says the three add to about 178 and the site said 177. A
-    // change to the rank weights moves the first number: read the example again.
-    expect(Math.round(HOW_RED_WEIGHTED_SUM)).toBe(178);
-    expect(HOW_RED_WEIGHTED.map((robot) => Math.round(robot.counted))).toEqual([123, 33, 23]);
-    expect(Math.round(HOW_EXAMPLE.red.predicted)).toBe(177);
-    expect(HOW_STEPS.score.note).toContain("177");
+  it("prints a step 2 table whose rows add up to the prediction the site showed", () => {
+    const rows = HOW_RED_ROWS.map((robot) => robot.shown);
+    expect(rows.reduce((sum, value) => sum + value, 0) + HOW_RED_SEASON_SHIFT).toBe(HOW_RED_TOTAL);
+    expect(HOW_RED_TOTAL).toBe(Math.round(HOW_EXAMPLE.red.predicted));
+    // The season shift is a small correction. A large one means the ratings and the prediction are from different model versions: run the refresh script.
+    expect(Math.abs(HOW_RED_SEASON_SHIFT)).toBeLessThanOrEqual(4);
+    expect(Math.abs(HOW_RED_WEIGHTED_SUM - HOW_EXAMPLE.red.predicted)).toBeLessThan(4);
   });
 
-  it("quotes the win chance the example carries, and both real scores sit inside their bars as the page says", () => {
+  it("quotes the win chance the example carries, and says truthfully which rings landed inside their bars", () => {
     expect(HOW_STEPS.call.body).toContain(`${Math.round(HOW_EXAMPLE.redWinChance * 100)}%`);
-    for (const side of [HOW_EXAMPLE.red, HOW_EXAMPLE.blue]) {
-      expect(Math.abs(side.actual - side.predicted)).toBeLessThan(side.bandSd);
-    }
+    const inside = (side: { predicted: number; bandSd: number; actual: number }) => Math.abs(side.actual - side.predicted) <= side.bandSd;
+    expect(inside(HOW_EXAMPLE.red)).toBe(true);
+    expect(inside(HOW_EXAMPLE.blue)).toBe(false);
+    expect(HOW_RINGS_NOTE).toBe("Red's ring sits inside its bar. Blue's landed just outside. About 3 in 10 do.");
+    expect(HOW_STEPS.call.note).toBe(HOW_RINGS_NOTE);
   });
 
   it("carries no hyphen or dash in any copy", () => {

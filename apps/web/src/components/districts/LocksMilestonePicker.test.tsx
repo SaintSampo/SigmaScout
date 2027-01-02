@@ -62,7 +62,7 @@ const DISTRICT = [
   input("cmp", "Big Championship", 5, UNSTARTED, true),
 ];
 
-function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]; at?: string; artifacts?: [string, EventArtifact][] } = {}) {
+function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]; at?: string; artifacts?: [string, EventArtifact][]; closedOnPhone?: boolean } = {}) {
   const events = options.events ?? DISTRICT;
   const timeline = buildDistrictTimeline({
     events: events.map(({ eventKey, eventName, week }) => ({ eventKey, eventName, week })),
@@ -74,6 +74,9 @@ function renderPicker(options: { events?: readonly DistrictMilestoneEventInput[]
     <LocksMilestonePicker timeline={timeline} events={events} at={at} positionIndex={resolveDistrictTimelinePosition(timeline, at)} onAtChange={onAtChange} />
   );
   const { rerender } = render(element(options.at));
+  // A phone keeps the rewind behind one button; these tests read what is behind it.
+  const toggle = screen.queryByTestId("locks-picker-toggle");
+  if (toggle !== null && toggle.getAttribute("aria-expanded") === "false" && options.closedOnPhone !== true) fireEvent.click(toggle);
   // Re-renders the SAME mounted picker at a new `at`, which is how the page
   // drives it; a fresh mount would hide any state that survives a re-render.
   const rerenderAt = (at: string | undefined) => rerender(element(at));
@@ -125,6 +128,31 @@ describe("LocksMilestonePicker — the focused event's state", () => {
     for (const button of stops()) expect(button.disabled).toBe(true);
     for (const option of select().querySelectorAll("option")) expect(option.disabled).toBe(true);
     expect(screen.getByTestId("locks-picker-now").hidden).toBe(true);
+  });
+
+  it("keeps the rewind behind one button on a phone, with the moment shown in words, and opens it for a link to an earlier moment", () => {
+    screenSize.phone = true;
+    renderPicker({ closedOnPhone: true });
+    const toggle = screen.getByTestId("locks-picker-toggle");
+    expect(toggle.textContent).toBe("Rewind");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(stops()).toHaveLength(0);
+    expect(screen.queryByTestId("locks-picker-event")).toBeNull();
+    expect(screen.getByTestId("locks-picker-readout").textContent).toBe("Showing the season as it is now.");
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Close");
+    expect(stops()).toHaveLength(13);
+    cleanup();
+
+    renderPicker({ at: "a:awards", closedOnPhone: true });
+    expect(screen.getByTestId("locks-picker-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(stops()).toHaveLength(13);
+  });
+
+  it("has no rewind button on a wide screen, where the timeline is always open", () => {
+    renderPicker();
+    expect(screen.queryByTestId("locks-picker-toggle")).toBeNull();
+    expect(stops()).toHaveLength(13);
   });
 
   it("prints no caption for a finished event, and groups the menu by week with the DCMP last", () => {
@@ -327,7 +355,7 @@ describe("LocksMilestonePicker — the thirteen column stepper", () => {
     ]);
     // Every stop carries a narrow word for phone width; the accessible name keeps the long one.
     const shorts = stops().map((button) => button.querySelector(".locks-picker-stop-label")!.getAttribute("data-short"));
-    expect(shorts).toEqual(["Out", "¼", "½", "¾", "Q", "A", "R1", "R2", "R3", "R4", "R5", "F", "Done"]);
+    expect(shorts).toEqual(["Start", "¼", "½", "¾", "All", "Pick", "R1", "R2", "R3", "R4", "R5", "F", "Done"]);
     expect(stop("playoffs").getAttribute("aria-label")).toBe("Bravo finals done, not played yet");
   });
 

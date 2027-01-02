@@ -1,7 +1,19 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FilterChips } from "@/components/kit/FilterChips";
 import { Surface } from "@/components/kit/Surface";
-import { CutoffStatLine } from "./LedgerParts.js";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CutoffStatLine, LedgerRunProgressBar } from "./LedgerParts.js";
+import {
+  DISTRICT_LEDGER_CAVEAT,
+  DISTRICT_LEDGER_KEY,
+  DISTRICT_LEDGER_NO_MATCHES,
+  DISTRICT_LEDGER_PROVENANCE,
+  LOCKS_GROUP_LABELS,
+  districtLedgerCutoffBandWords,
+  locksFieldOverCapacityNote,
+} from "./districtLedgerCopy.js";
+import type { LedgerRunProgress } from "./ledgerRunProgress.js";
+import { LocksMilestonePicker, type LocksMilestonePickerProps } from "./LocksMilestonePicker.js";
 import type { DistrictLedgerShownState } from "../../../../../packages/client/locks/districtFieldOverlay.js";
 import type { LedgerCutoffView } from "../../../../../packages/client/locks/predictedCutoff.js";
 
@@ -112,15 +124,13 @@ export function moreWords(group: TeamGroup, left: number, next: number): string 
   return MORE_WORDS[group](left, next);
 }
 
-/** The zone runs from the 10th to the 90th percentile of the simulated line, so 8 in 10 runs land inside it. */
-export const ZONE_CHANCE_PERCENT = 80;
-
-/** The words on the dashed band that marks the cutoff zone among the open teams. It never names one total as enough. */
+/** The words on the dashed band. The zone runs from the 10th to the 90th percentile of the simulated cutoff, so 8 in 10 runs land inside it. */
 export function ZoneWords({ zone }: { zone: NonNullable<CutoffZone> }) {
+  const words = districtLedgerCutoffBandWords(zone.low, zone.high);
   return (
     <>
-      <span className="font-semibold">The line will land around here.</span>
-      {zone.low === zone.high ? "" : ` Landing between ${zone.low} and ${zone.high} points is ${ZONE_CHANCE_PERCENT}% likely.`}
+      <span className="font-semibold">{words.lead}</span>
+      {words.rest}
     </>
   );
 }
@@ -133,8 +143,9 @@ export function countTeams(teams: readonly { readonly group: TeamGroup }[]): Rec
   return counts;
 }
 
-/** Find a team, and choose which of the three groups to show. */
-export function LocksToolbar({ query, onQueryChange, filter, onFilterChange, counts }: { query: string; onQueryChange: (value: string) => void; filter: TeamFilter; onFilterChange: (filter: TeamFilter) => void; counts: TeamCounts }) {
+/** Find a team, and choose which of the three groups to show. A phone drops the counts from the pills: the line under them carries the same numbers, and four counted pills do not fit. */
+export function LocksToolbar({ query, onQueryChange, filter, onFilterChange, counts, isMobile = false }: { query: string; onQueryChange: (value: string) => void; filter: TeamFilter; onFilterChange: (filter: TeamFilter) => void; counts: TeamCounts; isMobile?: boolean }) {
+  const count = (value: number) => (isMobile ? {} : { count: value });
   return (
     <div data-testid="locks-toolbar" className="flex flex-wrap items-center gap-[var(--spacing-sm)]">
       <input
@@ -151,10 +162,10 @@ export function LocksToolbar({ query, onQueryChange, filter, onFilterChange, cou
         value={filter}
         onChange={onFilterChange}
         options={[
-          { value: "all", label: "All", count: counts.locked + counts.open + counts.out },
-          { value: "locked", label: "Locked", count: counts.locked },
-          { value: "open", label: "Still open", count: counts.open },
-          { value: "out", label: "Out", count: counts.out },
+          { value: "all", label: "All", ...count(counts.locked + counts.open + counts.out) },
+          { value: "locked", label: LOCKS_GROUP_LABELS.locked, ...count(counts.locked) },
+          { value: "open", label: LOCKS_GROUP_LABELS.open, ...count(counts.open) },
+          { value: "out", label: LOCKS_GROUP_LABELS.out, ...count(counts.out) },
         ]}
       />
     </div>
@@ -167,20 +178,21 @@ function Stat({ testId, label, value, unit, note, tone }: { testId: string; labe
     <Surface className="flex flex-col gap-0.5 px-[var(--spacing-md)] py-[var(--spacing-sm)]">
       <span className="text-[13px] text-[var(--color-text-muted)]">{label}</span>
       <span className={`text-[24px] leading-tight font-semibold tabular-nums ${ink}`}>
-        <span data-testid={testId}>{value}</span> <span className="block text-[12px] font-normal text-[var(--color-text-muted)] md:inline md:text-[13px]">{unit}</span>
+        <span data-testid={testId}>{value}</span> <span className="text-[13px] font-normal text-[var(--color-text-muted)]">{unit}</span>
       </span>
-      {note !== undefined && <span className="hidden text-[13px] text-[var(--color-text-muted)] md:block">{note}</span>}
+      {note !== undefined && <span className="text-[13px] text-[var(--color-text-muted)]">{note}</span>}
     </Surface>
   );
 }
 
-/** Three counts and the line. The line is a range with a warning while predicted, one number once final. */
+/** Three counts and the cutoff. The cutoff is a range with a warning while predicted, one number once final. */
 export function LocksStats({
   counts,
   lockedOnPoints,
   prequalified,
   capacity,
   cutoff,
+  isMobile = false,
 }: {
   counts: TeamCounts;
   /** Teams locked into the district's own places. The tab above shows the same number. */
@@ -189,30 +201,171 @@ export function LocksStats({
   prequalified: number;
   capacity: number | null;
   cutoff: LedgerCutoffView;
+  isMobile?: boolean;
 }) {
+  // Once a championship is played, Locked counts the teams in its real field,
+  // which can be bigger than the places first published. The two numbers then
+  // describe different things, so they are not printed as "N of M".
+  const fieldOverCapacity = capacity !== null && lockedOnPoints > capacity;
+  const lockedUnit = capacity === null || fieldOverCapacity ? "teams" : `of ${capacity} places`;
+  const lockedNote = fieldOverCapacity ? locksFieldOverCapacityNote(capacity) : prequalified > 0 ? `plus ${prequalified} prequalified by FIRST` : undefined;
+  const cutoffCard = "flex flex-col justify-center border-l-4 border-l-[var(--color-text-muted)] px-[var(--spacing-md)] py-[var(--spacing-sm)] [border-left-style:dashed]";
+  if (isMobile) {
+    // One line of counts on a phone: three cards would push the list off the first screen.
+    const part = "whitespace-nowrap";
+    return (
+      <div data-testid="locks-stats" className="flex flex-col gap-[var(--spacing-sm)]">
+        <p className="flex flex-wrap gap-x-[var(--spacing-md)] gap-y-0.5 text-[14px] text-[var(--color-text-muted)] tabular-nums">
+          <span className={part}>
+            <b className="font-semibold text-[var(--lock-status-locked-fg)]" data-testid="locks-count-locked">
+              {lockedOnPoints}
+            </b>{" "}
+            locked{lockedUnit === "teams" ? "" : ` ${lockedUnit}`}
+          </span>
+          <span className={part}>
+            <b className="font-semibold text-[var(--color-text-primary)]" data-testid="locks-count-open">
+              {counts.open}
+            </b>{" "}
+            still open
+          </span>
+          <span className={part}>
+            <b className="font-semibold text-[var(--color-text-primary)]" data-testid="locks-count-out">
+              {counts.out}
+            </b>{" "}
+            out
+          </span>
+          {lockedNote !== undefined && <span className="w-full text-[13px]">{lockedNote}</span>}
+        </p>
+        <Surface className={cutoffCard}>
+          <CutoffStatLine cutoff={cutoff} />
+        </Surface>
+      </div>
+    );
+  }
   return (
     <div data-testid="locks-stats" className="grid grid-cols-3 gap-[var(--spacing-sm)] lg:grid-cols-[repeat(3,minmax(0,0.7fr))_minmax(0,1.9fr)]">
-      <Stat testId="locks-count-locked" label="Locked in" value={lockedOnPoints} unit={capacity === null ? "teams" : `of ${capacity} places`} note={prequalified > 0 ? `plus ${prequalified} prequalified by FIRST` : undefined} tone="locked" />
-      <Stat testId="locks-count-open" label="Still open" value={counts.open} unit="teams" note="can still get in" />
-      <Stat testId="locks-count-out" label="Out" value={counts.out} unit="teams" note="cannot get in" tone="muted" />
-      <Surface className="col-span-3 flex flex-col justify-center gap-0.5 border-l-4 border-l-[var(--color-text-muted)] px-[var(--spacing-md)] py-[var(--spacing-sm)] [border-left-style:dashed] lg:col-span-1">
-        <span className="text-[13px] text-[var(--color-text-muted)]">The line</span>
+      <Stat testId="locks-count-locked" label="Locked in" value={lockedOnPoints} unit={lockedUnit} note={lockedNote} tone="locked" />
+      <Stat testId="locks-count-open" label={LOCKS_GROUP_LABELS.open} value={counts.open} unit="teams" note="can still get in" />
+      <Stat testId="locks-count-out" label={LOCKS_GROUP_LABELS.out} value={counts.out} unit="teams" note="cannot get in" tone="muted" />
+      <Surface className={`col-span-3 lg:col-span-1 ${cutoffCard}`}>
         <CutoffStatLine cutoff={cutoff} />
       </Surface>
     </div>
   );
 }
 
-/** What the plain numbers and the blue numbers mean, in one line. */
-export function LocksKey() {
+/** What the plain numbers and the blue numbers mean. Shown only while a blue number is on screen. */
+export function LocksKey({ isMobile = false }: { isMobile?: boolean }) {
+  const swatch = "rounded-md bg-[var(--tier-rare-bg)] px-1.5 py-px font-semibold text-[var(--tier-rare-fg)]";
   return (
     <div data-testid="locks-key" className="flex flex-wrap items-center gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)] text-[13px] text-[var(--color-text-muted)]">
+      {!isMobile && (
+        <span>
+          <span className="font-semibold text-[var(--color-text-primary)]">151</span> {DISTRICT_LEDGER_KEY.final}
+        </span>
+      )}
       <span>
-        <span className="font-semibold text-[var(--color-text-primary)]">151</span> A plain number is earned and final.
+        <span className={swatch}>66 to 97</span> {DISTRICT_LEDGER_KEY.open} {isMobile ? DISTRICT_LEDGER_KEY.openHintPhone : DISTRICT_LEDGER_KEY.openHintWide}
       </span>
-      <span>
-        <span className="rounded-md bg-[var(--tier-rare-bg)] px-1.5 py-px font-semibold text-[var(--tier-rare-fg)]">66 to 97</span> A blue number is our guess: the range 8 of 10 runs land in. Click it to see how it could turn out.
-      </span>
+    </div>
+  );
+}
+
+/** The text columns (Team, Status, and Event or Source). Other headers are centred. */
+const TEXT_COLUMN_INDEXES: ReadonlySet<number> = new Set([0, 1, 3]);
+
+/**
+ * The page both Locks tabs share: timeline, toolbar, counts, key, then the wide
+ * table or the phone list, then the caveat. A tab supplies its rows and nothing else.
+ */
+export function LocksFrame<T extends PlacedTeam>({
+  testId,
+  caveatTestId,
+  model,
+  runProgress,
+  view,
+  stats,
+  columns,
+  renderTeam,
+  renderList,
+}: {
+  testId: string;
+  caveatTestId: string;
+  model: {
+    isMobile: boolean;
+    query: string;
+    setQuery: (value: string) => void;
+    filter: TeamFilter;
+    setFilter: (filter: TeamFilter) => void;
+    search: { at?: string };
+    timeline: LocksMilestonePickerProps["timeline"];
+    milestoneEvents: LocksMilestonePickerProps["events"];
+    positionIndex: number;
+    changeAt: (id: string) => void;
+  };
+  runProgress: LedgerRunProgress | undefined;
+  view: { counts: TeamCounts; visibleTeams: readonly unknown[]; showsGuess: boolean; zone: CutoffZone; layout: { items: LayoutItem<T>[]; showMore: (group: TeamGroup) => void } };
+  stats: Omit<Parameters<typeof LocksStats>[0], "counts" | "isMobile">;
+  columns: readonly string[];
+  /** One team's table rows, with its drawer row when open. */
+  renderTeam: (team: T) => ReactNode[];
+  renderList: () => ReactNode;
+}) {
+  const { zone, layout } = view;
+  return (
+    <div className="flex flex-col gap-[var(--spacing-md)]" data-testid={testId}>
+      <Surface className="flex flex-col gap-[var(--spacing-sm)] p-[var(--spacing-md)]" data-testid="district-ledger-controls">
+        <LocksMilestonePicker timeline={model.timeline} events={model.milestoneEvents} at={model.search.at} positionIndex={model.positionIndex} onAtChange={model.changeAt} />
+        {runProgress !== undefined && <LedgerRunProgressBar progress={runProgress} />}
+      </Surface>
+      <LocksToolbar query={model.query} onQueryChange={model.setQuery} filter={model.filter} onFilterChange={model.setFilter} counts={view.counts} isMobile={model.isMobile} />
+      <LocksStats counts={view.counts} {...stats} isMobile={model.isMobile} />
+      {view.showsGuess && <LocksKey isMobile={model.isMobile} />}
+      {view.visibleTeams.length === 0 && <p className="text-[var(--color-text-muted)]">{DISTRICT_LEDGER_NO_MATCHES}</p>}
+      {model.isMobile ? (
+        renderList()
+      ) : (
+        // `bare`: one scroll box, which a wide screen drops so the header can stay in view (`theme.css`).
+        <div className="locks-table-scroll data-card w-full min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+          <Table bare className="district-ledger-table">
+            <TableHeader>
+              <TableRow>
+                {columns.map((label, index) => (
+                  <TableHead key={label} className={TEXT_COLUMN_INDEXES.has(index) ? undefined : "text-center"}>
+                    {label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {layout.items.flatMap((item): ReactNode[] => {
+                if (item.kind === "zone") {
+                  return [
+                    <TableRow key="zone" data-testid="ledger-zone" className="district-ledger-row--zone">
+                      <TableCell colSpan={columns.length}>{zone !== undefined && <ZoneWords zone={zone} />}</TableCell>
+                    </TableRow>,
+                  ];
+                }
+                if (item.kind === "more") {
+                  return [
+                    <TableRow key={`more-${item.group}`} className="district-ledger-row--more">
+                      <TableCell colSpan={columns.length}>
+                        <button type="button" data-testid={`ledger-more-${item.group}`} onClick={() => layout.showMore(item.group)} className="font-semibold text-[var(--color-accent)] hover:underline">
+                          {moreWords(item.group, item.left, item.next)}
+                        </button>
+                      </TableCell>
+                    </TableRow>,
+                  ];
+                }
+                return renderTeam(item.team);
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <p className="text-[var(--color-text-muted)]" data-testid={caveatTestId}>
+        {DISTRICT_LEDGER_CAVEAT} {DISTRICT_LEDGER_PROVENANCE}
+      </p>
     </div>
   );
 }

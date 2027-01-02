@@ -8,43 +8,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { preserveSearch } from "@/lib/preserveSearch";
 import { COMPARE_SEASONS, compareQueryOptions } from "../../lib/api/compare.js";
 import { MethodologyCards } from "./MethodologyCards.js";
+import { ALLIANCE_INK as INK, Marks } from "./methodologyGraphics.js";
 import {
   HOW_ACCURACY_HEADING,
   HOW_ACCURACY_LINK,
   HOW_DEEPER_HEADING,
   HOW_EXAMPLE,
-  HOW_RED_WEIGHTED,
-  HOW_RED_WEIGHTED_SUM,
+  HOW_RED_ROWS,
+  HOW_RED_SEASON_SHIFT,
+  HOW_RED_TOTAL,
+  HOW_RINGS_NOTE,
   HOW_STEPS,
 } from "./howItWorksContent.js";
-
-type Side = "red" | "blue";
-const INK: Record<Side, string> = { red: "var(--alliance-red)", blue: "var(--alliance-blue)" };
-const SOFT: Record<Side, string> = { red: "var(--alliance-red-soft)", blue: "var(--alliance-blue-soft)" };
 
 /** One scale for all robot bars and one for all alliance bars, so they compare. */
 const ROBOT_AXIS_MAX = 130;
 const ALLIANCE_AXIS_MAX = 300;
 
-function percent(value: number, max: number): number {
-  return Math.max(0, Math.min(100, (value / max) * 100));
-}
-
-/** Expected range, best guess line and real score ring, as on a match row. */
-function Marks({ side, top, value, sd, actual, max, guess = true }: { side: Side; top: number; value: number; sd: number; actual?: number; max: number; guess?: boolean }) {
-  const low = percent(value - sd, max);
-  return (
-    <>
-      <div className="absolute h-2 rounded" style={{ top: top + 3, left: `${low}%`, width: `${percent(value + sd, max) - low}%`, background: SOFT[side] }} />
-      {guess && <div className="absolute h-3.5 w-0.5 -translate-x-1/2" style={{ top, left: `${percent(value, max)}%`, background: INK[side] }} />}
-      {actual !== undefined && <div className="absolute size-3 -translate-x-1/2 rounded-full bg-white" style={{ top: top + 1, left: `${percent(actual, max)}%`, border: `3px solid ${INK[side]}` }} />}
-    </>
-  );
-}
-
 function Axis({ max, className }: { max: number; className?: string }) {
   return (
-    <div className={`flex justify-between text-[12px] text-[var(--color-text-muted)] ${className ?? ""}`}>
+    <div className={`flex justify-between text-role-caption text-[var(--color-text-muted)] ${className ?? ""}`}>
       <span>0</span>
       <span>{max / 2}</span>
       <span>{max} points</span>
@@ -57,7 +40,7 @@ function Step({ number, heading, body, note, children }: { number?: number; head
     <section className="flex flex-col gap-[var(--spacing-sm)]">
       <div className="flex items-center gap-[var(--spacing-sm)]">
         {number !== undefined && (
-          <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[14px] font-semibold text-white">
+          <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-role-body font-semibold text-white">
             {number}
           </span>
         )}
@@ -65,7 +48,7 @@ function Step({ number, heading, body, note, children }: { number?: number; head
       </div>
       <p className="text-role-body">{body}</p>
       {children}
-      {note !== undefined && <p className="text-[13px] text-[var(--color-text-muted)]">{note}</p>}
+      {note !== undefined && <p className="text-role-small text-[var(--color-text-muted)]">{note}</p>}
     </section>
   );
 }
@@ -74,7 +57,7 @@ function AllianceBars({ showActual }: { showActual: boolean }) {
   const { red, blue } = HOW_EXAMPLE;
   const range = (side: { predicted: number; bandSd: number }) => `${Math.round(side.predicted - side.bandSd)} and ${Math.round(side.predicted + side.bandSd)}`;
   const label = showActual
-    ? `Red scored ${red.actual} and blue scored ${blue.actual}, both inside their bars`
+    ? `Red scored ${red.actual} and blue scored ${blue.actual}. ${HOW_RINGS_NOTE}`
     : `Red expected between ${range(red)}, blue between ${range(blue)}`;
   return (
     <>
@@ -139,7 +122,7 @@ export function HowItWorksPage() {
           {HOW_EXAMPLE.redRobots.map((robot) => (
             <div key={robot.number} className="grid grid-cols-[124px_minmax(0,1fr)] items-center gap-[var(--spacing-sm)]">
               <div className="flex min-w-0 flex-col">
-                <span className="truncate text-[14px]">
+                <span className="truncate text-role-body">
                   <span className="font-semibold tabular-nums">{robot.number}</span> <span className="text-[var(--color-text-muted)]">{robot.name}</span>
                 </span>
                 <Rating value={robot.rating} sigma={robot.sigma} />
@@ -155,18 +138,27 @@ export function HowItWorksPage() {
 
       <Step number={2} heading={HOW_STEPS.score.heading} body={HOW_STEPS.score.body} note={HOW_STEPS.score.note}>
         <Surface className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-[var(--spacing-md)] gap-y-[var(--spacing-xs)] p-[var(--spacing-md)] tabular-nums">
-          {HOW_RED_WEIGHTED.map((robot) => (
+          {HOW_RED_ROWS.map((robot) => (
             <div key={robot.number} className="contents">
               <span>{robot.name}</span>
               <span className="text-[var(--color-text-muted)]">
                 {Math.round(robot.rating)} × {robot.weight.toFixed(2)}
               </span>
-              <span className="text-right font-semibold">{Math.round(robot.counted)}</span>
+              <span className="text-right font-semibold">{robot.shown}</span>
             </div>
           ))}
-          <span className="col-span-2 border-t border-[var(--color-border)] pt-[var(--spacing-xs)] font-semibold">Together, for Red</span>
+          {HOW_RED_SEASON_SHIFT !== 0 && (
+            <div className="contents">
+              <span className="col-span-2 text-[var(--color-text-muted)]">{HOW_STEPS.score.shiftLabel}</span>
+              <span className="text-right font-semibold">
+                {HOW_RED_SEASON_SHIFT > 0 ? "+" : "−"}
+                {Math.abs(HOW_RED_SEASON_SHIFT)}
+              </span>
+            </div>
+          )}
+          <span className="col-span-2 border-t border-[var(--color-border)] pt-[var(--spacing-xs)] font-semibold">{HOW_STEPS.score.totalLabel}</span>
           <span className="border-t border-[var(--color-border)] pt-[var(--spacing-xs)] text-right font-semibold" style={{ color: INK.red }}>
-            {Math.round(HOW_RED_WEIGHTED_SUM)}
+            {HOW_RED_TOTAL}
           </span>
         </Surface>
       </Step>

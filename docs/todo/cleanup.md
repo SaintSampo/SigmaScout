@@ -164,23 +164,48 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 ## 6. UI
 
-- [ ] Type scale as theme tokens with a named 13 px size. 16 px body text on phones.
-- [ ] One card, one table, one chip, one button, one `X ± Y` component.
-- [ ] Locks: one row per team (rank, team, status with chance, earned, likely range). Tap for
+- [x] Type scale as theme tokens with a named 13 px size. 16 px body text on phones.
+      One `--type-*` scale in `theme.css`. On a phone reading text is 16 px; table cells,
+      headers and small labels do not grow. `cn()` no longer drops a `text-role-*` class.
+- [x] One card, one table, one chip, one button, one `X ± Y` component. Done in the shared
+      parts and in teams, events, compare, methodology, search and the ribbon. Two one-offs
+      kept on purpose: the virtualised teams table and the tiered `X ± Y` table cell.
+- [ ] Finish that in the Locks, team, event and match code, which still carry their own
+      markup: raw `data-card` where `Surface` fits, `.event-chip`, `.lock-status-chip`,
+      `.locks-picker-pill`, `.alliance-chip` and `.result-chip` where `StatusChip` fits, raw
+      `<table>` shells, two hand printed `±`, and about 40 pixel text sizes in `districts/`.
+- [x] Locks: one row per team (rank, team, status with chance, earned, likely range). Tap for
       detail. Rewind behind a button. One line of counts. Open on the teams near the cutoff.
-- [ ] Locks bugs: "161 of 160 places" for FIRST Michigan, the blue number key on a finished
+      Built for the phone list. The desktop table keeps its shape and locked teams stay
+      first, as the owner asked.
+- [x] Locks bugs: "161 of 160 places" for FIRST Michigan, the blue number key on a finished
       season, timeline labels cut short on phones, the key hidden on phones.
-- [ ] One `useLocksModel(tier)` hook for both Locks tabs.
-- [ ] Team page on phones: names collide with the "said" text, raw `frc2073B` keys, no key
+- [x] One `useLocksModel(tier)` hook for both Locks tabs.
+- [x] Team page on phones: names collide with the "said" text, raw `frc2073B` keys, no key
       for the bonus circles.
-- [ ] Phone layouts for the event Teams and Alliances tabs and the match page.
-- [ ] One wording for each idea: line, cutoff and zone; slots and places; Out and Locked out.
-      Say once which range each bar and number shows.
-- [ ] Home: the Methodology button goes to the accuracy page. Plainer opening line.
+- [x] Phone layouts for the event Teams and Alliances tabs and the match page.
+- [x] One wording for each idea: line, cutoff and zone; slots and places; Out and Locked out.
+      Say once which range each bar and number shows. The words are cutoff, places and Out.
+- [x] Home: the Methodology button goes to the accuracy page. Plainer opening line.
+- [ ] Champ Locks counts that disagree. FIRST Michigan: the "Locked 84" pill against "83 of
+      83 places, plus 2 prequalified" (the pill counts table rows, the card counts teams).
+      Pacific Northwest: a finished season reads "20 of 21 places" and "2 still open".
+- [ ] Small things seen and left: the match page prints the match name twice on a phone; the
+      header line wraps mid phrase on a phone ("The Blue / Alliance"); an unofficial event row
+      is grey text at about 2.6 to 1 contrast; the rewound Champ Locks Source column wraps to
+      four lines; compare and the Simulation tab print ranges with an en dash.
+- [ ] Run the deployed site Playwright specs after this reaches `main`. Several were updated
+      to the new wording and layout and none could be run before a deploy.
 
 ## 7. Methodology
 
-- [ ] Three tiers: How it works (keep), Reading the site (one card per thing on screen,
+- [x] Three tiers: How it works (keep), Reading the site (one card per thing on screen,
       linked from the UI), How we check it (validation numbers, for mentors).
-- [ ] Short "What is OPR" and "What is EPA" cards.
-- [ ] Fix the 178 against 177 example in step 2 of How it works.
+      `/methodology/reading` has eight cards with stable ids, and five places in the UI link
+      to them. The Locks page does not link yet: its card is `#locks-status`.
+- [x] Short "What is OPR" and "What is EPA" cards. `/methodology/opr` and `/methodology/epa`.
+- [x] Fix the 178 against 177 example in step 2 of How it works. The example now uses the
+      live SPR 13.0 numbers and its rows add up. After an SPR version change run
+      `npx tsx scripts/refreshHowItWorksExample.ts`.
+- [ ] Decide one sentence: the district points page says "Locked and Out are guarantees",
+      and the Locks page says "Only Locked is a guarantee".

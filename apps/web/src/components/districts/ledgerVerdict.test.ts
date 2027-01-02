@@ -120,14 +120,14 @@ describe("buildVerdictModel on the grand total", () => {
       ["median", "middle", String(Math.round(p50))],
       ["likely", "8 of 10 runs", `${String(Math.round(p10))} to ${String(Math.round(p90))}`],
       // The line prints as its likely range, never as the one figure in the middle of it.
-      ["cutoff", "the line", "199 to 228"],
+      ["cutoff", "cutoff", "199 to 228"],
     ]);
     expect(model.chart.kind).toBe("histogram");
     if (model.chart.kind !== "histogram") return;
     expect(model.chart.testId).toBe("district-ledger-drawer-grand-plot");
     expect(model.chart.label).toBe("Grand total district points");
     expect(model.chart.maxPoints).toBe(425);
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 199 to 228", zone: { p10: 199, p90: 228 } });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, 199 to 228", zone: { p10: 199, p90: 228 } });
     expect(model.chart.capLabel).toBeUndefined();
     expect(model.sourceChips).toEqual([]);
   });
@@ -139,7 +139,7 @@ describe("buildVerdictModel on the grand total", () => {
     expect(model.headline).toBe("Already qualified.");
     expect(model.tiles.find((t) => t.key === "cutoff")?.value).toBe("213");
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, 213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, 213", zone: undefined });
   });
 
   it("draws a midpoint cutoff with no zone where no likely range is printed", () => {
@@ -147,7 +147,7 @@ describe("buildVerdictModel on the grand total", () => {
       baseInput(cell, { grand: { verdict: { kind: "chance", chance: 0.3 }, cutoff: view({ kind: "predicted", points: 213, boundary: BOUNDARY, source: "boundary" }) } })
     );
     if (model.chart.kind !== "histogram") throw new Error("histogram expected");
-    expect(model.chart.cutoff).toEqual({ position: 213, label: "the line, ~213", zone: undefined });
+    expect(model.chart.cutoff).toEqual({ position: 213, label: "cutoff, ~213", zone: undefined });
   });
 
   it("prints a state word on the cutoff tile and draws no cutoff for the four non figure arms", () => {

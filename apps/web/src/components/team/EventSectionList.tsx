@@ -4,6 +4,8 @@ import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishe
 import { markFirstRowsRendered, measureParseToPaint } from "../../lib/perfMarks.js";
 import { computeAxisDomain } from "./matchAxis.js";
 import { EventSection } from "./EventSection.js";
+import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
+import { BonusKey } from "./BonusRpDots.js";
 import { StripCaption } from "./MatchCard.js";
 
 /** One card per event with matches, newest first. The newest one with a played match starts open. */
@@ -31,6 +33,13 @@ export function EventSectionList({ artifact, algorithmId, season }: { artifact: 
         <EventSection key={event.eventKey} event={event} domain={domain} teamKey={artifact.teamKey} algorithmId={algorithmId} season={season} metricHistory={artifact.metricHistory} defaultOpen={event.eventKey === openKey} tierCuts={artifact.tierCuts} />
       ))}
       <StripCaption hasBands={hasBands} />
+      {/* The table shows earned and predicted dots side by side; a phone has its key inside each event. */}
+      <BonusKey
+        season={season}
+        actual={events.some((event) => event.matches.some((match) => isBonusRpCompLevel(match.compLevel) && match.actualWinner !== undefined))}
+        predicted={events.some((event) => event.matches.some((match) => isBonusRpCompLevel(match.compLevel)))}
+        className="hidden md:block"
+      />
     </div>
   );
 }

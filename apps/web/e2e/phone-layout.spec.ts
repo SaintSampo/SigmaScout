@@ -75,18 +75,20 @@ test.describe("lists in place of tables", () => {
   });
 
   for (const tab of ["road-to-district-champs", "champ-locks"] as const) {
-    test(`Locks, ${tab}: a list of teams, each with its own small table of points`, async ({ page }) => {
+    test(`Locks, ${tab}: a list of teams, each opening its own small table of points`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, `/districts?district=2026pnw&tab=${tab}`);
       const list = page.getByTestId("ledger-list");
       await expect(list).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("table")).toHaveCount(0);
 
-      // Each team is a small table of its own, with its status beside its name.
+      // Each team is one row with its status beside its name. A tap opens its small table of points.
       const firstRow = page.getByTestId("ledger-list-row").first();
       await expect(firstRow).toBeVisible();
       await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
-      await expect(list.getByText("Qual", { exact: true })).toBeVisible();
+      await expect(list.getByText("Qual", { exact: true })).toHaveCount(0);
+      await firstRow.getByTestId("ledger-list-toggle").click();
+      await expect(firstRow.getByText("Qual", { exact: true })).toBeVisible();
       await assertNoPagePan(page);
     });
   }

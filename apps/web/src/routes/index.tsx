@@ -5,7 +5,10 @@
  */
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueries } from "@tanstack/react-query";
+import { Rating } from "@/components/kit/Rating";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { preserveSearch } from "@/lib/preserveSearch";
 import { SearchBox } from "../components/search/SearchBox.js";
 import { compareQueryOptions } from "../lib/api/compare.js";
 import { PODIUM_SEASONS, pooledAccuracyPodium, type PodiumEntry } from "../lib/homePodium.js";
@@ -78,7 +81,7 @@ export function Podium() {
   const scoredCaption =
     uniqueScoredCounts.length === 1
       ? `${uniqueScoredCounts[0]!.toLocaleString("en-US")} matches each`
-      : `${Math.min(...scoredCounts).toLocaleString("en-US")}–${Math.max(...scoredCounts).toLocaleString("en-US")} matches`;
+      : `${Math.min(...scoredCounts).toLocaleString("en-US")} to ${Math.max(...scoredCounts).toLocaleString("en-US")} matches`;
 
   return (
     <div data-testid={HOME_PODIUM_TESTID} className="flex flex-col items-center gap-[var(--spacing-sm)]">
@@ -87,29 +90,22 @@ export function Podium() {
           <PodiumStep key={entry.algorithmId} entry={entry} place={place} />
         ))}
       </div>
-      <p className="text-role-label text-[var(--color-text-muted)]">
-        {`Winner accuracy, ${PODIUM_SEASONS[0]}–${PODIUM_SEASONS[PODIUM_SEASONS.length - 1]} pooled · ${scoredCaption}, scored walk-forward`}
+      <p className="text-role-small max-w-[30rem] text-balance text-[var(--color-text-muted)]">
+        {`How often each one picked the match winner, ${PODIUM_SEASONS[0]} to ${PODIUM_SEASONS[PODIUM_SEASONS.length - 1]}. ${scoredCaption}. Every match was predicted before it was played.`}
       </p>
     </div>
   );
-}
-
-/** Passes search params through. Safe because the target params all have `.catch()` defaults. */
-function preserveSearch(prev: Record<string, unknown>): never {
-  return prev as never;
 }
 
 function HomePage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col items-center gap-[var(--spacing-2xl)] p-[var(--spacing-lg)] pt-[var(--spacing-2xl)] text-center">
       <div className="flex flex-col items-center gap-[var(--spacing-md)]">
-        <h1 className="text-role-display text-[var(--color-text-primary)]" style={{ fontSize: "2rem", letterSpacing: "-0.015em", textWrap: "balance" }}>
-          Scouting, plus the sigma.
-        </h1>
-        <p className="text-role-body max-w-[42rem] text-[var(--color-text-muted)]">
-          With SPR (Sigma Power Rating), every team carries a mean and a variance. We show you both, as
-          mean ± sigma. The mean is a robot&apos;s average score, but only half the story. How consistent
-          is that robot? That&apos;s sigma.
+        <h1 className="text-role-title text-balance text-[var(--color-text-primary)]">Scouting, plus the sigma.</h1>
+        <p className="text-role-body max-w-[36rem] text-balance text-[var(--color-text-muted)]">
+          SigmaScout predicts FRC matches. Every robot gets a rating like <Rating value={300} sigma={40} className="text-[var(--color-text-primary)]" />. The first number is
+          the points we expect it to add in a match. The ± is how much that changes from match to match. A small ± means a steady robot. A big ± means it can surprise
+          you. So you can tell a safe call from a toss up.
         </p>
       </div>
 
@@ -120,27 +116,21 @@ function HomePage() {
       <Podium />
 
       <div className="flex flex-wrap items-center justify-center gap-[var(--spacing-sm)]">
-        <Link
-          to="/teams"
-          search={preserveSearch}
-          className="rounded-[var(--radius)] bg-[var(--color-accent)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] text-role-body font-semibold text-white"
-        >
-          Browse teams
-        </Link>
-        <Link
-          to="/events"
-          search={preserveSearch}
-          className="rounded-[var(--radius)] bg-[var(--color-accent)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] text-role-body font-semibold text-white"
-        >
-          Events
-        </Link>
-        <Link
-          to="/compare"
-          search={preserveSearch}
-          className="rounded-[var(--radius)] bg-[var(--color-accent)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] text-role-body font-semibold text-white"
-        >
-          Methodology
-        </Link>
+        <Button asChild size="lg">
+          <Link to="/teams" search={preserveSearch}>
+            Browse teams
+          </Link>
+        </Button>
+        <Button asChild size="lg" variant="outline">
+          <Link to="/events" search={preserveSearch}>
+            Events
+          </Link>
+        </Button>
+        <Button asChild size="lg" variant="outline">
+          <Link to="/methodology" search={preserveSearch}>
+            How it works
+          </Link>
+        </Button>
       </div>
     </main>
   );

@@ -210,10 +210,10 @@ describe("/districts route", () => {
     const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);
     expect(chipLocked).toBe(2);
-    await waitFor(() => expect(screen.getByTestId("district-locks-tab-count").textContent).toBe(`${chipLocked} of 54 slots called`));
+    await waitFor(() => expect(screen.getByTestId("district-locks-tab-count").textContent).toBe(`${chipLocked} of 54 places locked`));
     // The Champ Locks ledger never mounted, so its count is the published
     // verdicts' own: one `locked` team of 19 slots.
-    expect(screen.getByTestId("champ-locks-tab-count").textContent).toBe("1 of 19 slots called");
+    expect(screen.getByTestId("champ-locks-tab-count").textContent).toBe("1 of 19 places locked");
     const tabs = screen.getAllByRole("tab");
     expect(within(tabs[0]!).getByTestId("district-locks-tab-count")).toBeDefined();
     expect(within(tabs[1]!).getByTestId("champ-locks-tab-count")).toBeDefined();
@@ -240,7 +240,7 @@ describe("/districts route", () => {
     // `lockedAward`. The champ count is the mounted champ ledger's own chip.
     renderDistrictsRoute("/districts?algorithm=spr&district=2026fnc&tab=champ-locks");
 
-    expect((await screen.findByTestId("district-locks-tab-count")).textContent).toBe("2 of 54 slots called");
+    expect((await screen.findByTestId("district-locks-tab-count")).textContent).toBe("2 of 54 places locked");
     // The Locked in count above the table is the number the tab prints.
     const chip = await screen.findByTestId("locks-count-locked");
     const chipLocked = Number(/\d+$/.exec(chip.textContent!)![0]);

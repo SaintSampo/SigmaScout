@@ -6,6 +6,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTable } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { Surface } from "@/components/kit/Surface";
 import { SkeletonRows } from "@/components/Skeletons";
 import { EmptyState, ErrorState } from "@/components/StateViews";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -125,11 +126,9 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
   const paddingBottom = lastVirtual ? rowVirtualizer.getTotalSize() - lastVirtual.end : 0;
 
   return (
-    <div
+    <Surface
       ref={parentRef}
       data-testid="teams-table-scroll"
-            // The inline `overflow: auto` below beats `.data-card`'s `overflow: hidden`.
-      className="data-card"
             // The card hugs the table, and scrolls once it is wider than the screen.
       style={{ overflow: "auto", height: scrollHeight, width: "fit-content", maxWidth: "100%", position: "relative" }}
     >
@@ -252,6 +251,6 @@ export function TeamsTable({ status, rows, algorithmId, season, view, sortKey, s
           )}
         </TableBody>
       </table>
-    </div>
+    </Surface>
   );
 }

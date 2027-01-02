@@ -127,6 +127,11 @@ describe("MatchTable", () => {
       const resultCell = screen.getByTestId("result-m1");
       expect(resultCell.textContent).toBe("");
       expect(resultCell.querySelector(".result-chip")).toBeNull();
+      // The second robot reads `5199B`, never the raw key, and is not a link: it has no team page.
+      const secondRobot = screen.getByTestId("team-unlinked-frc5199B");
+      expect(secondRobot.textContent).toBe("5199B");
+      expect(secondRobot.tagName).toBe("SPAN");
+      expect(screen.getByText("1678").closest("a")?.getAttribute("href")).toContain("/team/1678");
     });
 
     it("still renders a Win chip when the page's team is genuinely on the winning roster (companion positive case)", () => {

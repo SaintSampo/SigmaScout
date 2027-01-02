@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { districtDisplayName } from "@/lib/districtNames";
 import { useIsMobile } from "@/lib/breakpoints";
-import { Badge } from "@/components/ui/badge";
+import { StatusChip } from "@/components/kit/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -115,9 +115,9 @@ function ActiveFilterChips({ filters }: { filters: EventFiltersModel }) {
   return (
     <div className="flex flex-wrap items-center gap-[var(--spacing-xs)]">
       {chips.map((chip) => (
-        <Badge key={chip.key} variant="secondary" className="max-w-[10rem] truncate" title={chip.label}>
+        <StatusChip key={chip.key} tone="neutral" className="block max-w-[10rem] truncate" title={chip.label}>
           {chip.label}
-        </Badge>
+        </StatusChip>
       ))}
     </div>
   );
@@ -185,7 +185,7 @@ function MobileFilterSheet({ options, filters, onFiltersChange, onClearFilters }
         <SheetTrigger asChild>
           <Button type="button" variant="outline" aria-label={triggerLabel} className="tap-target w-fit gap-[var(--spacing-xs)]">
             Filters
-            {activeCount > 0 && <Badge variant="default">{activeCount}</Badge>}
+            {activeCount > 0 && <StatusChip tone="strong">{activeCount}</StatusChip>}
           </Button>
         </SheetTrigger>
         <ActiveFilterChips filters={filters} />

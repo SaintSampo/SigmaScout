@@ -44,6 +44,7 @@ import {
   districtLedgerCutoffLikelyText,
   districtLedgerCutoffRange,
   DISTRICT_LEDGER_CUTOFF_WARNING,
+  DISTRICT_LEDGER_CUTOFF_RANGE_WARNING,
   districtLedgerRunProgressText,
   districtLedgerSelectionSettledLine,
   DISTRICT_LEDGER_NOT_PICKED_ALLIANCE_LINE,
@@ -146,7 +147,7 @@ export function StatusBadge({ status, chanceLine, awardLabel, placeholder }: Omi
   if (chanceLine !== undefined && (status.status === "inRange" || status.status === "outOfRange")) {
     const percent = /^(\d+)%/.exec(chanceLine);
     return (
-      <div className="flex w-[112px] flex-col gap-1">
+      <div className="flex w-24 flex-col gap-1 md:w-[112px]">
         <span className="font-semibold whitespace-nowrap" data-testid="district-ledger-chance">
           {chanceLine}
         </span>
@@ -477,22 +478,23 @@ export function LedgerRunProgressBar({ progress }: { progress: LedgerRunProgress
   );
 }
 
-/** The cutoff as one line: label, figure or range, any reason, and the warning beside a prediction. */
+/** The cutoff: its label, the figure or range, any reason, and the warning beside a prediction. */
 export function CutoffStatLine({ cutoff }: { cutoff: LedgerCutoffView }) {
   const display = ledgerCutoffDisplay(cutoff);
   const predicted = cutoff.cutoff.kind === "predicted";
   const range = predicted && display.likelyText !== undefined && cutoff.likely !== undefined ? districtLedgerCutoffRange(cutoff.likely.p10, cutoff.likely.p90) : undefined;
+  const figure = "text-[20px] leading-tight font-semibold text-[var(--color-text-primary)] tabular-nums";
   return (
-    <div data-testid="district-ledger-stat-line" className="district-ledger-note flex flex-wrap gap-x-[var(--spacing-lg)] gap-y-[var(--spacing-xs)]">
-      <span>
+    <div data-testid="district-ledger-stat-line" className="flex flex-col gap-0.5 text-[13px] text-[var(--color-text-muted)]">
+      <span className="flex flex-wrap items-baseline gap-x-[var(--spacing-sm)]">
         {display.label}{" "}
         {/* A range where there is one, never a single number that could read as a safe total. */}
         {range !== undefined ? (
-          <b className="font-semibold text-[var(--color-text-primary)]" data-testid="district-ledger-cutoff-likely">
+          <b className={figure} data-testid="district-ledger-cutoff-likely">
             {range}
           </b>
         ) : (
-          <b className="font-semibold text-[var(--color-text-primary)]">{display.figure}</b>
+          <b className={figure}>{display.figure}</b>
         )}
         {display.reason !== undefined && (
           <span className="district-ledger-team-meta" data-testid="district-ledger-cutoff-reason">
@@ -501,7 +503,7 @@ export function CutoffStatLine({ cutoff }: { cutoff: LedgerCutoffView }) {
           </span>
         )}
       </span>
-      {predicted && <span data-testid="district-ledger-cutoff-warning">{DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
+      {predicted && <span data-testid="district-ledger-cutoff-warning">{range !== undefined ? DISTRICT_LEDGER_CUTOFF_RANGE_WARNING : DISTRICT_LEDGER_CUTOFF_WARNING}</span>}
     </div>
   );
 }

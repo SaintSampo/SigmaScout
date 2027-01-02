@@ -2,17 +2,22 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** `bare` leaves out the scroll wrapper, for a host that scrolls a table narrower than itself. */
+function Table({ className, bare = false, ...props }: React.ComponentProps<"table"> & { bare?: boolean }) {
+  const table = (
+    <table
+      data-slot="table"
+      className={cn("w-full caption-bottom text-sm", className)}
+      {...props}
+    />
+  )
+  if (bare) return table
   return (
     <div
       data-slot="table-container"
       className="relative w-full overflow-x-auto"
     >
-      <table
-        data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
-        {...props}
-      />
+      {table}
     </div>
   )
 }
@@ -55,9 +60,8 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        // `th-cell-label` (2026-09-01 redesign): the sitewide uppercase-mini
-        // header treatment — declared after `.text-role-label` in theme.css
-        // so it wins wherever a call site still passes that legacy class.
+        // `th-cell-label` comes after `.text-role-label` in theme.css, so it
+        // wins where a call site also passes that class.
         "th-cell-label h-10 px-2 text-left align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className
       )}

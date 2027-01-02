@@ -14,12 +14,14 @@ import {
   NoPrediction,
   PredictedScoreLine,
   ActualScoreLine,
-  teamNumberLabel,
 } from "../team/MatchTable.js";
 import { Link } from "@tanstack/react-router";
 import { Surface } from "@/components/kit/Surface";
 import { useIsMobile } from "@/lib/breakpoints";
+import { isBonusRpCompLevel } from "../../../../../packages/core/rankingPoints/constants.js";
+import { BonusKey } from "../team/BonusRpDots.js";
 import { MatchCard, StripCaption } from "../team/MatchCard.js";
+import { TeamLink } from "../team/TeamLink.js";
 import { MATCH_GEOMETRY, PLOT_W, type AxisDomain } from "../team/matchAxis.js";
 import type { PublishedAlgorithmId } from "../../../../../packages/wire/publishedAlgorithms.js";
 import { rowPrediction, type EventMatchRow } from "../../../../../packages/client/eventMatchRows.js";
@@ -68,15 +70,7 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
             {/* `.match-alliance-nums--even` fixes the width so red and blue line up. */}
             <span className="match-alliance-nums match-alliance-nums--even">
               {row.redTeams.map((rosterKey) => (
-                <Link
-                  key={rosterKey}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(rosterKey) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className="hover:underline"
-                >
-                  {teamNumberLabel(rosterKey)}
-                </Link>
+                <TeamLink key={rosterKey} teamKey={rosterKey} season={season} algorithm={algorithm} className="hover:underline" />
               ))}
             </span>
           </span>
@@ -84,15 +78,7 @@ function EventMatchRowView({ row, domain, tinted, season, algorithm }: { row: Ev
             {/* Same fixed width as the red line. */}
             <span className="match-alliance-nums match-alliance-nums--even">
               {row.blueTeams.map((rosterKey) => (
-                <Link
-                  key={rosterKey}
-                  to="/team/$teamNumber"
-                  params={{ teamNumber: teamNumberLabel(rosterKey) }}
-                  search={{ year: season, algorithm, tab: "overview" }}
-                  className="hover:underline"
-                >
-                  {teamNumberLabel(rosterKey)}
-                </Link>
+                <TeamLink key={rosterKey} teamKey={rosterKey} season={season} algorithm={algorithm} className="hover:underline" />
               ))}
             </span>
           </span>
@@ -218,10 +204,12 @@ export function EventMatchTable({ rows, domain, season, algorithm }: EventMatchT
  */
 export function EventMatchList({ scrollTestId, ...table }: EventMatchTableProps & { scrollTestId: string }) {
   const isMobile = useIsMobile();
+  const bonusRows = table.rows.filter((row) => isBonusRpCompLevel(row.compLevel));
   if (isMobile) {
     return (
       <div className="flex flex-col gap-[var(--spacing-sm)]">
         <StripCaption hasBands={table.rows.some((row) => row.redMatchBandVariance !== undefined)} />
+        <BonusKey season={table.season} actual={bonusRows.some((row) => row.played)} predicted={bonusRows.some((row) => !row.played)} />
         <Surface className="overflow-hidden">
           <ul className="[&>li:first-child]:border-t-0">
             {table.rows.map((row) => (
@@ -233,9 +221,13 @@ export function EventMatchList({ scrollTestId, ...table }: EventMatchTableProps 
     );
   }
   return (
-    // `touch-pan-xy`: `touch-pan-x` would block vertical swipes that start on the table.
-    <div data-testid={scrollTestId} className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <EventMatchTable {...table} />
+    <div className="flex min-w-0 flex-col gap-[var(--spacing-sm)]">
+      {/* `touch-pan-xy`: `touch-pan-x` would block vertical swipes that start on the table. */}
+      <div data-testid={scrollTestId} className="data-card min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
+        <EventMatchTable {...table} />
+      </div>
+      {/* The table shows earned and predicted dots side by side. */}
+      <BonusKey season={table.season} actual={bonusRows.some((row) => row.played)} predicted={bonusRows.length > 0} />
     </div>
   );
 }

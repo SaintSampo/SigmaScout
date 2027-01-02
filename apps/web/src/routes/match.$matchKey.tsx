@@ -161,10 +161,11 @@ function MatchPageBody({
       <EventMatchList scrollTestId="match-table-scroll" rows={[row]} domain={domain} season={data.season} algorithm={algorithm} />
 
       {parsedVideo !== undefined && (
-        <div className="flex flex-col gap-[var(--spacing-sm)]">
-          <span className="text-role-label text-[var(--color-text-muted)]">Video</span>
+        // The label is the button's, so the whole row opens the video, not a 20px icon.
+        <label className="tap-target text-role-body flex w-fit cursor-pointer items-center gap-[var(--spacing-sm)] rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-[var(--spacing-md)] font-semibold text-[var(--color-accent)]">
           <MatchVideoCell matchKey={row.matchKey} matchLabel={matchLabel(row)} videoKey={row.video} />
-        </div>
+          Watch the match video
+        </label>
       )}
 
       {/* This grid has its own pending state and does not block the table above. */}

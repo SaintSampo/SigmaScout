@@ -27,6 +27,7 @@ import {
   EPA_HEAD_TO_HEAD_INTRO,
   EPA_HEAD_TO_HEAD_SECTION_HEADING,
   EPA_SAME_PARAGRAPH,
+  EPA_SAME_ROWS,
   EPA_SAME_SECTION_HEADING,
   sigmascoutMeasuredSentence,
   statboticsPulledSentence,
@@ -67,6 +68,7 @@ function collectStrings(): StringRecord[] {
     { where: "EPA_DIFFERENCE_SIGMASCOUT_LABEL", text: EPA_DIFFERENCE_SIGMASCOUT_LABEL },
     { where: "EPA_DIFFERENCE_NOTE_LABEL", text: EPA_DIFFERENCE_NOTE_LABEL },
   ];
+  for (const row of EPA_SAME_ROWS) records.push({ where: `same row "${row.topic}" topic`, text: row.topic });
   for (const row of EPA_DIFFERENCE_ROWS) {
     records.push({ where: `row "${row.id}" topic`, text: row.topic });
     records.push({ where: `row "${row.id}" statbotics cell`, text: row.statbotics });

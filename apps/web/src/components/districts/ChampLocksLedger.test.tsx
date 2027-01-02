@@ -647,7 +647,7 @@ describe("ChampLocksLedger — the district season, before registrations open", 
   it("prints the SIMULATED line on the stat line, with its likely range and never the district only label", async () => {
     renderDistrictSeason();
     const statLine = await waitForSimulatedLine();
-    expect(statLine.textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/);
+    expect(statLine.textContent).toMatch(/^Predicted cutoff \d+ to \d+ points8 of 10 runs land in this range\. The cutoff can move\. Only Locked is a guarantee\.$/);
     // Jacob, 2026-09-27: the range is shown with the line.
     expect(within(statLine).queryByTestId("district-ledger-cutoff-likely")).not.toBeNull();
     expect(statLine.textContent).not.toContain("district only");
@@ -795,7 +795,7 @@ describe("ChampLocksLedger — the simulated cutoff's chip timing", () => {
     const latest = held[held.length - 1]!;
     released = true;
     runDistrictWorkerJob(latest.message, latest.post);
-    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff \d+ to \d+ pointsThis line can move\. Only Locked is a guarantee\.$/), { timeout: 20000 });
+    await waitFor(() => expect(screen.getByTestId("district-ledger-stat-line").textContent).toMatch(/^Predicted cutoff \d+ to \d+ points8 of 10 runs land in this range\. The cutoff can move\. Only Locked is a guarantee\.$/), { timeout: 20000 });
     const settled = statusesOnScreen();
     expect(settled).not.toContain("pending");
     expect(settled.some((status) => status === "inRange" || status === "outOfRange")).toBe(true);

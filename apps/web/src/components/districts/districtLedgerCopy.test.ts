@@ -29,6 +29,11 @@ import {
   DISTRICT_LEDGER_SELECTION_OUTCOME_LABELS,
   DISTRICT_LEDGER_SELECTION_ROUTE_WORDS,
   locksTabSlotsText,
+  locksFieldOverCapacityNote,
+  districtLedgerCutoffBandWords,
+  DISTRICT_LEDGER_CUTOFF_WARNING,
+  DISTRICT_LEDGER_CUTOFF_RANGE_WARNING,
+  DISTRICT_LEDGER_KEY,
   districtLedgerCellChance,
   DISTRICT_LEDGER_NOT_PICKED_WORDS,
   districtLedgerOutcomeChance,
@@ -134,7 +139,7 @@ describe("the copy contract", () => {
       ["awards", "Given"],
     ]);
     // A phone has no room for the words, so every stop has a short form.
-    expect(DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS).toEqual({ schedule: "Out", q1: "¼", q2: "½", q3: "¾", qualsDone: "Q", alliance: "A", round1: "R1", round2: "R2", round3: "R3", round4: "R4", round5: "R5", playoffs: "F", awards: "Done" });
+    expect(DISTRICT_LEDGER_MILESTONE_NARROW_SUB_WORDS).toEqual({ schedule: "Start", q1: "¼", q2: "½", q3: "¾", qualsDone: "All", alliance: "Pick", round1: "R1", round2: "R2", round3: "R3", round4: "R4", round5: "R5", playoffs: "F", awards: "Done" });
     expect(Object.values(DISTRICT_LEDGER_MILESTONE_LONG_WORDS)).toEqual([
       "schedule released",
       "quals ¼ done",
@@ -211,9 +216,20 @@ describe("the copy contract", () => {
     expect(districtLedgerShortEventName("Einstein Field")).toBe("Einstein Field");
   });
 
+  it("uses one word for the cutoff, says once what its range is, and never names one total as enough", () => {
+    expect(DISTRICT_LEDGER_CUTOFF_WARNING).toBe("The cutoff can move. Only Locked is a guarantee.");
+    expect(DISTRICT_LEDGER_CUTOFF_RANGE_WARNING).toBe("8 of 10 runs land in this range. The cutoff can move. Only Locked is a guarantee.");
+    expect(districtLedgerCutoffBandWords(63, 66)).toEqual({ lead: "The cutoff is likely to land here.", rest: " 8 of 10 runs put it between 63 and 66 points." });
+    expect(districtLedgerCutoffBandWords(64, 64)).toEqual({ lead: "The cutoff is likely to land here.", rest: "" });
+    expect(locksFieldOverCapacityNote(160)).toBe("160 places were published");
+    for (const text of [DISTRICT_LEDGER_CUTOFF_WARNING, DISTRICT_LEDGER_CUTOFF_RANGE_WARNING, ...Object.values(DISTRICT_LEDGER_KEY), ...Object.values(DISTRICT_LEDGER_VERDICT_LEGEND)]) {
+      expect(text).not.toMatch(/\bline\b|\bslots?\b|\bzone\b/i);
+    }
+  });
+
   it("prints each tab's slot count as locked over capacity, or the locked count alone with no published capacity", () => {
-    expect(locksTabSlotsText(31, 50)).toBe("31 of 50 slots called");
-    expect(locksTabSlotsText(0, 8)).toBe("0 of 8 slots called");
+    expect(locksTabSlotsText(31, 50)).toBe("31 of 50 places locked");
+    expect(locksTabSlotsText(0, 8)).toBe("0 of 8 places locked");
     expect(locksTabSlotsText(3, null)).toBe("3 locked");
   });
 
@@ -554,8 +570,8 @@ describe("the verdict drawer copy (sketch 025 variant A)", () => {
   it("writes the eyebrow, the cell titles, the chart labels and the source chip texts", () => {
     expect(districtLedgerVerdictEyebrow("Grand total", 4915, "Spartronics")).toBe("Grand total · 4915 Spartronics");
     expect(districtLedgerVerdictEventCellTitle("Qualification", "PNW District Oregon State Fair Event")).toBe("Qualification at Oregon State Fair");
-    expect(districtLedgerVerdictCutoffLabel("~213")).toBe("the line, ~213");
-    expect(districtLedgerVerdictCutoffLabel("213")).toBe("the line, 213");
+    expect(districtLedgerVerdictCutoffLabel("~213")).toBe("cutoff, ~213");
+    expect(districtLedgerVerdictCutoffLabel("213")).toBe("cutoff, 213");
     expect(districtLedgerVerdictCapLabel(22)).toBe("22 cap");
     expect(districtLedgerVerdictEarnedAt(["PNW District Glacier Peak Event", "Done Event"])).toBe("earned at Glacier Peak, Done Event");
     expect(districtLedgerVerdictPredictedAt("PNW District Sammamish Event")).toBe("predicted at Sammamish");

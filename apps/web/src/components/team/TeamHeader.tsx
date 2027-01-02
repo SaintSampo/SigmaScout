@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/kit/PageHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ExplainLink } from "../methodology/ExplainLink.js";
 import { Rating } from "@/components/kit/Rating";
 import { districtDisplayName } from "@/lib/districtNames";
 import { formatRatingNumber } from "@/lib/formatRating";
@@ -127,12 +128,20 @@ export function TeamHeader({ artifact, algorithmId, season, teamNumber, official
           <>
             <div className="flex items-end gap-[var(--spacing-sm)]">
               <div className="flex flex-col gap-0.5">
-                <span data-testid="team-rating-basis" className="text-role-label text-[var(--color-text-muted)]">
-                  {artifact.ratingsSeason !== undefined
-                    ? rosterRatingBasis(artifact.ratingsSeason)
-                    : officialMetrics !== undefined
-                      ? "Rating after last official match"
-                      : "Rating at end of season"}
+                <span className="text-role-label text-[var(--color-text-muted)]">
+                  <span data-testid="team-rating-basis">
+                    {artifact.ratingsSeason !== undefined
+                      ? rosterRatingBasis(artifact.ratingsSeason)
+                      : officialMetrics !== undefined
+                        ? "Rating after last official match"
+                        : "Rating at end of season"}
+                  </span>
+                  {artifact.ratingsSeason === undefined && officialMetrics !== undefined && (
+                    <>
+                      {" "}
+                      <ExplainLink card="official-rating">What this means</ExplainLink>
+                    </>
+                  )}
                 </span>
                 <Rating size="hero" value={total.value} sigma={seasonMetrics[SIGMA_METRIC_KEY]?.value} />
               </div>

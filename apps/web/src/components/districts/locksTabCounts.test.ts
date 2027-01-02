@@ -51,9 +51,9 @@ describe("the fallback counts, from the artifact alone", () => {
 });
 
 describe("the printed count", () => {
-  it("reads N of M slots called while the count fits the capacity", () => {
-    expect(locksTabCountText(2, 50)).toBe("2 of 50 slots called");
-    expect(locksTabCountText(50, 50)).toBe("50 of 50 slots called");
+  it("reads N of M places locked while the count fits the capacity", () => {
+    expect(locksTabCountText(2, 50)).toBe("2 of 50 places locked");
+    expect(locksTabCountText(50, 50)).toBe("50 of 50 places locked");
   });
 
   it("reads a bare locked count where the field outgrew its slots, or where no capacity is published", () => {
@@ -65,12 +65,12 @@ describe("the printed count", () => {
 describe("a mounted ledger's report wins over the fallback, for its own artifact only", () => {
   it("prints the reported count for the tier that reported and the fallback for the other", () => {
     const reported = mergeLocksTabReport({}, "district", { districtKey: "2026fnc", locked: 7 });
-    expect(locksTabCounts(ARTIFACT, reported)).toEqual({ district: "7 of 50 slots called", champ: "2 of 15 slots called" });
+    expect(locksTabCounts(ARTIFACT, reported)).toEqual({ district: "7 of 50 places locked", champ: "2 of 15 places locked" });
   });
 
   it("ignores a report computed from another district's artifact", () => {
     const reported = mergeLocksTabReport({}, "district", { districtKey: "2026fim", locked: 161 });
-    expect(locksTabCounts(ARTIFACT, reported)).toEqual({ district: "2 of 50 slots called", champ: "2 of 15 slots called" });
+    expect(locksTabCounts(ARTIFACT, reported)).toEqual({ district: "2 of 50 places locked", champ: "2 of 15 places locked" });
   });
 
   it("a report from a new artifact drops the old artifact's other tier", () => {

@@ -23,7 +23,7 @@ import {
   EPA_COMPARISON_STATBOTICS_PULLED_TESTID,
   epaDifferenceRowTestId,
 } from "../components/methodology/EpaComparisonPage.js";
-import { EPA_DIFFERENCE_ROW_IDS, EPA_DIFFERENCE_ROWS, EPA_SAME_PARAGRAPH } from "../components/methodology/epaComparisonContent.js";
+import { EPA_DIFFERENCE_ROW_IDS, EPA_DIFFERENCE_ROWS, EPA_SAME_ROWS } from "../components/methodology/epaComparisonContent.js";
 import { Route as EpaComparisonRouteImport } from "./methodology.epa-vs-statbotics.js";
 
 const SEASONS = [2022, 2023, 2024, 2025, 2026];
@@ -175,11 +175,11 @@ describe("/methodology/epa-vs-statbotics route", () => {
       }
     });
 
-    it("renders the shared paragraph's text equal to the content module's", async () => {
+    it("renders every shared fact from the content module, each under its topic", async () => {
       mockFetch();
       renderEpaComparisonRoute();
       await screen.findByTestId(EPA_COMPARISON_HEAD_TO_HEAD_TABLE_TESTID);
-      expect(screen.getByTestId(EPA_COMPARISON_SAME_PARAGRAPH_TESTID).textContent).toBe(EPA_SAME_PARAGRAPH);
+      expect(screen.getByTestId(EPA_COMPARISON_SAME_PARAGRAPH_TESTID).textContent).toBe(EPA_SAME_ROWS.map((row) => row.topic + row.fact).join(""));
     });
 
     it("puts the results section first: How much it matters, Same on both sites, Where they differ", async () => {

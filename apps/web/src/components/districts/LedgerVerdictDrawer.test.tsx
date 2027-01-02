@@ -125,7 +125,7 @@ describe("DistrictPointHistogram as an SVG", () => {
 
     const legend = within(plot).getByTestId("district-hist-legend");
     expect(legend.children).toHaveLength(5);
-    expect(legend.textContent).toBe("how often each total came up8 of 10 runs land heremiddlethe linewhere the line lands in 8 of 10 runs");
+    expect(legend.textContent).toBe("how often each total came up8 of 10 runs land heremiddlecutoffwhere the cutoff lands in 8 of 10 runs");
   });
 
   it("anchors the cutoff label at its end, 5 left of the line, within 80 of the right edge", () => {

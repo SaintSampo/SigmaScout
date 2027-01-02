@@ -1,4 +1,4 @@
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   AWARDS_DISTRICT_NOTES,
   AWARDS_DISTRICT_STEPS,
@@ -12,18 +12,23 @@ import { BarChart, Flow } from "./methodologyGraphics.js";
 
 const PARAGRAPH_CLASS = "max-w-[72ch] text-role-body text-[var(--color-text-primary)]";
 
+/** A column of figures sits right, a column of words left. The first column is always words. */
+function isNumberColumn(table: AwardsTable, index: number): boolean {
+  return index > 0 && table.rows.every((row) => /^[\d.,]+$/.test(row[index] ?? ""));
+}
+
 /** A small results table, matching the one in `EpaComparisonPage.tsx`. */
 function AwardsTableBlock({ table }: { table: AwardsTable }) {
   return (
     <div className="min-w-0 touch-pan-xy overflow-x-auto overscroll-x-contain">
-      <table data-slot="table" className="zebra-rows w-auto caption-top text-sm">
+      <Table bare className="zebra-rows w-auto caption-top">
         {table.caption !== undefined && (
           <caption className="pb-1 text-left text-role-label text-[var(--color-text-muted)]">{table.caption}</caption>
         )}
         <TableHeader>
           <TableRow>
-            {table.head.map((cell) => (
-              <TableHead key={cell} className="text-role-label">
+            {table.head.map((cell, index) => (
+              <TableHead key={cell} className={`text-role-label ${isNumberColumn(table, index) ? "" : "text-left!"}`}>
                 {cell}
               </TableHead>
             ))}
@@ -33,14 +38,14 @@ function AwardsTableBlock({ table }: { table: AwardsTable }) {
           {table.rows.map((row) => (
             <TableRow key={`${row[0]} ${row[1]}`}>
               {row.map((cell, index) => (
-                <TableCell key={index} className={index > 0 && /\d/.test(cell) ? "numeric-cell" : "whitespace-normal"}>
+                <TableCell key={index} className={isNumberColumn(table, index) ? "numeric-cell" : "min-w-[8.5rem] whitespace-normal text-left!"}>
                   {cell}
                 </TableCell>
               ))}
             </TableRow>
           ))}
         </TableBody>
-      </table>
+      </Table>
     </div>
   );
 }

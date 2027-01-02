@@ -215,7 +215,7 @@ export function buildColumns(
             {info.getValue()}
           </Link>
           {!isNarrow && info.row.original.region !== undefined && (
-            <span data-testid="teams-cell-region" className="shrink-0 text-[13px] text-[var(--color-text-muted)]">
+            <span data-testid="teams-cell-region" className="shrink-0 text-role-small text-[var(--color-text-muted)]">
               {info.row.original.region}
             </span>
           )}

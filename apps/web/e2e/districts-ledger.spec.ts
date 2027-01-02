@@ -273,7 +273,7 @@ test.describe("District Locks, 1440x900", () => {
     const range = /(\d+) to (\d+) points/.exec(rewoundStat);
     if (range !== null) {
       expect(Number(range[1]), `the line's range is upside down: "${rewoundStat}"`).toBeLessThanOrEqual(Number(range[2]));
-      expect(rewoundStat, "a predicted line always carries its warning").toContain("This line can move. Only Locked is a guarantee.");
+      expect(rewoundStat, "a predicted cutoff always carries its warning").toContain("The cutoff can move. Only Locked is a guarantee.");
       expect(rewoundStat, "a range prints with no single figure beside it").not.toContain("~");
     }
     // A refused run prints no figure at all, never a figure beside its refusal.
@@ -383,11 +383,13 @@ test.describe("District Locks, 390px", () => {
     await expect(list.getByRole("button", { name: /teams that are out/ })).toBeVisible();
     await assertNoPagePan(page);
 
-    // Each team is a small table of its own: its status, and a row of points for each event.
+    // Each team is one row with its status. A tap opens its points for each event.
     const firstRow = rows.first();
     await expect(firstRow).toHaveAttribute("data-group", "locked");
     await expect(firstRow.locator(".lock-status-chip")).toBeVisible();
-    await expect(list.getByText("Qual", { exact: true })).toBeVisible();
+    await expect(list.getByText("Qual", { exact: true })).toHaveCount(0);
+    await firstRow.getByTestId("ledger-list-toggle").click();
+    await expect(firstRow.getByText("Qual", { exact: true })).toBeVisible();
     await expect(page.getByTestId(TEST_IDS.stats)).toBeVisible();
     await assertNoPagePan(page);
 
