@@ -18,6 +18,17 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { assertSafeToPublish } from "./publishGuard.js";
+import {
+  chainSeasonInputs,
+  chainStart,
+  PresimReuseMismatchError,
+  r2PresimReuseStore,
+  sampledForCheck,
+  sidecarContentHash,
+  type PresimReuseRecord,
+  type PresimReuseStore,
+  type ReusableSidecar,
+} from "./presimReuse.js";
 import { z } from "zod";
 import type {
   AlgorithmModule,
@@ -1131,6 +1142,11 @@ class BoundedUploader {
     });
   }
 
+  /** A sidecar already in R2 from an earlier run: counted in the summary, not uploaded. */
+  reuseSidecar(sidecar: ReusableSidecar): void {
+    this.sidecarRecords.push({ key: sidecar.key, bytes: sidecar.bytes });
+  }
+
   /** A district file: not a `PageKind`, so no ceiling and no size record. */
   publishDistrictFile(key: string, body: string): Promise<void> {
     this.districtSink?.(key, body);
@@ -1422,6 +1438,8 @@ export interface PublishSeasonsOptions {
   readonly includeOffseason?: boolean;
   /** First season with presim sidecars (`--presim-from-season`). */
   readonly preScheduleFromSeason?: number;
+  /** Where the sidecar reuse record is kept (`presimReuse.ts`). Absent, every sidecar is built. The CLI passes the R2 store. */
+  readonly presimReuse?: PresimReuseStore;
   readonly generation?: string;
   readonly computedAt?: string;
   /** For the compare artifact; the CLI loads `RP_CALIBRATION_MEASUREMENT_PATH`. */
@@ -1960,6 +1978,18 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
 
   const sigmaCarryOn = options.sigmaCarry !== false;
   const rpColdPriorOn = options.rpColdPrior !== false;
+
+  // Sidecar reuse: see `presimReuse.ts`.
+  const priorPresim: PresimReuseRecord = (await options.presimReuse?.load()) ?? {};
+  const nextPresim: PresimReuseRecord = {};
+  let presimInputs = chainStart({
+    algorithms: options.algorithms.map((a) => `${a.id}@${a.version}`),
+    includeOffseason,
+    sigmaCarryOn,
+    rpColdPriorOn,
+    scheduleCount: PRESIM_SCHEDULE_COUNT,
+    drawsPerSchedule: PRESIM_DRAWS_PER_SCHEDULE,
+  });
   /**
    * The algorithm the as-of capture follows: the layer priced one (SPR). The wire format describes
    * `SprState`, so a test stand in that borrows the id is skipped.
@@ -2032,7 +2062,16 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
     for (const m of scheduled) {
       if (m.compLevel === "qm") qualMatchCountByEvent.set(m.eventKey, (qualMatchCountByEvent.get(m.eventKey) ?? 0) + 1);
     }
+    presimInputs = chainSeasonInputs(presimInputs, season, { stream, scheduled, eventMeta, registered: registeredTeamsByEvent });
     const presimEnabled = season >= preScheduleFromSeason;
+    const priorSeasonPresim = priorPresim[String(season)];
+    /** The season's sidecars by key when they can be reused, else `undefined` and every one is built. */
+    const reusableSidecars =
+      presimEnabled && options.presimReuse !== undefined && priorSeasonPresim?.inputs === presimInputs
+        ? new Map(priorSeasonPresim.sidecars.map((sidecar) => [sidecar.key, sidecar]))
+        : undefined;
+    const seasonSidecars: ReusableSidecar[] = [];
+    if (reusableSidecars !== undefined) console.log(`publish: presim: season ${season} inputs are unchanged; reusing ${reusableSidecars.size} sidecars already in R2.`);
     if (!presimEnabled) {
       console.log(`publish: presim: season ${season} is below presim-from-season ${preScheduleFromSeason} — no sidecars this season.`);
     }
@@ -2513,7 +2552,7 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
         // Presim sidecars only for RP publishing algorithms. SPR uses the layer's filler; EPA uses its
         // own `predict` and borrows nothing from SPR.
         const sidecarStart = performance.now();
-        const sidecar = presimEnabled && publishesRankingPoints(algorithm.id)
+        const buildSidecar = (): { key: string; body: string } | undefined => presimEnabled && publishesRankingPoints(algorithm.id)
           ? buildPreScheduleSidecarForEvent({
               eventKey: e.event_key,
               season,
@@ -2559,11 +2598,29 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
               },
             })
           : undefined;
-        sidecarMs += performance.now() - sidecarStart;
-        if (sidecar !== undefined) {
-          await publishTimed(() => uploader.publishSidecarThenEvent(sidecar.key, sidecar.body, key, eventBody));
-        } else {
+        if (reusableSidecars !== undefined) {
+          const sidecarKey = preScheduleKey({ eventKey: e.event_key, algorithmId: algorithm.id, version });
+          const reused = reusableSidecars.get(sidecarKey);
+          if (sampledForCheck(sidecarKey, generation, options.presimReuse?.checkOneIn)) {
+            const rebuilt = buildSidecar();
+            if ((rebuilt === undefined) !== (reused === undefined)) throw new PresimReuseMismatchError(sidecarKey, rebuilt === undefined ? "is recorded but this run builds none" : "is built by this run but not recorded");
+            if (rebuilt !== undefined && sidecarContentHash(rebuilt.body) !== reused!.hash) throw new PresimReuseMismatchError(sidecarKey, "was rebuilt as a check and its content differs from the recorded one");
+          }
+          sidecarMs += performance.now() - sidecarStart;
+          if (reused !== undefined) {
+            uploader.reuseSidecar(reused);
+            seasonSidecars.push(reused);
+          }
           await publishTimed(() => uploader.publish("event", key, eventBody));
+        } else {
+          const sidecar = buildSidecar();
+          sidecarMs += performance.now() - sidecarStart;
+          if (sidecar !== undefined) {
+            seasonSidecars.push({ key: sidecar.key, bytes: Buffer.byteLength(sidecar.body, "utf8"), hash: sidecarContentHash(sidecar.body) });
+            await publishTimed(() => uploader.publishSidecarThenEvent(sidecar.key, sidecar.body, key, eventBody));
+          } else {
+            await publishTimed(() => uploader.publish("event", key, eventBody));
+          }
         }
       }
 
@@ -2683,11 +2740,15 @@ async function publishSeasonsWith(db: Corpus, options: PublishSeasonsOptions, up
     const lastFoldedByEvent = new Map<string, string>();
     for (const m of stream) lastFoldedByEvent.set(m.eventKey, m.matchKey);
     finalSeasonLastFoldedByEvent = lastFoldedByEvent;
+    if (presimEnabled) nextPresim[String(season)] = { inputs: presimInputs, sidecars: seasonSidecars };
     finalSeasonNumber = season;
   }
 
   // All puts settle before the manifests point readers at them.
   await timings.timeAsync("uploadDrain", () => uploader.drain());
+
+  // Only now are this run's sidecars all in R2. Seasons this run did not cover keep their record.
+  if (!dryRun && options.presimReuse !== undefined) await options.presimReuse.save({ ...priorPresim, ...nextPresim });
 
   // Manifests and the D1 state seed.
   if (!skipState) {
@@ -2861,7 +2922,8 @@ async function runSeasonsCliMode(
   includeOffseason: boolean,
   preScheduleFromSeason: number | undefined,
   writeBudget: boolean,
-  rosterSeasonsOnly: boolean
+  rosterSeasonsOnly: boolean,
+  reusePresim: boolean
 ): Promise<void> {
   let seasons = parseSeasonsRange(seasonsSpec);
   if (rosterSeasonsOnly) {
@@ -2883,7 +2945,7 @@ async function runSeasonsCliMode(
   const startedAt = new Date();
   let summary: PublishSummary;
   try {
-    summary = await publishSeasons(db, { seasons, algorithms, bucket, concurrency, dryRun, skipState, includeOffseason, preScheduleFromSeason, rpCalibration, loadPriorTeams: fetchPublishedTeams });
+    summary = await publishSeasons(db, { seasons, algorithms, bucket, concurrency, dryRun, skipState, includeOffseason, preScheduleFromSeason, rpCalibration, loadPriorTeams: fetchPublishedTeams, ...(reusePresim && !rosterSeasonsOnly ? { presimReuse: r2PresimReuseStore(bucket) } : {}) });
   } finally {
     db.close();
   }
@@ -2926,6 +2988,7 @@ async function main(): Promise<void> {
       "presim-from-season": { type: "string" },
       "write-budget": { type: "boolean" },
       "roster-seasons-only": { type: "boolean" },
+      "no-presim-reuse": { type: "boolean" },
       "allow-live-event": { type: "boolean" },
       "allow-unpushed": { type: "boolean" },
     },
@@ -2958,7 +3021,8 @@ async function main(): Promise<void> {
       values["include-offseason"] === true,
       preScheduleFromSeason,
       values["write-budget"] === true,
-      values["roster-seasons-only"] === true
+      values["roster-seasons-only"] === true,
+      values["no-presim-reuse"] !== true
     );
   }
 }

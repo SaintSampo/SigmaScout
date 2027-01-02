@@ -138,7 +138,11 @@ overrides are `--allow-live-event` and `--allow-unpushed`. Use them in an emerge
 
 No publish command names its seasons. The lists come from `packages/wire/seasons.ts`.
 
-- **How long.** The publish step takes about 3 hours. Detach long runs from the terminal.
+- **How long.** The first publish after this record was written takes about 3 hours. Later ones
+  are much shorter: a season whose matches and versions did not change keeps the simulation
+  files already in R2 (`packages/harness/presimReuse.ts`). Each run rebuilds 1 in 40 of them as
+  a check and stops if one differs. `--no-presim-reuse` on `publish.ts` builds everything.
+  Detach long runs from the terminal.
 - **Between the publish and the seed** the Worker logs `state-generation-mismatch` and folds
   nothing. That is expected and lasts minutes. If it goes on after the run, run
   `pnpm rebaseline --from seed`.

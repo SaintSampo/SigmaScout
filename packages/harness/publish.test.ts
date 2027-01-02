@@ -98,6 +98,7 @@ vi.mock("./r2Client.js", () => ({
 }));
 import { putObject } from "./r2Client.js";
 import { openTempCorpus, putKeys, puts, seasonEvent, seasonMatch, unplayedMatch, useTempCorpus } from "./publishTestKit.js";
+import { PresimReuseMismatchError, type PresimReuseRecord, type PresimReuseStore } from "./presimReuse.js";
 // A mutable copy of the ceilings, so the ceiling-gate tests can lower one and restore it.
 vi.mock("./publishBudget.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("./publishBudget.js")>();
@@ -2925,6 +2926,69 @@ describe("publishSeasons — pre-event walk-forward state, scheduleless events, 
   });
 
   const findPresimCall = (eventKey: string, algorithmId: string) => puts(`v1/presim/${eventKey}/${algorithmId}@`)[0];
+
+  describe("sidecar reuse", () => {
+    function memoryStore(checkOneIn?: number): PresimReuseStore & { record: PresimReuseRecord | undefined } {
+      const store = {
+        record: undefined as PresimReuseRecord | undefined,
+        load: async () => store.record,
+        save: async (record: PresimReuseRecord) => void (store.record = record),
+        ...(checkOneIn === undefined ? {} : { checkOneIn }),
+      };
+      return store;
+    }
+    const run = (store: PresimReuseStore) => publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, presimReuse: store });
+
+    it("a second publish with unchanged inputs uploads no sidecar, still uploads the event and reports the same sidecar sizes", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      const first = await run(store);
+      expect(puts("v1/presim/")).toHaveLength(1);
+      expect(store.record!["2026"]!.sidecars.map((sidecar) => sidecar.key)).toEqual([puts("v1/presim/")[0]!.key]);
+
+      vi.mocked(putObject).mockClear();
+      const second = await run(store);
+      expect(puts("v1/presim/")).toEqual([]);
+      expect(puts("v1/event/2026lat/")).toHaveLength(1);
+      expect(second.sidecars).toEqual(first.sidecars);
+      expect(store.record!["2026"]!.sidecars).toHaveLength(1);
+    });
+
+    it("builds the sidecars again once a match before them changes", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      await run(store);
+      const before = store.record!["2026"]!;
+      upsertMatch(db, seasonMatch({ matchKey: "2026ear_qm1", eventKey: "2026ear", redScore: 151, blueScore: 90 }));
+
+      vi.mocked(putObject).mockClear();
+      await run(store);
+      expect(puts("v1/presim/")).toHaveLength(1);
+      expect(store.record!["2026"]!.inputs).not.toBe(before.inputs);
+    });
+
+    it("a dry run reuses but does not save the record", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore();
+      await publishSeasons(db, { seasons: [2026], algorithms: [fakeRpAlgorithm], ...RUN, dryRun: true, presimReuse: store });
+      expect(store.record).toBeUndefined();
+    });
+
+    it("fails when a reused sidecar, rebuilt as a check, differs from what was recorded", async () => {
+      seedTwoEventSeason(db);
+      const store = memoryStore(1);
+      await run(store);
+      // Every sidecar is rebuilt as a check and agrees.
+      await expect(run(store)).resolves.toBeDefined();
+
+      const season = store.record!["2026"]!;
+      store.record = { "2026": { inputs: season.inputs, sidecars: season.sidecars.map((sidecar) => ({ ...sidecar, hash: "stale" })) } };
+      await expect(run(store)).rejects.toThrow(PresimReuseMismatchError);
+      // Recorded, but this run would build none.
+      store.record = { "2026": { inputs: season.inputs, sidecars: [] } };
+      await expect(run(store)).rejects.toThrow(PresimReuseMismatchError);
+    });
+  });
 
   it("the later event's sidecar is priced from the PRE-event walk-forward state (the state after the earlier event's last match), never its post-event state — and the cold-start season's first event gets NO sidecar", async () => {
     seedTwoEventSeason(db);

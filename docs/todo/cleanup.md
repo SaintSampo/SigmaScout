@@ -89,8 +89,11 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 ## 3. Backend automation
 
-- [ ] Skip finished seasons whose inputs did not change. Their simulation files are about
-      92% of the 3 hour publish.
+- [x] Skip finished seasons whose inputs did not change. Their simulation files are about
+      92% of the 3 hour publish. `packages/harness/presimReuse.ts`: a chained digest of each
+      season's inputs, a record in R2, and a 1 in 40 rebuild check on every run. Tested on
+      fixtures only. The first real publish builds everything and writes the record; time the
+      second one.
 - [ ] Skip uploads whose content did not change.
 - [ ] Publish to new keys and flip the manifest last, so folding is down for about a minute.
 - [ ] The Worker loads its own seed when it sees a new generation.
