@@ -151,10 +151,16 @@ Starting size: 981 tracked files, 328k lines. Target: about 230k with no behavio
 
 ## 5. Load speed
 
-- [ ] Route level code splitting. Today every page loads one 1.2 MB script. Drop `/kit`.
-- [ ] A small published search index, so search stops loading the 1 MB teams file.
-- [ ] Draw the one rating history chart by hand and remove Recharts.
-- [ ] Preload the Inter latin font.
+- [x] Route level code splitting. Today every page loads one 1.2 MB script. Drop `/kit`.
+      The first script is now 285 kB (91 kB gzipped), down from 1,210 kB (348 kB). Each page
+      loads its own code, and a link starts that load on hover or touch. The deploy check now
+      follows page chunks, and a tab left open across a deploy reloads once.
+- [x] A small published search index, so search stops loading the 1 MB teams file.
+      `v1/search/<year>.json`, written by the season publish. Until the next publish writes
+      it, search falls back to the teams list as before.
+- [x] Draw the one rating history chart by hand and remove Recharts. The chart's code is
+      5 kB, down from 333 kB. Checked in a browser at desktop and phone widths.
+- [x] Preload the Inter latin font.
 
 ## 6. UI
 

@@ -9,7 +9,7 @@ events and predictions the way Statbotics does, with honest uncertainty: ratings
 ## How it fits together
 
 - `apps/web`: React 19 + Vite + Tailwind 4 single page app on Cloudflare Pages. TanStack Router
-  (URL search params hold all shareable state), TanStack Query, Recharts. It only reads
+  (URL search params hold all shareable state), TanStack Query, charts drawn as plain SVG. It only reads
   precomputed JSON from R2 at `data.sigmascout.org`.
 - `apps/worker`: one Cloudflare Worker. A cron every minute plus a TBA webhook fold new match
   results, keep per team state in D1, and rewrite the affected JSON in R2.

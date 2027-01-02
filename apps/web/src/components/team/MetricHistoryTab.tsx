@@ -88,7 +88,7 @@ export function MetricHistoryTab({ artifact, algorithmId, season, loadChart = de
   const [importKey, setImportKey] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- importKey intentionally forces recreation on retry
   const ChartComponent = useMemo(() => lazy(loadChart), [importKey, loadChart]);
-    // Never import `MetricHistoryChart.tsx` statically: it pulls Recharts into the eager bundle.
+    // Loaded on demand: the chart is only drawn once this tab is opened.
   const drawsBand = drawsSigmaBand(rows, algorithmId);
 
   return (

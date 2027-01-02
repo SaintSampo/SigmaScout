@@ -28,15 +28,11 @@ async function readYAxisTickLegibility(page: Page): Promise<TickLegibility[]> {
   await expect(chart).toBeVisible();
 
   return chart.evaluate((el) => {
-    const svg = el.querySelector("svg.recharts-surface");
-    if (svg === null) throw new Error("expected a rendered recharts <svg>");
+    const svg = el.querySelector("svg");
+    if (svg === null) throw new Error("expected a rendered chart <svg>");
     const svgLeft = svg.getBoundingClientRect().left;
 
-    // Recharts renders tick VALUE text in a separate `*-tick-labels` layer
-    // group, a SIBLING of `.recharts-yAxis` (which holds only the axis line
-    // and tick lines) rather than a descendant of it — confirmed by reading
-    // the real rendered markup, not assumed from the source.
-    const ticks = Array.from(el.querySelectorAll(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value"));
+    const ticks = Array.from(el.querySelectorAll("[data-part=\"y-tick\"]"));
     if (ticks.length === 0) throw new Error("expected at least one rendered Y-axis tick label");
 
     return ticks.map((tickEl) => {
