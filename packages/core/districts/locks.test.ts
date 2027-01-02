@@ -1,16 +1,18 @@
 /**
  * `locks.ts`'s behavior contract. `floor(T) = T.pointTotal`,
  * `ceiling(R) = R.pointTotal + R.maxRemaining`. `threatCount(T)` counts every
- * OTHER team `R` with `ceiling(R) >= floor(T)` (the `>=` rule: a tie is
- * settled by a tiebreaker this model does not carry, so a tie must count as
- * a possible loss). `status(T) === "locked"` iff `threatCount(T) < slots`.
+ * OTHER team `R` with `ceiling(R) >= floor(T)` (the `>=` rule: a tie
+ * with no tie break given can go either way, so it must count as a possible
+ * loss). `status(T) === "locked"` iff `threatCount(T) < slots`.
  */
 import { describe, expect, it } from "vitest";
 import {
   awardTakesSlot,
+  compareTieBreak,
   computeLocks,
   computeLocksWithQualifiers,
   cutLinePointsWithQualifiers,
+  districtTieBreak,
   pointsRaceSlots,
   type LockTeamInput,
   type QualifierSets,
@@ -484,7 +486,7 @@ describe("the pooled remaining-points lock", () => {
 
   it("treats a TIE as already ahead, the same way the ceiling test does", () => {
     // Two teams tied on 90 for one slot with nothing left to play anywhere:
-    // neither locks, because the tiebreaker this model does not carry could go
+    // neither locks, because with no tie break given the tie could go
     // either way.
     const teams = [team("a", 90, 0), team("b", 90, 0), team("c", 10, 0)];
     const results = computeLocksWithQualifiers(teams, 1, noQualifiers, 0, { remainingPoints: 0, hasRemainingEvent: new Set<string>() });
@@ -833,5 +835,99 @@ describe("the joint argument, OR-ed into the lock verdict", () => {
     expect(resultFor(joint, "B").status).toBe("prequalified");
     expect(resultFor(joint, "B").lockedBy).toBeNull();
     expect(resultFor(joint, "C")).toEqual(resultFor(computeLocksWithQualifiers(close, 2, qualifiers), "C"));
+  });
+});
+
+describe("ties on points", () => {
+  const events = (elim: number, alliance: number, qual: number) => [{ elim, alliance, qual }];
+
+  it("orders FIRST's first five criteria, and leaves the rest level", () => {
+    const better = districtTieBreak([
+      { qual: 19, alliance: 15, elim: 13 },
+      { qual: 17, alliance: 13, elim: 20 },
+      { qual: 27, alliance: 9, elim: 39 },
+    ]);
+    const worse = districtTieBreak([
+      { qual: 19, alliance: 15, elim: 13 },
+      { qual: 15, alliance: 12, elim: 7 },
+      { qual: 51, alliance: 30, elim: 0 },
+    ]);
+    expect(better).toEqual([72, 39, 37, 15, 63]);
+    expect(compareTieBreak(better, worse)).toBeGreaterThan(0);
+    // Same playoff total, so the best single finish decides.
+    expect(compareTieBreak(districtTieBreak([{ qual: 0, alliance: 0, elim: 20 }]), districtTieBreak([{ qual: 0, alliance: 0, elim: 10 }, { qual: 0, alliance: 0, elim: 10 }]))).toBeGreaterThan(0);
+    expect(compareTieBreak(districtTieBreak(events(5, 5, 5)), districtTieBreak(events(5, 5, 5)))).toBe(0);
+  });
+
+  it("two settled teams level for one slot: the tie break winner locks and the other is out", () => {
+    const teams: LockTeamInput[] = [
+      { teamKey: "a", pointTotal: 90, maxRemaining: 0, tieBreak: districtTieBreak(events(30, 10, 20)) },
+      { teamKey: "b", pointTotal: 90, maxRemaining: 0, tieBreak: districtTieBreak(events(20, 16, 24)) },
+      { teamKey: "c", pointTotal: 10, maxRemaining: 0, tieBreak: districtTieBreak(events(0, 0, 10)) },
+    ];
+    const results = computeLocks(teams, 1);
+    expect(resultFor(results, "a").status).toBe("locked");
+    expect(resultFor(results, "b").status).toBe("eliminated");
+    // The district tier: the loser is next in line for a declined place, so it stays open.
+    const districtTier = computeLocksWithQualifiers(teams, 1, { awardQualified: new Set(), prequalified: new Set() }, 0, undefined, undefined, { tieBreakOut: false });
+    expect(resultFor(districtTier, "a").status).toBe("locked");
+    expect(resultFor(districtTier, "b").status).toBe("contending");
+  });
+
+  it("a pair the five criteria leave level stays a tie", () => {
+    const same = districtTieBreak(events(30, 10, 20));
+    const teams: LockTeamInput[] = [
+      { teamKey: "a", pointTotal: 90, maxRemaining: 0, tieBreak: same },
+      { teamKey: "b", pointTotal: 90, maxRemaining: 0, tieBreak: same },
+    ];
+    const results = computeLocks(teams, 1);
+    expect(resultFor(results, "a").status).toBe("contending");
+    expect(resultFor(results, "b").status).toBe("contending");
+  });
+
+  it("a rival that can still score, or has no tie break, still ties against both sides", () => {
+    const strong = districtTieBreak(events(30, 10, 20));
+    const open = computeLocks([{ teamKey: "a", pointTotal: 90, maxRemaining: 0, tieBreak: strong }, { teamKey: "b", pointTotal: 80, maxRemaining: 10, tieBreak: districtTieBreak(events(0, 0, 0)) }], 1);
+    expect(resultFor(open, "a").status).toBe("contending");
+    expect(resultFor(open, "b").status).toBe("contending");
+    const bare = computeLocks([{ teamKey: "a", pointTotal: 90, maxRemaining: 0, tieBreak: strong }, team("b", 90, 0)], 1);
+    expect(resultFor(bare, "a").status).toBe("contending");
+    expect(resultFor(bare, "b").status).toBe("contending");
+  });
+
+  it("matches the plain definition on random districts", () => {
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    for (let round = 0; round < 300; round++) {
+      const teams: LockTeamInput[] = Array.from({ length: 2 + next(9) }, (_, index) => {
+        const maxRemaining = next(3) === 0 ? next(4) : 0;
+        const tieBreak = next(4) === 0 ? undefined : [next(3), next(2)];
+        return { teamKey: `t${String(index)}`, pointTotal: 5 + next(4), maxRemaining, ...(tieBreak === undefined ? {} : { tieBreak }) };
+      });
+      const slots = 1 + next(4);
+      const settled = (t: LockTeamInput) => t.maxRemaining === 0 && t.tieBreak !== undefined;
+      // Whether `rival` can finish level with or ahead of `self` when `self` ends on `points`.
+      const canMatch = (rival: LockTeamInput, self: LockTeamInput, points: number): boolean => {
+        const ceiling = rival.pointTotal + rival.maxRemaining;
+        if (ceiling !== points) return ceiling > points;
+        return !(settled(rival) && settled(self) && compareTieBreak(self.tieBreak!, rival.tieBreak!) > 0);
+      };
+      const results = computeLocks(teams, slots);
+      for (const self of teams) {
+        const others = teams.filter((t) => t !== self);
+        const threats = others.filter((rival) => canMatch(rival, self, self.pointTotal)).length;
+        // A rival is surely ahead when `self`, at its ceiling, cannot match it.
+        const ahead = others.filter((rival) => {
+          const ceiling = self.pointTotal + self.maxRemaining;
+          if (rival.pointTotal !== ceiling) return rival.pointTotal > ceiling;
+          return settled(rival) && settled(self) && compareTieBreak(rival.tieBreak!, self.tieBreak!) > 0;
+        }).length;
+        const expected = threats < slots ? "locked" : ahead >= slots ? "eliminated" : "contending";
+        expect(resultFor(results, self.teamKey).status, JSON.stringify({ teams, slots, self: self.teamKey })).toBe(expected);
+      }
+    }
   });
 });

@@ -17,7 +17,7 @@
  * `scripts/champFieldStagedWalk.test.ts` walks all of this through both entry points.
  */
 import { z } from "zod";
-import { computeLocksWithQualifiers, cutLinePointsWithQualifiers, type LockResult, type LockTeamInput, type QualifierSets } from "../core/districts/locks.js";
+import { computeLocksWithQualifiers, cutLinePointsWithQualifiers, districtTieBreak, type LockResult, type LockTeamInput, type QualifierSets } from "../core/districts/locks.js";
 import { maxEventPoints, type DistrictTier } from "../core/districts/pointModel.js";
 import { prequalifiedTeams } from "../core/districts/prequalified.js";
 import { ALL_CATEGORIES_OPEN, reservedImpactSlots, type DistrictCategoryFinality, type ReservedSlotEvent } from "../core/districts/reservedSlots.js";
@@ -538,18 +538,23 @@ export function recomputeDistrictVerdicts(artifact: DistrictArtifact, options: R
 
   // Pass 1: districtLock, on the district tier total. Points in still open categories are
   // left out of the floor because their whole ceiling is in `maxRemaining`.
-  const districtLockInputs: LockTeamInput[] = teams.map((team) => ({
-    teamKey: team.teamKey,
-    pointTotal: districtTierPointTotal(team) - openByTeam.get(team.teamKey)!.district.earned,
-    maxRemaining: maxRemainingDistrictByTeam.get(team.teamKey)!,
-  }));
+  // A tie break is given only where the floor is the posted total, so it describes the same points.
+  const districtLockInputs: LockTeamInput[] = teams.map((team) => {
+    const earnedOpen = openByTeam.get(team.teamKey)!.district.earned;
+    return {
+      teamKey: team.teamKey,
+      pointTotal: districtTierPointTotal(team) - earnedOpen,
+      maxRemaining: maxRemainingDistrictByTeam.get(team.teamKey)!,
+      ...(earnedOpen === 0 ? { tieBreak: districtTieBreak(team.eventPoints.filter((row) => row.tier === "district")) } : {}),
+    };
+  });
   const districtQualifiers: QualifierSets = { awardQualified: awardQualified.district, prequalified: new Set() };
 
   const reservedSlots = reservedDistrictSlots(teams, season);
   // Second proof of "locked": points are conserved inside an event, so the district's total
   // remaining points are far less than the sum of every rival's ceiling.
   const pooled = pooledDistrictPoints(teams, stateByEvent, season);
-  const districtLocks = computeLocksWithQualifiers(districtLockInputs, artifact.dcmpSlots, districtQualifiers, reservedSlots, pooled);
+  const districtLocks = computeLocksWithQualifiers(districtLockInputs, artifact.dcmpSlots, districtQualifiers, reservedSlots, pooled, undefined, { tieBreakOut: false });
   const districtLockByTeam = new Map(districtLocks.map((result) => [result.teamKey, result] as const));
 
   // Pass 2: maxRemainingChamp adds open championship categories, or else one hypothetical DCMP
@@ -572,7 +577,13 @@ export function recomputeDistrictVerdicts(artifact: DistrictArtifact, options: R
   // Champ floor: all tier total less points in categories still open at either tier.
   const champLockInputs: LockTeamInput[] = teams.map((team) => {
     const open = openByTeam.get(team.teamKey)!;
-    return { teamKey: team.teamKey, pointTotal: team.pointTotal - open.district.earned - open.dcmp.earned, maxRemaining: maxRemainingChampByTeam.get(team.teamKey)! };
+    const earnedOpen = open.district.earned + open.dcmp.earned;
+    return {
+      teamKey: team.teamKey,
+      pointTotal: team.pointTotal - earnedOpen,
+      maxRemaining: maxRemainingChampByTeam.get(team.teamKey)!,
+      ...(earnedOpen === 0 ? { tieBreak: districtTieBreak(team.eventPoints) } : {}),
+    };
   });
   const champQualifiers: QualifierSets = { awardQualified: awardQualified.dcmp, prequalified: prequalifiedTeams(season) };
   const champReservedSlots = artifact.cmpSlots === null ? 0 : reservedChampSlotsAtNow(teams, season, artifact.districtKey, artifact.cmpSlots, nowYear, artifact.dcmpSlots);

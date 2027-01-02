@@ -3,9 +3,16 @@
  *
  * Ceiling test: floor(T) = T.pointTotal, ceiling(R) = R.pointTotal +
  * R.maxRemaining. T is locked when fewer than `slots` other teams have
- * ceiling >= floor(T). `>=` because a tie goes to a tiebreaker this model does
- * not carry. Elimination is the mirror: at least `slots` floors above
- * ceiling(T). Sorted arrays make the whole district O(n log n).
+ * ceiling >= floor(T). `>=` because a tie can go either way. Elimination is
+ * the mirror: at least `slots` floors above ceiling(T). Sorted arrays make the
+ * whole district O(n log n).
+ *
+ * Ties: FIRST sorts teams level on points by nine criteria (game manual,
+ * "District team sort criteria"). `districtTieBreak` carries the first five,
+ * which need only the per event points. Two teams level on points are ordered
+ * by it only when both have nothing left to earn, so neither side can change.
+ * The last four criteria need match scores and a random draw; a pair the first
+ * five leave level stays a tie.
  *
  * Reserved slots: each district event whose slot-consuming award is not posted
  * holds one slot back from the "locked" test. "eliminated" and the cut line use
@@ -43,6 +50,70 @@ export interface LockTeamInput {
   readonly teamKey: string;
   readonly pointTotal: number;
   readonly maxRemaining: number;
+  /**
+   * `districtTieBreak` of the team's counted events. Give it only for a team
+   * whose `pointTotal` is exactly its posted points. It is read only when
+   * `maxRemaining` is 0.
+   */
+  readonly tieBreak?: readonly number[];
+}
+
+/** One counted event's points, as TBA posts them (a championship's already tripled). */
+export interface TieBreakEventPoints {
+  readonly qual: number;
+  readonly alliance: number;
+  readonly elim: number;
+}
+
+/**
+ * FIRST's first five sort criteria for teams level on points, highest first:
+ * total playoff points, best playoff finish at one event, total alliance
+ * selection points, best alliance selection at one event, total qualification
+ * points. Compare two with `compareTieBreak`.
+ */
+export function districtTieBreak(events: readonly TieBreakEventPoints[]): readonly number[] {
+  let elimTotal = 0;
+  let elimBest = 0;
+  let allianceTotal = 0;
+  let allianceBest = 0;
+  let qualTotal = 0;
+  for (const event of events) {
+    elimTotal += event.elim;
+    elimBest = Math.max(elimBest, event.elim);
+    allianceTotal += event.alliance;
+    allianceBest = Math.max(allianceBest, event.alliance);
+    qualTotal += event.qual;
+  }
+  return [elimTotal, elimBest, allianceTotal, allianceBest, qualTotal];
+}
+
+/** Positive when `a` sorts ahead of `b`, 0 when the five criteria leave them level. */
+export function compareTieBreak(a: readonly number[], b: readonly number[]): number {
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/**
+ * A fraction below one half for each settled team, larger for the team that
+ * wins its tie. Added to whole number points, it orders settled teams level on
+ * points and leaves every other comparison as it was. Teams the criteria leave
+ * level share a fraction, so they still tie. Empty when any total is not a
+ * whole number, since the fraction would then reorder unequal totals.
+ */
+function tieFractions(teams: readonly LockTeamInput[]): ReadonlyMap<string, number> {
+  const fractions = new Map<string, number>();
+  const settled = teams.filter((team) => team.tieBreak !== undefined && team.maxRemaining === 0);
+  if (settled.length === 0 || teams.some((team) => !Number.isInteger(team.pointTotal) || !Number.isInteger(team.maxRemaining))) return fractions;
+  const ordered = [...settled].sort((a, b) => compareTieBreak(a.tieBreak!, b.tieBreak!));
+  let step = 0;
+  for (let index = 0; index < ordered.length; index++) {
+    if (index > 0 && compareTieBreak(ordered[index]!.tieBreak!, ordered[index - 1]!.tieBreak!) !== 0) step += 1;
+    fractions.set(ordered[index]!.teamKey, step / (2 * ordered.length));
+  }
+  return fractions;
 }
 
 /**
@@ -67,6 +138,16 @@ export interface LockResult {
    * `"prequalified"`.
    */
   readonly lockedBy: LockedBy | null;
+}
+
+/**
+ * `tieBreakOut: false` lets the tie break prove "locked" but never
+ * "eliminated". The district tier uses it: a team out only on the tie break is
+ * first in line when a team ahead declines, and the Championship tier reads
+ * "eliminated" here as "cannot play the district championship".
+ */
+export interface LockOptions {
+  readonly tieBreakOut?: boolean;
 }
 
 export type LockedBy = "ceiling" | "pooled" | "both" | "joint" | "ceiling+joint" | "pooled+joint" | "ceiling+pooled+joint";
@@ -195,26 +276,33 @@ function computeLocksSplit(
   lockSlots: number,
   eliminationSlots: number,
   pooled?: PooledRemainingPoints,
-  jointLocked?: ReadonlySet<string>
+  jointLocked?: ReadonlySet<string>,
+  options: LockOptions = {}
 ): LockResult[] {
   const n = teams.length;
-  const ceilings = teams.map((t) => t.pointTotal + t.maxRemaining);
-  const floors = teams.map((t) => t.pointTotal);
+  // A settled team's floor and ceiling carry its tie fraction. An unsettled
+  // team gets none on its floor and one half on its ceiling, so a tie with it
+  // still counts against both sides.
+  const fractions = tieFractions(teams);
+  const ceilings = teams.map((t) => t.pointTotal + t.maxRemaining + (fractions.get(t.teamKey) ?? (fractions.size > 0 ? 0.5 : 0)));
+  const floors = teams.map((t) => t.pointTotal + (fractions.get(t.teamKey) ?? 0));
   const sortedCeilings = [...ceilings].sort((a, b) => a - b);
   const sortedFloors = [...floors].sort((a, b) => a - b);
-  const isPooledLocked = pooled === undefined ? undefined : pooledLockTest(teams, lockSlots, pooled, sortedFloors);
+  // The pooled test keeps plain points: every tie counts as ahead there.
+  const plainFloors = teams.map((t) => t.pointTotal).sort((a, b) => a - b);
+  const isPooledLocked = pooled === undefined ? undefined : pooledLockTest(teams, lockSlots, pooled, plainFloors);
 
   return teams.map((team, index) => {
     const floorT = floors[index]!;
     const ceilingT = ceilings[index]!;
 
     const threatCount = n - lowerBound(sortedCeilings, floorT) - 1;
-    const eliminationCount = n - upperBound(sortedFloors, ceilingT);
+    const eliminationCount = options.tieBreakOut === false ? n - upperBound(plainFloors, team.pointTotal + team.maxRemaining) : n - upperBound(sortedFloors, ceilingT);
 
     // A pooled lock implies aheadCount < lockSlots and eliminationCount <= aheadCount,
     // so "locked" and "eliminated" stay mutually exclusive.
     const lockedByCeiling = threatCount < lockSlots;
-    const lockedByPooled = isPooledLocked !== undefined && isPooledLocked(floorT);
+    const lockedByPooled = isPooledLocked !== undefined && isPooledLocked(team.pointTotal);
     const lockedByJoint = jointLocked !== undefined && jointLocked.has(team.teamKey);
 
     let status: LockStatus;
@@ -318,7 +406,8 @@ export function computeLocksWithQualifiers(
   qualifiers: QualifierSets,
   reservedSlots = 0,
   pooled?: PooledRemainingPoints,
-  jointLocked?: ReadonlySet<string>
+  jointLocked?: ReadonlySet<string>,
+  options: LockOptions = {}
 ): LockResult[] {
   const qualifiedResult = (teamKey: string, status: "lockedAward" | "prequalified"): LockResult => ({
     teamKey,
@@ -337,7 +426,7 @@ export function computeLocksWithQualifiers(
   }
 
   const { pool, pointsSlots, lockSlots } = qualifierPool(teams, slots, qualifiers, reservedSlots);
-  const poolByTeam = new Map(computeLocksSplit(pool, lockSlots, pointsSlots, pooled, jointLocked).map((r) => [r.teamKey, r] as const));
+  const poolByTeam = new Map(computeLocksSplit(pool, lockSlots, pointsSlots, pooled, jointLocked, options).map((r) => [r.teamKey, r] as const));
 
   return teams.map((t) => {
     if (qualifiers.prequalified.has(t.teamKey)) return qualifiedResult(t.teamKey, "prequalified");

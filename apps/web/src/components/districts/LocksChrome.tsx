@@ -153,7 +153,7 @@ export function openGroupNote(teams: readonly { readonly group: TeamGroup; reado
   if (open.length < 2 || teams.some((team) => team.hasOpenCategory)) return undefined;
   const totals = new Set(open.map((team) => Math.round(team.projection)));
   if (totals.size !== 1) return undefined;
-  return `tied on ${String([...totals][0])} points, FIRST's tiebreakers decide`;
+  return `tied on ${String([...totals][0])} points at the cutoff`;
 }
 
 /** Find a team, and choose which of the three groups to show. A phone drops the counts from the pills: the line under them carries the same numbers, and four counted pills do not fit. */

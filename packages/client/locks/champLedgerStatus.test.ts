@@ -81,18 +81,18 @@ describe("computeChampLedgerStatuses — the finished 2026 PNW district", () => 
     expect(FIXTURE.cmpSlots).toBe(21);
   });
 
-  it("reproduces the artifact's own champLock census exactly", () => {
+  it("counts every team once, with the tie at 182 settled", () => {
     expect(FINISHED.status.verdictCensus).toEqual<Record<LockStatus, number>>({
-      locked: 12,
+      locked: 13,
       lockedAward: 8,
-      contending: 2,
-      eliminated: 104,
+      contending: 0,
+      eliminated: 105,
       prequalified: 0,
       unknown: 0,
     });
   });
 
-  it("disagrees with no single team's published champLock verdict", () => {
+  it("disagrees with the fixture's stored champLock verdict only for the two teams level on 182, which the fixture left open", () => {
     const disagreements: string[] = [];
     for (const team of FIXTURE.teams) {
       const recomputed = FINISHED.status.byTeam.get(team.teamKey);
@@ -100,7 +100,7 @@ describe("computeChampLedgerStatuses — the finished 2026 PNW district", () => 
         disagreements.push(`${team.teamKey}: published ${team.champLock.status}, recomputed ${recomputed?.verdict ?? "missing"}`);
       }
     }
-    expect(disagreements).toEqual([]);
+    expect(disagreements.sort()).toEqual(["frc3674: published contending, recomputed eliminated", "frc9450: published contending, recomputed locked"]);
   });
 
   it("names the three DCMP winning-alliance teams as winner and the five judged ones as award", () => {
@@ -112,12 +112,12 @@ describe("computeChampLedgerStatuses — the finished 2026 PNW district", () => 
   });
 
   it("merges locked and lockedAward into the one Locked chip", () => {
-    expect(FINISHED.status.counts.locked).toBe(20);
+    expect(FINISHED.status.counts.locked).toBe(21);
     expect(FINISHED.status.counts.locked).not.toBe(FIXTURE.insights.champLockedCount);
     expect(FIXTURE.insights.champLockedCount).toBe(12);
-    expect(FINISHED.status.counts.lockedOut).toBe(104);
+    expect(FINISHED.status.counts.lockedOut).toBe(105);
     expect(FINISHED.status.counts.prequalified).toBe(0);
-    expect(FINISHED.status.counts.inRange + FINISHED.status.counts.outOfRange).toBe(2);
+    expect(FINISHED.status.counts.inRange + FINISHED.status.counts.outOfRange).toBe(0);
   });
 
   it("reproduces the artifact's own cmpCutLinePoints on the floors, which is the only thing floorCutLine is kept for", () => {
@@ -128,18 +128,13 @@ describe("computeChampLedgerStatuses — the finished 2026 PNW district", () => 
     expect(FINISHED.status.floorCutLine).toBe(FIXTURE.insights.cmpCutLinePoints);
   });
 
-  it("splits the two teams tied at 182 by rank, not by the friendlier side of the line", () => {
-    const inRange = FINISHED.status.byTeam.get("frc3674")!;
-    const outOfRange = FINISHED.status.byTeam.get("frc9450")!;
-    expect(inRange.status).toBe("inRange");
-    expect(inRange.poolRank).toBe(13);
-    expect(outOfRange.status).toBe("outOfRange");
-    expect(outOfRange.poolRank).toBe(14);
-    // Both teams sit EXACTLY on the line, which is why a `>=` rule would put
-    // 22 teams into 21 slots.
+  it("settles the two teams level on 182 for the last place by FIRST's tie break", () => {
     const pointsOf = (key: string): number => FIXTURE.teams.find((t) => t.teamKey === key)!.pointTotal;
     expect(pointsOf("frc3674")).toBe(182);
     expect(pointsOf("frc9450")).toBe(182);
+    // 9450 has 72 playoff points to 20, the first criterion. TBA ranks it 17th and 3674 18th.
+    expect(FINISHED.status.byTeam.get("frc9450")!.status).toBe("locked");
+    expect(FINISHED.status.byTeam.get("frc3674")!.status).toBe("lockedOut");
   });
 
   it("reserves nothing and narrows 21 slots to 13 over a 118 team pool", () => {

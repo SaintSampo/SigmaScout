@@ -26,6 +26,7 @@
  */
 import {
   computeLocksWithQualifiers,
+  districtTieBreak,
   cutLinePointsWithQualifiers,
   type LockResult,
   type LockStatus,
@@ -248,7 +249,10 @@ export function computeDistrictLedgerStatuses(options: ComputeDistrictLedgerStat
       if (inFloor > 0) playoffPointsInFloors.set(row.eventKey, (playoffPointsInFloors.get(row.eventKey) ?? 0) + inFloor);
     }
 
-    lockInputs.push({ teamKey: team.teamKey, pointTotal: floor, maxRemaining: openCeiling });
+    // A floor that is exactly the posted district total can be ordered by FIRST's tie break.
+    const districtRows = source.eventPoints.filter((row) => row.tier === "district");
+    const posted = source.pointTotal - source.eventPoints.reduce((sum, row) => sum + (row.tier === "district" ? 0 : row.total), 0);
+    lockInputs.push({ teamKey: team.teamKey, pointTotal: floor, maxRemaining: openCeiling, ...(floor === posted ? { tieBreak: districtTieBreak(districtRows) } : {}) });
     // `maxRemaining: 0` yields the slot-th highest projection.
     projectionInputs.push({ teamKey: team.teamKey, pointTotal: team.projection, maxRemaining: 0 });
     // The pooled lock reads the same finalities as the floor and ceiling. A team
@@ -280,7 +284,7 @@ export function computeDistrictLedgerStatuses(options: ComputeDistrictLedgerStat
   // argument removes playoff points already counted in floors.
   const pooled = pooledLockInputs(pooledEntries, playoffPointsInFloors);
 
-  const verdicts = computeLocksWithQualifiers(lockInputs, artifact.dcmpSlots, qualifiers, reservedSlots, pooled);
+  const verdicts = computeLocksWithQualifiers(lockInputs, artifact.dcmpSlots, qualifiers, reservedSlots, pooled, undefined, { tieBreakOut: false });
   const projectionCutLine = cutLinePointsWithQualifiers(projectionInputs, artifact.dcmpSlots, qualifiers);
   const projectionByTeam = new Map(projectionInputs.map((input) => [input.teamKey, input.pointTotal] as const));
 
@@ -304,7 +308,7 @@ export function computeDistrictLedgerStatuses(options: ComputeDistrictLedgerStat
     } else if (verdict.status === "unknown" || projectionCutLine === null) {
       status = "capacityUnknown";
     } else {
-      // `>=`: a tie is settled by a tiebreaker this model lacks, so report the friendlier side.
+      // `>=`: predicted totals carry no tie break, so report the friendlier side.
       const projection = projectionByTeam.get(verdict.teamKey) ?? 0;
       status = projection >= projectionCutLine ? "inRange" : "outOfRange";
     }

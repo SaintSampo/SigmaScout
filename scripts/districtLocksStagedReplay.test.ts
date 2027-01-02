@@ -591,7 +591,7 @@ describe("the staged replay: every district tier event of the fixture, with its 
     const tab = walks.flatMap((walk) => takeBacks(walk.steps, (step) => step.districtTab, districtTabHeld));
 
     // The three totals: published district, published champ, District Locks tab.
-    expect({ district: district.length, champ: champ.length, tab: tab.length }).toEqual({ district: 32, champ: 9, tab: 32 });
+    expect({ district: district.length, champ: champ.length, tab: tab.length }).toEqual({ district: 34, champ: 11, tab: 34 });
 
     // With the rule off a floor that counted a stale number falls when the real one lands. Pinned as the run
     // shows. No bracket is handed here, so the credit makes no difference.
@@ -607,8 +607,8 @@ describe("the staged replay: every district tier event of the fixture, with its 
       const seenAt = lossSteps(losses);
       return [TEN_TICK_LABELS[2], TEN_TICK_LABELS[4], TEN_TICK_LABELS[6]].map((label) => seenAt.filter((step) => step === label).length);
     };
-    expect(perGap(district)).toEqual([2, 24, 6]);
-    expect(perGap(tab)).toEqual([2, 24, 6]);
+    expect(perGap(district)).toEqual([2, 24, 8]);
+    expect(perGap(tab)).toEqual([2, 24, 8]);
     for (const count of perGap([...district, ...champ])) expect(count).toBeGreaterThan(0);
 
     // The state's own reading: every qualification match played closes Qualification at once.
@@ -762,7 +762,7 @@ describe("the staged replay: a later layer of points landing before the layer be
     const off = { N1: countsOf(walks.N1), N3: countsOf(walks.N3), N4: countsOf(walks.N4) };
     expect(off).toEqual({
       N1: { district: 4, champ: 2, tab: 4, champTab: 2 },
-      N3: { district: 1, champ: 1, tab: 1, champTab: 1 },
+      N3: { district: 1, champ: 0, tab: 1, champTab: 0 },
       N4: { district: 4, champ: 2, tab: 4, champTab: 2 },
     });
     // Pinned as the run shows. No bracket is handed, so the credit makes no difference.
@@ -1217,13 +1217,13 @@ describe("the staged replay: the field conditioned walks of every district tier 
     // Pinned as the run shows. With the rule off, the secured minimum still holds the floor of a Playoffs
     // category that reads final with nothing posted, so fewer are taken back with the credit on.
     expect(credit.map(totalsOf)).toEqual([
-      { district: 32, champ: 9, tab: 26 },
-      { district: 34, champ: 16, tab: 24 },
+      { district: 34, champ: 11, tab: 26 },
+      { district: 33, champ: 13, tab: 24 },
     ]);
     // Credit off.
     expect(creditOff.map(totalsOf)).toEqual([
-      { district: 32, champ: 9, tab: 32 },
-      { district: 34, champ: 16, tab: 34 },
+      { district: 34, champ: 11, tab: 34 },
+      { district: 33, champ: 13, tab: 33 },
     ]);
     // Pinned as the run shows. More floors fall in case B with the credit: floors already hold the secured
     // playoff points, which no longer hide a too high stale qualification number.
@@ -1268,7 +1268,7 @@ describe("the staged replay: the field conditioned walks of every district tier 
     for (const entry of Object.values(record)) expect(entry.lockedOnlyWithoutTheCredit).toEqual([]);
     // Ticks shown Locked only with the credit. Pinned as the run shows.
     expect(record).toEqual({
-      "A, the points lag by minutes": { ticks: 128, districtTabGained: 99, champTabGained: 19, lockedOnlyWithoutTheCredit: [] },
+      "A, the points lag by minutes": { ticks: 128, districtTabGained: 98, champTabGained: 19, lockedOnlyWithoutTheCredit: [] },
       "B, the points arrive only when the event ends": { ticks: 112, districtTabGained: 97, champTabGained: 22, lockedOnlyWithoutTheCredit: [] },
     });
   });
@@ -1419,15 +1419,15 @@ describe("the staged replay: the field conditioned walks of the real 2026pncmp, 
         ticks: 17,
         champTabGained: 17,
         lockedOnlyWithoutTheCredit: [],
-        lockedPerTick: [0, 0, 0, 0, 0, 2, 2, 4, 7, 8, 10, 12, 12, 12, 12, 12, 20],
-        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 2, 2, 2, 3, 3, 6, 10, 12, 12, 12, 12, 20],
+        lockedPerTick: [0, 0, 0, 0, 0, 2, 2, 4, 7, 8, 10, 12, 12, 12, 12, 12, 21],
+        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 2, 2, 2, 3, 3, 6, 10, 12, 12, 12, 12, 21],
       },
       "B, the points arrive only when the event ends": {
         ticks: 15,
         champTabGained: 0,
         lockedOnlyWithoutTheCredit: [],
-        lockedPerTick: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 20],
-        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 20],
+        lockedPerTick: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 21],
+        lockedPerTickWithoutTheCredit: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 12, 12, 21],
       },
     });
   });

@@ -41,7 +41,7 @@ export const MEASURED_TENET_B_VIOLATIONS = 0;
 export const MEASURED_RESERVED_SLOTS_TOTAL = 26_604;
 export const MEASURED_POSITIONS_WITH_RESERVED_SLOTS = 3_804;
 /** Pinned as floors so a pooled argument that silently stops firing fails. */
-export const MEASURED_LOCKED_BY_POOLED_ONLY = 6_457;
+export const MEASURED_LOCKED_BY_POOLED_ONLY = 6_270;
 export const MEASURED_POSITIONS_WITH_POOLED_ONLY_LOCK = 1_066;
 
 /**

@@ -49,7 +49,7 @@ describe("openGroupNote", () => {
 
   it("names a tie on the cutoff once every total is final", () => {
     // Pacific Northwest 2026: 20 locked, one place left, two teams level on 182.
-    expect(openGroupNote([team("locked", 230), team("open", 182), team("open", 182), team("out", 90)])).toBe("tied on 182 points, FIRST's tiebreakers decide");
+    expect(openGroupNote([team("locked", 230), team("open", 182), team("open", 182), team("out", 90)])).toBe("tied on 182 points at the cutoff");
   });
 
   it("says nothing while any team can still earn points, or when the open teams are not level", () => {

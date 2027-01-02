@@ -2135,8 +2135,8 @@ describe("GROUP D, the micro step live walks: a championship walked live one fac
         noRow: { credit: noRow.walkShownLocked, creditOff: noRowOff.walkShownLocked },
         registered: { credit: registered.walkShownLocked, creditOff: registeredOff.walkShownLocked },
       }).toEqual({
-        noRow: { credit: 16_583, creditOff: 15_266 },
-        registered: { credit: 27_353, creditOff: 26_036 },
+        noRow: { credit: 16_587, creditOff: 15_270 },
+        registered: { credit: 27_357, creditOff: 26_040 },
       });
     },
     TEST_TIMEOUT_MS

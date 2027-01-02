@@ -80,6 +80,7 @@
  */
 import {
   computeLocksWithQualifiers,
+  districtTieBreak,
   cutLinePointsWithQualifiers,
   pointsRaceSlots,
   type LockResult,
@@ -455,7 +456,8 @@ export function computeChampLedgerStatuses(options: ComputeChampLedgerStatusesOp
       }
     }
 
-    lockInputs.push({ teamKey: team.teamKey, pointTotal: floor, maxRemaining: openCeiling });
+    // A floor that is exactly the posted total can be ordered by FIRST's tie break.
+    lockInputs.push({ teamKey: team.teamKey, pointTotal: floor, maxRemaining: openCeiling, ...(floor === source.pointTotal ? { tieBreak: districtTieBreak(source.eventPoints) } : {}) });
     jointExtraByTeam.set(team.teamKey, openCeiling - jointModeled);
 
     // The artifact's curated prequalification.

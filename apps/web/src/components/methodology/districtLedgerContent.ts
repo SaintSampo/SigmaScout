@@ -175,6 +175,7 @@ export const STATUS_STRIP_LABEL = "A district sorted by points, best first. The 
 export const STATUS_NOTES: readonly string[] = [
   `Only ${DISTRICT_LEDGER_STATUS_LABELS.locked} is a guarantee. ${DISTRICT_LEDGER_STATUS_LABELS.lockedOut} means out on points: teams ahead can still decline. No prediction ever moves either status.`,
   "A place an award can still claim is held back until that award is posted, so a team is never Locked on it.",
+  "FIRST tiebreakers split teams level on points once none can earn more.",
 ];
 
 // ---------------------------------------------------------------------------

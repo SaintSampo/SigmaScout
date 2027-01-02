@@ -1156,7 +1156,7 @@ describe("the staged live walk: the real 2026 FIM, NE, ONT, TX and CA championsh
       }
       console.log(`[staged walk group 4] the District Locks tab, teams that end Declined: ${JSON.stringify(counts)}`);
       // Counts, pinned.
-      expect(counts).toEqual({ "2026fim": 0, "2026ne": 8, "2026ont": 9, "2026fit": 5, "2026ca": 4 });
+      expect(counts).toEqual({ "2026fim": 0, "2026ne": 8, "2026ont": 10, "2026fit": 5, "2026ca": 4 });
     },
     WALK_TIMEOUT_MS
   );
@@ -1172,11 +1172,11 @@ describe("the staged live walk: the real 2026 FIM, NE, ONT, TX and CA championsh
       console.log(`[staged walk group 4] field rule off, the District Locks tab: ${JSON.stringify(measured)}`);
       // Pinned. With the rule off, teams of an event not yet posted read Declined or Locked out.
       expect(measured).toEqual({
-        "2026fim": { lockedThenLost: 119, lockedDeclinedLocked: 119 },
+        "2026fim": { lockedThenLost: 120, lockedDeclinedLocked: 120 },
         "2026ne": { lockedThenLost: 50, lockedDeclinedLocked: 46 },
-        "2026ont": { lockedThenLost: 49, lockedDeclinedLocked: 44 },
-        "2026fit": { lockedThenLost: 41, lockedDeclinedLocked: 40 },
-        "2026ca": { lockedThenLost: 55, lockedDeclinedLocked: 55 },
+        "2026ont": { lockedThenLost: 50, lockedDeclinedLocked: 45 },
+        "2026fit": { lockedThenLost: 42, lockedDeclinedLocked: 41 },
+        "2026ca": { lockedThenLost: 56, lockedDeclinedLocked: 56 },
       });
     },
     WALK_TIMEOUT_MS
@@ -1265,7 +1265,7 @@ describe("the points arriving only as each event ends: the real 2026 FIM, NE, ON
       console.log(`[staged walk group 5] field rule off, per start (0, 1, 2, ... keys final): ${JSON.stringify(measured)}`);
       // Pinned, one number per start. With the rule off every district takes Locked back from every start.
       expect(measured).toEqual({
-        "2026fim": { lockedAtStart: [0, 70, 50, 22], notHeldAtTheEnd: [0, 17, 6, 0], lockedTakenBack: [68, 81, 48, 11] },
+        "2026fim": { lockedAtStart: [0, 71, 50, 22], notHeldAtTheEnd: [0, 17, 6, 0], lockedTakenBack: [68, 81, 48, 11] },
         "2026ne": { lockedAtStart: [0, 20], notHeldAtTheEnd: [0, 5], lockedTakenBack: [14, 20] },
         "2026ont": { lockedAtStart: [0, 11], notHeldAtTheEnd: [0, 2], lockedTakenBack: [6, 11] },
         "2026fit": { lockedAtStart: [0, 17], notHeldAtTheEnd: [0, 5], lockedTakenBack: [10, 17] },
