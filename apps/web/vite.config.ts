@@ -60,6 +60,8 @@ export default defineConfig(({ mode }) => {
         routesDirectory: "src/routes",
         generatedRouteTree: "src/routeTree.gen.ts",
         routeFileIgnorePattern: "\\.test\\.tsx?$",
+        // Each page's component loads when the page is opened, not with the first script.
+        autoCodeSplitting: true,
       }),
       react(),
       tailwindcss(),

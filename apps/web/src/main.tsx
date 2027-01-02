@@ -8,7 +8,19 @@ import { routeTree } from "./routeTree.gen.js";
 import { queryClient } from "./lib/query-client.js";
 import { algorithmsManifestQueryOptions } from "./lib/api/manifests.js";
 
-const router = createRouter({ routeTree });
+// Pages load their code on demand. `intent` starts that load when a link is hovered or touched.
+const router = createRouter({ routeTree, defaultPreload: "intent" });
+
+// After a deploy the old page chunks are gone, so a tab opened before it cannot load the next
+// page. Reload once to pick up the new build. The stamp stops a loop if the reload does not help.
+window.addEventListener("vite:preloadError", (event) => {
+  const RELOADED_AT = "sigmascout:chunk-reload";
+  const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
+  if (Date.now() - last < 30_000) return;
+  sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
 
 // Start the manifest fetch before the first render. Same query key as
 // `useAlgorithmVersion`, so they share one request.

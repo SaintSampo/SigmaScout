@@ -216,19 +216,31 @@ function browserHeaders(base: string, kind: AssetKind): Record<string, string> {
  * GET, not HEAD, and no cache busting query: the cached object a browser gets is the
  * thing under test. The body is cancelled unread.
  */
-async function fetchVariant(fetchImpl: FetchLike, url: string, label: VariantLabel, headers: Record<string, string>): Promise<VariantResult> {
+async function fetchVariant(fetchImpl: FetchLike, url: string, label: VariantLabel, headers: Record<string, string>, onText?: (text: string) => void): Promise<VariantResult> {
   try {
     const res = await fetchImpl(url, { method: "GET", headers, redirect: "manual" });
     const variant = readVariant(label, res);
     try {
-      await res.body?.cancel();
+      if (onText !== undefined) onText(await res.text());
+      else await res.body?.cancel();
     } catch {
-      // A cancelled body is housekeeping; never let it change the verdict.
+      // Reading or cancelling the body is housekeeping; never let it change the verdict.
     }
     return variant;
   } catch (err: unknown) {
     return variantError(label, err);
   }
+}
+
+/**
+ * The other `/assets/` files a script or stylesheet names: the page chunks it loads on demand,
+ * the Workers it starts and the fonts it pulls. The document lists only the first script, so
+ * without this a poisoned page chunk would pass the check and break one page for everyone.
+ */
+export function extractChunkUrls(text: string, base: string): string[] {
+  const found = new Set<string>();
+  for (const match of text.matchAll(/["'`(](?:\.\/|\/?assets\/)([A-Za-z0-9_.$@~-]+\.(?:js|css|woff2?))["'`)]/g)) found.add(`${base}/assets/${match[1]!}`);
+  return [...found];
 }
 
 export interface CheckOptions {
@@ -267,10 +279,21 @@ export async function checkDeployedAssets(options: CheckOptions = {}): Promise<C
   }
 
   const assets: AssetResult[] = [];
-  for (const url of urls) {
-    const plain = await fetchVariant(fetchImpl, url, "plain", {});
-    const origin = await fetchVariant(fetchImpl, url, "origin", browserHeaders(base, assetKind(url)));
+  // A queue: each script and stylesheet adds the files it names in turn.
+  const queue = [...urls];
+  const queued = new Set(queue);
+  while (queue.length > 0) {
+    const url = queue.shift()!;
+    const kind = assetKind(url);
+    let text = "";
+    const plain = await fetchVariant(fetchImpl, url, "plain", {}, kind === "other" ? undefined : (body) => (text = body));
+    const origin = await fetchVariant(fetchImpl, url, "origin", browserHeaders(base, kind));
     assets.push(judgeAsset(url, plain, origin));
+    for (const chunk of extractChunkUrls(text, base)) {
+      if (queued.has(chunk)) continue;
+      queued.add(chunk);
+      queue.push(chunk);
+    }
   }
 
   const ok = documentFailures.length === 0 && assets.every((asset) => asset.failures.length === 0);
